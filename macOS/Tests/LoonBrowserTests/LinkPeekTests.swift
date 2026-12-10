@@ -1,0 +1,280 @@
+// SPDX-License-Identifier: MPL-2.0
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+import AppKit
+import LoonCore
+import WebKit
+import XCTest
+@testable import LoonBrowser
+
+/// Peek, as in Arc: a link to another site from a favorite or kept tab, or any link clicked with Shift, opens
+/// over the page instead of in it. 127.0.0.1 and localhost on the fixture server stand in for two sites; its
+/// /app page links to localhost (#out) and to its own host (#inside).
+final class LinkPeekTests: ShellTestCase {
+    // MARK: Which links peek
+
+    /// "Another site" is another registrable domain under Mozilla's Public Suffix List, so a link between two
+    /// hosts of one site stays in the tab where Arc would peek.
+    func testRegistrableDomainFollowsThePublicSuffixList() {
+        XCTAssertEqual(RegistrableDomain.of("docs.google.com"), "google.com")
+        XCTAssertEqual(RegistrableDomain.of("Drive.Google.com."), "google.com")
+        XCTAssertEqual(RegistrableDomain.of("news.bbc.co.uk"), "bbc.co.uk")
+        // A private-section suffix: two people's pages are two sites.
+        XCTAssertEqual(RegistrableDomain.of("alice.github.io"), "alice.github.io")
+        XCTAssertNotEqual(RegistrableDomain.of("alice.github.io"), RegistrableDomain.of("bob.github.io"))
+        // A wildcard rule (*.kobe.jp) and its exception (!city.kobe.jp).
+        XCTAssertEqual(RegistrableDomain.of("a.b.kobe.jp"), "a.b.kobe.jp")
+        XCTAssertEqual(RegistrableDomain.of("www.city.kobe.jp"), "city.kobe.jp")
+        // Hosts with no registrable domain stand for themselves.
+        XCTAssertEqual(RegistrableDomain.of("localhost"), "localhost")
+        XCTAssertEqual(RegistrableDomain.of("127.0.0.1"), "127.0.0.1")
+        XCTAssertEqual(RegistrableDomain.of("co.uk"), "co.uk")
+        XCTAssertTrue(RegistrableDomain.isSameSite(URL(string: "https://docs.google.com/a"), URL(string: "https://drive.google.com/b")))
+        XCTAssertFalse(RegistrableDomain.isSameSite(URL(string: "http://127.0.0.1:80/"), URL(string: "http://localhost:80/")))
+    }
+
+    /// Meeting links never peek, whatever was held, and the two Loon > Links ticks govern the rest.
+    func testPolicyFollowsTheTicksAndSkipsMeetingLinks() {
+        let page = URL(string: "https://docs.google.com/document/d/1")!
+        let other = URL(string: "https://example.org/")!
+        let on = LinkSettings()
+        XCTAssertTrue(LinkPeekPolicy.opensPeek(link: other, from: page, fromKeptPage: true, shift: false, settings: on))
+        XCTAssertFalse(LinkPeekPolicy.opensPeek(link: other, from: page, fromKeptPage: false, shift: false, settings: on))
+        XCTAssertFalse(LinkPeekPolicy.opensPeek(link: URL(string: "https://drive.google.com/")!, from: page, fromKeptPage: true,
+                                                shift: false, settings: on))
+        XCTAssertTrue(LinkPeekPolicy.opensPeek(link: URL(string: "https://drive.google.com/")!, from: page, fromKeptPage: false,
+                                               shift: true, settings: on))
+        for meeting in ["https://meet.google.com/abc-defg-hij", "https://us02web.zoom.us/j/123", "https://teams.microsoft.com/l/meetup-join/x"] {
+            XCTAssertFalse(LinkPeekPolicy.opensPeek(link: URL(string: meeting)!, from: page, fromKeptPage: true, shift: true, settings: on), meeting)
+        }
+        let off = LinkSettings(peeksOtherSites: false, shiftClickPeeks: false)
+        XCTAssertFalse(LinkPeekPolicy.opensPeek(link: other, from: page, fromKeptPage: true, shift: false, settings: off))
+        XCTAssertFalse(LinkPeekPolicy.opensPeek(link: other, from: page, fromKeptPage: false, shift: true, settings: off))
+    }
+
+    func testCrossSiteLinkFromKeptTabPeeksAndSameSiteLinkNavigates() async throws {
+        let kept = try await showKeptApp()
+        try await click(elementID: "out", in: kept)
+        let peek = try await waitForPeek(title: "Page outside")
+        XCTAssertEqual(peek.url?.host(), "localhost")
+        XCTAssertTrue(peek.context === kept.context, "the Peek's page is in the profile of the page it came from")
+        XCTAssertEqual(kept.url, server.url("/app?\(server.port)"), "the kept tab stayed where it was")
+        XCTAssertNil(browser.liveTabs[peek.nodeID], "a Peek's page has no row")
+        XCTAssertNil(browser.state.nodes[peek.nodeID])
+        let overlay = try XCTUnwrap(window.linkPeek?.view)
+        overlay.layoutSubtreeIfNeeded()
+        XCTAssertEqual(overlay.panel.frame.width, overlay.bounds.width * 0.9, accuracy: 1)
+        XCTAssertEqual(overlay.panel.frame.height, overlay.bounds.height * 0.9, accuracy: 1)
+        XCTAssertEqual(overlay.site.stringValue, "localhost:\(server.port)")
+        try await saveScreenshot("link-peek")
+
+        try await closeWithEscape(peek)
+        try await click(elementID: "inside", in: kept)
+        try await waitForLoad(kept, title: "Page inside")
+        XCTAssertEqual(window.linkPeek?.isOpen, false, "a link to the same site navigates the kept tab")
+    }
+
+    func testTemporaryTabNavigatesToAnotherSite() async throws {
+        let tab = try XCTUnwrap(window.selectedTab)
+        window.navigate(to: server.url("/app?\(server.port)"))
+        try await waitForLoad(tab, title: "Fixture App")
+        try await click(elementID: "out", in: tab)
+        try await waitForLoad(tab, title: "Page outside")
+        XCTAssertNil(window.linkPeek?.tab, "a temporary tab follows links to other sites")
+    }
+
+    func testShiftClickPeeksFromAnyTabAndLinksInsideThePeekStayThere() async throws {
+        let tab = try XCTUnwrap(window.selectedTab)
+        window.navigate(to: server.url("/app?\(server.port)"))
+        try await waitForLoad(tab, title: "Fixture App")
+        try await click(elementID: "inside", in: tab, modifiers: .shift)
+        let peek = try await waitForPeek(title: "Page inside")
+        XCTAssertEqual(tab.title, "Fixture App")
+        // A link in the Peek's page loads in the Peek.
+        try await click(elementID: "next-link", in: peek, setUp: "document.querySelector('a').id = 'next-link'")
+        try await waitForLoad(peek, title: "Page next")
+        XCTAssertTrue(window.linkPeek?.tab === peek)
+        XCTAssertEqual(tab.title, "Fixture App")
+    }
+
+    func testOpenAsTabKeepsTheLivePageWithoutReloading() async throws {
+        let kept = try await showKeptApp()
+        try await click(elementID: "out", in: kept)
+        let peek = try await waitForPeek(title: "Page outside")
+        let webView = try XCTUnwrap(peek.webView)
+        let commits = peek.committedNavigationCount
+        let requests = server.count("/page/outside")
+
+        // ⌘O as AppKit offers it: to the window first, then to the menu bar, whose ⌘O item is a little window's
+        // Open in Space; hidden test windows are never key, so the menu's items are aimed at this window.
+        let previousMenu = NSApp.mainMenu
+        defer { NSApp.mainMenu = previousMenu }
+        let menu = MainMenu.make()
+        func aim(_ menu: NSMenu) {
+            for item in menu.items {
+                if let submenu = item.submenu { aim(submenu) } else if let action = item.action, window.responds(to: action) { item.target = window }
+            }
+        }
+        aim(menu)
+        NSApp.mainMenu = menu
+        let cgEvent = try XCTUnwrap(CGEvent(keyboardEventSource: nil, virtualKey: 31, keyDown: true))
+        cgEvent.flags = .maskCommand
+        let event = try XCTUnwrap(NSEvent(cgEvent: cgEvent))
+        let nsWindow = try XCTUnwrap(window.window)
+        XCTAssertTrue(nsWindow.performKeyEquivalent(with: event) || menu.performKeyEquivalent(with: event), "⌘O is claimed")
+
+        XCTAssertEqual(window.linkPeek?.isOpen, false)
+        XCTAssertTrue(window.selectedTab === peek)
+        XCTAssertTrue(window.selectedTab?.webView === webView, "the same web view moved into the page area")
+        XCTAssertEqual(temporaryNodes.first?.id, peek.nodeID, "the new tab is at the top of Tabs")
+        XCTAssertEqual(temporaryNodes.first?.url, server.url("/page/outside").replacing(host: "localhost"))
+        XCTAssertTrue(webView.isDescendant(of: window.content.view), "the page area shows it")
+        XCTAssertEqual(peek.committedNavigationCount, commits)
+        XCTAssertEqual(server.count("/page/outside"), requests, "nothing reloaded")
+        XCTAssertFalse(window.hasClosedTabs, "a Peek opened as a tab leaves nothing to reopen")
+    }
+
+    func testOpenInSplitViewPutsThePeekBesideItsPage() async throws {
+        let kept = try await showKeptApp()
+        try await click(elementID: "out", in: kept)
+        let peek = try await waitForPeek(title: "Page outside")
+        let webView = try XCTUnwrap(peek.webView)
+
+        window.openPeekInSplitView(nil)
+
+        XCTAssertEqual(browser.state.splitViews[window.spaceID]?.members, [kept.nodeID, peek.nodeID])
+        XCTAssertTrue(window.selectedTab === peek)
+        XCTAssertTrue(peek.webView === webView)
+        XCTAssertEqual(window.linkPeek?.isOpen, false)
+    }
+
+    func testClickOnTheDimmedPageClosesThePeekAndReleasesItsPage() async throws {
+        let kept = try await showKeptApp()
+        try await click(elementID: "out", in: kept)
+        let peek = try await waitForPeek(title: "Page outside")
+        weak var webView = peek.webView
+        let overlay = try XCTUnwrap(window.linkPeek?.view)
+        overlay.layoutSubtreeIfNeeded()
+        let corner = overlay.convert(NSPoint(x: 4, y: 4), to: nil)
+        overlay.mouseDown(with: try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseDown, location: corner, modifierFlags: [],
+                                                                 timestamp: 0, windowNumber: try XCTUnwrap(window.window?.windowNumber),
+                                                                 context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
+        XCTAssertEqual(window.linkPeek?.isOpen, false)
+        XCTAssertTrue(peek.isClosed)
+        try await wait("the Peek's web view to be released") { webView == nil }
+    }
+
+    func testCloseTabClosesThePeekFirst() async throws {
+        let kept = try await showKeptApp()
+        try await click(elementID: "out", in: kept)
+        _ = try await waitForPeek(title: "Page outside")
+        window.closeTab(nil)
+        XCTAssertEqual(window.linkPeek?.isOpen, false)
+        XCTAssertTrue(window.selectedTab === kept, "⌘W closed the Peek, not the tab under it")
+    }
+
+    func testCopyLinkWritesThePeekAddress() async throws {
+        let kept = try await showKeptApp()
+        try await click(elementID: "out", in: kept)
+        _ = try await waitForPeek(title: "Page outside")
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name("loon-test-\(UUID().uuidString)"))
+        defer { pasteboard.releaseGlobally() }
+        window.linkPeek?.pasteboard = pasteboard
+        window.linkPeek?.view?.copyLinkButton.performClick(nil)
+        XCTAssertEqual(pasteboard.string(forType: .string), "http://localhost:\(server.port)/page/outside")
+    }
+
+    func testReopenClosedTabBringsBackTheLastPeekThenArchivedTabs() async throws {
+        let kept = try await showKeptApp()
+        try await click(elementID: "out", in: kept)
+        let peek = try await waitForPeek(title: "Page outside")
+        peek.load(server.url("/page/second").replacing(host: "localhost"))
+        try await waitForLoad(peek, title: "Page second")
+        window.closeTab(nil)
+        XCTAssertEqual(window.linkPeek?.isOpen, false)
+        XCTAssertTrue(window.hasClosedTabs)
+
+        window.reopenClosedTab(nil)
+        let reopened = try await waitForPeek(title: "Page second")
+        XCTAssertFalse(reopened === peek)
+        try await wait("the reopened Peek's history") { reopened.canGoBack }
+        reopened.goBack()
+        try await waitForLoad(reopened, title: "Page outside")
+
+        // A tab closed after the Peek is what ⇧⌘T brings back next.
+        try await closeWithEscape(reopened)
+        let temporary = try XCTUnwrap(window.newTab(url: server.url("/page/temp")))
+        try await waitForLoad(temporary, title: "Page temp")
+        window.close(temporary)
+        window.select(node: kept.nodeID)
+        window.reopenClosedTab(nil)
+        XCTAssertEqual(window.linkPeek?.isOpen, false)
+        XCTAssertEqual(window.selectedNodeID, temporary.nodeID, "the archived tab came back")
+    }
+
+    func testTicksPersistAcrossRelaunchAndTurnPeekOff() async throws {
+        let menuItem = NSMenuItem(title: "", action: #selector(BrowserWindowController.togglePeekOtherSites(_:)), keyEquivalent: "")
+        XCTAssertTrue(window.validateMenuItem(menuItem))
+        XCTAssertEqual(menuItem.state, .on, "on by default, as in Arc")
+        window.togglePeekOtherSites(nil)
+        window.toggleShiftClickPeek(nil)
+        XCTAssertTrue(window.validateMenuItem(menuItem))
+        XCTAssertEqual(menuItem.state, .off)
+
+        try relaunch()
+        XCTAssertEqual(browser.linkSettings, LinkSettings(peeksOtherSites: false, shiftClickPeeks: false))
+        let kept = try await showKeptApp()
+        try await click(elementID: "out", in: kept)
+        try await waitForLoad(kept, title: "Page outside")
+        XCTAssertNil(window.linkPeek?.tab, "with the tick off, the kept tab follows the link")
+    }
+
+    // MARK: Helpers
+
+    /// A kept tab on the fixture's /app page, selected and loaded.
+    private func showKeptApp() async throws -> BrowserTab {
+        let id = NodeID()
+        try browser.tryPerform([.openTab(id: id, url: server.url("/app?\(server.port)"), title: "Fixture App",
+                                         at: Location(.kept(window.spaceID)))])
+        window.select(node: id)
+        let tab = try XCTUnwrap(browser.liveTabs[id])
+        try await waitForLoad(tab, title: "Fixture App")
+        return tab
+    }
+
+    private func waitForPeek(title: String, file: StaticString = #filePath, line: UInt = #line) async throws -> BrowserTab {
+        try await wait("a Peek showing \(title)", file: file, line: line) {
+            window.linkPeek?.tab.map { !$0.isLoading && $0.title == title } ?? false
+        }
+        let peek = try XCTUnwrap(window.linkPeek?.tab, file: file, line: line)
+        window.window?.layoutIfNeeded()
+        return peek
+    }
+
+    /// Presses Escape in the Peek's page and waits for its web view to go.
+    private func closeWithEscape(_ peek: BrowserTab, file: StaticString = #filePath, line: UInt = #line) async throws {
+        weak var webView = peek.webView
+        let escape = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+                                                    windowNumber: window.window?.windowNumber ?? 0, context: nil,
+                                                    characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}",
+                                                    isARepeat: false, keyCode: PageWebView.escapeKeyCode))
+        try XCTUnwrap(peek.webView, file: file, line: line).keyDown(with: escape)
+        XCTAssertEqual(window.linkPeek?.isOpen, false, file: file, line: line)
+        try await wait("the Peek's web view to be released", file: file, line: line) { webView == nil }
+    }
+
+    private func click(elementID: String, in tab: BrowserTab, setUp script: String) async throws {
+        try await js(script, in: tab)
+        try await click(elementID: elementID, in: tab)
+    }
+}
+
+private extension URL {
+    func replacing(host: String) -> URL {
+        var components = URLComponents(url: self, resolvingAgainstBaseURL: false)!
+        components.host = host
+        return components.url!
+    }
+}

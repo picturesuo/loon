@@ -1,0 +1,8 @@
+{
+  "manifest_version": 3,
+  "name": "Loon Fixture Marker",
+  "version": "1.0.0",
+  "description": "Synthetic test fixture: a content script that marks pages with its own runtime id.",
+  "host_permissions": ["http://127.0.0.1/*"],
+  "content_scripts": [{ "matches": ["http://127.0.0.1/*"], "js": ["cs.js"], "run_at": "document_start" }]
+}

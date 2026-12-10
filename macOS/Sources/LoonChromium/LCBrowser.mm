@@ -1,0 +1,922 @@
+// SPDX-License-Identifier: MPL-2.0
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+#import "LoonChromium.h"
+#import "LCPrivate.h"
+#import "LoonChromiumIPC.h"
+
+#include <cmath>
+#include <map>
+#include <vector>
+
+#include "include/cef_browser.h"
+#include "include/cef_client.h"
+#include "include/cef_devtools_message_observer.h"
+#include "include/cef_parser.h"
+#include "include/cef_ssl_status.h"
+
+@interface LCDownloadUpdate ()
+- (instancetype)initWithItem:(CefRefPtr<CefDownloadItem>)item;
+@end
+
+@interface LCDownloads ()
++ (void)deliver:(CefRefPtr<CefDownloadItem>)item callback:(CefRefPtr<CefDownloadItemCallback>)callback;
+@end
+
+@interface LCBrowser ()
+- (void)clientDidCreate:(CefRefPtr<CefBrowser>)browser;
+- (void)clientWillClose;
+- (void)clientDidClose;
+- (void)clientDownload:(uint32_t)identifier inProgress:(BOOL)inProgress;
+- (void)closeNow;
+- (void)clientLoadStarted;
+- (void)clientCommitted:(NSString *)url;
+- (void)clientLoadingChanged:(BOOL)loading back:(BOOL)back forward:(BOOL)forward;
+- (void)clientAddress:(NSString *)url;
+- (void)clientTitle:(NSString *)title;
+- (void)clientFailed:(NSString *)url code:(int)code text:(NSString *)text;
+- (void)clientFindResult:(int)count;
+- (void)clientEvaluateResult:(int)identifier ok:(BOOL)ok json:(NSString *)json;
+- (void)clientDevToolsResult:(int)identifier success:(BOOL)success json:(NSData *)json;
+@property (nonatomic, readonly) CefRefPtr<CefClient> cefClient;
+@property (nonatomic, readonly, nullable) NSView *pageView;
+@property (nonatomic, readonly) BOOL closeRequestedByShell;
+@property (nonatomic, readonly) BOOL committedCurrentLoad;
+@end
+
+namespace {
+
+NSString *ToNS(const CefString &value) {
+    std::string utf8 = value.ToString();
+    return [[NSString alloc] initWithBytes:utf8.data() length:utf8.size() encoding:NSUTF8StringEncoding] ?: @"";
+}
+
+CefString ToCef(NSString *value) {
+    return CefString(value.UTF8String ?: "");
+}
+
+LCOpenDisposition ToDisposition(cef_window_open_disposition_t disposition) {
+    switch (disposition) {
+        case CEF_WOD_CURRENT_TAB: return LCOpenDispositionCurrentTab;
+        case CEF_WOD_NEW_FOREGROUND_TAB: return LCOpenDispositionForegroundTab;
+        case CEF_WOD_NEW_BACKGROUND_TAB: return LCOpenDispositionBackgroundTab;
+        case CEF_WOD_NEW_POPUP:
+        case CEF_WOD_NEW_WINDOW: return LCOpenDispositionWindow;
+        default: return LCOpenDispositionOther;
+    }
+}
+
+NSHashTable<LCBrowser *> *LiveBrowsers() {
+    static NSHashTable *table = [NSHashTable hashTableWithOptions:NSPointerFunctionsStrongMemory];
+    return table;
+}
+
+class LoonClient : public CefClient,
+                   public CefDisplayHandler,
+                   public CefLoadHandler,
+                   public CefLifeSpanHandler,
+                   public CefRequestHandler,
+                   public CefJSDialogHandler,
+                   public CefDialogHandler,
+                   public CefDownloadHandler,
+                   public CefFindHandler,
+                   public CefPermissionHandler,
+                   public CefKeyboardHandler,
+                   public CefFocusHandler,
+                   public CefDevToolsMessageObserver {
+   public:
+    explicit LoonClient(LCBrowser *owner) : owner_(owner) {}
+
+    CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
+    CefRefPtr<CefLoadHandler> GetLoadHandler() override { return this; }
+    CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
+    CefRefPtr<CefRequestHandler> GetRequestHandler() override { return this; }
+    CefRefPtr<CefJSDialogHandler> GetJSDialogHandler() override { return this; }
+    CefRefPtr<CefDialogHandler> GetDialogHandler() override { return this; }
+    CefRefPtr<CefDownloadHandler> GetDownloadHandler() override { return this; }
+    CefRefPtr<CefFindHandler> GetFindHandler() override { return this; }
+    CefRefPtr<CefPermissionHandler> GetPermissionHandler() override { return this; }
+    CefRefPtr<CefKeyboardHandler> GetKeyboardHandler() override { return this; }
+    CefRefPtr<CefFocusHandler> GetFocusHandler() override { return this; }
+
+    // MARK: Process messages
+
+    bool OnProcessMessageReceived(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, CefProcessId source,
+                                  CefRefPtr<CefProcessMessage> message) override {
+        const std::string name = message->GetName();
+        CefRefPtr<CefListValue> args = message->GetArgumentList();
+        LCBrowser *owner = owner_;
+        if (name == LOON_IPC_EVALUATE_RESULT && args->GetSize() >= 3) {
+            [owner clientEvaluateResult:args->GetInt(0) ok:args->GetBool(1) json:ToNS(args->GetString(2))];
+            return true;
+        }
+        if (name == LOON_IPC_TEXT_INPUT) {
+            [owner.delegate browserDidReceiveTextInput:owner];
+            return true;
+        }
+        return false;
+    }
+
+    // MARK: Display
+
+    void OnAddressChange(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, const CefString &url) override {
+        if (frame->IsMain()) [owner_ clientAddress:ToNS(url)];
+    }
+
+    void OnTitleChange(CefRefPtr<CefBrowser>, const CefString &title) override { [owner_ clientTitle:ToNS(title)]; }
+
+    void OnFaviconURLChange(CefRefPtr<CefBrowser>, const std::vector<CefString> &urls) override {
+        NSMutableArray<NSString *> *list = [NSMutableArray array];
+        for (const auto &url : urls) [list addObject:ToNS(url)];
+        LCBrowser *owner = owner_;
+        [owner.delegate browser:owner iconURLsChanged:list];
+    }
+
+    void OnFullscreenModeChange(CefRefPtr<CefBrowser>, bool fullscreen) override {
+        LCBrowser *owner = owner_;
+        [owner.delegate browser:owner fullscreenChanged:fullscreen];
+    }
+
+    void OnLoadingProgressChange(CefRefPtr<CefBrowser>, double progress) override {
+        LCBrowser *owner = owner_;
+        [owner.delegate browser:owner progressChanged:progress];
+    }
+
+    void OnMediaAccessChange(CefRefPtr<CefBrowser>, bool video, bool audio) override {
+        LCBrowser *owner = owner_;
+        [owner.delegate browser:owner mediaCaptureChangedVideo:video audio:audio];
+    }
+
+    // MARK: Load
+
+    void OnLoadingStateChange(CefRefPtr<CefBrowser>, bool isLoading, bool canGoBack, bool canGoForward) override {
+        [owner_ clientLoadingChanged:isLoading back:canGoBack forward:canGoForward];
+    }
+
+    void OnLoadStart(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, TransitionType) override {
+        // Called once the main frame's new document committed, before it loads.
+        if (frame->IsMain()) [owner_ clientCommitted:ToNS(frame->GetURL())];
+    }
+
+    void OnLoadEnd(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, int status) override {
+        if (!frame->IsMain()) return;
+        LCBrowser *owner = owner_;
+        [owner.delegate browser:owner didFinishMainFrameWithStatus:status];
+    }
+
+    void OnLoadError(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, ErrorCode code, const CefString &text,
+                     const CefString &url) override {
+        if (frame->IsMain()) [owner_ clientFailed:ToNS(url) code:code text:ToNS(text)];
+    }
+
+    // MARK: Life span
+
+    bool OnBeforePopup(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, int, const CefString &url, const CefString &,
+                       WindowOpenDisposition, bool userGesture, const CefPopupFeatures &, CefWindowInfo &windowInfo,
+                       CefRefPtr<CefClient> &client, CefBrowserSettings &, CefRefPtr<CefDictionaryValue> &,
+                       bool *) override {
+        LCBrowser *owner = owner_;
+        LCBrowser *popup = [owner.delegate browser:owner popupForURL:ToNS(url) userGesture:userGesture];
+        if (!popup) return true;
+        NSView *parent = popup.parentView;
+        windowInfo.SetAsChild((__bridge void *)parent, CefRect(0, 0, NSWidth(parent.bounds), NSHeight(parent.bounds)));
+        windowInfo.runtime_style = CEF_RUNTIME_STYLE_ALLOY;
+        client = popup.cefClient;
+        return false;
+    }
+
+    void OnAfterCreated(CefRefPtr<CefBrowser> browser) override {
+        // The observer stays registered only while its registration is held; it holds this client, so it is
+        // let go when the page closes.
+        devToolsRegistration_ = browser->GetHost()->AddDevToolsMessageObserver(this);
+        [owner_ clientDidCreate:browser];
+    }
+
+    bool DoClose(CefRefPtr<CefBrowser>) override {
+        // The page's view sits in Loon's window, which CEF must never close: the close finishes by taking the view
+        // out of the window instead.
+        [owner_ clientWillClose];
+        return true;
+    }
+
+    void OnBeforeClose(CefRefPtr<CefBrowser>) override {
+        devToolsRegistration_ = nullptr;
+        [owner_ clientDidClose];
+    }
+
+    // MARK: Requests
+
+    bool OnBeforeBrowse(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, CefRefPtr<CefRequest> request,
+                        bool userGesture, bool isRedirect) override {
+        if (!frame->IsMain()) return false;
+        [owner_ clientLoadStarted];
+        LCBrowser *owner = owner_;
+        if (!owner.delegate) return false;
+        LCNavigationDecision decision = [owner.delegate browser:owner willNavigateMainFrameTo:ToNS(request->GetURL())
+                                                    userGesture:userGesture
+                                                     isRedirect:isRedirect];
+        return decision == LCNavigationDecisionCancel;
+    }
+
+    bool OnOpenURLFromTab(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, const CefString &url,
+                          WindowOpenDisposition disposition, bool userGesture) override {
+        LCBrowser *owner = owner_;
+        return [owner.delegate browser:owner openURL:ToNS(url) disposition:ToDisposition(disposition)
+                           userGesture:userGesture];
+    }
+
+    void OnRenderProcessTerminated(CefRefPtr<CefBrowser>, TerminationStatus, int, const CefString &) override {
+        LCBrowser *owner = owner_;
+        [owner.delegate browserRenderProcessDidTerminate:owner];
+    }
+
+    // MARK: Dialogs
+
+    bool OnJSDialog(CefRefPtr<CefBrowser>, const CefString &origin, JSDialogType type, const CefString &message,
+                    const CefString &defaultText, CefRefPtr<CefJSDialogCallback> callback, bool &) override {
+        LCBrowser *owner = owner_;
+        if (!owner.delegate) return false;
+        LCDialogKind kind = type == JSDIALOGTYPE_ALERT     ? LCDialogKindAlert
+                            : type == JSDIALOGTYPE_CONFIRM ? LCDialogKindConfirm
+                                                           : LCDialogKindPrompt;
+        [owner.delegate browser:owner runDialog:kind message:ToNS(message) defaultText:ToNS(defaultText)
+                         origin:ToNS(origin)
+                     completion:^(BOOL accepted, NSString *text) {
+                         callback->Continue(accepted, ToCef(text ?: @""));
+                     }];
+        return true;
+    }
+
+    bool OnBeforeUnloadDialog(CefRefPtr<CefBrowser>, const CefString &, bool,
+                              CefRefPtr<CefJSDialogCallback> callback) override {
+        // Loon closes and leaves pages without asking, as its WebKit pages do.
+        callback->Continue(true, CefString());
+        return true;
+    }
+
+    bool OnFileDialog(CefRefPtr<CefBrowser>, FileDialogMode mode, const CefString &, const CefString &,
+                      const std::vector<CefString> &, const std::vector<CefString> &, const std::vector<CefString> &,
+                      CefRefPtr<CefFileDialogCallback> callback) override {
+        LCBrowser *owner = owner_;
+        if (mode == FILE_DIALOG_SAVE || !owner.delegate) return false;
+        [owner.delegate browser:owner runOpenPanelAllowingMultiple:mode == FILE_DIALOG_OPEN_MULTIPLE
+                    directories:mode == FILE_DIALOG_OPEN_FOLDER
+                     completion:^(NSArray<NSString *> *paths) {
+                         if (!paths) {
+                             callback->Cancel();
+                             return;
+                         }
+                         std::vector<CefString> chosen;
+                         for (NSString *path in paths) chosen.push_back(ToCef(path));
+                         callback->Continue(chosen);
+                     }];
+        return true;
+    }
+
+    // MARK: Downloads
+
+    bool CanDownload(CefRefPtr<CefBrowser>, const CefString &, const CefString &) override { return true; }
+
+    bool OnBeforeDownload(CefRefPtr<CefBrowser>, CefRefPtr<CefDownloadItem> item, const CefString &suggestedName,
+                          CefRefPtr<CefBeforeDownloadCallback> callback) override {
+        LCBrowser *owner = owner_;
+        // Counted before Loon hears of it: Loon may close the page before Chromium's first progress report.
+        [owner clientDownload:item->GetId() inProgress:YES];
+        NSString *path = [owner.delegate browser:owner downloadWillBegin:item->GetId() url:ToNS(item->GetURL())
+                                   suggestedName:ToNS(suggestedName)];
+        // Returning false cancels the download.
+        if (!path) {
+            [owner clientDownload:item->GetId() inProgress:NO];
+            return false;
+        }
+        callback->Continue(ToCef(path), false);
+        return true;
+    }
+
+    void OnDownloadUpdated(CefRefPtr<CefBrowser>, CefRefPtr<CefDownloadItem> item,
+                           CefRefPtr<CefDownloadItemCallback> callback) override {
+        [LCDownloads deliver:item callback:callback];
+        [owner_ clientDownload:item->GetId() inProgress:item->IsInProgress()];
+    }
+
+    // MARK: Find
+
+    void OnFindResult(CefRefPtr<CefBrowser>, int, int count, const CefRect &, int, bool finalUpdate) override {
+        if (finalUpdate) [owner_ clientFindResult:count];
+    }
+
+    // MARK: Permissions
+
+    bool OnRequestMediaAccessPermission(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, const CefString &origin,
+                                        uint32_t requested, CefRefPtr<CefMediaAccessCallback> callback) override {
+        const uint32_t supported = CEF_MEDIA_PERMISSION_DEVICE_AUDIO_CAPTURE | CEF_MEDIA_PERMISSION_DEVICE_VIDEO_CAPTURE;
+        LCBrowser *owner = owner_;
+        // Screen capture is refused, as on Loon's WebKit pages.
+        if ((requested & ~supported) || !owner.delegate) {
+            callback->Continue(CEF_MEDIA_PERMISSION_NONE);
+            return true;
+        }
+        LCMediaAccess access = 0;
+        if (requested & CEF_MEDIA_PERMISSION_DEVICE_AUDIO_CAPTURE) access |= LCMediaAccessMicrophone;
+        if (requested & CEF_MEDIA_PERMISSION_DEVICE_VIDEO_CAPTURE) access |= LCMediaAccessCamera;
+        [owner.delegate browser:owner requestMediaAccess:access origin:ToNS(origin)
+                     completion:^(BOOL allowed) {
+                         callback->Continue(allowed ? requested : CEF_MEDIA_PERMISSION_NONE);
+                     }];
+        return true;
+    }
+
+    bool OnShowPermissionPrompt(CefRefPtr<CefBrowser>, uint64_t, const CefString &, uint32_t,
+                                CefRefPtr<CefPermissionPromptCallback> callback) override {
+        // Notifications, location and the rest are refused; Loon's WebKit pages offer none of them either.
+        callback->Continue(CEF_PERMISSION_RESULT_DENY);
+        return true;
+    }
+
+    // MARK: Keyboard and focus
+
+    bool OnPreKeyEvent(CefRefPtr<CefBrowser>, const CefKeyEvent &, CefEventHandle osEvent, bool *) override {
+        NSEvent *event = (__bridge NSEvent *)osEvent;
+        LCBrowser *owner = owner_;
+        if (!event || !owner.delegate) return false;
+        return [owner.delegate browser:owner willSendKeyEvent:event];
+    }
+
+    bool OnKeyEvent(CefRefPtr<CefBrowser>, const CefKeyEvent &, CefEventHandle osEvent) override {
+        NSEvent *event = (__bridge NSEvent *)osEvent;
+        LCBrowser *owner = owner_;
+        if (!event || !owner.delegate) return false;
+        [owner.delegate browser:owner unhandledKeyEvent:event];
+        return true;
+    }
+
+    void OnGotFocus(CefRefPtr<CefBrowser>) override {
+        LCBrowser *owner = owner_;
+        [owner.delegate browserDidTakeFocus:owner];
+    }
+
+    // MARK: DevTools
+
+    void OnDevToolsMethodResult(CefRefPtr<CefBrowser>, int identifier, bool success, const void *result,
+                                size_t size) override {
+        [owner_ clientDevToolsResult:identifier success:success json:[NSData dataWithBytes:result length:size]];
+    }
+
+   private:
+    __weak LCBrowser *owner_;
+    CefRefPtr<CefRegistration> devToolsRegistration_;
+    IMPLEMENT_REFCOUNTING(LoonClient);
+};
+
+class EntryCollector : public CefNavigationEntryVisitor {
+   public:
+    bool Visit(CefRefPtr<CefNavigationEntry> entry, bool current, int index, int) override {
+        urls.push_back(entry->GetURL().ToString());
+        titles.push_back(entry->GetTitle().ToString());
+        if (current) currentIndex = index;
+        return true;
+    }
+    std::vector<std::string> urls;
+    std::vector<std::string> titles;
+    int currentIndex = -1;
+
+   private:
+    IMPLEMENT_REFCOUNTING(EntryCollector);
+};
+
+}  // namespace
+
+// MARK: - LCBrowser
+
+@implementation LCHistoryEntry
+@end
+
+@implementation LCBrowser {
+    CefRefPtr<LoonClient> _client;
+    CefRefPtr<CefBrowser> _browser;
+    NSString *_url;
+    NSString *_pendingLoad;
+    NSString *_title;
+    BOOL _isLoading;
+    BOOL _canGoBack;
+    BOOL _canGoForward;
+    BOOL _closing;
+    BOOL _closed;
+    /// Downloads this page started that are still running. Chromium reports a download only to a page that is
+    /// still open, so a page closed meanwhile stays open, out of sight, until they end.
+    NSMutableSet<NSNumber *> *_downloads;
+    BOOL _closesAfterDownloads;
+    /// Chromium asked to close the page (DoClose): it finishes closing once the page's view leaves its parent.
+    BOOL _closeStarted;
+    BOOL _committed;
+    double _zoomFactor;
+    BOOL _hidden;
+    int _nextEvaluation;
+    NSMutableDictionary<NSNumber *, void (^)(NSString *)> *_evaluations;
+    NSMutableDictionary<NSNumber *, void (^)(NSData *)> *_devToolsCalls;
+    void (^_findCompletion)(int);
+}
+
+- (instancetype)initWithParentView:(NSView *)parentView delegate:(id<LCBrowserDelegate>)delegate {
+    if ((self = [super init])) {
+        _parentView = parentView;
+        _delegate = delegate;
+        _client = new LoonClient(self);
+        _title = @"";
+        _zoomFactor = 1;
+        _evaluations = [NSMutableDictionary dictionary];
+        _devToolsCalls = [NSMutableDictionary dictionary];
+        // Kept alive while Chromium owns the page, from now until it closes.
+        [LiveBrowsers() addObject:self];
+    }
+    return self;
+}
+
+- (instancetype)initWithContext:(LCRequestContext *)context parentView:(NSView *)parentView url:(NSString *)url
+                       delegate:(id<LCBrowserDelegate>)delegate {
+    if (!LCEngine.isRunning || !context.cefContext) return nil;
+    if ((self = [self initWithParentView:parentView delegate:delegate])) {
+        _url = [url copy];
+        CefWindowInfo windowInfo;
+        windowInfo.SetAsChild((__bridge void *)parentView,
+                              CefRect(0, 0, NSWidth(parentView.bounds), NSHeight(parentView.bounds)));
+        windowInfo.runtime_style = CEF_RUNTIME_STYLE_ALLOY;
+        CefBrowserSettings settings;
+        if (!CefBrowserHost::CreateBrowser(windowInfo, _client, ToCef(url), settings,
+                                           nullptr, context.cefContext)) {
+            [LiveBrowsers() removeObject:self];
+            return nil;
+        }
+    }
+    return self;
+}
+
+- (instancetype)initPopupInParentView:(NSView *)parentView delegate:(id<LCBrowserDelegate>)delegate {
+    return [self initWithParentView:parentView delegate:delegate];
+}
+
+- (CefRefPtr<CefClient>)cefClient {
+    return _client.get();
+}
+
+- (BOOL)isLive {
+    return _browser && !_closed;
+}
+
+- (NSString *)url {
+    return _url;
+}
+
+- (NSString *)title {
+    return _title;
+}
+
+- (BOOL)isLoading {
+    return _isLoading;
+}
+
+// Asked of Chromium itself: OnLoadingStateChange, which also carries these, can come after the load's end.
+- (BOOL)canGoBack {
+    return _browser ? _browser->CanGoBack() : _canGoBack;
+}
+
+- (BOOL)canGoForward {
+    return _browser ? _browser->CanGoForward() : _canGoForward;
+}
+
+- (BOOL)committedCurrentLoad {
+    return _committed;
+}
+
+- (BOOL)closeRequestedByShell {
+    return _closing;
+}
+
+- (NSView *)pageView {
+    if (!self.isLive) return nil;
+    return (__bridge NSView *)_browser->GetHost()->GetWindowHandle();
+}
+
+// MARK: History
+
+- (CefRefPtr<EntryCollector>)entries {
+    CefRefPtr<EntryCollector> collector = new EntryCollector();
+    if (self.isLive) _browser->GetHost()->GetNavigationEntries(collector, false);
+    return collector;
+}
+
+- (NSString *)entryAtOffset:(int)offset {
+    CefRefPtr<EntryCollector> entries = [self entries];
+    const int index = entries->currentIndex + offset;
+    if (entries->currentIndex < 0 || index < 0 || index >= int(entries->urls.size())) return nil;
+    return @(entries->urls[index].c_str());
+}
+
+- (NSArray<LCHistoryEntry *> *)historyEntries {
+    CefRefPtr<EntryCollector> entries = [self entries];
+    NSMutableArray<LCHistoryEntry *> *list = [NSMutableArray array];
+    for (size_t index = 0; index < entries->urls.size(); index++) {
+        LCHistoryEntry *entry = [[LCHistoryEntry alloc] init];
+        entry.url = @(entries->urls[index].c_str());
+        entry.title = @(entries->titles[index].c_str());
+        [list addObject:entry];
+    }
+    return list;
+}
+
+- (NSString *)backURL {
+    return [self entryAtOffset:-1];
+}
+
+- (NSString *)forwardURL {
+    return [self entryAtOffset:1];
+}
+
+- (BOOL)historyHoldsUserInfo {
+    CefRefPtr<EntryCollector> entries = [self entries];
+    for (const auto &url : entries->urls) {
+        NSURLComponents *components = [NSURLComponents componentsWithString:@(url.c_str())];
+        if (components.user.length || components.password.length) return YES;
+    }
+    return NO;
+}
+
+- (BOOL)hasOnlySecureContent {
+    if (!self.isLive) return NO;
+    CefRefPtr<CefNavigationEntry> entry = _browser->GetHost()->GetVisibleNavigationEntry();
+    if (!entry) return NO;
+    CefRefPtr<CefSSLStatus> status = entry->GetSSLStatus();
+    return status && status->IsSecureConnection() && status->GetContentStatus() == SSL_CONTENT_NORMAL_CONTENT;
+}
+
+// MARK: Zoom
+
+- (double)zoomFactor {
+    return _zoomFactor;
+}
+
+- (void)setZoomFactor:(double)zoomFactor {
+    _zoomFactor = zoomFactor > 0 ? zoomFactor : 1;
+    // Chromium's zoom level is the power of 1.2 that gives the factor.
+    if (self.isLive) _browser->GetHost()->SetZoomLevel(std::log(_zoomFactor) / std::log(1.2));
+}
+
+// MARK: Navigation
+
+- (void)loadURL:(NSString *)url {
+    _url = [url copy];
+    if (self.isLive) {
+        _browser->GetMainFrame()->LoadURL(ToCef(url));
+    } else {
+        // Chromium creates the page on a later turn; the load starts then.
+        _pendingLoad = [url copy];
+    }
+}
+
+- (void)reload {
+    if (self.isLive) _browser->Reload();
+}
+
+- (void)goBack {
+    if (self.isLive) _browser->GoBack();
+}
+
+- (void)goForward {
+    if (self.isLive) _browser->GoForward();
+}
+
+- (void)stopLoading {
+    if (self.isLive) _browser->StopLoad();
+}
+
+// MARK: Find
+
+- (void)find:(NSString *)text forward:(BOOL)forward findNext:(BOOL)findNext completion:(void (^)(int))completion {
+    if (!self.isLive || text.length == 0) {
+        completion(0);
+        return;
+    }
+    if (_findCompletion) _findCompletion(-1);
+    _findCompletion = [completion copy];
+    _browser->GetHost()->Find(ToCef(text), forward, false, findNext);
+}
+
+- (void)stopFinding {
+    if (_findCompletion) {
+        _findCompletion(-1);
+        _findCompletion = nil;
+    }
+    // The current match stays selected, as WebKit leaves it; only the highlights of every match go.
+    if (self.isLive) _browser->GetHost()->StopFinding(false);
+}
+
+- (void)clientFindResult:(int)count {
+    void (^completion)(int) = _findCompletion;
+    _findCompletion = nil;
+    if (completion) completion(count);
+}
+
+// MARK: Snapshot
+
+- (void)print {
+    if (self.isLive) _browser->GetHost()->Print();
+}
+
+- (void)clickAtPoint:(CGPoint)point {
+    if (!self.isLive) return;
+    CefMouseEvent event;
+    event.x = static_cast<int>(point.x);
+    event.y = static_cast<int>(point.y);
+    CefRefPtr<CefBrowserHost> host = _browser->GetHost();
+    host->SendMouseMoveEvent(event, false);
+    host->SendMouseClickEvent(event, MBT_LEFT, false, 1);
+    host->SendMouseClickEvent(event, MBT_LEFT, true, 1);
+}
+
+- (void)captureSnapshotWithCompletion:(void (^)(NSData *))completion {
+    if (!self.isLive) {
+        completion(nil);
+        return;
+    }
+    CefRefPtr<CefDictionaryValue> params = CefDictionaryValue::Create();
+    params->SetString("format", "png");
+    // Drawn by the page rather than copied from what the window last showed, so a page in a window that is not
+    // on screen, which shows nothing, is still pictured.
+    params->SetBool("fromSurface", false);
+    const int identifier = _browser->GetHost()->ExecuteDevToolsMethod(0, "Page.captureScreenshot", params);
+    if (identifier == 0) {
+        completion(nil);
+        return;
+    }
+    _devToolsCalls[@(identifier)] = [^(NSData *json) {
+        if (!json) {
+            completion(nil);
+            return;
+        }
+        NSDictionary *result = [NSJSONSerialization JSONObjectWithData:json options:0 error:nil];
+        NSString *data = [result isKindOfClass:NSDictionary.class] ? result[@"data"] : nil;
+        completion([data isKindOfClass:NSString.class] ? [[NSData alloc] initWithBase64EncodedString:data options:0]
+                                                       : nil);
+    } copy];
+}
+
+- (void)clientDevToolsResult:(int)identifier success:(BOOL)success json:(NSData *)json {
+    void (^completion)(NSData *) = _devToolsCalls[@(identifier)];
+    if (!completion) return;
+    [_devToolsCalls removeObjectForKey:@(identifier)];
+    completion(success ? json : nil);
+}
+
+// MARK: Scripts
+
+- (void)evaluateFunctionBody:(NSString *)functionBody argumentsJSON:(NSString *)argumentsJSON
+                  completion:(void (^)(NSString *))completion {
+    if (!self.isLive) {
+        completion(nil);
+        return;
+    }
+    const int identifier = ++_nextEvaluation;
+    _evaluations[@(identifier)] = [completion copy];
+    CefRefPtr<CefProcessMessage> message = CefProcessMessage::Create(LOON_IPC_EVALUATE);
+    CefRefPtr<CefListValue> args = message->GetArgumentList();
+    args->SetInt(0, identifier);
+    args->SetString(1, ToCef(functionBody));
+    args->SetString(2, ToCef(argumentsJSON.length ? argumentsJSON : @"{}"));
+    _browser->GetMainFrame()->SendProcessMessage(PID_RENDERER, message);
+}
+
+- (void)clientEvaluateResult:(int)identifier ok:(BOOL)ok json:(NSString *)json {
+    void (^completion)(NSString *) = _evaluations[@(identifier)];
+    if (!completion) return;
+    [_evaluations removeObjectForKey:@(identifier)];
+    completion(ok ? json : nil);
+}
+
+- (void)failPendingCalls {
+    NSArray *evaluations = _evaluations.allValues;
+    NSArray *devTools = _devToolsCalls.allValues;
+    [_evaluations removeAllObjects];
+    [_devToolsCalls removeAllObjects];
+    for (void (^completion)(NSString *) in evaluations) completion(nil);
+    for (void (^completion)(NSData *) in devTools) completion(nil);
+    [self clientFindResult:-1];
+}
+
+// MARK: Visibility and focus
+
+- (void)setHidden:(BOOL)hidden {
+    _hidden = hidden;
+    // A windowed page counts as hidden to Chromium when its view is hidden or out of a window.
+    self.pageView.hidden = hidden;
+}
+
+- (void)setFocused:(BOOL)focused {
+    if (!self.isLive) return;
+    NSView *view = self.pageView;
+    if (focused && view.window) [view.window makeFirstResponder:view];
+    _browser->GetHost()->SetFocus(focused);
+}
+
+// MARK: Closing
+
+- (void)close {
+    if (_closed || _closing) return;
+    _closing = YES;
+    if ([self holdsForDownloads]) {
+        // Closes once they end.
+    } else if (_browser) {
+        _browser->GetHost()->CloseBrowser(true);
+    } else {
+        // Not created yet: it is closed as soon as Chromium hands it over.
+    }
+}
+
+/// Keeps a closing page open while its downloads run, out of sight and showing a blank page, so only the
+/// downloads go on; NO when it has none.
+- (BOOL)holdsForDownloads {
+    if (!_browser || !_downloads.count) return NO;
+    _closesAfterDownloads = YES;
+    // Hidden, not taken out of its parent: Chromium cancels a popup's download when its view leaves.
+    self.pageView.hidden = YES;
+    _browser->GetHost()->SetAudioMuted(true);
+    // Downloads outlive the navigation; the page's scripts, camera and microphone do not.
+    _browser->GetMainFrame()->LoadURL(ToCef(@"about:blank"));
+    [self failPendingCalls];
+    return YES;
+}
+
+/// Finishes closing a page: through Chromium, or by letting its view go once Chromium already asked.
+- (void)finishClosing {
+    _closesAfterDownloads = NO;
+    if (_closeStarted) {
+        [self.pageView removeFromSuperview];
+    } else if (_browser) {
+        _browser->GetHost()->CloseBrowser(true);
+    }
+}
+
+/// Closes the page even while its downloads run, which then stop: when the engine shuts down.
+- (void)closeNow {
+    if (_closed) return;
+    [_downloads removeAllObjects];
+    if (_closing && _browser) {
+        [self finishClosing];
+        return;
+    }
+    [self close];
+}
+
+// MARK: Client callbacks
+
+- (void)clientDidCreate:(CefRefPtr<CefBrowser>)browser {
+    _browser = browser;
+    NSView *view = self.pageView;
+    view.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    view.frame = _parentView.bounds;
+    view.hidden = _hidden;
+    if (_zoomFactor != 1) self.zoomFactor = _zoomFactor;
+    if (_closing) {
+        _browser->GetHost()->CloseBrowser(true);
+        return;
+    }
+    [_delegate browserDidCreate:self];
+    if (_pendingLoad) {
+        NSString *url = _pendingLoad;
+        _pendingLoad = nil;
+        _browser->GetMainFrame()->LoadURL(ToCef(url));
+    }
+}
+
+- (void)clientWillClose {
+    if (!_closing) {
+        // The page closed itself.
+        _closing = YES;
+        [_delegate browserPageRequestsClose:self];
+    }
+    _closeStarted = YES;
+    if (_closesAfterDownloads || [self holdsForDownloads]) return;
+    [self.pageView removeFromSuperview];
+}
+
+- (void)clientDidClose {
+    _closed = YES;
+    [self failPendingCalls];
+    _browser = nullptr;
+    id<LCBrowserDelegate> delegate = _delegate;
+    [delegate browserDidClose:self];
+    [LiveBrowsers() removeObject:self];
+}
+
+- (void)clientDownload:(uint32_t)identifier inProgress:(BOOL)inProgress {
+    if (!_downloads) _downloads = [NSMutableSet set];
+    if (inProgress) {
+        [_downloads addObject:@(identifier)];
+    } else {
+        [_downloads removeObject:@(identifier)];
+    }
+    if (_closesAfterDownloads && _downloads.count == 0) [self finishClosing];
+}
+
+- (void)clientLoadStarted {
+    _committed = NO;
+}
+
+- (void)clientCommitted:(NSString *)url {
+    _committed = YES;
+    _url = [url copy];
+    // Every script sent so far went to the document this commit replaced, which will never answer.
+    NSArray *evaluations = _evaluations.allValues;
+    [_evaluations removeAllObjects];
+    for (void (^completion)(NSString *) in evaluations) completion(nil);
+    [_delegate browser:self didCommitMainFrameURL:url];
+}
+
+- (void)clientLoadingChanged:(BOOL)loading back:(BOOL)back forward:(BOOL)forward {
+    _isLoading = loading;
+    _canGoBack = back;
+    _canGoForward = forward;
+    [_delegate browser:self loadingChanged:loading canGoBack:back canGoForward:forward];
+}
+
+- (void)clientAddress:(NSString *)url {
+    _url = [url copy];
+    [_delegate browser:self addressChanged:url];
+}
+
+- (void)clientTitle:(NSString *)title {
+    _title = [title copy];
+    [_delegate browser:self titleChanged:title];
+}
+
+- (void)clientFailed:(NSString *)url code:(int)code text:(NSString *)text {
+    [_delegate browser:self didFailMainFrameURL:url code:code text:text committed:_committed];
+}
+
+@end
+
+void LCCloseAllBrowsers() {
+    for (LCBrowser *browser in LiveBrowsers().allObjects) [browser closeNow];
+}
+
+NSUInteger LCLiveBrowserCount() {
+    return LiveBrowsers().count;
+}
+
+// MARK: - Downloads
+
+@implementation LCDownloadUpdate
+
+- (instancetype)initWithItem:(CefRefPtr<CefDownloadItem>)item {
+    if ((self = [super init])) {
+        _identifier = item->GetId();
+        _receivedBytes = item->GetReceivedBytes();
+        _totalBytes = item->GetTotalBytes();
+        _isComplete = item->IsComplete();
+        _isCanceled = item->IsCanceled();
+        _isInterrupted = item->IsInterrupted();
+        _fullPath = ToNS(item->GetFullPath());
+        _url = ToNS(item->GetURL());
+    }
+    return self;
+}
+
+@end
+
+@implementation LCDownloads
+
+static NSMutableDictionary<NSNumber *, void (^)(LCDownloadUpdate *)> *DownloadHandlers() {
+    static NSMutableDictionary *handlers = [NSMutableDictionary dictionary];
+    return handlers;
+}
+
+static std::map<uint32_t, CefRefPtr<CefDownloadItemCallback>> &DownloadCallbacks() {
+    static std::map<uint32_t, CefRefPtr<CefDownloadItemCallback>> callbacks;
+    return callbacks;
+}
+
++ (void)observe:(uint32_t)identifier handler:(void (^)(LCDownloadUpdate *))handler {
+    DownloadHandlers()[@(identifier)] = [handler copy];
+}
+
++ (void)cancel:(uint32_t)identifier {
+    auto found = DownloadCallbacks().find(identifier);
+    if (found != DownloadCallbacks().end()) found->second->Cancel();
+}
+
++ (void)deliver:(CefRefPtr<CefDownloadItem>)item callback:(CefRefPtr<CefDownloadItemCallback>)callback {
+    if (!item->IsValid()) return;
+    LCDownloadUpdate *update = [[LCDownloadUpdate alloc] initWithItem:item];
+    const BOOL finished = update.isComplete || update.isCanceled || update.isInterrupted;
+    if (finished) {
+        DownloadCallbacks().erase(update.identifier);
+    } else {
+        DownloadCallbacks()[update.identifier] = callback;
+    }
+    void (^handler)(LCDownloadUpdate *) = DownloadHandlers()[@(update.identifier)];
+    if (finished) [DownloadHandlers() removeObjectForKey:@(update.identifier)];
+    if (handler) handler(update);
+}
+
+@end

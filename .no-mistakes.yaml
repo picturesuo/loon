@@ -1,0 +1,8 @@
+# Per-repo no-mistakes overrides.
+
+# Run the core, extension and browser suites through scripts/test.sh, which gives each run a
+# disposable home and temporary folder and keeps receipts, instead of leaving the Test step to
+# improvise a bare `swift test`. PackagedAppTests need a built app; docs/macos.md (Tests) lists
+# that step with the rest of the local checks.
+commands:
+  test: 'scripts/test.sh --package-path Packages/LoonCore && scripts/test.sh --package-path Packages/LoonExtensions && scripts/test.sh --package-path macOS --skip PackagedAppTests'

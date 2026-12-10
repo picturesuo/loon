@@ -1,0 +1,93 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # One job per package so the suites run side by side on separate runners.
+  # scripts/test.sh gives each run a disposable home and temporary folder.
+  packages:
+    name: ${{ matrix.package }}
+    runs-on: macos-26
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [Packages/LoonCore, Packages/LoonRuntime, Packages/LoonExtensions]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select the newest Xcode
+        # The sources need a newer Swift than the runner's default Xcode compiles them with.
+        run: |
+          newest="$(ls -d /Applications/Xcode_*.app | sort -V | tail -n 1)"
+          echo "DEVELOPER_DIR=$newest/Contents/Developer" >> "$GITHUB_ENV"
+          DEVELOPER_DIR="$newest/Contents/Developer" xcrun swift --version
+      - name: Test
+        run: scripts/test.sh --package-path ${{ matrix.package }}
+
+  # PackagedAppTests run the built app and add real download quarantine records, so they stay out
+  # of this job. The tests skipped below need a real display or timing the hosted runner lacks: its
+  # small virtual display clamps windows to 760 points wide, so the pane, split-view and empty-pane
+  # checks, which grow a 760-point window, cannot fit; they stay in the local run. Everything else
+  # in the package runs here.
+  app:
+    name: macOS app tests
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select the newest Xcode
+        # The sources need a newer Swift than the runner's default Xcode compiles them with.
+        run: |
+          newest="$(ls -d /Applications/Xcode_*.app | sort -V | tail -n 1)"
+          echo "DEVELOPER_DIR=$newest/Contents/Developer" >> "$GITHUB_ENV"
+          DEVELOPER_DIR="$newest/Contents/Developer" xcrun swift --version
+      - name: Restore the Chromium Embedded Framework
+        # scripts/fetch-cef.sh downloads the pinned CEF and builds its wrapper library once into this cache.
+        uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/loon-build/cef
+          key: cef-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/fetch-cef.sh') }}
+      - name: Test
+        run: >
+          scripts/test.sh --package-path macOS
+          --skip PackagedAppTests
+          --skip PaneControlsTests/testImpossibleFitIsRefusedAndCancellationRestoresTheWindow
+          --skip SplitFirstPaneTests/testTheEmptyPanesCloseButtonRestoresTheWindowItGrewAndTheSplitsShares
+          --skip SplitFirstPaneTests/testANarrowThirdPaneKeepsItsLauncherInside
+          --skip SplitFirstPaneTests/testGrowthForTheEmptyPaneIsTakenBackAfterARefitAndWhenTheWindowCloses
+          --skip SplitFirstPaneTests/testAWindowOpenedWhileThePaneWaitsDoesNotTakeTheWaitingWindowsFrameName
+          --skip SplitFirstPaneTests/testLostRoomTakesBackTheWindowsGrowthAndGivesThePageTheLaunchersKeyboard
+          --skip SplitFirstPaneTests/testLostRoomLeavesTheKeyboardWithAControlFocusedWhileThePaneWaited
+          --skip SplitFirstPaneTests/testGrowthAPaneMadeBeforeAZoomIsTakenBackWithGrowthTheZoomsReturnGaveIt
+          --skip SplitViewTests/testANarrowWindowShowsTheFocusedPageAloneAndSaysWhy
+          --skip PageLifecycleShellTests/testTheShellFollowsTheCoreThroughRandomSteps
+          --skip ProfileDeletionTests/testQuitRightAfterDeletingAProfileFinishesOnTheNextLaunch
+
+  build:
+    name: Release build
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select the newest Xcode
+        # The sources need a newer Swift than the runner's default Xcode compiles them with.
+        run: |
+          newest="$(ls -d /Applications/Xcode_*.app | sort -V | tail -n 1)"
+          echo "DEVELOPER_DIR=$newest/Contents/Developer" >> "$GITHUB_ENV"
+          DEVELOPER_DIR="$newest/Contents/Developer" xcrun swift --version
+      - name: Restore the Chromium Embedded Framework
+        # scripts/fetch-cef.sh downloads the pinned CEF and builds its wrapper library once into this cache.
+        uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/loon-build/cef
+          key: cef-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/fetch-cef.sh') }}
+      - name: Build Loon.app
+        run: scripts/build-macos.sh --output "$RUNNER_TEMP/loon-app"

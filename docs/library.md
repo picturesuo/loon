@@ -1,0 +1,125 @@
+# Library
+
+The Library is the sidebar widened over the page into a 420 pt panel. A switch at its top, beside the
+window's buttons, has two halves: **Files**, this session's downloads, page captures and screenshots in
+one grid (see [File Library](macos.md) in the macOS notes), and **Archived tabs**, the tabs the window's
+profile has archived, with their count. **Back** sits at the panel's foot under either half.
+
+**History > Show Library** (⇧⌘L) and the launcher's **Library** open it on Archived tabs with its
+search field holding the keyboard. When the Library is already open on the files, they move it to
+Archived tabs. From a web app's own window, which has no sidebar, they open the Library in a browser
+window of the app's profile: one already showing that profile, or a new one on its last space. The File
+Library button and ⌥⌘L open it on Files.
+
+Archived tabs is a view over the same LoonCore archive the rest of Loon uses. It keeps no database,
+index or copy of its own: every change shows in it at once.
+
+## What it shows
+
+One profile: the profile of the window it is in. Each window lists only its own profile's archived
+tabs, and there is no profile picker.
+
+Under the switch, whose chosen half names the view, are a search field and the tabs under day headings, **Today**,
+**Yesterday** and then the date, newest first. Each row is 36 pt high: the site's icon at 16 pt, or its
+letter when Loon no longer keeps the icon (it drops a site's icon once no open or kept tab uses it,
+so most archived tabs show their letter), the tab's title, then the site and the space it was closed
+in, or "Space deleted" once that space is gone. A tab without a title is named by its site. Only the
+selected row shows **Restore**. Kept tabs, favorites and folders are not listed here; they stay in
+the sidebar and the launcher.
+
+The search filters as you type, ignoring case and accents. Every word must appear in the title, the
+address or the space the tab was closed in. With no matches the list says so ("No matching tabs");
+with nothing archived it explains how tabs get there ("No archived tabs").
+
+## Restoring
+
+Return, a double-click or **Restore** restores the tab with one core command, so its archive entry
+leaves the archive in the same transaction. The tab comes back at the top of its original space's
+tabs, and the window switches to that space and selects it. If that space was deleted, the tab comes
+back at the top of the space the window shows, and the sidebar says so. A tab is never restored into
+another profile. After a restore the Library returns to the tabs.
+
+Restoring looks the tab up again when it runs. If it was deleted, restored elsewhere or belongs to
+another profile after the list was drawn, nothing changes: the view says the tab is no longer in
+this profile's archive and lists the archive again.
+
+## Keyboard
+
+- The arrows move the selection from the search field or the list, past the day headings.
+- Return restores the selected tab from either.
+- Escape in the search field clears it first, then returns to the tabs; in the list it returns at once.
+- ⌘F moves to the search field.
+- Each opening starts at the newest tab with the first day's heading in view.
+- Tab goes round the switch's two halves, the search field, the list and Back; Space on a half chooses it.
+  Choosing Files while the search or list has the keyboard hands it to the switch.
+
+## Closing tabs
+
+Closing a kept tab unloads it and keeps its row (back on its home page; see Kept in
+[macos.md](macos.md)), and closing a temporary tab archives it.
+
+## Hidden checks
+
+Hidden test runs and `--background-check` open the Library but never show or focus a window. A
+background check's receipt has a `library` entry listing what Archived tabs shows for the selected
+profile, day by day, and `--library-screenshot OUT.png` renders the window offscreen with the Library
+open on Archived tabs, as `--screenshot` renders the window (see
+[Hidden background check](macos.md#hidden-background-check)).
+
+```sh
+scripts/background-check.sh macOS/.build/app/Loon.app out/receipt.json -- \
+  --library-screenshot out/library.png
+```
+
+`ArchivedTabsTests` drive the real window, menu item, launcher, search field, list and buttons hidden:
+the ways in, the switch, day groups and rows, search, keyboard paths, restoring and its restart
+durability, the deleted-space fallback, profile separation and stale rows. `ScreenGalleryTests`'
+`14-library` sheet draws it with 0, 5 and 500 archived tabs, and Files beside five, in Light and Dark, and
+`FlowBenchmarkTests`' `archived_tabs` flow times opening and listing 500.
+
+## History
+
+**History > Show History** (⌘Y), as in Arc, opens the History window on the profile of the window it was
+chosen from, with its search field holding the keyboard. One History window serves every window; choosing it
+from a window of another profile moves it to that profile, and its title names the profile when there is more
+than one. A web app's window opens it on the app's profile.
+
+It lists the pages the profile visited, newest first, under the same day headings as Archived tabs. Each row
+shows the site's icon (or its letter), the page's title (its address when it has none), and the site with the
+time of the visit. The search filters as you type: every word must appear in the title or the address,
+ignoring case and accents. With no matches the list says "No matching pages"; with nothing recorded, "No
+history". A list longer than 1,000 visits reads the next 1,000 as you scroll near its end.
+
+- The arrows move the selection from the search field, past the day headings.
+- Return (from the search or the list) or a double-click opens the selected page as a new tab in a browser
+  window of the profile (one already showing it, else a new one on its last space), which comes to the front.
+- Delete removes the selected visit from the library and selects the next.
+- Escape clears the search first, then closes the window.
+- **Clear History…**, a button in the window and an item in the History menu, asks which visits to remove:
+  the last hour, today, today and yesterday, or all history. Days start at midnight in the Mac's time zone.
+  All history also clears the profile's site suggestions, as **History > Clear Site Suggestions** does. Every
+  range removes this profile's visits only.
+
+What is recorded: each page that commits in the main frame of a tab or a web app's window, if it is an `http`
+or `https` page, with its address (without any user name or password), its title (which follows the page's
+title as it changes) and the time. Loading the same address again within 30 minutes moves that visit to the
+latest load instead of adding another. Changes of address inside a page (as single-page apps make) are not new
+visits. Each profile keeps its own history, and deleting a profile deletes its history. The copies of the
+library Loon keeps in its `Backups` folder leave out History, so a cleared visit is not kept there either
+(see Copies of the library in [Using Loon](macos.md#using-loon)).
+
+Visits are kept for 90 days, as Chromium (and so Arc) keeps them; older ones are removed each time Loon opens
+the library. History is kept in a table of its own in the library, added by this version of the library
+format, so an earlier Loon refuses a library this one has upgraded as too new. A library from the version
+before that cannot be written opens without history: nothing is recorded or listed until Loon can write it.
+The window searches on a connection of its own, off the main thread, and keeps only the rows on show in
+memory.
+
+Not yet: history in the launcher and the address field's suggestions, and Arc's own history in the Arc
+import.
+
+`HistoryWindowTests` drive the real menu item, search field, list and Clear History… choice hidden:
+⌘Y and its rows, recording from tabs and web app windows, search, Return, double-click, Delete and its
+restart durability, the Clear History… ranges with site suggestions cleared only by all, and profile separation. `HistoryTests` in
+LoonCore check recording, the 30-minute rule, pruning, each range, profiles, the library version and a
+50,000-visit timing.

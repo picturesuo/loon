@@ -1,0 +1,1102 @@
+// SPDX-License-Identifier: MPL-2.0
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+import AppKit
+import LoonCore
+import LoonExtensions
+import LoonRuntime
+import WebKit
+
+/// What a tab asks of the window that currently shows it.
+@MainActor
+protocol TabHost: AnyObject {
+    func tabDidChange(_ tab: BrowserTab)
+    /// The tab just created its page view; register a WebKit page with the profile's extensions.
+    func tabDidCreateWebView(_ tab: BrowserTab)
+    /// A page called `window.open` (or a link targeted a new window) during a user gesture. Returns the popup's
+    /// tab, made with `source`, or nil to refuse it.
+    func tab(_ tab: BrowserTab, openPopup source: BrowserTab.PopupSource, requestedURL: URL?) -> BrowserTab?
+    /// Command-click or middle-click on a link.
+    func tab(_ tab: BrowserTab, openInNewTab url: URL, activate: Bool)
+    /// Option-Command-click on a link.
+    func tab(_ tab: BrowserTab, openInLittleWindow url: URL)
+    /// Option-click on a link: a browser window opens it in a split beside the page.
+    func tab(_ tab: BrowserTab, openInSplit url: URL)
+    /// A script-opened page called `window.close()`.
+    func tabRequestsClose(_ tab: BrowserTab)
+    func tab(_ tab: BrowserTab, runOpenPanel options: OpenPanelOptions,
+             completion: @escaping @MainActor ([URL]?) -> Void)
+    /// The tab's own first navigation became a download, so it never showed a page.
+    func tabDidBecomeDownloadOnly(_ tab: BrowserTab)
+    /// A link was clicked in the page (`shift` held): true when the host showed it in a Peek instead.
+    func tab(_ tab: BrowserTab, peeks url: URL, shift: Bool) -> Bool
+}
+
+extension TabHost {
+    func tabDidBecomeDownloadOnly(_ tab: BrowserTab) {}
+    func tab(_ tab: BrowserTab, peeks url: URL, shift: Bool) -> Bool { false }
+    /// A window without split views opens the link as a new tab.
+    func tab(_ tab: BrowserTab, openInSplit url: URL) { self.tab(tab, openInNewTab: url, activate: true) }
+}
+
+/// The live page of one core node (a tab or web app). Its page view, a `WKWebView` or a Chromium page as its
+/// profile's engine says, is created on first use and kept alive while the node is loaded (switching tabs or
+/// moving the node within its profile never reloads), then torn down when the node closes, unloads or changes
+/// profile. Both engines' callbacks reach the same page lifecycle as events.
+@MainActor
+public final class BrowserTab: NSObject {
+    public enum PageError: Equatable {
+        case navigationFailed(url: URL?, code: Int, domain: String, description: String)
+    }
+
+    /// Runtime identity of this live page. Not persisted; a node that reloads gets a new one.
+    public let id = UUID()
+    /// The persisted node this page shows. It changes only when the page moves to a new node with its web view
+    /// (BrowserApplication.moveLiveTab).
+    public internal(set) var nodeID: NodeID
+    public let context: BrowserContext
+    weak var host: TabHost?
+    /// The identity extensions see for this page, created with the web view and kept across
+    /// same-profile moves between spaces, folders and windows.
+    public private(set) var extensionTab: ExtensionTab?
+    /// For a web app: the host its window stays on. Clicked links elsewhere open as browser tabs.
+    var navigationScope: String?
+    /// For a web app: its name, shown while no page has given a title, so a web app whose page is
+    /// blank (its address became a download) reads as itself rather than as a new tab.
+    var appName: String?
+
+    /// The page's view when its profile runs on WebKit.
+    public private(set) var webView: WKWebView?
+    /// The page's view when its profile runs on Chromium.
+    private(set) var chromiumView: ChromiumPageView?
+    /// The page's view, whichever engine draws it.
+    var pageView: (any PageView)? { (webView as? PageWebView) ?? chromiumView }
+    /// The page's back and forward history, oldest first, the current page included; empty without a page.
+    var historyItems: [(url: URL, title: String?)] {
+        if let list = webView?.backForwardList {
+            return (list.backList + [list.currentItem].compactMap { $0 } + list.forwardList).map { ($0.url, $0.title) }
+        }
+        return chromiumView?.browser?.historyEntries.compactMap { entry in URL(string: entry.url).map { ($0, entry.title) } } ?? []
+    }
+
+    /// Whether the page view exists.
+    var hasPageView: Bool { webView != nil || chromiumView != nil }
+    var engine: BrowserEngine { context.profile.engine }
+    /// The page's lifecycle, the one owner of what the page shows (docs/state-machines.md, machine 1).
+    /// Every field below that describes the page is read from it; WebKit's callbacks reach it as events.
+    private(set) var page: PageState = PageLifecycle.initial
+
+    /// The committed page's title; before the first commit, the node's title (no view yet) or the title
+    /// WebKit reports for the page loading.
+    public var title: String { page.committed?.title ?? (hasPageView ? webTitle : initialTitle) }
+    /// The committed page's URL; before the first commit, the target being loaded.
+    public var url: URL? { page.committed?.url ?? page.current?.target }
+    public var isLoading: Bool { PageLifecycle.isLoading(page) }
+    public var estimatedProgress: Double { page.progress }
+    public var hasOnlySecureContent: Bool { page.committed?.hasOnlySecureContent ?? false }
+    public internal(set) var webCanGoBack = false
+    public internal(set) var webCanGoForward = false
+    /// A failed main-frame load shown by the shell over the last committed page.
+    public var pageError: PageError? {
+        guard case .failed(let url, let failure) = page.overlay else { return nil }
+        return .navigationFailed(url: url, code: failure.code, domain: failure.domain, description: failure.description)
+    }
+    /// The tab's web content process exited; the page needs a reload.
+    public var isCrashed: Bool { if case .crashed = page.overlay { true } else { false } }
+    /// Questions from this page waiting for an answer, oldest first.
+    public private(set) var prompts: [PagePrompt] = []
+    /// Pending URL for a tab whose web view has not been created yet.
+    public var pendingURL: URL? { if case .noView(let pending, _) = page.lifecycle { pending } else { nil } }
+    public var isClosed: Bool { page.lifecycle == .closed }
+    /// Count of committed main-frame navigations, useful for "did this reload?" checks.
+    public var committedNavigationCount: Int { page.commitCount }
+    /// The URL of the document on screen, as of its last commit (or a same-document change of it).
+    var committedURL: URL? { page.committed?.url }
+    /// The site a row's icon stands for: where the page is going while a navigation is under way, so a
+    /// saved icon shows from the start of the load, else the committed page.
+    var iconURL: URL? { page.current?.target ?? url }
+
+    /// The title before a web view exists: the node's, or the host of a blocked address.
+    private var initialTitle = ""
+    /// The title WebKit reports, shown only before the first commit.
+    var webTitle = ""
+    /// One token per `WKNavigation`, compared by identity; WebKit owns the objects, so keys are weak.
+    private let tokens = NSMapTable<WKNavigation, TokenBox>(keyOptions: [.weakMemory, .objectPointerPersonality],
+                                                            valueOptions: .strongMemory)
+    var lastToken: UInt64 = 0
+    /// The address a person typed (or completed) that this tab is about to load: its load's navigation
+    /// counts as typed in the profile's site memory (`TokenBox.typed`).
+    var typedTarget: URL?
+    /// Chromium only: the shell's navigation waiting for Chromium to start it, and whether it is a typed address.
+    var chromiumIssued: (typed: Bool, target: URL?)?
+    /// Chromium only: the main-frame navigation under way, and whether its commit counts as typed.
+    var chromiumNavigation: (token: NavigationToken, typed: Bool)?
+    /// Events raised while another is being reduced or its effects run (W8), delivered in order after it.
+    private var pending: [PageEvent] = []
+    private var isDraining = false
+    private var needsNotify = false
+    /// The committed document that last finished loading, for a background check to tell a settled page.
+    var finishedDocument: Int?
+    var iconAttemptedForDocument: Int?
+    /// The page's own navigation became a download (T39): settle the tab once WebKit hands it over.
+    var settlesWhenDownloadArrives = false
+    /// A key reached the page since its document committed. Its typed text is in no saved state, so the page
+    /// must not sleep.
+    var hasKeyInputSinceCommit = false
+    /// A document of the page received text input since the main document committed, by key or not (`PageSleep`).
+    var hasTextInputSinceCommit = false
+    /// What each frame of the page running `PageMedia.script` last reported, by the frame's own identifier.
+    fileprivate var mediaFrames: [String: MediaFrame] = [:]
+    /// The site the page is muted on (its host), while it is muted; in memory only.
+    private(set) var mutedSite: String?
+    /// WebKit's last answer to `MediaWatch`: media of some kind plays.
+    fileprivate(set) var webKitPlaying = false
+    /// This document made sound no media element explains, which a mute cannot reach (Web Audio).
+    fileprivate(set) var makesUnmutableSound = false
+    /// When the page last started making sound: the strip shows the page that started most recently.
+    fileprivate(set) var soundStarted: Date?
+    fileprivate var wasPlayingSound = false
+    fileprivate struct MediaShown: Equatable { var sound = false, muted = false, resumable = false, unmutable = false }
+    fileprivate var lastMediaShown = MediaShown()
+    /// Test seam: the camera and microphone states, since WebKit holds capture requests in hidden windows.
+    var captureStateOverride: (camera: WKMediaCaptureState, microphone: WKMediaCaptureState)? {
+        didSet { notify() }
+    }
+    /// Downloads this page started that may still be running.
+    var startedDownloads: [DownloadCenter.Item] = []
+    private final class TokenBox {
+        let token: NavigationToken
+        /// Issued for a typed address: only this navigation's own commit counts as typed, whatever other
+        /// navigations start or commit meanwhile (W19). Redirects keep the navigation, and so the mark.
+        var typed = false
+        init(_ token: NavigationToken) { self.token = token }
+    }
+
+    private var observations: [NSKeyValueObservation] = []
+    /// Where a page-opened window's view comes from: the opener's engine made it, and the tab only takes it.
+    enum PopupSource {
+        /// WebKit requires the returned view to use exactly this configuration, which keeps the popup in the
+        /// opener's profile and process group.
+        case webkit(WKWebViewConfiguration)
+        /// Chromium creates the page in the view the tab hands back, in the opener's profile.
+        case chromium
+    }
+    private let popup: PopupSource?
+    /// This page's share of the ad and tracker blocker, created with a WebKit page's view. Chromium pages have
+    /// no blocker yet.
+    private(set) var contentRules: ContentBlocking.Page?
+    /// Saved navigation state to restore when the web view is created.
+    private var pendingSessionState: Data?
+    /// Set for a kept tab closed away from its home page: the restored history keeps the page it was left on,
+    /// and the pending address (its home page) loads over it, so that page is one Back away.
+    var loadsPendingOverRestoredHistory = false
+    /// The "PageLoad" interval of the main-frame navigation under way, for measurement only.
+    private var pageLoadInterval: FlowTrace.Interval?
+    /// The navigation that interval measures: a superseded one's late callback must not end it.
+    private var pageLoadNavigation: WKNavigation?
+
+    /// - Parameter sessionState: WebKit interaction state saved for this node, restored
+    ///   (with its back/forward list) instead of a fresh load of `url`.
+    init(nodeID: NodeID, context: BrowserContext, url: URL? = nil, title: String = "", sessionState: Data? = nil) {
+        self.nodeID = nodeID
+        self.context = context
+        self.popup = nil
+        super.init()
+        guard let url, !Self.isBlankURL(url) else { return }
+        if let message = Self.blockedPortMessage(for: url) {
+            initialTitle = url.host() ?? ""
+            send(.navigateBlocked(url, Self.blockedFailure(url, message)))
+        } else {
+            page = PageLifecycle.unloaded(pending: url, restoresSession: sessionState != nil)
+            initialTitle = title.isEmpty ? (url.host() ?? url.absoluteString) : title
+            pendingSessionState = sessionState
+        }
+    }
+
+    /// A tab for a page-opened window, whose view the opener's engine fills.
+    init(nodeID: NodeID, context: BrowserContext, popup: PopupSource) {
+        self.nodeID = nodeID
+        self.context = context
+        self.popup = popup
+        super.init()
+    }
+
+    static func isBlankURL(_ url: URL?) -> Bool { url == nil || url?.absoluteString == "about:blank" }
+    static let blank = URL(string: "about:blank")!
+
+    /// WebKit's opaque saved navigation state for this page, if it has one to save. It embeds
+    /// every history URL, so a history that includes userinfo is not saved at all, and a page
+    /// that never committed (a navigation that became a download) has none to save.
+    var sessionStateData: Data? {
+        // Chromium's saved navigation state cannot be handed back to it, so a Chromium page keeps none: it comes
+        // back at its node's address, without its history.
+        guard engine == .webkit, !historyHoldsUserInfo, webView?.backForwardList.currentItem != nil else { return nil }
+        return webView?.interactionState as? Data
+    }
+
+    /// Whether the current page or any back/forward entry has a `user:password@` URL.
+    var historyHoldsUserInfo: Bool {
+        if let browser = chromiumView?.browser {
+            return browser.url.flatMap(URL.init(string:))?.hasUserInfo == true || browser.historyHoldsUserInfo
+        }
+        guard let webView else { return false }
+        let list = webView.backForwardList
+        let entries = list.backList + [list.currentItem].compactMap { $0 } + list.forwardList
+        return webView.url?.hasUserInfo == true
+            || entries.contains { $0.url.hasUserInfo || $0.initialURL.hasUserInfo }
+    }
+
+    /// Whether a download this page started is still running.
+    var hasDownloadInProgress: Bool { startedDownloads.contains { $0.state == .inProgress } }
+
+    /// Whether this tab has ever shown a page, in this session or from restored history.
+    var hasShownPage: Bool {
+        committedNavigationCount > 0 || webView?.backForwardList.currentItem != nil
+    }
+
+    public var displayTitle: String {
+        if !title.isEmpty { return title }
+        if let url = url ?? pendingURL, url.absoluteString != "about:blank" {
+            return url.host() ?? url.absoluteString
+        }
+        if let appName, !appName.isEmpty { return appName }
+        return "New Tab"
+    }
+
+    public var canGoBack: Bool { pageError != nil || webCanGoBack }
+    public var canGoForward: Bool { pageError == nil && webCanGoForward }
+    /// A tab with nothing loaded yet shows the start view.
+    public var isBlank: Bool { !hasPageView && pendingURL == nil }
+    /// This web app's own address gave a download, so it has no page to show; it shows the start
+    /// view, saying so, until it loads something again.
+    var hasNoPage: Bool { page.overlay == .noPage }
+
+    public var addressDisplay: AddressDisplay {
+        let url = PageLifecycle.addressURL(page)
+        if case .failed = page.overlay, let url {
+            var display = AddressDisplay.make(url: url, hasOnlySecureContent: false)
+            if ![.local, .loopback].contains(display.security) { display.security = .notSecure }
+            return display
+        }
+        return AddressDisplay.make(url: url, hasOnlySecureContent: hasOnlySecureContent)
+    }
+
+    /// Creates the page view on first use: an unloaded tab starts its pending load or restore, a popup or
+    /// an extension's blank page goes live with nothing loading. Nil for a closed tab, and for a Chromium page
+    /// whose engine could not start (`chromiumError` says why).
+    @discardableResult
+    func ensurePage(initialZoomFor popupURL: URL? = nil) -> (any PageView)? {
+        if let pageView { return pageView }
+        if case .noView(let pending?, _) = page.lifecycle {
+            send(.show(rememberedZoom: rememberedZoom(for: pending)))
+        } else {
+            send(.attachView(rememberedZoom: rememberedZoom(for: popupURL)))
+        }
+        assert(hasPageView || isClosed || isDraining || chromiumError != nil, "a live tab has a page view")
+        return pageView
+    }
+
+    /// The WebKit view, created on first use as `ensurePage` does; nil for a Chromium page.
+    @discardableResult
+    func ensureWebView(initialZoomFor popupURL: URL? = nil) -> WKWebView? {
+        ensurePage(initialZoomFor: popupURL) as? WKWebView
+    }
+
+    /// Why this Chromium page has no view: its engine did not start.
+    private(set) var chromiumError: String?
+
+    private func makePageView() {
+        guard engine == .chromium else { return makeWebView() }
+        let view: ChromiumPageView?
+        if case .chromium = popup {
+            view = ChromiumPageView(popupTab: self)
+        } else {
+            view = ChromiumPageView(tab: self)
+        }
+        guard let view else {
+            chromiumError = ChromiumEngine.startError ?? "Chromium did not start."
+            return
+        }
+        chromiumView = view
+        host?.tabDidCreateWebView(self)
+    }
+
+    private func makeWebView() {
+        let configuration: WKWebViewConfiguration
+        if case .webkit(let popupConfiguration) = popup {
+            configuration = popupConfiguration
+            // WebKit hands a popup its opener's configuration, controller included; the popup's site is its own.
+            configuration.userContentController = context.profile.makeUserContentController()
+        } else {
+            configuration = context.profile.makeConfiguration()
+        }
+        contentRules = context.contentBlocking?.page(configuration.userContentController, in: context.profile.id,
+                                                     allows: context.adsAllowed)
+        contentRules?.show(page.current?.target)
+        let webViewCreate = FlowTrace.begin("WebViewCreate")
+        defer { FlowTrace.end(webViewCreate) }
+        let webView = PageWebView(frame: .zero, configuration: configuration)
+        webView.onKeyInput = { [weak self] in self?.hasKeyInputSinceCommit = true }
+        webView.onTextInput = { [weak self] in self?.hasTextInputSinceCommit = true }
+        webView.onMediaMessage = { [weak self, weak webView] frame, body, info in
+            guard let self, let webView, webView === self.webView else { return nil }
+            return self.mediaMessage(from: frame, body, info)
+        }
+        webView.navigationDelegate = self
+        webView.uiDelegate = self
+        webView.allowsBackForwardNavigationGestures = true
+        webView.allowsMagnification = true
+        webView.isInspectable = true
+        self.webView = webView
+        observe(webView)
+        if configuration.webExtensionController != nil {
+            extensionTab = ExtensionTab(webView: webView)
+        }
+        host?.tabDidCreateWebView(self)
+    }
+
+    private func observe(_ webView: WKWebView) {
+        func watch<Value>(_ keyPath: KeyPath<WKWebView, Value>,
+                          _ event: @escaping @MainActor (BrowserTab, WKWebView) -> Void) -> NSKeyValueObservation {
+            webView.observe(keyPath, options: []) { [weak self] observed, _ in
+                MainActor.assumeIsolated {
+                    guard let self, observed === self.webView else { return }
+                    event(self, observed)
+                }
+            }
+        }
+        observations = [
+            watch(\.title) { tab, webView in
+                tab.webTitle = webView.title ?? ""
+                tab.send(.titleChanged(webView.title ?? "", loading: webView.isLoading))
+            },
+            watch(\.url) { tab, webView in tab.send(.urlChanged(webView.url, loading: webView.isLoading)) },
+            watch(\.isLoading) { tab, webView in tab.send(.loadingChanged(webView.isLoading)) },
+            watch(\.estimatedProgress) { tab, webView in tab.send(.progressChanged(webView.estimatedProgress)) },
+            watch(\.hasOnlySecureContent) { tab, webView in tab.send(.secureContentChanged(webView.hasOnlySecureContent)) },
+            watch(\.canGoBack) { tab, webView in tab.webCanGoBack = webView.canGoBack; tab.redrawSoon() },
+            watch(\.canGoForward) { tab, webView in tab.webCanGoForward = webView.canGoForward; tab.redrawSoon() },
+            watch(\.cameraCaptureState) { tab, _ in tab.redrawSoon() },
+            watch(\.microphoneCaptureState) { tab, _ in tab.redrawSoon() },
+        ]
+    }
+
+    /// Whether `host` is `scope` or one of its subdomains, ignoring a leading "www.".
+    static func host(_ host: String?, isWithin scope: String) -> Bool {
+        func bare(_ text: String) -> String {
+            let lower = text.lowercased()
+            return lower.hasPrefix("www.") ? String(lower.dropFirst(4)) : lower
+        }
+        guard let host else { return false }
+        let h = bare(host), s = bare(scope)
+        return h == s || h.hasSuffix("." + s)
+    }
+
+    func notify() {
+        guard !isClosed else { return }
+        host?.tabDidChange(self)
+    }
+
+    func redrawSoon() { if isDraining { needsNotify = true } else { notify() } }
+
+    // MARK: The page lifecycle
+
+    /// The page shows the document it last committed, finished or still loading its subresources, with no
+    /// other navigation under way and no error or crash: the only state in which it may look for its icon,
+    /// and the one whose return starts a look again. The look itself waits for the document's head.
+    var showsCommittedDocument: Bool {
+        !isClosed && !isCrashed && pageError == nil && committedNavigationCount > 0
+            && (page.current == nil || page.current?.phase == .committed)
+    }
+
+    /// Reduces one event, runs its effects in order, then every event they raised, then tells the host
+    /// once. An event raised meanwhile (a KVO change inside `load()`, a callback inside `stopLoading()`)
+    /// waits its turn, except a shell call's own navigation, which the core learns first (`issue`).
+    func send(_ event: PageEvent) {
+        pending.append(event)
+        guard !isDraining else { return }
+        isDraining = true
+        let couldShowIcon = showsCommittedDocument
+        // Each URL is read again at most once per drain: if the core and `urlToReread` ever disagree on
+        // what a same-document change is, the drain still ends.
+        var reread: URL?
+        var rereadTitle: String?
+        while !pending.isEmpty {
+            let event = pending.removeFirst()
+            let (next, effects) = PageLifecycle.reduce(page, event)
+            page = next
+            for effect in effects { run(effect) }
+            if pending.isEmpty, let url = urlToReread(), url != reread {
+                reread = url
+                pending.append(.urlChanged(url, loading: false))
+            } else if pending.isEmpty, let title = titleToReread(), title != rereadTitle {
+                rereadTitle = title
+                pending.append(.titleChanged(title, loading: false))
+            }
+        }
+        isDraining = false
+        // An icon read belongs to the document that named it; a page change can end that document.
+        context.favoriteIcons.stopStaleShellReads()
+        // A commit starts the document's icon look, which reads once the head is parsed rather than waiting
+        // for slow images to finish the page. A navigation stopped before it committed, or Back past one
+        // that failed, shows the earlier document again and starts a look for it the same way.
+        if !couldShowIcon, showsCommittedDocument { context.documentMayShowIcon(self) }
+        if needsNotify {
+            needsNotify = false
+            notify()
+        }
+    }
+
+    /// Once nothing is in flight and the view is idle, the URL it shows if that is not the committed one.
+    /// A navigation WebKit ended without a callback that names it leaves the view on its own document's
+    /// URL: a same-document history step (W18), or a same-document change made while another navigation
+    /// was provisional (T45 ignored it then). Read again now, it is taken as the same-document change it is.
+    private func urlToReread() -> URL? {
+        guard page.lifecycle == .live, page.current == nil, page.overlay == .none, let committed = page.committed,
+              hasPageView, !engineIsLoading, let url = engineURL, url != committed.url, url != page.announced
+        else { return nil }
+        return url
+    }
+
+    /// As `urlToReread`, for the title: a change the committed document made while another navigation
+    /// was provisional (T42 ignored it then) is taken once that navigation ends without committing.
+    private func titleToReread() -> String? {
+        guard page.lifecycle == .live, page.current == nil, page.overlay == .none, let committed = page.committed,
+              hasPageView, !engineIsLoading, engineURL == committed.url, let title = engineTitle,
+              !title.isEmpty, title != committed.title
+        else { return nil }
+        return title
+    }
+
+    private func run(_ effect: PageEffect) {
+        switch effect {
+        case .createWebView(let initialZoom):
+            makePageView()
+            if let initialZoom { setEngineZoom(initialZoom) }
+        case .load(let url):
+            if let message = Self.blockedPortMessage(for: url) {
+                pending.insert(.navigateBlocked(url, Self.blockedFailure(url, message)), at: 0)
+            } else {
+                issue(.load(url), typedURL: url)
+            }
+        case .restoreSession:
+            if let data = pendingSessionState, let webView {
+                pendingSessionState = nil
+                webView.interactionState = data
+            }
+            // The restored history's current entry is already loading; a load issued now replaces it before it
+            // commits, so only the home page is added to the history.
+            let restoredElsewhere = loadsPendingOverRestoredHistory && engineURL != page.current?.target
+            loadsPendingOverRestoredHistory = false
+            if engineURL == nil || restoredElsewhere, let target = page.current?.target {
+                issue(.load(target), typedURL: target)
+            } else {
+                pending.insert(.issued(nil), at: 0)
+            }
+        case .reload: issue(.reload)
+        case .goBack: issue(.goBack)
+        case .goForward: issue(.goForward)
+        case .stopLoading:
+            webView?.stopLoading()
+            chromiumView?.browser?.stopLoading()
+        case .setZoom(let zoom): setEngineZoom(zoom)
+        case .rememberZoom(let site, let zoom): context.rememberZoom(site, zoom, self)
+        case .record(let url, let title):
+            context.record(self, url, title)
+            context.retitleHistory(url, title)
+        case .scheduleSessionSave:
+            break  // the .redraw that follows tells the host, which saves a settled page soon
+        case .dismissPrompts: dismissPrompts()
+        case .settleDownloadOnly:
+            // WebKit hands the download over only after the policy answer; the tab may close once it has.
+            settlesWhenDownloadArrives = true
+        case .releaseWebView:
+            observations.removeAll()
+            webView?.navigationDelegate = nil
+            webView?.uiDelegate = nil
+            webView?.removeFromSuperview()
+            webView = nil
+            contentRules = nil
+            chromiumView?.close()
+            chromiumView = nil
+            chromiumIssued = nil
+            chromiumNavigation = nil
+            extensionTab = nil
+            host = nil
+            mediaFrames = [:]
+            webKitPlaying = false
+            makesUnmutableSound = false
+        case .redraw: needsNotify = true
+        }
+    }
+
+    /// A navigation the shell starts.
+    enum ShellNavigation { case load(URL), reload, goBack, goForward }
+
+    /// Runs a shell navigation and tells the core its navigation before any event raised inside the
+    /// call. If WebKit is not loading once it returns, nothing started (a same-document step).
+    private func issue(_ call: ShellNavigation, typedURL: URL? = nil) {
+        if let chromiumView {
+            pending.insert(contentsOf: issueOnChromium(chromiumView, call, typedURL: typedURL), at: 0)
+            return
+        }
+        guard let webView else { return }
+        let navigation: WKNavigation? = switch call {
+        case .load(let url): webView.load(URLRequest(url: url))
+        case .reload: webView.reload()
+        case .goBack: webView.goBack()
+        case .goForward: webView.goForward()
+        }
+        let issued = token(for: navigation)
+        if let typedURL, typedURL == typedTarget, let navigation {
+            tokens.object(forKey: navigation)?.typed = true
+            typedTarget = nil
+        }
+        var front: [PageEvent] = [.issued(issued)]
+        if !webView.isLoading { front.append(.loadingChanged(false)) }
+        pending.insert(contentsOf: front, at: 0)
+    }
+
+    func token(for navigation: WKNavigation?) -> NavigationToken? {
+        guard let navigation else { return nil }
+        if let box = tokens.object(forKey: navigation) { return box.token }
+        lastToken += 1
+        let token = NavigationToken(lastToken)
+        tokens.setObject(TokenBox(token), forKey: navigation)
+        return token
+    }
+
+    func rememberedZoom(for url: URL?) -> Double? {
+        PageZoom.site(of: url).flatMap { context.rememberedZoom($0) }
+    }
+
+    static func failure(from error: Error) -> PageFailure {
+        let nsError = error as NSError
+        let kind: PageFailure.Kind =
+            if nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorCancelled { .cancelled }
+            // "Frame load interrupted": the response became a download or a policy cancelled it.
+            else if nsError.domain == "WebKitErrorDomain" && nsError.code == 102 { .interrupted }
+            else if nsError.domain == WKError.errorDomain && nsError.code == WKError.webContentProcessTerminated.rawValue {
+                .processTerminated
+            } else { .other }
+        // Some errors carry only the string form (the key behind the deprecated
+        // NSURLErrorFailingURLStringErrorKey).
+        let url = (nsError.userInfo[NSURLErrorFailingURLErrorKey] as? URL)
+            ?? (nsError.userInfo["NSErrorFailingURLStringKey"] as? String).flatMap(URL.init(string:))
+        return PageFailure(kind: kind, url: url, code: nsError.code, domain: nsError.domain,
+                           description: nsError.localizedDescription)
+    }
+
+    static func blockedFailure(_ url: URL, _ message: String) -> PageFailure {
+        PageFailure(kind: .blocked, url: url, code: NSURLErrorBadURL, domain: NSURLErrorDomain, description: message)
+    }
+
+    // MARK: Commands
+
+    /// Ports the Fetch standard forbids (https://fetch.spec.whatwg.org/#bad-port). WebKit
+    /// silently replaces such loads with a blank page, so the shell says why instead.
+    nonisolated static let badPorts: Set<Int> = [
+        0, 1, 7, 9, 11, 13, 15, 17, 19, 20, 21, 22, 23, 25, 37, 42, 43, 53, 69, 77, 79, 87, 95, 101, 102, 103,
+        104, 109, 110, 111, 113, 115, 117, 119, 123, 135, 137, 139, 143, 161, 179, 389, 427, 465, 512, 513, 514,
+        515, 526, 530, 531, 532, 540, 548, 554, 556, 563, 587, 601, 636, 989, 990, 993, 995, 1719, 1720, 1723,
+        2049, 3659, 4045, 4190, 5060, 5061, 6000, 6566, 6665, 6666, 6667, 6668, 6669, 6679, 6697, 10080,
+    ]
+
+    /// Why `url` cannot load, when its port is one web pages may not use.
+    nonisolated static func blockedPortMessage(for url: URL) -> String? {
+        guard let port = url.port, badPorts.contains(port) else { return nil }
+        return "Port \(port) is blocked for web pages for security reasons."
+    }
+
+    /// Loads `url`; `typed` when a person typed or completed it, so its commit counts as typed.
+    public func load(_ url: URL, typed: Bool = false) {
+        guard !isClosed else { return }
+        typedTarget = typed ? url : nil
+        if let message = Self.blockedPortMessage(for: url) {
+            if !hasPageView { initialTitle = url.host() ?? "" }
+            send(.navigateBlocked(url, Self.blockedFailure(url, message)))
+        } else {
+            send(.navigate(url, rememberedZoom: rememberedZoom(for: url)))
+        }
+    }
+
+    public func goBack() {
+        if case .failed = page.overlay {
+            // Dismissing the error reveals the page that is still committed underneath. Chromium keeps its
+            // own error page in the history instead, so it steps back past it.
+            if let browser = chromiumView?.browser, browser.canGoBack, let committed = page.committed?.url,
+               engineURL != committed {
+                browser.goBack()
+            }
+            send(.goBack(to: page.committed?.url ?? Self.blank))
+            return
+        }
+        if let url = engineBackURL { send(.goBack(to: url)) }
+    }
+
+    public func goForward() {
+        if let url = engineForwardURL { send(.goForward(to: url)) }
+    }
+
+    public func reload() {
+        // Try Again on a blocked address explains it again, without creating a view to load nothing in.
+        if case .failed(let url?, _) = page.overlay, let message = Self.blockedPortMessage(for: url) {
+            send(.navigateBlocked(url, Self.blockedFailure(url, message)))
+            return
+        }
+        send(.reload)
+    }
+
+    public func stopLoading() { send(.stop) }
+
+    /// Shows the page at `zoom`; for a committed web page it is remembered for its site.
+    func setZoom(_ zoom: Double) { send(.zoom(zoom)) }
+
+    /// Shows the zoom another page of this site chose (nil: actual size), without remembering it again.
+    func followSiteZoom(_ zoom: Double?) { send(.siteZoomChanged(zoom)) }
+
+    /// Releases the web view and dismisses every pending page question.
+    func close() {
+        guard !isClosed else { return }
+        endPageLoad(.closed)
+        send(.close)
+    }
+
+    // MARK: Prompts
+
+    func enqueue(_ prompt: PagePrompt) {
+        if context.promptPolicy == .denyAll {
+            prompt.resolve(prompt.safeDefault)
+            return
+        }
+        prompts.append(prompt)
+        notify()
+    }
+
+    /// Answers a prompt shown for this tab.
+    public func answer(_ prompt: PagePrompt, with response: PagePrompt.Response) {
+        prompt.resolve(response)
+        prompts.removeAll { $0 === prompt }
+        notify()
+    }
+
+    private func dismissPrompts() {
+        let pending = prompts
+        prompts.removeAll()
+        // Not the person's answer, so a permission is refused without remembering a denial (D05).
+        for prompt in pending { prompt.resolve(.dismissed) }
+    }
+
+    var topOrigin: SiteOrigin? { SiteOrigin(url: engineURL) }
+}
+
+// MARK: - Sound and video
+
+extension BrowserTab {
+    /// One frame `PageMedia.script` runs in: where to send commands, and what it last reported.
+    struct MediaFrame {
+        var info: WKFrameInfo
+        var report = PageMedia.Report()
+    }
+
+    /// Whether the page is muted. Loon mutes the page's audio and video elements; sound made through Web Audio keeps
+    /// playing (`makesUnmutableSound`).
+    var isMuted: Bool { mutedSite != nil }
+
+    /// A media element of the page is playing, with sound or without.
+    var mediaElementsPlaying: Bool { mediaFrames.values.contains { $0.report.playing } }
+
+    /// The page makes sound: an element plays with its sound on, or muted by Loon, or WebKit says media plays while no
+    /// element does, which is sound from Web Audio or a player the page's script world cannot see.
+    var playsSound: Bool {
+        mediaFrames.values.contains { $0.report.audible } || (webKitPlaying && !mediaElementsPlaying)
+    }
+
+    /// Loon paused elements of the page that Play can start again.
+    var canResumeMedia: Bool { mediaFrames.values.contains { $0.report.resumable } }
+
+    var cameraCaptureState: WKMediaCaptureState { captureStateOverride?.camera ?? webView?.cameraCaptureState ?? .none }
+    var microphoneCaptureState: WKMediaCaptureState {
+        captureStateOverride?.microphone ?? webView?.microphoneCaptureState ?? .none
+    }
+
+    /// Mutes or unmutes the page. A mute lasts through the page's navigations within its site, ends on a page of another
+    /// site, and is kept in memory only.
+    func setMuted(_ muted: Bool) {
+        guard muted != isMuted else { return }
+        mutedSite = muted ? (committedURL?.host() ?? webView?.url?.host() ?? "") : nil
+        sendMedia(muted ? "mute" : "unmute")
+        mediaChanged()
+    }
+
+    /// Pauses every element that plays, which Play starts again, and asks WebKit to pause the rest, Web Audio included.
+    func pauseMedia() {
+        sendMedia("pause")
+        webView?.pauseAllMediaPlayback(completionHandler: nil)
+        webKitPlaying = false
+        mediaChanged()
+    }
+
+    /// Plays again what `pauseMedia` paused.
+    func resumeMedia() { sendMedia("play") }
+
+    private func sendMedia(_ command: String) {
+        guard let webView else { return }
+        for frame in mediaFrames.values {
+            webView.callAsyncJavaScript("return window.__loonMedia && window.__loonMedia(command)", arguments: ["command": command],
+                                        in: frame.info, in: PageMedia.world, completionHandler: nil)
+        }
+    }
+
+    /// A new main document: its frames greet again. A mute ends on a page of another site.
+    fileprivate func mediaDocumentCommitted(_ url: URL?) {
+        mediaFrames = [:]
+        makesUnmutableSound = false
+        webKitPlaying = false
+        if let site = mutedSite, !site.isEmpty, !Self.host(url?.host(), isWithin: site) { mutedSite = nil }
+        mediaChanged()
+    }
+
+    fileprivate func mediaMessage(from frame: String, _ body: [String: Any], _ info: WKFrameInfo) -> Any? {
+        if body["gone"] != nil {
+            mediaFrames[frame] = nil
+        } else if body["hello"] != nil {
+            mediaFrames[frame] = MediaFrame(info: info)
+            mediaChanged()
+            return ["muted": isMuted]
+        } else {
+            let report = PageMedia.Report(audible: body["audible"] as? Bool ?? false, playing: body["playing"] as? Bool ?? false,
+                                          resumable: body["resumable"] as? Bool ?? false)
+            let wasPlaying = mediaElementsPlaying
+            mediaFrames[frame, default: MediaFrame(info: info)].report = report
+            // WebKit's last answer may predate the pause; its next answer says whether anything else still plays.
+            if wasPlaying, !mediaElementsPlaying { webKitPlaying = false }
+        }
+        mediaChanged()
+        return nil
+    }
+
+    /// WebKit's answer to `MediaWatch`: whether media of any kind plays in the page.
+    func webKitPlaybackChanged(_ playing: Bool) {
+        let unexplained = playing && !mediaElementsPlaying
+        guard playing != webKitPlaying || (unexplained && !makesUnmutableSound) else { return }
+        webKitPlaying = playing
+        if unexplained { makesUnmutableSound = true }
+        mediaChanged()
+    }
+
+    /// Redraws the row and the strip when what they show changed.
+    private func mediaChanged() {
+        if playsSound, !wasPlayingSound { soundStarted = Date() }
+        wasPlayingSound = playsSound
+        let shown = MediaShown(sound: playsSound, muted: isMuted, resumable: canResumeMedia, unmutable: makesUnmutableSound)
+        guard shown != lastMediaShown else { return }
+        lastMediaShown = shown
+        redrawSoon()
+    }
+}
+
+// MARK: - WKNavigationDelegate
+
+extension BrowserTab: WKNavigationDelegate {
+    static let webSchemes: Set<String> = ["http", "https"]
+    static let internalSchemes: Set<String> = ["about", "blob", "data"]
+
+    public func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
+                        preferences: WKWebpagePreferences) async -> (WKNavigationActionPolicy, WKWebpagePreferences) {
+        let current = page.current?.token
+        let decision = policy(for: navigationAction, preferences: preferences)
+        guard webView === self.webView else { return decision }
+        switch decision.0 {
+        case .allow:
+            if navigationAction.targetFrame?.isMainFrame == true { contentRules?.show(navigationAction.request.url) }
+            // A cross-document navigation of this page: its KVO url change is not a same-document one (W17).
+            if navigationAction.targetFrame?.isMainFrame == true, let url = navigationAction.request.url,
+               !Self.isSameDocument(url, as: webView.url) {
+                send(.willStartNavigation(url))
+            }
+        case .download:
+            if !hasShownPage { send(.becameDownload(current, isWebApp: appName != nil)) }
+        default:
+            break
+        }
+        return decision
+    }
+
+    /// Whether `url` differs from the page's only by its fragment (or not at all).
+    static func isSameDocument(_ url: URL, as pageURL: URL?) -> Bool {
+        guard let pageURL else { return false }
+        func withoutFragment(_ url: URL) -> String {
+            var components = URLComponents(url: url, resolvingAgainstBaseURL: false)
+            components?.fragment = nil
+            return components?.string ?? url.absoluteString
+        }
+        return withoutFragment(url) == withoutFragment(pageURL)
+    }
+
+    private func policy(for navigationAction: WKNavigationAction,
+                        preferences: WKWebpagePreferences) -> (WKNavigationActionPolicy, WKWebpagePreferences) {
+        if navigationAction.shouldPerformDownload { return (.download, preferences) }
+
+        let isMainFrame = navigationAction.targetFrame?.isMainFrame ?? true
+        let scheme = navigationAction.request.url?.scheme?.lowercased() ?? ""
+
+        if Self.webSchemes.contains(scheme) {
+            // ⌥-click, as in Arc, opens the link in a split rather than downloading it as Safari does.
+            if isMainFrame, navigationAction.navigationType == .linkActivated, let url = navigationAction.request.url,
+               navigationAction.buttonNumber <= 1,
+               navigationAction.modifierFlags.intersection([.command, .shift, .option, .control]) == .option {
+                host?.tab(self, openInSplit: url)
+                return (.cancel, preferences)
+            }
+            if isMainFrame, navigationAction.navigationType == .linkActivated,
+               let url = navigationAction.request.url,
+               navigationAction.modifierFlags.contains([.command, .option]) {
+                host?.tab(self, openInLittleWindow: url)
+                return (.cancel, preferences)
+            }
+            if isMainFrame, navigationAction.navigationType == .linkActivated,
+               let url = navigationAction.request.url,
+               navigationAction.modifierFlags.contains(.command) || navigationAction.buttonNumber == 4 {
+                host?.tab(self, openInNewTab: url, activate: navigationAction.modifierFlags.contains(.shift))
+                return (.cancel, preferences)
+            }
+            if isMainFrame, navigationAction.navigationType == .linkActivated, let scope = navigationScope,
+               let url = navigationAction.request.url, !Self.host(url.host(), isWithin: scope) {
+                // A web app window stays on its site; other links open as ordinary tabs.
+                host?.tab(self, openInNewTab: url, activate: true)
+                return (.cancel, preferences)
+            }
+            if isMainFrame, navigationAction.navigationType == .linkActivated, let url = navigationAction.request.url,
+               host?.tab(self, peeks: url, shift: navigationAction.modifierFlags.contains(.shift)) == true {
+                return (.cancel, preferences)
+            }
+            return (.allow, preferences)
+        }
+
+        if Self.internalSchemes.contains(scheme) {
+            // Pages may not put a data: document at the top level (a classic spoofing trick).
+            if scheme == "data", isMainFrame { return (.cancel, preferences) }
+            return (.allow, preferences)
+        }
+
+        // file:, mailto:, custom app schemes: never handed to another app in this milestone.
+        // Only a click earns an explanation; scripted attempts are dropped silently.
+        if isMainFrame, navigationAction.navigationType == .linkActivated {
+            enqueue(PagePrompt(kind: .externalApp(scheme: scheme),
+                               origin: SiteOrigin(navigationAction.sourceFrame.securityOrigin),
+                               embeddingOrigin: nil, message: "", completion: { _ in }))
+        }
+        return (.cancel, preferences)
+    }
+
+    public func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse) async
+        -> WKNavigationResponsePolicy {
+        // The navigation this response belongs to, named before anything else can change it.
+        let current = page.current?.token
+        let decision = policy(for: navigationResponse)
+        if decision == .download, webView === self.webView, !hasShownPage {
+            send(.becameDownload(current, isWebApp: appName != nil))
+        }
+        return decision
+    }
+
+    private func policy(for navigationResponse: WKNavigationResponse) -> WKNavigationResponsePolicy {
+        if navigationResponse.isForMainFrame {
+            if let http = navigationResponse.response as? HTTPURLResponse,
+               let disposition = http.value(forHTTPHeaderField: "Content-Disposition"),
+               disposition.lowercased().trimmingCharacters(in: .whitespaces).hasPrefix("attachment") {
+                return .download
+            }
+            if !navigationResponse.canShowMIMEType { return .download }
+        }
+        return .allow
+    }
+
+    public func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {
+        adopt(download)
+    }
+
+    public func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) {
+        adopt(download)
+    }
+
+    /// The download belongs to this tab's profile for good. A tab whose own navigation became the
+    /// download has no page to keep (the policy answer told the page, T39), and its node must not replay
+    /// the download at every launch.
+    private func adopt(_ download: WKDownload) {
+        startedDownloads.removeAll { $0.state != .inProgress }
+        startedDownloads.append(context.downloads.adopt(download, profileID: context.profile.id, pageURL: webView?.url))
+        guard settlesWhenDownloadArrives else { return }
+        settlesWhenDownloadArrives = false
+        // A page that committed since the answer has a page to keep.
+        guard !hasShownPage, page.current == nil else { return }
+        Task { @MainActor [weak self] in
+            // A navigation started since (the person typed an address) owns the tab now.
+            guard let self, !isClosed, !hasShownPage, page.current == nil else { return }
+            host?.tabDidBecomeDownloadOnly(self)
+        }
+    }
+
+    public func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        endPageLoad(.superseded)
+        pageLoadInterval = FlowTrace.begin("PageLoad")
+        pageLoadNavigation = navigation
+        guard webView === self.webView else { return }
+        // A new navigation: an earlier download answer no longer settles this tab.
+        settlesWhenDownloadArrives = false
+        send(.didStartProvisional(token(for: navigation), url: webView.url))
+    }
+
+    public func webView(_ webView: WKWebView, didReceiveServerRedirectForProvisionalNavigation navigation: WKNavigation!) {
+        guard webView === self.webView else { return }
+        send(.didRedirect(token(for: navigation), url: webView.url))
+    }
+
+    public func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        guard webView === self.webView else { return }
+        // A page committed: a download answered earlier no longer means this tab never showed one.
+        settlesWhenDownloadArrives = false
+        hasKeyInputSinceCommit = false
+        hasTextInputSinceCommit = false
+        mediaDocumentCommitted(webView.backForwardList.currentItem?.url ?? webView.url)
+        // The back-forward item names the page that committed; `webView.url` may already name a load
+        // issued after WebKit sent the commit (W19).
+        let url = webView.backForwardList.currentItem?.url ?? webView.url ?? Self.blank
+        let document = Document(url: url, title: webView.title ?? "", hasOnlySecureContent: webView.hasOnlySecureContent)
+        let committed = token(for: navigation)
+        // Every commit is a new document (T30); same-document changes and title updates never come here.
+        let box = navigation.flatMap { tokens.object(forKey: $0) }
+        let typed = box?.typed ?? false
+        box?.typed = false
+        // Recorded before the commit is sent: sending it reloads this tab's window's launcher, and that first
+        // reload must see the visit too, or a site this visit pushes out still shows while the launcher's
+        // rows change under the person's choice.
+        context.rememberVisit(url, typed)
+        contentRules?.show(url)
+        context.recordHistory(url, document.title)
+        send(.didCommit(committed, document: document, rememberedZoom: rememberedZoom(for: url)))
+    }
+
+    public func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        endPageLoad(.finished, of: navigation)
+        guard webView === self.webView else { return }
+        let token = token(for: navigation)
+        let finished = page.current?.phase == .committed && page.current?.token == token
+        send(.didFinish(token))
+        if finished, page.current == nil {
+            finishedDocument = committedNavigationCount
+            context.documentDidFinish(self)
+        }
+    }
+
+    public func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!,
+                        withError error: Error) {
+        endPageLoad(.failed, of: navigation)
+        guard webView === self.webView else { return }
+        send(.didFailProvisional(token(for: navigation), Self.failure(from: error)))
+        // The blocker followed the failed navigation's site; with nothing else under way the page on screen is
+        // still the committed one, whose later loads follow its own site.
+        if page.current == nil { contentRules?.show(committedURL) }
+    }
+
+    public func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        endPageLoad(.failed, of: navigation)
+        guard webView === self.webView else { return }
+        send(.didFail(token(for: navigation), Self.failure(from: error)))
+    }
+
+    /// How a "PageLoad" interval ended, carried as the end event's value.
+    enum PageLoadOutcome: Double { case finished = 1, failed = 0, crashed = 2, closed = 3, superseded = 4 }
+
+    /// Ends the "PageLoad" interval; given the navigation a callback is about, only if the interval measures it.
+    func endPageLoad(_ outcome: PageLoadOutcome, of navigation: WKNavigation? = nil) {
+        guard let interval = pageLoadInterval else { return }
+        if let navigation, let current = pageLoadNavigation, navigation !== current { return }
+        pageLoadInterval = nil
+        pageLoadNavigation = nil
+        FlowTrace.end(interval, value: outcome.rawValue)
+    }
+
+    public func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        endPageLoad(.crashed)
+        guard webView === self.webView else { return }
+        send(.processTerminated)
+    }
+}
+
+// MARK: - WKUIDelegate
+
+extension BrowserTab: WKUIDelegate {
+    public func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
+                        for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+        host?.tab(self, openPopup: .webkit(configuration), requestedURL: navigationAction.request.url)?.ensureWebView()
+    }
+
+    public func webViewDidClose(_ webView: WKWebView) {
+        host?.tabRequestsClose(self)
+    }
+
+    public func webView(_ webView: WKWebView, decideMediaCapturePermissionsFor origin: WKSecurityOrigin,
+                        initiatedBy frame: WKFrameInfo, type: WKMediaCaptureType) async -> WKPermissionDecision {
+        let permission = MediaPermission(type)
+        // Only a frame of this tab's current page, from a real web origin, may ask. `origin` is
+        // the top-level origin WebKit attributes the request to; it must match what the tab shows.
+        let top = topOrigin
+        guard frame.webView === webView, self.webView === webView,
+              let requester = SiteOrigin(frame.securityOrigin), requester.isWeb,
+              let claimedTop = SiteOrigin(origin), claimedTop == top || claimedTop == requester
+        else { return .deny }
+        let key = BrowserContext.PermissionKey(top: top, requester: requester, permission: permission)
+        if context.isDenied(key) { return .deny }
+
+        let response: PagePrompt.Response = await withCheckedContinuation { continuation in
+            enqueue(PagePrompt(kind: .permission(permission), origin: requester, embeddingOrigin: top,
+                               message: "", completion: { continuation.resume(returning: $0) }))
+        }
+        // The page may have navigated while the prompt was up.
+        guard response == .allow, !isClosed, self.webView === webView, topOrigin == top else {
+            if response == .deny { context.rememberDenial(key) }
+            return .deny
+        }
+        return .grant
+    }
+
+    public func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
+                        initiatedByFrame frame: WKFrameInfo) async {
+        _ = await ask(.alert, message: message, frame: frame)
+    }
+
+    public func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
+                        initiatedByFrame frame: WKFrameInfo) async -> Bool {
+        await ask(.confirm, message: message, frame: frame) == .ok
+    }
+
+    public func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String,
+                        defaultText: String?, initiatedByFrame frame: WKFrameInfo) async -> String? {
+        if case .text(let value) = await ask(.textInput(defaultText: defaultText), message: prompt, frame: frame) {
+            return value
+        }
+        return nil
+    }
+
+    private func ask(_ kind: PagePrompt.Kind, message: String, frame: WKFrameInfo) async -> PagePrompt.Response {
+        await withCheckedContinuation { continuation in
+            enqueue(PagePrompt(kind: kind, origin: SiteOrigin(frame.securityOrigin), embeddingOrigin: topOrigin,
+                               message: message, completion: { continuation.resume(returning: $0) }))
+        }
+    }
+
+    public func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,
+                        initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor ([URL]?) -> Void) {
+        guard let host, context.promptPolicy == .ask else {
+            completionHandler(nil)
+            return
+        }
+        host.tab(self, runOpenPanel: OpenPanelOptions(allowsMultipleSelection: parameters.allowsMultipleSelection,
+                                                      allowsDirectories: parameters.allowsDirectories),
+                 completion: completionHandler)
+    }
+}

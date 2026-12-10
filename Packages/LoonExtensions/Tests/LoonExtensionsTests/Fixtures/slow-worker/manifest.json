@@ -1,0 +1,7 @@
+{
+  "manifest_version": 3,
+  "name": "Loon Fixture Slow Worker",
+  "version": "1.0.0",
+  "description": "Synthetic test fixture: a service worker that takes a moment to finish starting.",
+  "background": { "service_worker": "sw.js" }
+}

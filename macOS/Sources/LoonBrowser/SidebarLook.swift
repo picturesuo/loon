@@ -1,0 +1,271 @@
+// SPDX-License-Identifier: MPL-2.0
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+import AppKit
+import LoonCore
+
+/// The sidebar look editor: Neutral or Tinted Glass and, under Tinted, one hue and strength. It is one setting for
+/// the library, saved once (`LoonStore.sidebarTint`), and every window recolors with each choice.
+@MainActor
+final class SidebarLookController: NSViewController, NSPopoverDelegate {
+    /// The hues offered, in degrees, in the order shown; the first is the default.
+    static let hues: [Double] = [232, 175, 24, 330, 268, 110, 205, 38]
+
+    unowned let application: BrowserApplication
+    weak var browserWindow: BrowserWindowController?
+    /// Closes the popover; nil where the editor is drawn without one.
+    var dismiss: (() -> Void)?
+
+    let neutralButton = GlassChoiceButton(title: "Neutral Glass")
+    let tintedButton = GlassChoiceButton(title: "Tinted Glass")
+    /// One round swatch per hue in `hues`, in the same order.
+    private(set) var hueButtons: [SwatchButton] = []
+    let hueRow = NSStackView()
+    let strengthLabel = NSTextField(labelWithString: "")
+    let strengthSlider = NSSlider(value: SpaceSettings.defaultTintStrength * 100,
+                                  minValue: SpaceSettings.tintStrengthRange.lowerBound * 100,
+                                  maxValue: SpaceSettings.tintStrengthRange.upperBound * 100, target: nil, action: nil)
+    let doneButton = NSButton(title: "Done", target: nil, action: nil)
+    private let tintedControls = NSStackView()
+    private let content = NSStackView()
+    /// The width the editor asks for, kept so a check can compare it with the width it is laid out at.
+    private(set) var widthConstraint: NSLayoutConstraint?
+
+    static let hueSize: CGFloat = 24
+    static let hueSpacing: CGFloat = 6
+    static let margin: CGFloat = 16
+    /// Wide enough for every hue swatch at full size with its spacing; a narrower editor breaks the row's
+    /// constraints and AppKit squeezes or drops one.
+    static let width = CGFloat(hues.count) * hueSize + CGFloat(hues.count - 1) * hueSpacing + 2 * margin
+
+    init(application: BrowserApplication, window: BrowserWindowController?) {
+        self.application = application
+        self.browserWindow = window
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    override func loadView() {
+        let root = NSView(frame: NSRect(x: 0, y: 0, width: Self.width, height: 200))
+        root.identifier = NSUserInterfaceItemIdentifier("sidebarLook")
+
+        let title = NSTextField(labelWithString: "Sidebar look")
+        title.font = .systemFont(ofSize: 13, weight: .semibold)
+        let note = NSTextField(labelWithString: "Applies to every space")
+        note.font = .systemFont(ofSize: 11)
+        note.textColor = .secondaryLabelColor
+
+        for (button, id) in [(neutralButton, "neutral"), (tintedButton, "tinted")] {
+            button.target = self
+            button.action = #selector(chooseGlass(_:))
+            button.identifier = NSUserInterfaceItemIdentifier("sidebarLook.\(id)")
+        }
+        let swatches = NSStackView(views: [neutralButton, tintedButton])
+        swatches.distribution = .fillEqually
+        swatches.spacing = 8
+
+        hueRow.spacing = Self.hueSpacing
+        hueRow.distribution = .equalSpacing
+        for hue in Self.hues {
+            let button = SwatchButton(color: NSColor(RGBAColor(sidebarHue: hue)), size: Self.hueSize, label: "Hue \(Int(hue))°")
+            button.target = self
+            button.action = #selector(chooseHue(_:))
+            button.identifier = NSUserInterfaceItemIdentifier("sidebarLook.hue.\(Int(hue))")
+            hueButtons.append(button)
+            hueRow.addArrangedSubview(button)
+        }
+        strengthLabel.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
+        strengthLabel.textColor = .secondaryLabelColor
+        strengthSlider.isContinuous = true
+        strengthSlider.setAccessibilityLabel("Tint strength for every space")
+        strengthSlider.target = self
+        strengthSlider.action = #selector(strengthChanged)
+        strengthSlider.identifier = NSUserInterfaceItemIdentifier("sidebarLook.strength")
+        tintedControls.orientation = .vertical
+        tintedControls.alignment = .leading
+        tintedControls.spacing = 6
+        for view in [hueRow, strengthLabel, strengthSlider] { tintedControls.addArrangedSubview(view) }
+        tintedControls.setCustomSpacing(12, after: hueRow)
+
+        doneButton.bezelStyle = .push
+        doneButton.keyEquivalent = "\r"
+        doneButton.target = self
+        doneButton.action = #selector(done)
+        doneButton.identifier = NSUserInterfaceItemIdentifier("sidebarLook.done")
+
+        let stack = content
+        for view in [title, note, swatches, tintedControls, doneButton] { stack.addArrangedSubview(view) }
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 4
+        stack.setCustomSpacing(12, after: note)
+        stack.setCustomSpacing(14, after: swatches)
+        stack.setCustomSpacing(14, after: tintedControls)
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        root.addSubview(stack)
+        let width = root.widthAnchor.constraint(equalToConstant: Self.width)
+        widthConstraint = width
+        NSLayoutConstraint.activate([
+            stack.topAnchor.constraint(equalTo: root.topAnchor, constant: Self.margin),
+            stack.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: Self.margin),
+            stack.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -Self.margin),
+            stack.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -Self.margin),
+            width,
+            swatches.widthAnchor.constraint(equalTo: stack.widthAnchor),
+            tintedControls.widthAnchor.constraint(equalTo: stack.widthAnchor),
+            hueRow.widthAnchor.constraint(equalTo: tintedControls.widthAnchor),
+            strengthSlider.widthAnchor.constraint(equalTo: tintedControls.widthAnchor),
+        ])
+        doneButton.trailingAnchor.constraint(equalTo: stack.trailingAnchor).isActive = true
+        view = root
+        reload()
+    }
+
+    /// The offered hue nearest `degrees`, when it is within a few degrees; a hue saved before the editor may match
+    /// none, and then none is marked until one is chosen.
+    static func offeredHue(near degrees: Double) -> Double? {
+        hues.first { hue in
+            let apart = abs(hue - degrees).truncatingRemainder(dividingBy: 360)
+            return min(apart, 360 - apart) < 4
+        }
+    }
+
+    /// Whether the hue and strength were last shown, so a window's state changes that leave the mode alone do not
+    /// lay the editor out again.
+    private var shownTinted: Bool?
+
+    /// Shows the stored look, and sizes the editor to it when the mode changed since last shown. The marks are set
+    /// from the stored look every time: a click on the chosen swatch toggles its mark before anything is saved.
+    func reload() {
+        guard isViewLoaded else { return }
+        let tint = application.sidebarTint, tinted = application.sidebarGlass == .tinted
+        neutralButton.state = tinted ? .off : .on
+        tintedButton.state = tinted ? .on : .off
+        tintedButton.swatch = NSColor(RGBAColor(red: tint.red, green: tint.green, blue: tint.blue, alpha: 1))
+        let marked = Self.offeredHue(near: tint.hueDegrees)
+        for (button, hue) in zip(hueButtons, Self.hues) { button.state = hue == marked ? .on : .off }
+        // The strength drawn, which a library from before the editor can hold outside the slider's range; the
+        // slider shows the nearest it offers until it is moved.
+        let percent = (min(tint.alpha, SpaceSettings.tintStrengthRange.upperBound) * 100).rounded()
+        strengthSlider.doubleValue = percent
+        strengthLabel.stringValue = "Strength \(Int(percent)) %"
+        guard shownTinted != tinted else { return }
+        shownTinted = tinted
+        tintedControls.isHidden = !tinted
+        // A popover holds the view at the size it last asked for, so the view's own fitting size would never
+        // shrink; the content's height is measured instead. Only the popover sizes the view: one sized here first
+        // sees no change in the size asked for, stays as it was and clips the view's top.
+        content.layoutSubtreeIfNeeded()
+        preferredContentSize = NSSize(width: Self.width, height: content.fittingSize.height + 2 * Self.margin)
+    }
+
+    @objc func chooseGlass(_ sender: NSButton) {
+        application.setSidebarGlass(sender === tintedButton ? .tinted : .neutral, in: browserWindow)
+        reload()
+    }
+
+    @objc func chooseHue(_ sender: NSButton) {
+        guard let index = hueButtons.firstIndex(where: { $0 === sender }) else { return }
+        application.setSidebarTint(hue: Self.hues[index], in: browserWindow)
+        reload()
+    }
+
+    /// Whole percents only, so the stored strength is the one the label shows. A strength that could not be saved
+    /// puts the slider back to the saved one.
+    @objc func strengthChanged() {
+        let percent = strengthSlider.doubleValue.rounded()
+        guard application.setSidebarTint(strength: percent / 100, in: browserWindow) else {
+            reload()
+            return
+        }
+        strengthLabel.stringValue = "Strength \(Int(percent)) %"
+    }
+
+    @objc func done() {
+        dismiss?()
+    }
+
+    /// A closed editor is let go, so the window's state changes no longer reload it.
+    func popoverDidClose(_ notification: Notification) {
+        if browserWindow?.sidebarLook === self { browserWindow?.sidebarLook = nil }
+    }
+}
+
+/// Neutral or Tinted Glass: a rounded swatch of how the sidebar looks, its name on it, ringed while chosen.
+@MainActor
+final class GlassChoiceButton: NSButton {
+    /// The swatch's color; nil draws the neutral material's gray.
+    var swatch: NSColor? { didSet { needsDisplay = true } }
+
+    init(title: String) {
+        super.init(frame: NSRect(x: 0, y: 0, width: 110, height: 44))
+        self.title = title
+        isBordered = false
+        setButtonType(.pushOnPushOff)
+        translatesAutoresizingMaskIntoConstraints = false
+        heightAnchor.constraint(equalToConstant: 44).isActive = true
+        setAccessibilityLabel(title)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    override var state: NSControl.StateValue {
+        didSet {
+            needsDisplay = true
+            setAccessibilityValue(state == .on ? "selected" : nil)
+        }
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let shape = NSBezierPath(roundedRect: bounds.insetBy(dx: 2, dy: 2), xRadius: 8, yRadius: 8)
+        // The tinted swatch is the hue darkened as Tinted Glass shows it in Dark; the neutral one a warm gray.
+        let fill = swatch.map { $0.blended(withFraction: 0.45, of: .black) ?? $0 }
+            ?? NSColor(srgbRed: 0.24, green: 0.22, blue: 0.2, alpha: 0.9)
+        fill.setFill()
+        shape.fill()
+        if state == .on {
+            NSColor.controlAccentColor.setStroke()
+            shape.lineWidth = 2
+            shape.stroke()
+        }
+        let text = NSAttributedString(string: title, attributes: [
+            .font: NSFont.systemFont(ofSize: 11, weight: .medium), .foregroundColor: NSColor.white,
+        ])
+        let size = text.size()
+        text.draw(at: NSPoint(x: bounds.midX - size.width / 2, y: bounds.midY - size.height / 2))
+    }
+}
+
+extension BrowserWindowController {
+    /// Opens the sidebar look editor: a popover in a visible window, or a controller kept for drawing and driving
+    /// in hidden runs.
+    func presentSidebarLook(from anchorView: NSView? = nil) {
+        sidebarLook?.dismiss?()
+        let controller = SidebarLookController(application: application, window: self)
+        sidebarLook = controller
+        // A hidden sidebar peeks out first, so the editor opens from the strip as it does from the docked sidebar;
+        // the popover then keeps the peek out until it closes.
+        if anchorView == nil, sidebarItem.isCollapsed { peek.show() }
+        let anchor: NSView = anchorView ??
+            sidebar.spaceBar.chips.first(where: { $0.isSelectedSpace && !$0.isHiddenOrHasHiddenAncestor }) ?? sidebar.toggleButton
+        guard !application.isHidden, anchor.window != nil else {
+            _ = controller.view
+            return
+        }
+        let popover = NSPopover()
+        popover.behavior = .transient
+        popover.contentViewController = controller
+        popover.delegate = controller
+        controller.dismiss = { [weak popover] in popover?.performClose(nil) }
+        // Buttons are flipped, so their top edge is minY; the editor opens above the bottom strip, where it has room
+        // to grow, and AppKit moves it below only when the screen has no room above.
+        popover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: anchor.isFlipped ? .minY : .maxY)
+    }
+
+    @objc func showSidebarLook(_ sender: Any?) {
+        presentSidebarLook()
+    }
+}
