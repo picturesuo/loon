@@ -11,12 +11,15 @@ let package = Package(
     platforms: [.macOS(.v15)],
     products: [
         .library(name: "LoonCore", targets: ["LoonCore"]),
+        // For the browser's tests, which write the same invented Arc cookie databases as LoonCore's.
+        .library(name: "LoonCoreTestSupport", targets: ["LoonCoreTestSupport"]),
     ],
     targets: [
-        // Durable, engine-independent browser state. Links only system libraries: SQLite, and
-        // CryptoKit for the Arc import's stable IDs.
+        // Durable, engine-independent browser state. Links only system libraries: SQLite,
+        // CryptoKit for the Arc import's stable IDs, and CommonCrypto to decrypt Arc's sign-ins.
         .target(name: "LoonCore"),
-        // Seeded random command generation shared by the property tests and the kill test helper.
+        // Seeded random command generation shared by the property tests and the kill test helper, and the
+        // invented Arc cookie databases the sign-in import tests read.
         .target(name: "LoonCoreTestSupport", dependencies: ["LoonCore"]),
         // Child process the crash-durability test SIGKILLs mid-write.
         .executableTarget(name: "loon-core-stress", dependencies: ["LoonCore", "LoonCoreTestSupport"]),

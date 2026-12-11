@@ -362,7 +362,7 @@ import Testing
         store.close()
 
         let bytes = try Data(contentsOf: dir.database)
-        let wal = (try? Data(contentsOf: dir.url.appendingPathComponent("loom.sqlite-wal"))) ?? Data()
+        let wal = (try? Data(contentsOf: dir.url.appendingPathComponent("loon.sqlite-wal"))) ?? Data()
         #expect(bytes.range(of: Data(secret.utf8)) == nil)
         #expect(wal.range(of: Data(secret.utf8)) == nil)
     }

@@ -360,7 +360,7 @@ final class FlowBenchmarkTests: ShellTestCase {
         XCTAssertEqual(shelf.overlay.grid.reloadDataCount, tileReloads, "unchanged lists and progress keep their tiles")
         shelf.close(restoringFocus: false)
 
-        // The recent files the pointer's rest shows: the six newest of the same 220.
+        // The recent files the pointer's rest shows: the four newest of the same 220.
         let recent = window.recentFilesList
         for _ in 0..<iterations {
             recentShows.append(measure { recent.show() })

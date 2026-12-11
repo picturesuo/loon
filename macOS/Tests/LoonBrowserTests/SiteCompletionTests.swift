@@ -434,6 +434,25 @@ extension CommandBarTests {
         XCTAssertEqual(visit.typedCount, 1, "the completed site counts as typed")
     }
 
+    /// Intent: as in Arc's ⌘T bar (the approved plan to match it), the field's magnifier gives way to the
+    /// site's icon while a visited site completes in the field, and comes back when the completion goes.
+    func testTheFieldShowsTheSitesIconWhileItCompletes() async throws {
+        try await visitLauncherSite()
+        try open()
+        XCTAssertNil(bar.overlay.siteIcon, "the magnifier while nothing is typed")
+        let magnifier = bar.overlay.fieldIcon.image
+        try type("loc")
+        XCTAssertEqual(bar.overlay.field.stringValue, launcherSite)
+        let icon = try XCTUnwrap(bar.overlay.siteIcon, "the site's icon while it completes")
+        XCTAssertTrue(bar.overlay.fieldIcon.image === icon)
+        XCTAssertFalse(bar.overlay.fieldIcon.image === magnifier)
+        // Backspace takes the completed part away, and the magnifier comes back.
+        try press("\u{7f}", keyCode: 51)
+        XCTAssertEqual(bar.overlay.field.stringValue, "loc")
+        XCTAssertNil(bar.overlay.siteIcon)
+        XCTAssertTrue(bar.overlay.fieldIcon.image === magnifier)
+    }
+
     func testCommandReturnInTheLauncherSearchesWhatWasTyped() async throws {
         try await visitLauncherSite()
         try open()

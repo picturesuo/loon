@@ -1,10 +1,10 @@
 # Command bar
 
 The command bar is Loon's launcher: a quick way to jump to anything already in Loon (a space, a folder,
-an easel, a tab, temporary, kept or favorite, or a saved web app), to run one of Loon's commands (Extensions,
-Customize Space, Library, a new space or window, split view, About Loon) and to open what you type:
+an easel, a tab, temporary, kept or favorite, or a saved web app), to run one of Loon's commands (Settings,
+Extensions, Customize Space, Library, a new space or window, split view, About Loon) and to open what you type:
 whatever you enter gets a row that opens it as an address or searches the web for it. It is a search
-field over a short list in groups, one line to a row. The address field suggests the same pages while you
+field over at most five rows, one line to a row, with no headings and no hint line. The address field suggests the same pages while you
 type, matched the same way, without spaces, folders, commands or the open-or-search row; see
 [Loon for macOS](macos.md#keyboard).
 
@@ -23,93 +23,77 @@ A window with no tab to show opens the bar by itself, once, as if ⌘T had been 
 
 ## Where it sits
 
-The card is in the middle of the **page area**, the window less its sidebar, a little above center: 640 pt
-wide, or the page area's width less 24 pt on each side. It moves with the sidebar while the divider is
-dragged or the sidebar hides or shows, and with the window while it resizes. With the sidebar hidden the
-page area is the whole window.
+The card is centered on the **whole window**, sidebar included, whether the sidebar shows or is hidden and
+in a split view: 765 pt wide, or the window's width less 24 pt on each side. Its top sits 34.5 % of the way
+down the window, never closer than 52 pt to the top, and stays there while the list grows or shrinks as you
+type. It moves with the window while it resizes; dragging the sidebar's divider or hiding the sidebar does
+not move it.
 
-In a **split view** the card sits over the pane with the keyboard, centered in it: 640 pt wide, or the
-pane's width less 32 pt. What the bar opens then goes in that pane (below). If that would leave the card
-under 280 pt wide (three pages side by side in a small window), it sits in the middle of the page area
-instead and still opens into the pane with the keyboard. In Add Pane mode (below) the card always stays
-inside the empty pane, narrower when the pane is.
+In a **split view** the card stays centered on the window; what the bar opens goes in the pane with the
+keyboard (below).
 
 **Open in Split View** first adds the empty *next* pane (rightmost of two or three, bottom right of four),
-then opens the same card in Add Pane mode centered in it. It offers only other open tabs that can join this
-space in one list without headings, and also accepts a typed web address or search, and completes a visited site the way the bar does (below). Empty Return does not open a blank tab, Escape
-removes the empty pane, and a click in the empty pane keeps the card open. See [Split view](macos.md) for what the empty pane does until you choose.
+then opens the same card in Add Pane mode inside it: 765 pt wide, or the pane's width less 16 pt on each side,
+its top 18 % of the way down the pane. It offers only other open tabs that can join this space, every one of
+them (the list scrolls past five), and also accepts a typed web address or search, and completes a visited
+site the way the bar does (below). Empty Return does not open a blank tab, Escape removes the empty pane, and
+a click in the empty pane keeps the card open. See [Split view](macos.md) for what the empty pane does until
+you choose.
 
-The list grows to ten rows under three headings (432 pt), the fullest it is with nothing typed; a longer
-one scrolls. The card never runs past the bottom of the window or its pane: where there is less room the
-list is shorter, down to one row, and scrolls. It always ends on a whole row, so no line is cut at the hint
-line and no heading is left above the bottom edge without its first row.
+The card never runs past the bottom of the window or its pane: where there is less room the list is shorter,
+down to one row, and scrolls. It always ends on a whole row. With no row to show (nothing typed and no recent
+tab) the card is the field alone.
 
 ## How it looks
 
-The card has 16 pt corners. The field is 52 pt tall with 20 pt text. Each row is 36 pt: a 16 pt icon, the
-title, then what the row is and where it lives in a quieter color on the same line. Where the line is too
-short the location gives way first, then the title. A group's heading is 24 pt tall; headings cannot be
-chosen, and the arrow keys step over them. The selected row is drawn with the sidebar's selection
-(`SelectionStyle`), its title a little heavier, and says at its right what Return does:
+The card has 14 pt corners and keeps its window-colored surface, dark in Dark and light in Light. The field is 64 pt tall with 18 pt medium text starting
+51.5 pt in; a magnifier sits at its left, replaced by the site's icon while a visited site completes in the
+field (below). A line inset 11.5 pt from each side divides the field from the list. Each row is 50 pt apart
+and 46 pt tall: a 16 pt icon in a 24 pt box, the title in 13 pt semibold, and for a page that is not open its
+site, as ` - example.com`, in a quieter color. The chosen row is filled with the space's color, 6 pt corners,
+its text white; a color too light for white words to read at 4.5:1 is deepened toward black just that far. At its right a row says what Return does, beside an arrow in a 24 pt box:
 
-| Row | Selected, it says |
+| Row | It says |
 |---|---|
-| Tab | Switch to Tab ↩ |
-| Kept tab, favorite, web app, easel, visited site, Open address | Open ↩ |
-| Folder | Show Folder ↩ |
-| Space | Go to Space ↩ |
-| Search the web | Search ↩ |
-| Command | Run ↩ |
+| Tab, or a kept tab, favorite or web app whose page is open | Switch to Tab |
+| Kept tab, favorite or web app not open, easel, visited site, Open address | Open |
+| Folder | Show Folder |
+| Space | Go to Space |
+| Search the web | Search |
+| Command | Run |
 
-A command that is not selected shows its menu shortcut there instead. In Add Pane mode a tab says Open ↩.
+An open tab always says it and shows no site; other rows say it once chosen. A command that is not chosen shows its menu
+shortcut there instead. In Add Pane mode a tab says Open. A message (for example "That item is no longer
+available.") shows on one line under the list only while there is one.
 
-`LauncherLayout` (`Packages/LoonRuntime`) is the one function that decides this, from the window's content
-size, the sidebar's width and whether it is hidden, the panes' frames and the pane with the keyboard; the
-views only apply the frame it returns.
+`LauncherLayout` (`Packages/LoonRuntime`) is the one function that decides where the card goes, from the
+window's content size, the panes' frames, the pane with the keyboard and whether the card stays in a pane;
+the views only apply the frame it returns.
 
 ## What it searches
 
-Only the profile the window shows; another profile's spaces, tabs and apps never appear. Each
-row says after its title what it is and where it lives:
-
-| Kind | After the title |
-|---|---|
-| Space | `Space`, or `Space · Current` |
-| Folder | `Folder · Space › Outer folder` |
-| Easel | `Easel · Space › Folder` |
-| Tab, Kept tab | `Tab · Space`, `Kept tab · Space › Folder › Folder` |
-| Favorite | `Favorite · every space` |
-| Web app | `Web app · Space › Folder` or `Web app · Favorites` |
-| Command | nothing; its menu shortcut at the right |
-
-Blank tabs and archived tabs are not listed. A page's address is searched but not shown.
+Only the profile the window shows; another profile's spaces, tabs and apps never appear: spaces, folders,
+easels, open and kept tabs, favorites, web apps and commands. Blank tabs and archived tabs are not listed.
+A page's address is searched; for a page that is not open its site shows after the title.
 
 ## With nothing typed
 
-Three groups, so a tab used a moment ago is one or two arrow keys away:
-
-- **Recent tabs:** up to five open or kept tabs from every space of the profile, the most recently
-  active first, without the tab the window shows. Each says its space, and `· kept` for a kept tab.
-  Favorites are not listed here. Tabs active at the same moment are ordered by title.
-- **Spaces:** the profile's other spaces.
-- **Actions:** New Space, Reopen Closed Tab (when there is one to reopen) and Open in Split View (when
-  it can act). Every other command is found by typing.
-
-A group with nothing in it is left out with its heading. Nothing is saved for this: the order comes
-from when each tab was last active, which Loon already keeps.
-
-`CommandBarSearch` can also list every space and then every action (`EmptyOrder.commands`); the
-launcher uses the recent order.
+Up to five open or kept tabs from every space of the profile, the most recently active first, without the
+tab the window shows, and nothing else. Favorites are not listed here. Tabs active at the same moment are
+ordered by title. Nothing is saved for this: the order comes from when each tab was last active, which Loon
+already keeps. Spaces and commands are found by typing.
 
 ## Typed
+
+Five rows at most, in this order:
 
 - **Top hit**, selected: an open tab on the visited site completed in the field (below), else that
   site, else the best match of all. The tab the window already shows is never preferred: it ranks
   after the other matches of its kind of match and does not take the top from its site.
 - The **Visited site** row comes next when a tab took the top.
-- Then **Search the web for “…”** or **Open …**, the typed text (below).
-- Then the other matches under **Tabs**, **Kept and favorites** (kept tabs, favorites, folders, easels
-  and web apps), **Spaces** and **Actions**, at most four each. A group with no match is left out.
+- Then **Search Google for “…”** (named after the profile's search engine) or **Open …**, the typed text (below).
+- Then the best other matches of every kind, tabs, kept tabs, favorites, folders, easels, web apps,
+  spaces and commands together, until there are five rows.
 
 ## Commands
 
@@ -121,17 +105,20 @@ launcher uses the recent order.
 | Clear Tabs | Tabs menu (⇧⌘K); archives the space's tabs no window shows; listed only when there is one |
 | Open in Split View, Close Split View | Tabs menu; listed only when they can act |
 | Customize Space | Spaces > Customize Space… (⌃⌘,) |
-| Extensions | Loon > Extensions… (⌘,), the extension manager, where nothing is allowed until you tick it |
+| Settings | Loon > Settings… (⌘,), on the pane it showed last |
+| General Settings, Appearance Settings, Privacy Settings | Settings on that pane |
+| Extensions | Loon > Extensions…: Settings on its Extensions pane, the extension manager, where nothing is allowed until you tick it |
 | Library (opens Archived tabs) | History > Show Library (⇧⌘L) |
-| Toggle Sidebar | View menu (⌃⌘S) |
-| About Loon | Loon > About Loon: the standard About panel with the app's name, version and credits |
+| File Library, Capture Page | View > Show File Library (⇧⌘J), File > Capture Page… (⇧⌘2) |
+| Toggle Sidebar | View menu (⌘S) |
+| About Loon | Loon > About Loon, or Help > Acknowledgements: the standard About panel with the app's name, version and credits, the licences of Loon and the software it includes |
 
-A command is found by its title or by words people use for it (for example "settings" finds Customize
-Space and Extensions), never by its shortcut. Loon has no feedback form or contact link, so the bar
+A command is found by its title or by words people use for it (for example "settings" finds Settings,
+each of its panes and Customize Space), never by its shortcut. Loon has no feedback form or contact link, so the bar
 offers none.
 
 Typing narrows the list. Every word you type must appear in the title (or space or folder name) or
-in the address, ignoring case, accents and the `https://` part. Within a group, titles that start
+in the address, ignoring case, accents and the `https://` part. Titles that start
 with your first word come first, then titles in which a later word starts with it, then titles that
 contain all the words, then matches on the address only; among equals the most recently active comes first, and spaces and commands, which
 have no such time, keep their usual order after them. The best match of all is chosen the same way.
@@ -144,8 +131,11 @@ updates in place, and the selection stays on the same item).
 Once something is typed, one row acts on the text itself, right after the top hit. Loon reads the
 text the way the address field does: `example.com`, `localhost:8080` or an `http(s)://` address gives
 **Open address**, shown as “Open example.com”; anything else, such as `swift concurrency`, gives
-**Search the web**, shown as “Search the web for “swift concurrency””, with the search provider the
-address field uses. Nothing is fetched while you type, and the bar saves nothing.
+**Search the web**, which goes to the search engine of the window's profile, the one the address field uses
+(chosen in Settings > General, see [the macOS shell](macos.md)), and is named after it: “Search Google for “swift
+concurrency”” in a profile that kept Google, “Search DuckDuckGo for …” in one that chose DuckDuckGo, or the site
+of a custom address, as in “Search search.example for …”. With `--search-template` given at launch the row reads
+“Search the web for …”. Nothing is fetched while you type, and the bar saves nothing.
 
 When what you type is the start of a site this profile visited, the bar completes it in the field the
 way the address field does (`you` reads `youtube.com`, `tube.com` selected; see Site completion in
@@ -165,13 +155,12 @@ row no longer matches either, nothing is chosen and the bar says "That item is n
 so Return never acts on a row you did not choose.
 
 - The first row is selected as you type: the top hit, or with no matching item and no visited site,
-  the action row, which is then the only row and has no heading. With nothing typed nothing is
-  selected; ↓ selects the first row.
+  the action row, which is then the only row. With nothing typed nothing is selected; ↓ selects the
+  first row.
 - **Return** on the row, or a click on it, opens a new temporary tab at the top of the Tabs list of
   the space this window shows now (in that space's profile), selects it and focuses the page. The
   sidebar is left as it is, shown or hidden. The bar closes.
-- In a split view the ordinary launcher (⌘T) puts the new tab in the pane it sits over (the one with the
-  keyboard), in the place and at the size of the page that was there. That page leaves the split and stays
+- In a split view the ordinary launcher (⌘T) puts the new tab in the pane with the keyboard, in the place and at the size of the page that was there. That page leaves the split and stays
   in the sidebar as an ordinary tab, still open; the other panes are untouched and nothing reloads. The
   same goes for the blank tab Return gives with nothing typed.
 - In Add Pane mode (Open in Split View) the new tab fills the empty pane instead, and no page leaves the
@@ -188,11 +177,11 @@ so Return never acts on a row you did not choose.
 
 | Key | Does |
 |---|---|
-| ↑ / ↓ | Move the selection from row to row, over the headings (it stops at the ends). The first result is selected as you type. |
+| ↑ / ↓ | Move the selection from row to row (it stops at the ends). The first result is selected as you type. |
 | Return | Do the selected row's action; with nothing typed or selected, open a blank tab (in Add Pane mode, nothing). |
 | ⌘Return | Open or search the typed text, whatever is selected; while a visited site is completed, search the typed text. |
 | Escape | Close and put keyboard focus back where it was; in Add Pane mode, also remove the empty pane. |
-| Click a result | Same as Return on it. A click on a heading does nothing. |
+| Click a result | Same as Return on it. |
 | Click outside the card | Close and put keyboard focus back where it was. In Add Pane mode a click in another pane closes the card, leaves the empty pane waiting and gives that pane the keyboard; a click in the empty pane keeps the card open, and its × removes the pane. |
 
 ## What Return does
@@ -200,8 +189,8 @@ so Return never acts on a row you did not choose.
 - **Tab, kept tab, favorite:** shows it in this window, switching to its space first when it lives
   in another one, and opens any closed folders it is in. The page is the same live page: it is not
   reloaded or duplicated, and its scripts and typed input stay. The page gets keyboard focus. In a split
-  view, a page of this space that is not in the split takes the place of the page in the pane the bar sits
-  over, which stays in the sidebar as an ordinary tab; a page already in the split just gets the keyboard
+  view, a page of this space that is not in the split takes the place of the page in the pane with the
+  keyboard, which stays in the sidebar as an ordinary tab; a page already in the split just gets the keyboard
   in its own pane. In Add Pane mode the chosen tab fills the empty pane and no page leaves the split.
 - **Space:** shows that space, as its button does, and focuses its page.
 - **Folder:** switches to the folder's space if needed, opens the folder and the folders around

@@ -64,6 +64,7 @@ let package = Package(
         .testTarget(
             name: "LoonBrowserTests",
             dependencies: ["LoonBrowser", .product(name: "LoonCore", package: "LoonCore"),
+                           .product(name: "LoonCoreTestSupport", package: "LoonCore"),
                            .product(name: "LoonExtensions", package: "LoonExtensions"),
                            .product(name: "LoonRuntime", package: "LoonRuntime")],
             resources: [.copy("Fixtures")]

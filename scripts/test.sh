@@ -20,6 +20,14 @@
 # tests.txt (one line per test case), pid.txt, exit.txt and leftovers.txt (what the run left in the
 # disposable home and temporary folder, which are then removed). Exits with swift test's status.
 #
+# Preferences ignore CFFIXED_USER_HOME: cfprefsd keeps every domain under the account's own home, and writes a
+# removed domain back there as an empty file, on its own schedule and even after the process that removed it
+# has ended. So once swift test ends, the run deletes the throwaway domains the identifier tests make
+# (io.github.picturesuo.crs.test-<uuid>, io.github.picturesuo.loon.check-<uuid> and the like) that changed during
+# the run, and any left empty by an earlier run, since the last test's can come back seconds after its run ends,
+# and lists them in leftovers.txt. The app's own io.github.picturesuo.crs and io.github.picturesuo.loon domains
+# are never touched.
+#
 # For the macOS package, scripts/fetch-cef.sh runs first, and the Chromium runtime (the framework and the Loon
 # Helper apps) is assembled in a stand-in app, macOS/.build/chromium-runtime/Loon.app, whose Frameworks folder
 # LOON_CHROMIUM_RUNTIME names to the tests.
@@ -34,6 +42,7 @@ run="$(mktemp -d "${TMPDIR:-/tmp}/loon-test.XXXXXX")"
 home="$run/home"
 tmp="$run/tmp"
 mkdir "$home" "$tmp"
+touch "$run/started"
 
 {
   printf '%q ' swift test "$@"
@@ -73,7 +82,7 @@ if [ -f "$package_path/Sources/LoonHelper/main.mm" ]; then
   runtime="$bundle/Contents/Frameworks"
   "$scripts/chromium-runtime.sh" "$helper" "$runtime"
   plutil -create xml1 "$bundle/Contents/Info.plist"
-  plutil -insert CFBundleIdentifier -string io.github.picturesuo.crs "$bundle/Contents/Info.plist"
+  plutil -insert CFBundleIdentifier -string io.github.picturesuo.loon "$bundle/Contents/Info.plist"
   plutil -insert CFBundlePackageType -string APPL "$bundle/Contents/Info.plist"
   plutil -insert CFBundleName -string Loon "$bundle/Contents/Info.plist"
   export LOON_CHROMIUM_RUNTIME="$runtime"
@@ -164,6 +173,9 @@ echo "finished=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$run/command.txt"
 grep -E "^Test Case '.*' (passed|failed|skipped)|^[^ ]+ Test .* (passed|failed|skipped)" "$run/test.log" \
   | grep -v -E '^[^ ]+ Test run with ' > "$run/tests.txt" || true
 (cd "$run" && find home tmp -mindepth 1 -maxdepth 5 | sort) > "$run/leftovers.txt"
+preferences="$(eval echo "~$(id -un)")/Library/Preferences"
+find -E "$preferences" -maxdepth 1 -type f -regex '.*/io\.github\.picturesuo\.(crs|loon)\.(test|check)-[0-9a-f-]+\.plist' \
+  \( -newer "$run/started" -o -size -100c \) -print -delete >> "$run/leftovers.txt" 2>/dev/null || true
 rm -rf "$home" "$tmp" || echo "test.sh: could not remove all of $home and $tmp" >&2
 echo "loon test receipts: $run (exit $status, $(wc -l < "$run/tests.txt" | tr -d ' ') test cases)"
 exit "$status"

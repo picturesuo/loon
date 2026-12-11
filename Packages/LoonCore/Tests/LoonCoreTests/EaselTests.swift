@@ -188,7 +188,7 @@ import Testing
         let db = try Database(path: dir.database.path, busyTimeoutMilliseconds: 100)
         try Persistence.migrate(db, migrations: [Schema.migrations[0]])
         try Persistence.transaction(db) { () throws(CoreError) in
-            try Persistence.write(from: nil, to: state, in: db)
+            try Persistence.write(from: nil, to: state, in: db, schema: StoredSchema(reading: db))
             try db.execute("DELETE FROM profiles WHERE id NOT IN (\(state.profiles.keys.map { "'\($0)'" }.joined(separator: ",")))")
             try db.execute("DELETE FROM spaces WHERE id NOT IN (\(state.spaces.keys.map { "'\($0)'" }.joined(separator: ",")))")
             if let damage { try db.execute(damage) }

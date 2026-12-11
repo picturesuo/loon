@@ -7,6 +7,7 @@ import AppKit
 import LoonChromium
 import LoonCore
 import LoonRuntime
+import WebKit
 
 /// The one Chromium engine of the process (`LCEngine`): where its files and data are, started when a Chromium
 /// profile first shows a page, never before, so a session with only WebKit profiles starts no Chromium process.
@@ -18,6 +19,12 @@ enum ChromiumEngine {
     static var runtimeFolder: URL? = Bundle.main.privateFrameworksURL
     /// Tests start Chromium with its stand-in camera and microphone (`LCEngineConfiguration.usesFakeMediaDevices`).
     static var usesFakeMediaDevices = false
+    /// Where Chromium records every request its processes make (`LCEngineConfiguration.netLogPath`): the file
+    /// `LOON_CHROMIUM_NET_LOG` names, for checking what Chromium profiles connect to, or a test's own.
+    static var netLogPath = ProcessInfo.processInfo.environment["LOON_CHROMIUM_NET_LOG"]
+        .flatMap { $0.isEmpty ? nil : $0 }
+    /// Tests send named sites to the local fixture server (`LCEngineConfiguration.hostResolverRules`).
+    static var hostResolverRules: String?
     /// The parent of every Chromium profile's storage: `Chromium` in the library's folder. Chromium fixes it for
     /// the process when it starts, so the first library sets it; tests set it once for every library they open.
     static var rootFolder: URL?
@@ -25,11 +32,13 @@ enum ChromiumEngine {
     private(set) static var startError: String?
 
     static func useDataDirectory(_ directory: URL) {
-        // Chromium refuses a profile folder it does not find inside its root folder once both are resolved, so
-        // the root is kept resolved (a temporary folder's /var is /private/var).
-        if rootFolder == nil {
-            rootFolder = directory.resolvingSymlinksInPath().appending(path: "Chromium", directoryHint: .isDirectory)
-        }
+        if rootFolder == nil { rootFolder = rootFolder(in: directory) }
+    }
+
+    /// The root folder for the library in `directory`. Chromium refuses a profile folder it does not find inside its
+    /// root folder once both are resolved, so the root is kept resolved (a temporary folder's /var is /private/var).
+    static func rootFolder(in directory: URL) -> URL {
+        directory.resolvingSymlinksInPath().appending(path: "Chromium", directoryHint: .isDirectory)
     }
 
     /// Starts the engine if it is not running; false when it could not start (`startError`).
@@ -49,7 +58,9 @@ enum ChromiumEngine {
         configuration.sandboxed = app.standardizedFileURL == Bundle.main.bundleURL.standardizedFileURL
         configuration.rootCachePath = root.path
         configuration.usesFakeMediaDevices = usesFakeMediaDevices
+        configuration.hostResolverRules = hostResolverRules
         if let log = ProcessInfo.processInfo.environment["LOON_CHROMIUM_LOG"], !log.isEmpty { configuration.logPath = log }
+        configuration.netLogPath = netLogPath
         let started = FlowTrace.begin("ChromiumStart")
         defer { FlowTrace.end(started) }
         do {
@@ -103,10 +114,16 @@ enum ChromiumEngine {
 final class ChromiumPageView: NSView, PageView, LCBrowserDelegate {
     var dialogKeyHandler: ((NSEvent) -> Bool)?
     var onFocusRequest: (() -> Void)?
+    var escapeHandler: (() -> Bool)?
     private(set) var browser: LCBrowser?
     private weak var tab: BrowserTab?
     private(set) var isShowingFullScreen = false
-    private(set) var isCapturingMedia = false
+    private(set) var isUsingCamera = false
+    private(set) var isUsingMicrophone = false
+    var isCapturingMedia: Bool { isUsingCamera || isUsingMicrophone }
+    /// The camera and microphone as the sidebar shows them; Chromium reports them in use or not, never paused.
+    var cameraCaptureState: WKMediaCaptureState { isUsingCamera ? .active : .none }
+    var microphoneCaptureState: WKMediaCaptureState { isUsingMicrophone ? .active : .none }
     /// The last query searched, so a repeated search moves to the next match instead of starting over.
     private var lastFindQuery: String?
 
@@ -117,6 +134,7 @@ final class ChromiumPageView: NSView, PageView, LCBrowserDelegate {
         super.init(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
         guard let browser = LCBrowser(context: context, parentView: self, url: "", delegate: self) else { return nil }
         self.browser = browser
+        registerForDraggedTypes(Self.splitDragTypes)
     }
 
     /// The view of a page another page opened: Chromium creates it here, in the opener's profile.
@@ -124,6 +142,7 @@ final class ChromiumPageView: NSView, PageView, LCBrowserDelegate {
         self.tab = tab
         super.init(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
         browser = LCBrowser(popupInParentView: self, delegate: self)
+        registerForDraggedTypes(Self.splitDragTypes)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
@@ -141,6 +160,16 @@ final class ChromiumPageView: NSView, PageView, LCBrowserDelegate {
     }
 
     // MARK: Keeping the keyboard
+
+    /// Chromium puts its view in place a moment after the page is made, so a Peek or tab that gives the page the
+    /// keyboard at once gives it to this view, which hands it on once Chromium's view is there.
+    override var acceptsFirstResponder: Bool { keyView === self }
+
+    private func passKeyboardOn() {
+        guard let window, window.firstResponder === self else { return }
+        let key = keyView
+        if key !== self { window.makeFirstResponder(key) }
+    }
 
     private var responderObservation: NSKeyValueObservation?
     /// Whether the keyboard was last in this page, rather than in another view of its window.
@@ -262,29 +291,43 @@ final class ChromiumPageView: NSView, PageView, LCBrowserDelegate {
     // MARK: LCBrowserDelegate
 
     func browserDidCreate(_ browser: LCBrowser) {
+        takeDrags()
+        passKeyboardOn()
         tab?.chromiumPageDidCreate()
     }
 
     func browser(_ browser: LCBrowser, willNavigateMainFrameTo url: String, userGesture: Bool,
-                 isRedirect: Bool) -> LCNavigationDecision {
+                 isRedirect: Bool, linkClick: Bool) -> LCNavigationDecision {
         guard let tab else { return .cancel }
-        return tab.chromiumWillNavigate(to: url, userGesture: userGesture, isRedirect: isRedirect) ? .allow : .cancel
+        return tab.chromiumWillNavigate(to: url, userGesture: userGesture, isRedirect: isRedirect, linkClick: linkClick)
+            ? .allow : .cancel
     }
 
+    /// Chromium's dispositions for a clicked link: a tab for ⌘ or the middle button (in front with ⇧), a window for ⇧.
     func browser(_ browser: LCBrowser, openURL url: String, disposition: LCOpenDisposition, userGesture: Bool) -> Bool {
         guard let tab, let target = URL(string: url) else { return true }
+        let isWeb = BrowserTab.webSchemes.contains(target.scheme?.lowercased() ?? "")
         switch disposition {
         case .foregroundTab, .backgroundTab:
-            guard BrowserTab.webSchemes.contains(target.scheme?.lowercased() ?? "") else { return true }
-            tab.host?.tab(tab, openInNewTab: target, activate: disposition == .foregroundTab)
-            return true
+            guard isWeb else { return true }
+            let modifiers: NSEvent.ModifierFlags = disposition == .foregroundTab ? [.command, .shift] : .command
+            return tab.opensLinkElsewhere(target, modifiers: modifiers, button: .left)
+        case .window:
+            // Returning NO loads the link here, as WebKit loads a ⇧-clicked link that does not peek.
+            return isWeb && tab.opensLinkElsewhere(target, modifiers: .shift, button: .left)
         default:
-            // A new window asks for a popup next; the current tab loads as usual.
             return false
         }
     }
 
+    func browser(_ browser: LCBrowser, linkClicked url: String, modifiers: NSEvent.ModifierFlags) {
+        guard let tab, let target = URL(string: url) else { return }
+        _ = tab.opensLinkElsewhere(target, modifiers: modifiers, button: .left)
+    }
+
     func browser(_ browser: LCBrowser, didCommitMainFrameURL url: String) {
+        takeDrags()
+        passKeyboardOn()
         tab?.chromiumDidCommit(url)
     }
 
@@ -317,6 +360,7 @@ final class ChromiumPageView: NSView, PageView, LCBrowserDelegate {
     func browser(_ browser: LCBrowser, iconURLsChanged urls: [String]) {}
 
     func browserRenderProcessDidTerminate(_ browser: LCBrowser) {
+        tab?.chromiumMediaEnded()
         tab?.endPageLoad(.crashed)
         tab?.send(.processTerminated)
     }
@@ -368,6 +412,11 @@ final class ChromiumPageView: NSView, PageView, LCBrowserDelegate {
             return NSApp.mainMenu?.performKeyEquivalent(with: event) ?? false
         }
         if dialogKeyHandler?(event) == true { return true }
+        // As `PageWebView.keyDown(with:)`: Escape closes a Peek showing the page before the page sees it.
+        if event.type == .keyDown, event.keyCode == PageWebView.escapeKeyCode,
+           event.modifierFlags.intersection(.deviceIndependentFlagsMask).isEmpty, escapeHandler?() == true {
+            return true
+        }
         if event.type == .keyDown { tab?.hasKeyInputSinceCommit = true }
         return false
     }
@@ -392,7 +441,104 @@ final class ChromiumPageView: NSView, PageView, LCBrowserDelegate {
     }
 
     func browser(_ browser: LCBrowser, mediaCaptureChangedVideo video: Bool, audio: Bool) {
-        isCapturingMedia = video || audio
+        isUsingCamera = video
+        isUsingMicrophone = audio
+        tab?.redrawSoon()
+    }
+
+    func browser(_ browser: LCBrowser, mediaInFrame frame: String, audible: Bool, playing: Bool, resumable: Bool) {
+        tab?.chromiumMediaReport(PageMedia.Report(audible: audible, playing: playing, resumable: resumable), from: frame)
+    }
+
+    func browser(_ browser: LCBrowser, mediaFrameGone frame: String) {
+        tab?.chromiumMediaFrameGone(frame)
+    }
+
+    func browser(_ browser: LCBrowser, webAudioRunningChanged running: Bool) {
+        tab?.chromiumWebAudioChanged()
+    }
+
+    // MARK: Drags
+
+    static let splitDragTypes: [NSPasteboard.PasteboardType] = [.loonNode, .URL]
+    /// The views in Chromium's tree that took drags, before this view took the drag types over from them.
+    private var chromiumDropViews: [NSView] = []
+    private var dragIsSplitDrop = false
+
+    /// AppKit gives a drag to the innermost view under it that takes the drag's type, which would be Chromium's
+    /// own: this view takes over the types Chromium's views take, so a page or link over a drop place of the page
+    /// area makes a split as on WebKit (`PageWebView`), and hands every other drag on to Chromium. Chromium takes
+    /// them when it makes its view, so this runs again once a new view may be in place.
+    private func takeDrags() {
+        var level = subviews
+        var types = Set(registeredDraggedTypes)
+        while !level.isEmpty {
+            for view in level where !view.registeredDraggedTypes.isEmpty {
+                types.formUnion(view.registeredDraggedTypes)
+                view.unregisterDraggedTypes()
+                if !chromiumDropViews.contains(where: { $0 === view }) { chromiumDropViews.append(view) }
+            }
+            level = level.flatMap(\.subviews)
+        }
+        chromiumDropViews.removeAll { !$0.isDescendant(of: self) }
+        if types != Set(registeredDraggedTypes) { registerForDraggedTypes(Array(types)) }
+    }
+
+    /// Chromium's view under the drag, which takes it as the page's own.
+    private var chromiumDropView: (any NSDraggingDestination)? {
+        chromiumDropViews.last { !$0.isHiddenOrHasHiddenAncestor }
+    }
+
+    override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        if let operation = PageAreaController.splitDropTarget(of: self)?.dragUpdated(sender) {
+            dragIsSplitDrop = true
+            return operation
+        }
+        dragIsSplitDrop = false
+        return chromiumDropView?.draggingEntered?(sender) ?? []
+    }
+
+    override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        if let operation = PageAreaController.splitDropTarget(of: self)?.dragUpdated(sender) {
+            if !dragIsSplitDrop { chromiumDropView?.draggingExited?(sender) }
+            dragIsSplitDrop = true
+            return operation
+        }
+        if dragIsSplitDrop {
+            dragIsSplitDrop = false
+            return chromiumDropView?.draggingEntered?(sender) ?? []
+        }
+        return chromiumDropView?.draggingUpdated?(sender) ?? []
+    }
+
+    override func draggingExited(_ sender: (any NSDraggingInfo)?) {
+        if dragIsSplitDrop {
+            dragIsSplitDrop = false
+            PageAreaController.splitDropTarget(of: self)?.endDropFeedback()
+        } else {
+            chromiumDropView?.draggingExited?(sender)
+        }
+    }
+
+    override func prepareForDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        dragIsSplitDrop ? true : chromiumDropView?.prepareForDragOperation?(sender) ?? true
+    }
+
+    override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        guard dragIsSplitDrop else { return chromiumDropView?.performDragOperation?(sender) ?? false }
+        return PageAreaController.splitDropTarget(of: self)?.performDrop(sender) ?? false
+    }
+
+    override func concludeDragOperation(_ sender: (any NSDraggingInfo)?) {
+        if dragIsSplitDrop {
+            dragIsSplitDrop = false
+        } else {
+            chromiumDropView?.concludeDragOperation?(sender)
+        }
+    }
+
+    override func draggingEnded(_ sender: any NSDraggingInfo) {
+        chromiumDropView?.draggingEnded?(sender)
     }
 }
 
@@ -445,7 +591,14 @@ extension BrowserTab {
         switch call {
         case .load(let url):
             target = url
-            browser.loadURL(url.absoluteString)
+            if let wait = context.profile.chromiumLoadsWait {
+                Task { @MainActor [weak browser] in
+                    await wait.value
+                    browser?.loadURL(url.absoluteString)
+                }
+            } else {
+                browser.loadURL(url.absoluteString)
+            }
         case .reload:
             target = nil
             browser.reload()
@@ -470,18 +623,19 @@ extension BrowserTab {
 
     func chromiumPageDidCreate() {
         if let zoom = pageZoom, zoom != 1 { setEngineZoom(zoom) }
+        // A page that slept muted wakes muted.
+        if isMuted { chromiumView?.browser?.audioMuted = true }
     }
 
     /// Chromium's main-frame navigation policy, which is WebKit's (`policy(for:preferences:)`): web pages load,
-    /// a web app's clicked link to another site opens as a tab, a top-level `data:` document and every other
+    /// a clicked link may open elsewhere (`opensLinkElsewhere`), a top-level `data:` document and every other
     /// app's scheme are refused. Returns whether the navigation goes ahead, and tells the core it started.
-    func chromiumWillNavigate(to address: String, userGesture: Bool, isRedirect: Bool) -> Bool {
+    func chromiumWillNavigate(to address: String, userGesture: Bool, isRedirect: Bool, linkClick: Bool) -> Bool {
         guard let url = URL(string: address) else { return false }
         let scheme = url.scheme?.lowercased() ?? ""
         if Self.webSchemes.contains(scheme) {
-            if userGesture, !isRedirect, let scope = navigationScope, committedURL != nil,
-               !Self.host(url.host(), isWithin: scope) {
-                host?.tab(self, openInNewTab: url, activate: true)
+            // Only a link clicked in a page counts: the shell's own loads come without the person's gesture.
+            if linkClick, !isRedirect, committedURL != nil, opensLinkElsewhere(url, modifiers: [], button: .left) {
                 return false
             }
         } else if Self.internalSchemes.contains(scheme) {
@@ -514,6 +668,7 @@ extension BrowserTab {
         hasKeyInputSinceCommit = false
         hasTextInputSinceCommit = false
         let url = URL(string: address) ?? Self.blank
+        mediaDocumentCommitted(url)
         let browser = chromiumView?.browser
         let document = Document(url: url, title: browser?.title ?? "",
                                 hasOnlySecureContent: browser?.hasOnlySecureContent ?? false)
@@ -594,15 +749,20 @@ extension BrowserTab {
     }
 
     /// As `webView(_:decideMediaCapturePermissionsFor:initiatedBy:type:)`: only a real web origin of the page
-    /// shown may ask, a remembered denial answers at once, and a page that navigated meanwhile is refused.
+    /// shown may ask, the site's remembered answer or a refusal this session answers at once, and a page that
+    /// navigated meanwhile is refused.
     func chromiumMediaAccess(_ access: LCMediaAccess, origin: String, completion: @escaping (Bool) -> Void) {
         let permission: MediaPermission = access.contains(.camera) && access.contains(.microphone) ? .cameraAndMicrophone
             : access.contains(.camera) ? .camera : .microphone
         let top = topOrigin
         guard let requester = SiteOrigin(url: URL(string: origin)), requester.isWeb else { return completion(false) }
+        if let remembered = rememberedMediaAnswer(top: top, requester: requester, permission: permission) {
+            return completion(remembered)
+        }
         let key = BrowserContext.PermissionKey(top: top, requester: requester, permission: permission)
         if context.isDenied(key) { return completion(false) }
         enqueue(PagePrompt(kind: .permission(permission), origin: requester, embeddingOrigin: top, message: "",
+                           remember: mediaAnswerMemory(top: top, requester: requester, permission: permission),
                            completion: { [weak self] response in
                                guard response == .allow, let self, !self.isClosed, self.topOrigin == top else {
                                    if response == .deny { self?.context.rememberDenial(key) }

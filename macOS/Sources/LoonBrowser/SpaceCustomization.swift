@@ -58,7 +58,7 @@ final class SpaceCustomizationController: NSViewController, NSTextFieldDelegate 
         case .webkit:
             "Pages open in WebKit, the engine Safari uses."
         case .chromium:
-            "Pages open in Chromium, the engine Chrome uses. Not yet in Chromium profiles: a tab’s back and forward history after it sleeps or Loon restarts, extensions, the ad and tracker blocker, Peek, ⌥-click and ⌥⌘-click on links, dropping a page or link onto the page to split, the sidebar’s sound and camera controls, and H.264, AAC or DRM video. Private windows open on WebKit."
+            "Pages open in Chromium, the engine Chrome uses. Not yet in Chromium profiles: a tab’s back and forward history after it sleeps or Loon restarts, extensions, the ad and tracker blocker, and H.264, AAC or DRM video. Private windows open on WebKit."
         }
     }
 
@@ -358,6 +358,8 @@ final class IconChoiceButton: NSButton {
 @MainActor
 final class SwatchButton: NSButton {
     let color: NSColor
+    /// Whether Tab reaches the swatch with Keyboard Navigation off, as in Settings.
+    var takesKeyboardFocus = false
 
     init(color: NSColor, size: CGFloat = 20, label: String = "Accent color") {
         self.color = color
@@ -384,6 +386,16 @@ final class SwatchButton: NSButton {
             ring.lineWidth = 1.5
             ring.stroke()
         }
+    }
+
+    override var acceptsFirstResponder: Bool { takesKeyboardFocus ? isEnabled : super.acceptsFirstResponder }
+    override var canBecomeKeyView: Bool {
+        takesKeyboardFocus ? isEnabled && !isHiddenOrHasHiddenAncestor : super.canBecomeKeyView
+    }
+    // The focus ring follows the drawn circle, not the borderless button's square.
+    override var focusRingMaskBounds: NSRect { bounds }
+    override func drawFocusRingMask() {
+        NSBezierPath(ovalIn: bounds.insetBy(dx: 1, dy: 1)).fill()
     }
 }
 

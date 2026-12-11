@@ -38,9 +38,14 @@ NS_SWIFT_UI_ACTOR
 @property (nonatomic, copy) NSString *rootCachePath;
 /// Where Chromium writes its log, or nil for none.
 @property (nonatomic, copy, nullable) NSString *logPath;
+/// Where Chromium records the network requests of every one of its processes (its NetLog, as JSON), or nil for
+/// none. The file is complete once the engine shuts down.
+@property (nonatomic, copy, nullable) NSString *netLogPath;
 /// Chromium's stand-in camera and microphone instead of the Mac's, for tests, which then pass on a Mac whose
 /// camera is off or taken. Pages still ask for them.
 @property (nonatomic) BOOL usesFakeMediaDevices;
+/// Chromium's `host-resolver-rules`, for tests that send a named site, such as an ad server, to a local one.
+@property (nonatomic, copy, nullable) NSString *hostResolverRules;
 @end
 
 /// The one Chromium engine of this process. It starts at most once, on first use, and cannot start again after
@@ -112,13 +117,27 @@ NS_SWIFT_UI_ACTOR
 @protocol LCBrowserDelegate <NSObject>
 /// The page view exists: its browser was created and placed in the parent view.
 - (void)browserDidCreate:(LCBrowser *)browser;
-/// A main-frame navigation is about to start (or follow a server redirect). Return Cancel to stop it.
+/// A main-frame navigation is about to start (or follow a server redirect). `linkClick` is whether the person
+/// started it in the page, with a link or a script answering their click, rather than by a form, Back, Forward or
+/// reload. Return Cancel to stop it.
 - (LCNavigationDecision)browser:(LCBrowser *)browser willNavigateMainFrameTo:(NSString *)url
-                    userGesture:(BOOL)userGesture isRedirect:(BOOL)isRedirect;
-/// A link the page asked to open elsewhere (Command-click, middle-click, target=_blank). Return YES when the
-/// shell opened it, NO to let Chromium go on (which for a new window then asks for a popup).
+                    userGesture:(BOOL)userGesture isRedirect:(BOOL)isRedirect linkClick:(BOOL)linkClick;
+/// A link the page asked to open elsewhere (Command-click, middle-click, Shift-click). Return YES when the shell
+/// opened it, NO to load it in this page instead. (A `target=_blank` link asks for a popup instead.)
 - (BOOL)browser:(LCBrowser *)browser openURL:(NSString *)url disposition:(LCOpenDisposition)disposition
     userGesture:(BOOL)userGesture;
+/// The person clicked a link to a web page with ⌥, or ⌥ and ⌘, held (`modifiers`); the page did not follow it, and
+/// Chromium's own action for those keys (a download or a background tab) did not happen.
+- (void)browser:(LCBrowser *)browser linkClicked:(NSString *)url modifiers:(NSEventModifierFlags)modifiers;
+/// What the `<audio>` and `<video>` elements of one frame of the page do now. `frame` names the frame for
+/// `sendMediaCommand:toFrame:`. An element counts as audible while it plays with its own volume up, whether or not
+/// the page is muted.
+- (void)browser:(LCBrowser *)browser mediaInFrame:(NSString *)frame audible:(BOOL)audible playing:(BOOL)playing
+      resumable:(BOOL)resumable;
+/// The frame's document went away, and its media with it.
+- (void)browser:(LCBrowser *)browser mediaFrameGone:(NSString *)frame;
+/// Whether the page has an audio context running (Web Audio) changed.
+- (void)browser:(LCBrowser *)browser webAudioRunningChanged:(BOOL)running;
 /// The main frame committed a new document.
 - (void)browser:(LCBrowser *)browser didCommitMainFrameURL:(NSString *)url;
 /// The main frame's document finished loading.
@@ -177,6 +196,11 @@ NS_SWIFT_UI_ACTOR
 /// is not running.
 - (nullable instancetype)initWithContext:(LCRequestContext *)context parentView:(NSView *)parentView
                                      url:(NSString *)url delegate:(id<LCBrowserDelegate>)delegate;
+/// A page in a Chrome-style window of its own that is never shown, for Chromium's own pages such as
+/// chrome://extensions, whose APIs exist only in Chrome-style windows. Nil when the engine is not running.
+- (nullable instancetype)initHiddenWithContext:(LCRequestContext *)context url:(NSString *)url
+                                      delegate:(id<LCBrowserDelegate>)delegate
+    NS_SWIFT_NAME(init(hiddenWith:url:delegate:));
 /// A page that Chromium will create for a popup the opener asked for; returned from `popupForURL:`.
 - (instancetype)initPopupInParentView:(NSView *)parentView delegate:(id<LCBrowserDelegate>)delegate;
 
@@ -200,6 +224,11 @@ NS_SWIFT_UI_ACTOR
 @property (nonatomic, readonly) BOOL hasOnlySecureContent;
 /// Page zoom as a factor; 1 is actual size.
 @property (nonatomic) double zoomFactor;
+/// Whether every sound of the page is silenced, Web Audio included: Chromium's own answer once the page exists, and
+/// kept until then for the page Chromium creates.
+@property (nonatomic) BOOL audioMuted;
+/// Whether an audio context of the page runs now.
+@property (nonatomic, readonly) BOOL webAudioRunning;
 
 - (void)loadURL:(NSString *)url;
 - (void)reload;
@@ -216,6 +245,11 @@ NS_SWIFT_UI_ACTOR
 /// to its names, and returns its result as JSON, or nil when it threw or the page went away.
 - (void)evaluateFunctionBody:(NSString *)functionBody argumentsJSON:(NSString *)argumentsJSON
                   completion:(void (^)(NSString *_Nullable resultJSON))completion;
+/// Sends a DevTools protocol command to the page, such as `Runtime.evaluate`, with `paramsJSON` (a JSON
+/// object), and returns its answer: the result object when `succeeded`, otherwise the error object, or nil when
+/// the page went away.
+- (void)executeDevToolsMethod:(NSString *)method paramsJSON:(NSString *)paramsJSON
+                   completion:(void (^)(NSString *_Nullable resultJSON, BOOL succeeded))completion;
 /// Lets the page's renderer save work while it is not on screen.
 - (void)setHidden:(BOOL)hidden;
 - (void)setFocused:(BOOL)focused;
@@ -224,6 +258,11 @@ NS_SWIFT_UI_ACTOR
 /// A left click at `point`, in points from the page's top left, as Chromium gets one from the mouse: the page
 /// treats it as the person's gesture. For tests, whose windows are never on screen to take real events.
 - (void)clickAtPoint:(CGPoint)point;
+/// The same click with `modifiers` (Shift, Control, Option and Command) held.
+- (void)clickAtPoint:(CGPoint)point modifiers:(NSEventModifierFlags)modifiers;
+/// Sends `command` to the media of `frame`, as `browser:mediaInFrame:…` named it: "pause" pauses what plays,
+/// "play" plays again what "pause" paused.
+- (void)sendMediaCommand:(NSString *)command toFrame:(NSString *)frame;
 /// Closes the page; `browserDidClose:` follows.
 - (void)close;
 @end

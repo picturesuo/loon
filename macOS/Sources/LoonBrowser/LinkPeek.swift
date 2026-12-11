@@ -5,7 +5,6 @@
 
 import AppKit
 import LoonCore
-import WebKit
 
 /// Which link clicks open in a Peek, chosen under Loon > Links. Both are on by default, as in Arc. Kept in the
 /// library's folder, so each library (and each test run) has its own.
@@ -113,10 +112,10 @@ final class LinkPeek: NSObject {
         let overlay = view ?? makeView()
         overlay.isHidden = false
         overlay.alphaValue = 1
-        if let webView = page.ensureWebView() { overlay.host(webView) }
+        if let pageView = page.ensurePage() { overlay.host(pageView) }
         overlay.refresh(page)
         fadeIn(overlay)
-        if let webView = page.webView { browser.window?.makeFirstResponder(webView) }
+        if let pageView = page.pageView { browser.window?.makeFirstResponder(pageView.keyView) }
     }
 
     /// Closes the Peek and releases its page; `remembering` keeps it for Reopen Closed Tab.
@@ -186,14 +185,16 @@ final class LinkPeek: NSObject {
         guard browser.application.adoptPeekPage(tab, at: location, in: browser) else { return nil }
         self.tab = nil
         origin = nil
-        (tab.webView as? PageWebView)?.escapeHandler = nil
-        tab.webView?.removeFromSuperview()
+        tab.pageView?.escapeHandler = nil
+        tab.pageView?.removeFromSuperview()
         view?.isHidden = true
         return tab.nodeID
     }
 
+    /// The Peek's address without its tracking parameters, as the window's Copy Link gives it (`CleanLink`).
     func copyLink() {
-        guard let link = tab?.addressDisplay.link, !link.isEmpty else { return }
+        guard let shown = tab?.addressDisplay.link, !shown.isEmpty else { return }
+        let link = CleanLink.cleaned(shown)
         pasteboard.declareTypes([.string, .URL], owner: nil)
         pasteboard.setString(link, forType: .string)
         pasteboard.setString(link, forType: .URL)
@@ -304,7 +305,7 @@ final class LinkPeekView: NSView {
     var onOpenAsTab: (() -> Void)?
     var onOpenInSplitView: (() -> Void)?
     var onCopyLink: (() -> Void)?
-    private weak var hostedWebView: WKWebView?
+    private weak var hostedPage: (any PageView)?
 
     init() {
         super.init(frame: .zero)
@@ -386,20 +387,20 @@ final class LinkPeekView: NSView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
-    func host(_ webView: WKWebView) {
-        if hostedWebView !== webView, hostedWebView?.superview === pageContainer { hostedWebView?.removeFromSuperview() }
-        hostedWebView = webView
-        webView.translatesAutoresizingMaskIntoConstraints = false
-        pageContainer.addSubview(webView)
+    func host(_ page: any PageView) {
+        if hostedPage !== page, hostedPage?.superview === pageContainer { hostedPage?.removeFromSuperview() }
+        hostedPage = page
+        page.translatesAutoresizingMaskIntoConstraints = false
+        pageContainer.addSubview(page)
         NSLayoutConstraint.activate([
-            webView.topAnchor.constraint(equalTo: pageContainer.topAnchor),
-            webView.leadingAnchor.constraint(equalTo: pageContainer.leadingAnchor),
-            webView.trailingAnchor.constraint(equalTo: pageContainer.trailingAnchor),
-            webView.bottomAnchor.constraint(equalTo: pageContainer.bottomAnchor),
+            page.topAnchor.constraint(equalTo: pageContainer.topAnchor),
+            page.leadingAnchor.constraint(equalTo: pageContainer.leadingAnchor),
+            page.trailingAnchor.constraint(equalTo: pageContainer.trailingAnchor),
+            page.bottomAnchor.constraint(equalTo: pageContainer.bottomAnchor),
         ])
         // Escape in the Peek's page closes the Peek, as in Arc.
-        (webView as? PageWebView)?.escapeHandler = { [weak self, weak webView] in
-            guard let self, let webView, self.hostedWebView === webView, !self.isHidden else { return false }
+        page.escapeHandler = { [weak self, weak page] in
+            guard let self, let page, self.hostedPage === page, !self.isHidden else { return false }
             self.onDismiss?()
             return true
         }

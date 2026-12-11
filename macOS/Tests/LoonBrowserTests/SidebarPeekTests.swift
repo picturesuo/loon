@@ -11,7 +11,7 @@ import XCTest
 /// The hidden sidebar's peek, from the request that hovering at the window's left edge brings the sidebar out
 /// and the approved plan: resting 0.15 s on the window's leftmost 6 pt, or a tab drag reaching it, slides the whole
 /// sidebar in over the page; it stays while the pointer is over it or something it opened is open, slides back
-/// 0.4 s after the pointer leaves, and ⌃⌘S or its sidebar button docks it. The page is never resized or reloaded.
+/// 0.4 s after the pointer leaves, and ⌘S or its sidebar button docks it. The page is never resized or reloaded.
 /// Pointer events are synthesized and handed to the views AppKit's tracking areas would call.
 @MainActor
 final class SidebarPeekTests: ShellTestCase {
@@ -100,10 +100,19 @@ final class SidebarPeekTests: ShellTestCase {
         XCTAssertGreaterThanOrEqual(rested.duration(to: clock.now), .milliseconds(140), "not before the pointer rested 0.15 s")
         root.layoutSubtreeIfNeeded()
 
-        let panel = frame(peek.hover.panel), inset = PageAreaController.islandInset
-        XCTAssertEqual(panel.minX, inset, accuracy: 0.5, "8 pt from the window's left")
-        XCTAssertEqual(panel.minY, inset, accuracy: 0.5, "8 pt from the bottom")
-        XCTAssertEqual(root.bounds.maxY - panel.maxY, inset, accuracy: 0.5, "8 pt from the top")
+        // Arc floats its sidebar 5 pt in from the window's top, left and bottom, with a 1 pt white 30 % hairline.
+        let panel = frame(peek.hover.panel), inset: CGFloat = 5
+        XCTAssertEqual(panel.minX, inset, accuracy: 0.5, "5 pt from the window's left")
+        XCTAssertEqual(panel.minY, inset, accuracy: 0.5, "5 pt from the bottom")
+        XCTAssertEqual(root.bounds.maxY - panel.maxY, inset, accuracy: 0.5, "5 pt from the top")
+        let border = try XCTUnwrap(peek.hover.panel.border.layer)
+        XCTAssertEqual(frame(peek.hover.panel.border), panel, "the hairline goes around the whole panel")
+        XCTAssertEqual(border.borderWidth, 1)
+        XCTAssertEqual(border.cornerRadius, 12)
+        let hairline = try XCTUnwrap(border.borderColor.flatMap { NSColor(cgColor: $0)?.usingColorSpace(.sRGB) })
+        XCTAssertEqual([hairline.redComponent, hairline.greenComponent, hairline.blueComponent], [1, 1, 1])
+        XCTAssertEqual(hairline.alphaComponent, 0.3, accuracy: 0.001)
+        XCTAssertNil(peek.hover.panel.border.hitTest(NSPoint(x: 1, y: 1)), "clicks on the hairline reach the sidebar")
         XCTAssertEqual(panel.width, CGFloat(window.shownSidebarWidth(window.space.settings.sidebarWidth)), accuracy: 0.5,
                        "the space's sidebar width")
         XCTAssertEqual(peek.hover.panel.layer?.cornerRadius, 12)
@@ -116,7 +125,7 @@ final class SidebarPeekTests: ShellTestCase {
             XCTAssertFalse(part.isHiddenOrHasHiddenAncestor)
         }
         XCTAssertTrue(lights.allSatisfy { !$0.isHidden }, "the window buttons show on the peek")
-        // The peek floats 8 pt in from the window's corner, so the buttons move in with it and keep clear of its
+        // The peek floats 5 pt in from the window's corner, so the buttons move in with it and keep clear of its
         // rounded corner, as far from the peek's corner as they sit from the window's.
         XCTAssertEqual(lights.map { frame($0) }, dockedLights.map { $0.offsetBy(dx: inset, dy: -inset) },
                        "the window buttons sit inside the peek's top, clear of its corner")
@@ -252,7 +261,7 @@ final class SidebarPeekTests: ShellTestCase {
         window.shelf?.close(restoringFocus: false)
     }
 
-    /// The approved design: resting on the File Library button shows the recent files above the bottom strip.
+    /// The approved design: resting on the File Library button shows the recent files down to the bottom strip.
     /// The peek holds the sidebar's controls, so the list shows there too and goes with the peek.
     func testTheRecentFilesShowInThePeekAndGoWithIt() async throws {
         try await hideSidebar()
@@ -262,7 +271,9 @@ final class SidebarPeekTests: ShellTestCase {
         XCTAssertTrue(recent.isOpen, "the list shows in the peek")
         XCTAssertTrue(recent.view.isDescendant(of: peek.hover.panel), "on the peek, not the hidden column")
         XCTAssertTrue(frame(peek.hover.panel).contains(frame(recent.view)), "inside the peek")
-        XCTAssertGreaterThanOrEqual(frame(recent.view).minY, frame(window.sidebar.spaceBar).maxY, "above the bottom strip")
+        let tray = window.sidebar.spaceBar.trayButton
+        XCTAssertEqual(frame(recent.view.surface).minY, frame(tray).midY + RecentFilesView.listAboveStripCenter, accuracy: 0.5,
+                       "down to the View Library pill's top, as in the sidebar")
 
         try exitPeek()
         try await wait("peek gone") { self.peek.phase == .hidden }
@@ -307,7 +318,7 @@ final class SidebarPeekTests: ShellTestCase {
         XCTAssertTrue(peek.isShown, "the peek stays after the click")
         XCTAssertEqual(frame(window.content.webContainer), pageFrame, "the page keeps its frame")
         XCTAssertTrue(one.webView?.isDescendant(of: window.content.webContainer) == true)
-        let inPeek = docked.map { NSPoint(x: $0.x + PageAreaController.islandInset, y: $0.y + PageAreaController.islandInset) }
+        let inPeek = docked.map { NSPoint(x: $0.x + 5, y: $0.y + 5) }
         // The window title changes with the page, and AppKit lays the buttons out again; they go back on the peek.
         try await wait("the buttons back on the peek after the title change") { lights.map(corner) == inPeek }
         // So does a resize.
@@ -332,7 +343,7 @@ final class SidebarPeekTests: ShellTestCase {
         try await hideSidebar()
         let webView = try XCTUnwrap(tab.webView)
 
-        // ⌃⌘S, as the View menu sends it.
+        // ⌘S, as the View menu sends it.
         peek.show()
         let toggle = try XCTUnwrap(MainMenu.make().item(withTitle: "View")?.submenu?.item(withTitle: "Toggle Sidebar"))
         finishRunLoopTurn()
@@ -349,13 +360,13 @@ final class SidebarPeekTests: ShellTestCase {
         // The peek's own sidebar button.
         try await hideSidebar()
         peek.show()
-        XCTAssertEqual(window.sidebar.toggleButton.toolTip, "Show Sidebar  ⌃⌘S")
+        XCTAssertEqual(window.sidebar.toggleButton.toolTip, "Show Sidebar  ⌘S")
         finishRunLoopTurn()
         window.sidebar.toggleButton.performClick(nil)
         try await wait("docked from its button") { !self.window.sidebarItem.isCollapsed }
         XCTAssertFalse(peek.isShown)
         XCTAssertTrue(window.sidebar.contentView.superview === window.sidebar.view)
-        XCTAssertEqual(window.sidebar.toggleButton.toolTip, "Hide Sidebar  ⌃⌘S")
+        XCTAssertEqual(window.sidebar.toggleButton.toolTip, "Hide Sidebar  ⌘S")
         XCTAssertTrue(tab.webView === webView)
     }
 
@@ -367,7 +378,7 @@ final class SidebarPeekTests: ShellTestCase {
         try enterEdge()
         try await wait("peek out in full screen") { self.peek.isShown }
         root.layoutSubtreeIfNeeded()
-        XCTAssertEqual(frame(peek.hover.panel).minX, PageAreaController.islandInset, accuracy: 0.5)
+        XCTAssertEqual(frame(peek.hover.panel).minX, 5, accuracy: 0.5)
         try exitPeek()
         try await wait("peek gone in full screen") { self.peek.phase == .hidden }
     }

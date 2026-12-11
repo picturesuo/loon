@@ -71,7 +71,7 @@ final class AppCopyScriptTests: XCTestCase {
         let copy = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: receipt)) as? [String: Any])
         XCTAssertNil(copy["CFBundleURLTypes"], "the copy claims no web links")
         XCTAssertNil(copy["CFBundleDocumentTypes"], "the copy claims no documents")
-        XCTAssertTrue((copy["CFBundleIdentifier"] as? String)?.hasPrefix("io.github.picturesuo.crs.check-") == true)
+        XCTAssertTrue((copy["CFBundleIdentifier"] as? String)?.hasPrefix("io.github.picturesuo.loon.check-") == true)
         XCTAssertTrue(DefaultBrowser.declaresWebLinks(try info(of: app)), "the app it copied is unchanged")
     }
 
@@ -100,6 +100,16 @@ final class AppCopyScriptTests: XCTestCase {
         XCTAssertEqual(result.status, 0, result.output)
         XCTAssertEqual(try program(), "new build")
         XCTAssertEqual(try leftovers(), [], "nothing is left beside it")
+
+        // So is a Loon from before its rename, under the identifier it had then (plan for renaming Crescent to Loon,
+        // part 1: "scripts/install-macos.sh replaces an /Applications/Loon.app that carries the old identifier").
+        try FileManager.default.removeItem(at: target)
+        try makeApp(at: target, identifier: "io.github.picturesuo.crs", executable: Data("build before the rename".utf8))
+        result = try run("install-macos.sh", [built.path(percentEncoded: false)], environment: environment)
+        XCTAssertEqual(result.status, 0, result.output)
+        XCTAssertEqual(try program(), "new build")
+        XCTAssertEqual(try info(of: target)["CFBundleIdentifier"] as? String, "io.github.picturesuo.loon")
+        XCTAssertEqual(try leftovers(), [])
 
         // Another app named Loon.app is left alone.
         try FileManager.default.removeItem(at: target)

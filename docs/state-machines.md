@@ -323,7 +323,7 @@ public enum PageEvent: Hashable, Sendable {
     case navigate(URL, rememberedZoom: Double?)
     case navigateBlocked(URL, PageFailure)
     case reload
-    case goBack(to: URL)        // the host reads backForwardList.backItem
+    case goBack(to: URL)        // the back item, or a page further back chosen from the Back list
     case goForward(to: URL)
     case stop
     case zoom(Double)
@@ -644,7 +644,8 @@ Illegal combinations:
 ### Invariants
 
 1. Contexts exist only for profiles in `state.profiles` and not pending removal. Holds since **D06** and the pending-removal item were fixed.
-2. No `Profiles/<id>` folder exists for an id in neither set. Holds since **D06** was fixed.
+2. No `Profiles/<id>` folder exists for an id in neither set, apart from the profiles a library set aside by the
+   library error window names (`SetAsideProfiles`), whose files are kept for it. Holds since **D06** was fixed.
 3. At most one removal Task per pending id. Holds (:303).
 4. A removal attempt runs only while no context exists for its id. Was broken (proven by `ProfileRuntimeTests.testARuntimeRequestedWhileTheRemovalIsPendingIsRefused`, as was a context while `pendingRemoval`); holds since the core refuses a runtime for a profile being removed.
 5. Every settings action runs against a profile that exists. Holds since **D06** was fixed: a deletion emits `settingsLeave`, and the Extensions settings move to the selected profile.

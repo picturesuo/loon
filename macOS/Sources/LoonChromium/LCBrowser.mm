@@ -27,7 +27,7 @@
 
 @interface LCBrowser ()
 - (void)clientDidCreate:(CefRefPtr<CefBrowser>)browser;
-- (void)clientWillClose;
+- (BOOL)clientWillClose;
 - (void)clientDidClose;
 - (void)clientDownload:(uint32_t)identifier inProgress:(BOOL)inProgress;
 - (void)closeNow;
@@ -40,6 +40,8 @@
 - (void)clientFindResult:(int)count;
 - (void)clientEvaluateResult:(int)identifier ok:(BOOL)ok json:(NSString *)json;
 - (void)clientDevToolsResult:(int)identifier success:(BOOL)success json:(NSData *)json;
+- (void)clientWebAudioEvent:(NSString *)method params:(NSData *)params;
+- (void)clientRenderProcessEnded;
 @property (nonatomic, readonly) CefRefPtr<CefClient> cefClient;
 @property (nonatomic, readonly, nullable) NSView *pageView;
 @property (nonatomic, readonly) BOOL closeRequestedByShell;
@@ -68,6 +70,24 @@ LCOpenDisposition ToDisposition(cef_window_open_disposition_t disposition) {
     }
 }
 
+NSEventModifierFlags ToModifierFlags(int flags) {
+    NSEventModifierFlags modifiers = 0;
+    if (flags & EVENTFLAG_SHIFT_DOWN) modifiers |= NSEventModifierFlagShift;
+    if (flags & EVENTFLAG_CONTROL_DOWN) modifiers |= NSEventModifierFlagControl;
+    if (flags & EVENTFLAG_ALT_DOWN) modifiers |= NSEventModifierFlagOption;
+    if (flags & EVENTFLAG_COMMAND_DOWN) modifiers |= NSEventModifierFlagCommand;
+    return modifiers;
+}
+
+uint32_t ToEventFlags(NSEventModifierFlags modifiers) {
+    uint32_t flags = 0;
+    if (modifiers & NSEventModifierFlagShift) flags |= EVENTFLAG_SHIFT_DOWN;
+    if (modifiers & NSEventModifierFlagControl) flags |= EVENTFLAG_CONTROL_DOWN;
+    if (modifiers & NSEventModifierFlagOption) flags |= EVENTFLAG_ALT_DOWN;
+    if (modifiers & NSEventModifierFlagCommand) flags |= EVENTFLAG_COMMAND_DOWN;
+    return flags;
+}
+
 NSHashTable<LCBrowser *> *LiveBrowsers() {
     static NSHashTable *table = [NSHashTable hashTableWithOptions:NSPointerFunctionsStrongMemory];
     return table;
@@ -85,6 +105,7 @@ class LoonClient : public CefClient,
                    public CefPermissionHandler,
                    public CefKeyboardHandler,
                    public CefFocusHandler,
+                   public CefFrameHandler,
                    public CefDevToolsMessageObserver {
    public:
     explicit LoonClient(LCBrowser *owner) : owner_(owner) {}
@@ -100,6 +121,7 @@ class LoonClient : public CefClient,
     CefRefPtr<CefPermissionHandler> GetPermissionHandler() override { return this; }
     CefRefPtr<CefKeyboardHandler> GetKeyboardHandler() override { return this; }
     CefRefPtr<CefFocusHandler> GetFocusHandler() override { return this; }
+    CefRefPtr<CefFrameHandler> GetFrameHandler() override { return this; }
 
     // MARK: Process messages
 
@@ -116,7 +138,29 @@ class LoonClient : public CefClient,
             [owner.delegate browserDidReceiveTextInput:owner];
             return true;
         }
+        if (name == LOON_IPC_LINK_CLICK && args->GetSize() >= 2) {
+            [owner.delegate browser:owner linkClicked:ToNS(args->GetString(0)) modifiers:ToModifierFlags(args->GetInt(1))];
+            return true;
+        }
+        if (name == LOON_IPC_MEDIA) {
+            NSString *identifier = ToNS(frame->GetIdentifier());
+            if (args->GetSize() >= 3) {
+                [owner.delegate browser:owner mediaInFrame:identifier audible:args->GetBool(0) playing:args->GetBool(1)
+                              resumable:args->GetBool(2)];
+            } else {
+                [owner.delegate browser:owner mediaFrameGone:identifier];
+            }
+            return true;
+        }
         return false;
+    }
+
+    // MARK: Frames
+
+    void OnFrameDetached(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame) override {
+        // A frame leaving for the back-forward cache counts as gone too; its script reports again when it is back.
+        LCBrowser *owner = owner_;
+        [owner.delegate browser:owner mediaFrameGone:ToNS(frame->GetIdentifier())];
     }
 
     // MARK: Display
@@ -191,14 +235,16 @@ class LoonClient : public CefClient,
         // The observer stays registered only while its registration is held; it holds this client, so it is
         // let go when the page closes.
         devToolsRegistration_ = browser->GetHost()->AddDevToolsMessageObserver(this);
+        // Chromium tells a page's embedder nothing of its sound; DevTools' Web Audio events say when an audio
+        // context runs, which the elements the helper's script watches do not show.
+        browser->GetHost()->ExecuteDevToolsMethod(0, "WebAudio.enable", nullptr);
         [owner_ clientDidCreate:browser];
     }
 
     bool DoClose(CefRefPtr<CefBrowser>) override {
         // The page's view sits in Loon's window, which CEF must never close: the close finishes by taking the view
-        // out of the window instead.
-        [owner_ clientWillClose];
-        return true;
+        // out of the window instead. A hidden page has a window of its own, which CEF closes.
+        return [owner_ clientWillClose];
     }
 
     void OnBeforeClose(CefRefPtr<CefBrowser>) override {
@@ -214,9 +260,15 @@ class LoonClient : public CefClient,
         [owner_ clientLoadStarted];
         LCBrowser *owner = owner_;
         if (!owner.delegate) return false;
+        // Chromium marks a page's own navigations as links unless a form, Back, Forward or reload started them, and
+        // a script's navigation without the person's click as a client redirect.
+        const int transition = request->GetTransitionType();
+        const BOOL linkClick = userGesture && (transition & TT_SOURCE_MASK) == TT_LINK &&
+                               !(transition & (TT_FORWARD_BACK_FLAG | TT_CLIENT_REDIRECT_FLAG));
         LCNavigationDecision decision = [owner.delegate browser:owner willNavigateMainFrameTo:ToNS(request->GetURL())
                                                     userGesture:userGesture
-                                                     isRedirect:isRedirect];
+                                                     isRedirect:isRedirect
+                                                      linkClick:linkClick];
         return decision == LCNavigationDecisionCancel;
     }
 
@@ -229,6 +281,7 @@ class LoonClient : public CefClient,
 
     void OnRenderProcessTerminated(CefRefPtr<CefBrowser>, TerminationStatus, int, const CefString &) override {
         LCBrowser *owner = owner_;
+        [owner clientRenderProcessEnded];
         [owner.delegate browserRenderProcessDidTerminate:owner];
     }
 
@@ -364,6 +417,12 @@ class LoonClient : public CefClient,
         [owner_ clientDevToolsResult:identifier success:success json:[NSData dataWithBytes:result length:size]];
     }
 
+    void OnDevToolsEvent(CefRefPtr<CefBrowser>, const CefString &method, const void *params, size_t size) override {
+        const std::string name = method.ToString();
+        if (name.rfind("WebAudio.", 0) != 0) return;
+        [owner_ clientWebAudioEvent:ToNS(method) params:[NSData dataWithBytes:params length:size]];
+    }
+
    private:
     __weak LCBrowser *owner_;
     CefRefPtr<CefRegistration> devToolsRegistration_;
@@ -412,11 +471,17 @@ class EntryCollector : public CefNavigationEntryVisitor {
     BOOL _closeStarted;
     BOOL _committed;
     double _zoomFactor;
+    BOOL _audioMuted;
+    /// The page's realtime audio contexts that run now, by DevTools' identifier.
+    NSMutableSet<NSString *> *_runningAudioContexts;
     BOOL _hidden;
     int _nextEvaluation;
     NSMutableDictionary<NSNumber *, void (^)(NSString *)> *_evaluations;
-    NSMutableDictionary<NSNumber *, void (^)(NSData *)> *_devToolsCalls;
+    /// Each gets the answer's JSON, or nil when the page went away, and whether Chromium reported success.
+    NSMutableDictionary<NSNumber *, void (^)(NSData *, BOOL)> *_devToolsCalls;
     void (^_findCompletion)(int);
+    /// A hidden page in a window of its own rather than in `parentView`.
+    BOOL _ownsWindow;
 }
 
 - (instancetype)initWithParentView:(NSView *)parentView delegate:(id<LCBrowserDelegate>)delegate {
@@ -428,6 +493,7 @@ class EntryCollector : public CefNavigationEntryVisitor {
         _zoomFactor = 1;
         _evaluations = [NSMutableDictionary dictionary];
         _devToolsCalls = [NSMutableDictionary dictionary];
+        _runningAudioContexts = [NSMutableSet set];
         // Kept alive while Chromium owns the page, from now until it closes.
         [LiveBrowsers() addObject:self];
     }
@@ -446,6 +512,27 @@ class EntryCollector : public CefNavigationEntryVisitor {
         CefBrowserSettings settings;
         if (!CefBrowserHost::CreateBrowser(windowInfo, _client, ToCef(url), settings,
                                            nullptr, context.cefContext)) {
+            [LiveBrowsers() removeObject:self];
+            return nil;
+        }
+    }
+    return self;
+}
+
+- (instancetype)initHiddenWithContext:(LCRequestContext *)context url:(NSString *)url
+                             delegate:(id<LCBrowserDelegate>)delegate {
+    if (!LCEngine.isRunning || !context.cefContext) return nil;
+    if ((self = [self initWithParentView:[[NSView alloc] initWithFrame:NSZeroRect] delegate:delegate])) {
+        _url = [url copy];
+        _ownsWindow = YES;
+        // Chrome style, which only a page with no parent view gets on macOS: chrome://extensions and its
+        // developerPrivate API exist only there. The window is never shown and sits off every screen.
+        CefWindowInfo windowInfo;
+        windowInfo.bounds = CefRect(-3000, -3000, 800, 600);
+        windowInfo.hidden = 1;
+        windowInfo.runtime_style = CEF_RUNTIME_STYLE_CHROME;
+        CefBrowserSettings settings;
+        if (!CefBrowserHost::CreateBrowser(windowInfo, _client, ToCef(url), settings, nullptr, context.cefContext)) {
             [LiveBrowsers() removeObject:self];
             return nil;
         }
@@ -563,6 +650,68 @@ class EntryCollector : public CefNavigationEntryVisitor {
     if (self.isLive) _browser->GetHost()->SetZoomLevel(std::log(_zoomFactor) / std::log(1.2));
 }
 
+// MARK: Sound
+
+- (BOOL)audioMuted {
+    return self.isLive ? _browser->GetHost()->IsAudioMuted() : _audioMuted;
+}
+
+- (void)setAudioMuted:(BOOL)audioMuted {
+    _audioMuted = audioMuted;
+    if (self.isLive && !_closesAfterDownloads) _browser->GetHost()->SetAudioMuted(audioMuted);
+}
+
+- (BOOL)webAudioRunning {
+    return _runningAudioContexts.count > 0;
+}
+
+- (void)sendMediaCommand:(NSString *)command toFrame:(NSString *)identifier {
+    if (!self.isLive) return;
+    CefRefPtr<CefFrame> frame = _browser->GetFrameByIdentifier(ToCef(identifier));
+    if (!frame || !frame->IsValid()) return;
+    CefRefPtr<CefProcessMessage> message = CefProcessMessage::Create(LOON_IPC_MEDIA_COMMAND);
+    message->GetArgumentList()->SetString(0, ToCef(command));
+    frame->SendProcessMessage(PID_RENDERER, message);
+}
+
+/// Follows DevTools' Web Audio events: a realtime context that runs makes the page's sound.
+- (void)clientWebAudioEvent:(NSString *)method params:(NSData *)params {
+    NSDictionary *body = [NSJSONSerialization JSONObjectWithData:params options:0 error:nil];
+    if (![body isKindOfClass:NSDictionary.class]) return;
+    const BOOL wasRunning = self.webAudioRunning;
+    if ([method isEqualToString:@"WebAudio.contextWillBeDestroyed"]) {
+        NSString *identifier = body[@"contextId"];
+        if ([identifier isKindOfClass:NSString.class]) [_runningAudioContexts removeObject:identifier];
+    } else if ([method isEqualToString:@"WebAudio.contextCreated"] || [method isEqualToString:@"WebAudio.contextChanged"]) {
+        NSDictionary *context = body[@"context"];
+        if (![context isKindOfClass:NSDictionary.class]) return;
+        NSString *identifier = context[@"contextId"];
+        if (![identifier isKindOfClass:NSString.class]) return;
+        if ([context[@"contextType"] isEqual:@"realtime"] && [context[@"contextState"] isEqual:@"running"]) {
+            [_runningAudioContexts addObject:identifier];
+        } else {
+            [_runningAudioContexts removeObject:identifier];
+        }
+    }
+    [self webAudioChangedFrom:wasRunning];
+}
+
+- (void)webAudioChangedFrom:(BOOL)wasRunning {
+    if (self.webAudioRunning != wasRunning) [_delegate browser:self webAudioRunningChanged:self.webAudioRunning];
+}
+
+/// Forgets the audio contexts of documents that are gone: DevTools may not report their end when they ended with
+/// their renderer.
+- (void)forgetAudioContexts {
+    const BOOL wasRunning = self.webAudioRunning;
+    [_runningAudioContexts removeAllObjects];
+    [self webAudioChangedFrom:wasRunning];
+}
+
+- (void)clientRenderProcessEnded {
+    [self forgetAudioContexts];
+}
+
 // MARK: Navigation
 
 - (void)loadURL:(NSString *)url {
@@ -625,10 +774,15 @@ class EntryCollector : public CefNavigationEntryVisitor {
 }
 
 - (void)clickAtPoint:(CGPoint)point {
+    [self clickAtPoint:point modifiers:0];
+}
+
+- (void)clickAtPoint:(CGPoint)point modifiers:(NSEventModifierFlags)modifiers {
     if (!self.isLive) return;
     CefMouseEvent event;
     event.x = static_cast<int>(point.x);
     event.y = static_cast<int>(point.y);
+    event.modifiers = ToEventFlags(modifiers);
     CefRefPtr<CefBrowserHost> host = _browser->GetHost();
     host->SendMouseMoveEvent(event, false);
     host->SendMouseClickEvent(event, MBT_LEFT, false, 1);
@@ -650,8 +804,8 @@ class EntryCollector : public CefNavigationEntryVisitor {
         completion(nil);
         return;
     }
-    _devToolsCalls[@(identifier)] = [^(NSData *json) {
-        if (!json) {
+    _devToolsCalls[@(identifier)] = [^(NSData *json, BOOL succeeded) {
+        if (!json || !succeeded) {
             completion(nil);
             return;
         }
@@ -662,11 +816,33 @@ class EntryCollector : public CefNavigationEntryVisitor {
     } copy];
 }
 
+- (void)executeDevToolsMethod:(NSString *)method paramsJSON:(NSString *)paramsJSON
+                   completion:(void (^)(NSString *resultJSON, BOOL succeeded))completion {
+    CefRefPtr<CefValue> value = CefParseJSON(ToCef(paramsJSON), JSON_PARSER_RFC);
+    if (!self.isLive || !value || value->GetType() != VTYPE_DICTIONARY) {
+        completion(nil, NO);
+        return;
+    }
+    // Chromium may answer before ExecuteDevToolsMethod returns, so the completion waits under an identifier
+    // chosen here rather than the one Chromium would pick.
+    static int nextIdentifier = 1 << 24;
+    const int identifier = ++nextIdentifier;
+    __block BOOL answered = NO;
+    _devToolsCalls[@(identifier)] = [^(NSData *json, BOOL succeeded) {
+        answered = YES;
+        completion(json ? [[NSString alloc] initWithData:json encoding:NSUTF8StringEncoding] : nil, succeeded);
+    } copy];
+    if (_browser->GetHost()->ExecuteDevToolsMethod(identifier, ToCef(method), value->GetDictionary()) == 0 && !answered) {
+        [_devToolsCalls removeObjectForKey:@(identifier)];
+        completion(nil, NO);
+    }
+}
+
 - (void)clientDevToolsResult:(int)identifier success:(BOOL)success json:(NSData *)json {
-    void (^completion)(NSData *) = _devToolsCalls[@(identifier)];
+    void (^completion)(NSData *, BOOL) = _devToolsCalls[@(identifier)];
     if (!completion) return;
     [_devToolsCalls removeObjectForKey:@(identifier)];
-    completion(success ? json : nil);
+    completion(json, success);
 }
 
 // MARK: Scripts
@@ -700,7 +876,7 @@ class EntryCollector : public CefNavigationEntryVisitor {
     [_evaluations removeAllObjects];
     [_devToolsCalls removeAllObjects];
     for (void (^completion)(NSString *) in evaluations) completion(nil);
-    for (void (^completion)(NSData *) in devTools) completion(nil);
+    for (void (^completion)(NSData *, BOOL) in devTools) completion(nil, NO);
     [self clientFindResult:-1];
 }
 
@@ -708,6 +884,7 @@ class EntryCollector : public CefNavigationEntryVisitor {
 
 - (void)setHidden:(BOOL)hidden {
     _hidden = hidden;
+    if (_ownsWindow) return;
     // A windowed page counts as hidden to Chromium when its view is hidden or out of a window.
     self.pageView.hidden = hidden;
 }
@@ -772,11 +949,20 @@ class EntryCollector : public CefNavigationEntryVisitor {
 
 - (void)clientDidCreate:(CefRefPtr<CefBrowser>)browser {
     _browser = browser;
+    if (_ownsWindow) {
+        if (_closing) {
+            _browser->GetHost()->CloseBrowser(true);
+            return;
+        }
+        [_delegate browserDidCreate:self];
+        return;
+    }
     NSView *view = self.pageView;
     view.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
     view.frame = _parentView.bounds;
     view.hidden = _hidden;
     if (_zoomFactor != 1) self.zoomFactor = _zoomFactor;
+    if (_audioMuted) self.audioMuted = YES;
     if (_closing) {
         _browser->GetHost()->CloseBrowser(true);
         return;
@@ -789,15 +975,17 @@ class EntryCollector : public CefNavigationEntryVisitor {
     }
 }
 
-- (void)clientWillClose {
+- (BOOL)clientWillClose {
     if (!_closing) {
         // The page closed itself.
         _closing = YES;
         [_delegate browserPageRequestsClose:self];
     }
     _closeStarted = YES;
-    if (_closesAfterDownloads || [self holdsForDownloads]) return;
+    if (_ownsWindow) return NO;
+    if (_closesAfterDownloads || [self holdsForDownloads]) return YES;
     [self.pageView removeFromSuperview];
+    return YES;
 }
 
 - (void)clientDidClose {
@@ -826,6 +1014,7 @@ class EntryCollector : public CefNavigationEntryVisitor {
 - (void)clientCommitted:(NSString *)url {
     _committed = YES;
     _url = [url copy];
+    [self forgetAudioContexts];
     // Every script sent so far went to the document this commit replaced, which will never answer.
     NSArray *evaluations = _evaluations.allValues;
     [_evaluations removeAllObjects];

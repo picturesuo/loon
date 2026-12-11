@@ -5,6 +5,7 @@
 
 import Foundation
 import LoonCore
+import LoonRuntime
 
 /// Command-line options for the Loon executable.
 ///
@@ -16,13 +17,18 @@ public struct LaunchOptions: Equatable, Sendable {
     /// there is moved to `dataDirectory` at launch: from the default folder's earlier names, or,
     /// when `--data-dir` names the folder, only from earlier file names inside it.
     public var earlierLibraries: [LibraryRename.Era]
+    /// What the app's earlier bundle identifier names, moved at launch (`IdentifierMove`); nil when the running
+    /// app has no earlier identifier, or runs the app's own identifier with a home other than the account's.
+    var identifierMove: IdentifierMove?
     public var downloadsDirectory: URL
     /// Arc's own folder, read only when the person brings Arc over (File > Import from Arc). Nil when the library
     /// is not the person's own (`--data-dir`, a background check) unless `--arc-dir` names one, so a test or
     /// check never reaches the person's Arc data.
     public var arcDirectory: URL?
     public var startURLs: [URL] = []
-    public var searchTemplate: String = AddressInput.defaultSearchTemplate
+    /// The search address `--search-template` gave, which every profile's searches go to instead of its engine.
+    /// Nil without the flag.
+    public var searchTemplate: String?
     /// When set, run hidden, write a JSON receipt here, and exit.
     public var backgroundCheckReceipt: URL?
     /// Optional PNG of the window chrome and page, rendered offscreen during a background check.
@@ -43,6 +49,12 @@ public struct LaunchOptions: Equatable, Sendable {
     public var splitView = false
     /// A proxy on this Mac's loopback port that the checked profile's pages and icon reads go through.
     public var checkProxyPort: UInt16?
+    /// A background check's app icon choice, in place of the seasons. It never reads the stored one.
+    public var appIconChoice: AppIcon.Choice?
+    /// The day a background check resolves its app icon for (noon, in this Mac's time zone), in place of today.
+    public var appIconDate: Date?
+    /// The region a background check takes the hemisphere from, in place of the system's.
+    public var appIconRegion: String?
 
     public struct UsageError: Error, CustomStringConvertible, Equatable {
         public var description: String
@@ -52,14 +64,29 @@ public struct LaunchOptions: Equatable, Sendable {
         usage: Loon [--data-dir DIR] [--arc-dir DIR] [--downloads-dir DIR] [--search-template URL_WITH_%s] [URL ...]
                Loon --background-check RECEIPT.json --data-dir DIR [--screenshot OUT.png] [--library-screenshot OUT.png]
                    [--discard-profile] [--hold] [--check-extension DIR_OR_ZIP] [--command-bar QUERY]
-                   [--find QUERY] [--split] [--check-proxy PORT] [--downloads-dir DIR] [URL ...]
+                   [--find QUERY] [--split] [--check-proxy PORT] [--app-icon CHOICE] [--app-icon-date YYYY-MM-DD]
+                   [--app-icon-region CC] [--downloads-dir DIR] [URL ...]
         """
 
     public static func defaults(home: URL = FileManager.default.homeDirectoryForCurrentUser) -> LaunchOptions {
+        defaults(home: home, bundleIdentifier: Bundle.main.bundleIdentifier, accountHome: IdentifierMove.accountHome)
+    }
+
+    static func defaults(home: URL, bundleIdentifier: String?, accountHome: URL?) -> LaunchOptions {
         LaunchOptions(dataDirectory: home.appending(path: StorageNames.libraryFolder, directoryHint: .isDirectory),
                       earlierLibraries: StorageNames.Legacy.libraries(home: home),
+                      identifierMove: IdentifierMove.forLaunch(bundleIdentifier: bundleIdentifier, home: home, accountHome: accountHome),
                       downloadsDirectory: home.appending(path: "Downloads", directoryHint: .isDirectory),
                       arcDirectory: home.appending(path: "Library/Application Support/Arc", directoryHint: .isDirectory))
+    }
+
+    private static func sameFolder(_ a: URL, _ b: URL) -> Bool {
+        func resolved(_ url: URL) -> String {
+            var path = url.standardizedFileURL.resolvingSymlinksInPath().path(percentEncoded: false)
+            while path.count > 1, path.hasSuffix("/") { path.removeLast() }
+            return path
+        }
+        return resolved(a) == resolved(b)
     }
 
     public static func parse(_ arguments: [String], defaults: LaunchOptions = .defaults()) throws -> LaunchOptions {
@@ -78,11 +105,26 @@ public struct LaunchOptions: Equatable, Sendable {
         func path(_ text: String) -> URL {
             URL(filePath: (text as NSString).expandingTildeInPath, directoryHint: .inferFromPath)
         }
+        /// Noon of a real day written YYYY-MM-DD, in this Mac's time zone.
+        func day(_ text: String) -> Date? {
+            let parts = text.split(separator: "-", omittingEmptySubsequences: false)
+            guard parts.map(\.count) == [4, 2, 2], parts.allSatisfy({ $0.allSatisfy { $0.isASCII && $0.isNumber } }) else { return nil }
+            let numbers = parts.compactMap { Int($0) }
+            let calendar = Calendar(identifier: .gregorian)
+            // A day that does not exist, such as 30 February, would roll over into another one.
+            guard let date = calendar.date(from: DateComponents(year: numbers[0], month: numbers[1], day: numbers[2], hour: 12))
+            else { return nil }
+            let found = calendar.dateComponents([.year, .month, .day], from: date)
+            return [found.year, found.month, found.day] == numbers ? date : nil
+        }
         while index < arguments.count {
             let argument = arguments[index]
             switch argument {
             case "--data-dir":
-                options.dataDirectory = path(try value(argument)); options.earlierLibraries = StorageNames.Legacy.libraries(home: nil)
+                options.dataDirectory = path(try value(argument))
+                // The default folder named outright is still the default library, whose earlier folders move to it.
+                options.earlierLibraries = Self.sameFolder(options.dataDirectory, defaults.dataDirectory)
+                    ? defaults.earlierLibraries : StorageNames.Legacy.libraries(home: nil)
                 explicitDataDir = true
             case "--arc-dir":
                 options.arcDirectory = path(try value(argument)); explicitArcDir = true
@@ -118,6 +160,24 @@ public struct LaunchOptions: Equatable, Sendable {
                     throw UsageError(description: "--check-proxy needs a port number")
                 }
                 options.checkProxyPort = port
+            case "--app-icon":
+                let stored = try value(argument)
+                let choice = AppIcon.Choice(stored: stored)
+                guard choice.stored == stored else {
+                    throw UsageError(description: "--app-icon must be seasonal or one of \(AppIcon.allCases.map(\.id).joined(separator: ", "))")
+                }
+                options.appIconChoice = choice
+            case "--app-icon-date":
+                guard let date = day(try value(argument)) else {
+                    throw UsageError(description: "--app-icon-date must be a day written YYYY-MM-DD")
+                }
+                options.appIconDate = date
+            case "--app-icon-region":
+                let region = try value(argument).uppercased()
+                guard region.count == 2, region.allSatisfy({ $0.isASCII && $0.isLetter }) else {
+                    throw UsageError(description: "--app-icon-region must be a two-letter region code such as AU")
+                }
+                options.appIconRegion = region
             case "-NSDocumentRevisionsDebugMode", "-ApplePersistenceIgnoreState":
                 // Injected by Xcode and debugging tools; carries one value.
                 index += 1
@@ -142,8 +202,9 @@ public struct LaunchOptions: Equatable, Sendable {
             }
         } else if options.screenshot != nil || options.libraryScreenshot != nil || options.discardProfileAfterCheck || options.holdAfterCheck
                     || options.checkExtension != nil || options.commandBarQuery != nil
-                    || options.findQuery != nil || options.splitView || options.checkProxyPort != nil {
-            throw UsageError(description: "--screenshot, --library-screenshot, --discard-profile, --hold, --check-extension, --command-bar, --find, --split and --check-proxy only apply to --background-check")
+                    || options.findQuery != nil || options.splitView || options.checkProxyPort != nil
+                    || options.appIconChoice != nil || options.appIconDate != nil || options.appIconRegion != nil {
+            throw UsageError(description: "--screenshot, --library-screenshot, --discard-profile, --hold, --check-extension, --command-bar, --find, --split, --check-proxy, --app-icon, --app-icon-date and --app-icon-region only apply to --background-check")
         }
         if options.splitView, options.startURLs.count < 2 {
             throw UsageError(description: "--split needs two URLs to show side by side")

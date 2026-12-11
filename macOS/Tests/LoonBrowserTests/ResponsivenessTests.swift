@@ -216,9 +216,11 @@ final class ResponsivenessTests: ShellTestCase {
     func expectedResults(_ query: String) -> [String] {
         let entries = CommandBarSearch.entries(in: browser.state, profile: window.profileID, currentSpace: window.spaceID,
                                                commands: window.launcherCommands)
-        return CommandBarSearch.typedSections(entries, query: query, site: nil, action: nil,
-                                              shown: window.selectedTab?.nodeID) { _ in false }
-            .flatMap(\.entries).map(\.title)
+        // The bar's five rows hold the typed text's own row, so it is counted here too before it is left out.
+        let action = CommandBarSearch.action(for: query, input: window.context.addressInput)
+        return CommandBarSearch.typedRows(entries, query: query, site: nil, action: action,
+                                          shown: window.selectedTab?.nodeID) { _ in false }
+            .filter(\.kind.isListedItem).map(\.title)
     }
 
     func expectedSuggestions(_ query: String) -> [String] {
@@ -367,21 +369,10 @@ final class ResponsivenessTests: ShellTestCase {
         XCTAssertTrue(window.sidebar.suggestions.titles.contains("Alpha tab 2 renamed"))
     }
 
-    /// Disclosure triangles (and the keyboard) open and close folders in the outline itself, which
-    /// then tells the sidebar. The change is written through at once, but the outline is redrawn
-    /// only once it has finished applying it: reloading it in the middle crashed AppKit when the
-    /// folder had open subfolders, and lost the selection of a page inside a reopened folder.
-    /// The disclosure triangle AppKit puts in a folder's row.
-    func disclosureButton(of id: NodeID, in controller: BrowserWindowController,
-                          file: StaticString = #filePath, line: UInt = #line) throws -> NSButton {
-        let outline = controller.sidebar.outlineView
-        let row = controller.sidebar.row(of: id)
-        let rowView = try XCTUnwrap(outline.rowView(atRow: row, makeIfNecessary: true), file: file, line: line)
-        let button = rowView.subviews.lazy.compactMap { $0 as? NSButton }
-            .first { $0.identifier == NSOutlineView.disclosureButtonIdentifier }
-        return try XCTUnwrap(button, "the folder's row has a disclosure triangle", file: file, line: line)
-    }
-
+    /// The keyboard's arrows open and close folders in the outline itself, which then tells the sidebar. The change is
+    /// written through at once, but the outline is redrawn only once it has finished applying it: reloading it in the
+    /// middle crashed AppKit when the folder had open subfolders, and lost the selection of a page inside a reopened
+    /// folder.
     func testDisclosureInTheOutlineWritesThroughAndRedrawsOnceItIsDone() async throws {
         let library = try makeLibrary(Shape(name: "disclosure", folders: 3, tabsPerFolder: 2, temporaryTabs: 2, unrelated: 0))
         let alpha = library.alpha
@@ -394,10 +385,8 @@ final class ResponsivenessTests: ShellTestCase {
         let outline = window.sidebar.outlineView
         let reloads = window.sidebar.reloadCount
 
-        // The triangle itself: AppKit's disclosure button in the folder's row, clicked.
-        let triangle = try disclosureButton(of: folders[0], in: window)
-        triangle.performClick(nil)
-        XCTAssertEqual(browser.state.nodes[folders[0]]?.isExpanded, false, "the triangle writes through the core at once")
+        outline.collapseItem(window.sidebar.item(.node(folders[0])))
+        XCTAssertEqual(browser.state.nodes[folders[0]]?.isExpanded, false, "the outline writes through the core at once")
         XCTAssertEqual(window.sidebar.reloadCount, reloads, "the outline is not reloaded while it is collapsing")
         await settle()
         assertRowsFollowTheStore("collapsing a folder with open subfolders", in: both)
@@ -416,7 +405,7 @@ final class ResponsivenessTests: ShellTestCase {
         XCTAssertEqual(browser.state.nodes[folders[1]]?.isExpanded, false)
         XCTAssertEqual(browser.state.nodes[subfolders[2]]?.isExpanded, true)
 
-        // The other window's triangles work the same way, and each change reaches both windows.
+        // The other window's outline works the same way, and each change reaches both windows.
         second.sidebar.outlineView.collapseItem(second.sidebar.item(.node(subfolders[0])))
         await settle()
         assertRowsFollowTheStore("collapsing a subfolder in the other window", in: both)

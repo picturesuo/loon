@@ -28,7 +28,7 @@ struct CommandedPage {
     var title: String
     /// The address the page loads, `name:password@` included, for Duplicate Tab.
     var url: URL
-    /// The whole address without `name:password@`, as Copy Link gives it.
+    /// The whole address without `name:password@`, as the address field shows it.
     var link: String
 
     init?(title: String, url: URL?) {
@@ -42,7 +42,8 @@ struct CommandedPage {
 
     @MainActor init?(_ tab: BrowserTab) { self.init(title: tab.displayTitle, url: tab.url) }
 
-    var markdown: String { PageCommands.markdownLink(title: title, link: link) }
+    /// `[title](link)` with the link's tracking parameters left out, as Copy Link leaves them out (`CleanLink`).
+    var markdown: String { PageCommands.markdownLink(title: title, link: CleanLink.cleaned(link)) }
 }
 
 extension ContentViewController {

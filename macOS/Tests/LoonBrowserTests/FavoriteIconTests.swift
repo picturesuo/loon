@@ -197,7 +197,7 @@ final class FavoriteIconTests: ShellTestCase {
         window.sidebar.view.layoutSubtreeIfNeeded()
         XCTAssertTrue(tile.icon.image === cache.image(for: field))
         XCTAssertEqual(tile.icon.frame.size, NSSize(width: 16, height: 16))
-        XCTAssertEqual(tile.frame.height, 46)
+        XCTAssertEqual(tile.frame.height, 47)
         XCTAssertEqual(tile.subviews.filter { !$0.isHidden }.compactMap { $0 as? NSTextField }, [], "the tile shows only the icon")
 
         // A closed port, named directly or reached by a redirect: neither connects, so no icon is kept.
@@ -620,7 +620,7 @@ final class FavoriteIconTests: ShellTestCase {
             (try? self.color(of: tile.icon.image, atX: 0.12, y: 0.5).hueComponent).map { abs($0 - inTile.hueComponent) <= 0.02 } == true
         }
 
-        for (compact, height) in [(false, CGFloat(46)), (true, 38)] {
+        for (compact, height) in [(false, CGFloat(47)), (true, 38)] {
             var settings = window.space.settings
             settings.compactMode = compact
             browser.perform([.updateSpaceSettings(window.spaceID, settings)], in: window)
@@ -752,7 +752,8 @@ final class FavoriteIconTests: ShellTestCase {
     }
 
     func testLocalVectorSetDecodesWithoutAnApplicationBundle() throws {
-        for name in ["sidebar.left", "chevron.left", "chevron.right", "arrow.clockwise", "tray.and.arrow.down", "plus", "xmark"] {
+        for name in ["sidebar.left", "chevron.left", "chevron.right", "arrow.left", "arrow.right", "arrow.clockwise",
+                     "tray.and.arrow.down", "plus", "xmark"] {
             let image = try XCTUnwrap(ChromeGlyph.image(name, label: name, size: 16))
             XCTAssertTrue(image.isTemplate)
             XCTAssertEqual(image.size, NSSize(width: 16, height: 16))
@@ -874,7 +875,7 @@ final class FavoriteIconTests: ShellTestCase {
         // 16 pt in the tile and in a row, letters too.
         window.sidebar.view.layoutSubtreeIfNeeded()
         XCTAssertEqual(tile.icon.frame.size, NSSize(width: 16, height: 16))
-        XCTAssertEqual(tile.frame.height, 46)
+        XCTAssertEqual(tile.frame.height, 47)
         let row = try rowCell(notes)
         row.layoutSubtreeIfNeeded()
         XCTAssertTrue(row.icon.image === parent)

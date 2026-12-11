@@ -91,9 +91,9 @@ final class SidebarPresentationTests: ShellTestCase {
     }
 
     /// The selection is a neutral plate (the approved selection redesign): white at 0.85 with a shadow in Light,
-    /// white at 0.13 in Dark, whatever the accent, with a hairline ring and no accent at rest, over the accent presets
-    /// as tints and the sidebar look's eight hues up to its 40 % maximum. Its title reads at 4.5:1 over the estimated
-    /// background or one a little closer to the ink (the glass is not exactly the estimate) wherever the sidebar's own
+    /// white at 0.20 in Dark (Arc's strength), whatever the accent, with a hairline ring and no accent at rest, over the
+    /// accent presets as tints and the sidebar look's eight hues up to its 40 % maximum. Its title reads at 4.5:1 over the
+    /// estimated background or one a little closer to the ink (the glass is not exactly the estimate) wherever the sidebar's own
     /// titles do: over a strong tint in Dark the wash thins only as far as the title needs, and reaches none only where
     /// even the faintest wash (1 %) would hold the title below 4.5:1. As the wash thins its edge strengthens in step,
     /// from the hairline to a neutral 1 pt edge at 3:1 against the sidebar with no wash left, so the selection still
@@ -109,7 +109,7 @@ final class SidebarPresentationTests: ShellTestCase {
             var label = NSColor.black
             appearance.performAsCurrentDrawingAppearance { label = NSColor.labelColor.usingColorSpace(.sRGB)! }
             let ink = label.withAlphaComponent(1)
-            let plate = NSColor(white: 1, alpha: dark ? 0.13 : 0.85)
+            let plate = NSColor(white: 1, alpha: dark ? 0.20 : 0.85)
             let ring = dark ? NSColor(white: 1, alpha: 0.06) : NSColor(white: 0, alpha: 0.07)
             func titleContrast(_ fill: NSColor, _ background: NSColor) -> Double {
                 [background, SidebarChrome.mix(background, ink, SelectionStyle.backgroundTolerance)].map { base in
@@ -284,7 +284,8 @@ final class SidebarPresentationTests: ShellTestCase {
             }
             return (try at(top - beyond), try at(bottom + beyond))
         }
-        let rowShade = try await shade(row, beyond: 1)
+        // The row's plate is `Theme.rowPlateHeight` tall, centered in the row: 1 pt past its edge.
+        let rowShade = try await shade(row, beyond: 1 - (row.bounds.height - Theme.rowPlateHeight) / 2)
         XCTAssertGreaterThan(rowShade.above - rowShade.below, 1, "the row's shadow lies below it: \(rowShade)")
 
         window.select(node: favorite)

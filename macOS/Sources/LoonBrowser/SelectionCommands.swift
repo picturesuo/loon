@@ -73,7 +73,7 @@ extension BrowserWindowController {
         for node in closing { application.saveSessionNow(node.id) }
         guard application.perform(commands, in: self) != nil else { return 0 }
         sidebar.endChoosing()
-        if let next, state.nodes[next] != nil { select(node: next, activate: false) }
+        if let next, state.nodes[next] != nil { select(node: next, activate: false, staged: application.holdsRestore) }
         guard !places.isEmpty else { return 0 }
         let text = places.count == 1 ? "Archived 1 tab" : "Archived \(places.count) tabs"
         sidebar.showNotice(text, style: .info, duration: Self.clearUndoDuration,
@@ -170,11 +170,11 @@ extension BrowserWindowController {
 
     // MARK: Links
 
-    /// Copy Links: the chosen pages' addresses, one per line, or their Markdown links with `markdown`. Pages with no
-    /// address, such as a blank tab, are left out. Returns the text copied.
+    /// Copy Links: the chosen pages' addresses without tracking parameters (`CleanLink`), one per line, or their
+    /// Markdown links with `markdown`. Pages with no address, such as a blank tab, are left out. Returns the text copied.
     @discardableResult
     func copyChosenLinks(_ ids: [NodeID], markdown: Bool) -> String? {
-        let links = ids.compactMap { commandedPage(row: $0) }.map { markdown ? $0.markdown : $0.link }
+        let links = ids.compactMap { commandedPage(row: $0) }.map { markdown ? $0.markdown : CleanLink.cleaned($0.link) }
         guard !links.isEmpty else { return nil }
         let text = links.joined(separator: "\n")
         application.pasteboard.declareTypes([.string], owner: nil)

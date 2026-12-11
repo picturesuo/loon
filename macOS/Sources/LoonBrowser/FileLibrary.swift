@@ -14,7 +14,7 @@ import UniformTypeIdentifiers
 /// screenshots macOS saved, all together in one grid of pictures grouped by day, newest first, under Search files
 /// and the date filter, with Capture Page… at the foot; Archived tabs is `ArchivedTabsView`, the profile's archived
 /// tabs. Back sits at the foot of both. It opens on Files from the strip's File Library button, View > Show File
-/// Library (⌥⌘L) or the launcher's File Library, and on Archived tabs from History > Show Library (⇧⌘L) or the
+/// Library (⇧⌘J) or the launcher's File Library, and on Archived tabs from History > Show Library (⇧⌘L) or the
 /// launcher's Library; Escape, Back or a click outside it returns to the tabs. The page under it is never resized: the Library is a
 /// window overlay, not a change of the split view's divider.
 @MainActor
@@ -56,6 +56,7 @@ final class ShelfController: NSObject {
         overlay.librarySwitch.onChoose = { [weak self] in self?.choose($0) }
         overlay.archive.icons = browser.context.favoriteIcons
         overlay.archive.onRestore = { [weak self] in self?.restore($0) }
+        overlay.archive.onDelete = { [weak self] in self?.delete($0) }
         overlay.archive.onDismiss = { [weak self] in self?.close(restoringFocus: true) }
         overlay.archive.onQueryChanged = { [weak self] in self?.reload() }
     }
@@ -482,7 +483,7 @@ final class ShelfOverlayView: NSView, NSSearchFieldDelegate {
         dateFilter.setContentHuggingPriority(.required, for: .horizontal)
         dateFilter.setContentCompressionResistancePriority(.required, for: .horizontal)
         dateFilter.translatesAutoresizingMaskIntoConstraints = false
-        captureButton.toolTip = "Capture Page  ⇧⌘S"
+        captureButton.toolTip = "Capture Page  ⇧⌘2"
 
         let layout = NSCollectionViewFlowLayout()
         layout.scrollDirection = .vertical

@@ -76,7 +76,7 @@ final class ReleaseScriptTests: XCTestCase {
         XCTAssertTrue(result.output.contains("not notarized: LOON_NOTARY_PROFILE is unset"), result.output)
         XCTAssertEqual(try fixture.calls("xcrun") + fixture.calls("spctl"), [])
 
-        let files = ["Loon-0.1.0-424.dSYM.zip", "Loon-0.1.0-424.dmg", "Loon-0.1.0-424.zip", "release-notes.md", "release.json"]
+        let files = ["Loon-0.1.0-424.dSYM.zip", "Loon-0.1.0-424.dmg", "Loon-0.1.0-424.zip", "loon.rb", "release-notes.md", "release.json"]
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: out.path).sorted(),
                        (files + ["Loon.app", "SHA256SUMS"]).sorted())
         let sums = try String(contentsOf: out.appending(path: "SHA256SUMS"), encoding: .utf8)
@@ -123,8 +123,9 @@ final class ReleaseScriptTests: XCTestCase {
         XCTAssertEqual(record["commit"] as? String, commit)
         XCTAssertEqual(record["notesId"] as? String, notesID)
         XCTAssertEqual(record["notarized"] as? Bool, false)
+        XCTAssertTrue(record["designatedRequirement"] is NSNull, "an ad hoc release records no signer: \(record)")
         let recorded = try XCTUnwrap(record["sha256"] as? [String: String])
-        for line in sums.split(separator: "\n") where !line.hasSuffix(" release.json") {
+        for line in sums.split(separator: "\n") where !line.hasSuffix(" release.json") && !line.hasSuffix(" loon.rb") {
             let parts = line.split(separator: " ", omittingEmptySubsequences: true)
             XCTAssertEqual(recorded[String(parts[1])], String(parts[0]), "release.json and SHA256SUMS agree on \(parts[1])")
         }
@@ -172,6 +173,80 @@ final class ReleaseScriptTests: XCTestCase {
         let record = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: out.appending(path: "release.json"))) as? [String: Any])
         XCTAssertEqual(record["notarized"] as? Bool, true)
         XCTAssertEqual(try run("/usr/bin/shasum", ["-a", "256", "-c", "SHA256SUMS"], in: out).status, 0)
+        let cask = try String(contentsOf: out.appending(path: "loon.rb"), encoding: .utf8)
+        XCTAssertFalse(cask.contains("com.apple.quarantine"), "a notarized release opens without removing the mark: \(cask)")
+    }
+
+    /// Release script (Homebrew installs of a release that is not notarized open without macOS's block):
+    /// loon.rb is a cask for this release's disk image on the GitHub release tagged vVERSION, with its SHA-256, the
+    /// app's Mac and macOS requirements, and a step that removes the quarantine mark Homebrew puts on the app.
+    func testTheCaskDownloadsThisReleasesImageAndRemovesTheQuarantineMark() throws {
+        let fixture = try Fixture(test: self)
+        let out = fixture.releases.appending(path: "Loon-0.1.0-424")
+        let result = try fixture.release(["--app", fixture.stubApp.path, "--out", out.path], build: "424",
+                                         extra: ["LOON_RELEASE_REPOSITORY": "example/loon-fork"])
+        XCTAssertEqual(result.status, 0, result.output)
+
+        let cask = try String(contentsOf: out.appending(path: "loon.rb"), encoding: .utf8)
+        let lines = cask.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+        let imageSum = try run("/usr/bin/shasum", ["-a", "256", "Loon-0.1.0-424.dmg"], in: out).output.prefix(64)
+        XCTAssertEqual(lines.first, #"cask "loon" do"#)
+        XCTAssertTrue(lines.contains(#"version "0.1.0,424""#), cask)
+        XCTAssertTrue(lines.contains(#"sha256 "\#(imageSum)""#), cask)
+        // Homebrew fills version.csv.first and .second from "0.1.0,424".
+        XCTAssertTrue(lines.contains(#"url "https://github.com/example/loon-fork/releases/download/v#{version.csv.first}/Loon-#{version.csv.first}-#{version.csv.second}.dmg""#), cask)
+        XCTAssertTrue(lines.contains(#"homepage "https://github.com/example/loon-fork""#), cask)
+        XCTAssertTrue(lines.contains("depends_on arch: :arm64"), cask)
+        XCTAssertTrue(lines.contains("depends_on macos: :sequoia"), cask)
+        XCTAssertTrue(lines.contains(#"app "Loon.app""#), cask)
+        let bundle = try XCTUnwrap(try plist(fixture.checkout.appending(path: "macOS/App/Info.plist"))["CFBundleIdentifier"] as? String)
+        XCTAssertTrue(lines.contains(#"uninstall quit: "\#(bundle)""#), cask)
+        XCTAssertTrue(lines.contains(#""~/Library/Preferences/\#(bundle).plist","#), cask)
+        XCTAssertTrue(lines.contains(#"run "/usr/bin/xattr", args: ["-d", "com.apple.quarantine", "{{appdir}}/Loon.app"], must_succeed: false"#), cask)
+        XCTAssertEqual(lines.last, "end")
+        XCTAssertTrue(try String(contentsOf: out.appending(path: "SHA256SUMS"), encoding: .utf8).contains("  loon.rb\n"))
+
+        let refused = try fixture.release(["--app", fixture.stubApp.path, "--out", fixture.releases.appending(path: "other").path],
+                                          build: "425", extra: ["LOON_RELEASE_REPOSITORY": "https://github.com/example/loon"])
+        XCTAssertEqual(refused.status, 64, refused.output)
+        XCTAssertTrue(refused.output.contains("LOON_RELEASE_REPOSITORY must be a GitHub OWNER/NAME"), refused.output)
+    }
+
+    /// Release script (one self-made certificate kept forever, so people's camera, microphone and folder
+    /// permissions survive updates): a signed release records Loon.app's designated requirement, and the next release
+    /// is refused when it is signed by another certificate or ad hoc, unless --new-signer says the change is meant.
+    func testAReleaseByAnotherSignerIsRefusedUnlessNewSigner() throws {
+        let fixture = try Fixture(test: self)
+        try fixture.useStandInIdentity()
+        let first = fixture.releases.appending(path: "Loon-0.1.0-423")
+        let kept = "A1B2C3D4E5F60718293A4B5C6D7E8F9012345678"
+        let signed = try fixture.release(["--app", fixture.stubApp.path, "--out", first.path], build: "423",
+                                         extra: ["LOON_SIGN_IDENTITY": Fixture.identity, "STANDIN_LEAF": kept])
+        XCTAssertEqual(signed.status, 0, signed.output)
+        let record = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: first.appending(path: "release.json"))) as? [String: Any])
+        XCTAssertEqual(record["designatedRequirement"] as? String,
+                       #"identifier "io.github.picturesuo.loon" and certificate leaf = H"\#(kept)""#)
+
+        let next = fixture.releases.appending(path: "Loon-0.1.0-424")
+        let other = try fixture.release(["--app", fixture.stubApp.path, "--out", next.path, "--same-notes"], build: "424",
+                                        extra: ["LOON_SIGN_IDENTITY": Fixture.identity, "STANDIN_LEAF": "0000000000000000000000000000000000000000"])
+        XCTAssertEqual(other.status, 65, other.output)
+        XCTAssertTrue(other.output.contains("signer is not the previous release's") && other.output.contains(kept), other.output)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: next.path))
+
+        let adHoc = try fixture.release(["--app", fixture.stubApp.path, "--out", next.path, "--same-notes"], build: "424")
+        XCTAssertEqual(adHoc.status, 65, adHoc.output)
+        XCTAssertTrue(adHoc.output.contains("this one would be ad hoc"), adHoc.output)
+        XCTAssertEqual(try fixture.calls("codesign"), [], "refused before anything was signed")
+
+        let same = try fixture.release(["--app", fixture.stubApp.path, "--out", next.path, "--same-notes"], build: "424",
+                                       extra: ["LOON_SIGN_IDENTITY": Fixture.identity, "STANDIN_LEAF": kept])
+        XCTAssertEqual(same.status, 0, same.output)
+
+        let moved = try fixture.release(["--app", fixture.stubApp.path, "--out", fixture.releases.appending(path: "Loon-0.1.0-425").path,
+                                         "--same-notes", "--new-signer"], build: "425",
+                                        extra: ["LOON_SIGN_IDENTITY": Fixture.identity, "STANDIN_LEAF": "0000000000000000000000000000000000000000"])
+        XCTAssertEqual(moved.status, 0, moved.output)
     }
 
     /// Release script: a notary profile without a signing identity is refused before anything is signed, since
@@ -263,6 +338,8 @@ final class ReleaseScriptTests: XCTestCase {
                                         build: "423")
         XCTAssertEqual(first.status, 0, first.output)
         let next = fixture.releases.appending(path: "Loon-0.1.0-424")
+        let notes = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: fixture.notes)) as? [String: Any])
+        let notesId = try XCTUnwrap(notes["id"] as? String)
 
         let sameBuild = try fixture.release(["--app", fixture.stubApp.path, "--out", next.path, "--same-notes"], build: "423")
         XCTAssertNotEqual(sameBuild.status, 0, sameBuild.output)
@@ -270,13 +347,13 @@ final class ReleaseScriptTests: XCTestCase {
 
         let sameNotes = try fixture.release(["--app", fixture.stubApp.path, "--out", next.path], build: "424")
         XCTAssertNotEqual(sameNotes.status, 0, sameNotes.output)
-        XCTAssertTrue(sameNotes.output.contains("ReleaseNotes.json's id 'quiet-sidebar.1' is the previous release's"), sameNotes.output)
+        XCTAssertTrue(sameNotes.output.contains("ReleaseNotes.json's id '\(notesId)' is the previous release's"), sameNotes.output)
         XCTAssertFalse(FileManager.default.fileExists(atPath: next.path))
 
         let allowed = try fixture.release(["--app", fixture.stubApp.path, "--out", next.path, "--same-notes"], build: "424")
         XCTAssertEqual(allowed.status, 0, allowed.output)
         let record = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: next.appending(path: "release.json"))) as? [String: Any])
-        XCTAssertEqual(record["notesId"] as? String, "quiet-sidebar.1")
+        XCTAssertEqual(record["notesId"] as? String, notesId)
     }
 
     // MARK: Helpers
@@ -403,7 +480,8 @@ private struct Fixture {
 
     /// Replaces the `codesign` recorder with a stand-in for a Developer ID identity, so no keychain is read: it
     /// records the call as given, signs ad hoc without a timestamp in place of the identity, and where
-    /// `codesign --display` says a signature is ad hoc it names the identity instead.
+    /// `codesign --display` says a signature is ad hoc it names the identity instead. Asked for the designated
+    /// requirement, it names a certificate leaf by the hash in STANDIN_LEAF, as for a self-made certificate.
     func useStandInIdentity() throws {
         try script(bin.appending(path: "codesign"), """
             \(record)
@@ -416,6 +494,11 @@ private struct Fixture {
               esac
               shift
             done
+            case " ${arguments[*]} " in
+              *" --display -r- "*)
+                echo 'designated => identifier "io.github.picturesuo.loon" and certificate leaf = H"'"${STANDIN_LEAF:-0123456789ABCDEF0123456789ABCDEF01234567}"'"'
+                exit 0 ;;
+            esac
             set -o pipefail
             /usr/bin/codesign "${arguments[@]}" 2>&1 | sed 's/^Signature=adhoc$/Authority=\(Self.identity)/'
             """)
@@ -496,7 +579,7 @@ private struct Fixture {
             let helper = contents.appending(path: "Frameworks/\(name).app")
             try fm.createDirectory(at: helper.appending(path: "Contents/MacOS"), withIntermediateDirectories: true)
             try compileExecutable(main, object: object, to: helper.appending(path: "Contents/MacOS/\(name)"))
-            try writePlist(["CFBundleExecutable": name, "CFBundleIdentifier": "io.github.picturesuo.crs.helper",
+            try writePlist(["CFBundleExecutable": name, "CFBundleIdentifier": "io.github.picturesuo.loon.helper",
                             "CFBundlePackageType": "APPL", "CFBundleName": name], to: helper.appending(path: "Contents/Info.plist"))
             let entitlementsFile = scratch.appending(path: "\(name).entitlements")
             try writePlist(entitlements, to: entitlementsFile)

@@ -22,6 +22,7 @@ class PageContractTests: ShellTestCase {
         let runtime = try XCTUnwrap(ProcessInfo.processInfo.environment["LOON_CHROMIUM_RUNTIME"], "run through scripts/test.sh")
         ChromiumEngine.runtimeFolder = URL(filePath: runtime, directoryHint: .isDirectory)
         ChromiumEngine.usesFakeMediaDevices = true
+        ChromiumEngine.netLogPath = ChromiumNetLog.file.path
         let id = try XCTUnwrap(window.createProfile(engine: Self.engine))
         profileIDs.insert(id.rawValue)
         XCTAssertEqual(browser.state.profiles[id]?.engine, Self.engine)
@@ -60,6 +61,21 @@ class PageContractTests: ShellTestCase {
         tab.reload()
         try await wait("the reload") { self.server.count("/page/two") > requests && !tab.isLoading }
         XCTAssertEqual(tab.title, "Page two")
+    }
+
+    /// A ⌘-click on Back opens the page before in a new tab behind and leaves this one where it is, on either engine
+    /// (Arc's Back gesture).
+    func testCommandClickOnBackOpensThePageBeforeInANewTab() async throws {
+        let tab = try await open("/page/one", title: "Page one")
+        try typeAddress(server.url("/page/two").absoluteString)
+        try await waitForLoad(tab, title: "Page two")
+        let before = Set(temporaryNodes.map(\.id))
+        window.sidebar.backButton.openNearestInNewTab()
+        try await wait("a new tab for page one") { self.temporaryNodes.contains { !before.contains($0.id) } }
+        XCTAssertEqual(temporaryNodes.filter { !before.contains($0.id) }.map(\.url), [server.url("/page/one")])
+        XCTAssertTrue(window.selectedTab === tab, "the new tab opens behind")
+        XCTAssertEqual(tab.url, server.url("/page/two"), "this page stays where it was")
+        XCTAssertFalse(tab.isLoading)
     }
 
     func testStopEndsTheLoadWithoutAnError() async throws {
@@ -382,6 +398,144 @@ class PageContractTests: ShellTestCase {
         try await expectTyping("abc", reaches: tab, in: try XCTUnwrap(window.window))
     }
 
+    // MARK: Links, Peek and drops
+
+    /// ⌥-click on a link opens it in a split beside its page, and ⌥⌘-click in a little window, on each engine
+    /// (requested: these clicks work in Chromium profiles as in WebKit ones). Chromium on its own would download the
+    /// first and open the second in a background tab.
+    func testOptionClickOpensALinkInASplitAndOptionCommandClickInALittleWindow() async throws {
+        let docs = try await open("/split-docs", title: "Project Notes")
+        try await clickElement("link", in: docs, modifiers: .option)
+        try await wait("the link's split") { self.browser.state.splitViews[self.window.spaceID]?.members.count == 2 }
+        let split = try XCTUnwrap(browser.state.splitViews[window.spaceID])
+        XCTAssertEqual(split.members[0], docs.nodeID)
+        let linked = try XCTUnwrap(browser.liveTabs[split.members[1]])
+        try await waitForLoad(linked, title: "Page linked")
+        XCTAssertEqual(linked.engine, Self.engine)
+        XCTAssertEqual(docs.url, server.url("/split-docs"), "the clicked page stayed where it was")
+        XCTAssertTrue(docs.startedDownloads.isEmpty, "nothing was downloaded")
+
+        try await clickElement("link", in: docs, modifiers: [.command, .option])
+        try await wait("the little window") { self.browser.littleWindows.count == 1 }
+        let little = try XCTUnwrap(browser.littleWindows.values.first)
+        defer { little.close() }
+        let littleTab = try XCTUnwrap(little.tab)
+        try await waitForLoad(littleTab, title: "Page linked")
+        XCTAssertEqual(littleTab.engine, Self.engine)
+        XCTAssertEqual(docs.url, server.url("/split-docs"))
+        XCTAssertEqual(browser.state.splitViews[window.spaceID]?.members.count, 2, "no tab opened behind")
+    }
+
+    /// A link to another site clicked in a kept tab opens in a Peek with a page of the same engine, which Escape
+    /// typed into the window closes; a ⇧-clicked link peeks too (requested: Peek works in Chromium profiles).
+    func testALinkToAnotherSiteFromAKeptTabPeeksAndEscapeClosesThePeek() async throws {
+        let id = NodeID()
+        try browser.tryPerform([.openTab(id: id, url: server.url("/app?\(server.port)"), title: "Fixture App",
+                                         at: Location(.kept(window.spaceID)))])
+        window.select(node: id)
+        let kept = try XCTUnwrap(browser.liveTabs[id])
+        try await waitForLoad(kept, title: "Fixture App")
+        XCTAssertEqual(kept.engine, Self.engine)
+
+        try await clickElement("out", in: kept)
+        let peek = try await waitForPeek(title: "Page outside", from: kept)
+        XCTAssertEqual(peek.engine, Self.engine)
+        XCTAssertEqual(peek.url?.host(), "localhost")
+        let overlay = try XCTUnwrap(window.linkPeek?.view)
+        XCTAssertTrue(try XCTUnwrap(peek.pageView).isDescendant(of: overlay.pageContainer), "the Peek shows the page")
+        XCTAssertEqual(kept.url, server.url("/app?\(server.port)"), "the kept tab stayed where it was")
+        try await saveScreenshot("link-peek-\(Self.engine)")
+        try await pressEscape(closing: peek)
+
+        try await clickElement("inside", in: kept, modifiers: .shift)
+        let shiftPeek = try await waitForPeek(title: "Page inside", from: kept)
+        XCTAssertEqual(shiftPeek.engine, Self.engine)
+        XCTAssertEqual(kept.url, server.url("/app?\(server.port)"))
+        try await pressEscape(closing: shiftPeek)
+    }
+
+    /// A window picture draws the Peek's page over the dimmed page area, whichever engine shows it, as it does a
+    /// pane's page (requested: test screenshots and the hidden background check see a Chromium Peek's page).
+    func testAWindowPictureDrawsThePeeksPage() async throws {
+        // Chromium draws a page only when the display asks for frames, which a sleeping display does not.
+        if Self.engine == .chromium, CGDisplayIsAsleep(CGMainDisplayID()) != 0 {
+            throw XCTSkip("the display is asleep, so Chromium draws no frame to picture")
+        }
+        let id = NodeID()
+        try browser.tryPerform([.openTab(id: id, url: server.url("/app?\(server.port)"), title: "Fixture App",
+                                         at: Location(.kept(window.spaceID)))])
+        window.select(node: id)
+        let kept = try XCTUnwrap(browser.liveTabs[id])
+        try await waitForLoad(kept, title: "Fixture App")
+        _ = try await pageScript("""
+            document.getElementById('out').href = 'http://localhost:\(server.port)/swatch?d03020'
+            """, in: kept)
+        try await clickElement("out", in: kept)
+        let peek = try await waitForPeek(title: "Swatch d03020", from: kept)
+        let overlay = try XCTUnwrap(window.linkPeek?.view)
+        let root = try XCTUnwrap(window.window?.contentView?.superview)
+        // The middle of the Peek's page area, in the picture's top-left-origin pixels.
+        let area = overlay.pageContainer.convert(overlay.pageContainer.bounds, to: root)
+        try await waitAsync("the window picture to show the Peek's red page") {
+            guard let png = try? await WindowSnapshot.png(of: self.window),
+                  let rep = NSBitmapImageRep(data: png) else { return false }
+            let scale = CGFloat(rep.pixelsWide) / root.bounds.width
+            // The picture may be in the display's color space rather than sRGB, so its red is checked loosely.
+            guard let color = rep.colorAt(x: Int(area.midX * scale), y: Int((root.bounds.height - area.midY) * scale))?
+                .usingColorSpace(.sRGB) else { return false }
+            return color.redComponent > 0.7 && color.greenComponent < 0.4 && color.blueComponent < 0.35
+        }
+        try await pressEscape(closing: peek)
+    }
+
+    /// A link dragged onto a side third of a page opens there in a split, through the view AppKit hands the drag
+    /// to, which on Chromium would be Chromium's own; over the middle the page itself takes the drop (requested:
+    /// dropping onto the page area splits in Chromium profiles too).
+    func testALinkDroppedOnASideOfThePageOpensInASplitAndOverTheMiddleReachesThePage() async throws {
+        let tab = try await open("/page/one", title: "Page one")
+        let page = try XCTUnwrap(tab.pageView)
+        let nsWindow = try XCTUnwrap(window.window)
+        nsWindow.contentView?.layoutSubtreeIfNeeded()
+
+        try await pageScript("""
+            window.heard = '';
+            document.addEventListener('dragover', event => event.preventDefault());
+            document.addEventListener('drop', event => {
+              event.preventDefault();
+              window.heard += event.dataTransfer.getData('text/uri-list');
+            });
+            return 1
+            """, in: tab)
+        let middle = linkDrag(server.url("/page/held"), at: page.convert(NSPoint(x: page.bounds.midX, y: page.bounds.midY), to: nil))
+        let middleTarget: any NSDraggingDestination = try XCTUnwrap(dragDestination(of: middle, in: nsWindow))
+        // Each engine answers a drag over a page from the page's own answer, which comes later; the drop it hears
+        // is the check.
+        _ = middleTarget.draggingEntered?(middle)
+        _ = middleTarget.draggingUpdated?(middle)
+        _ = middleTarget.prepareForDragOperation?(middle)
+        _ = middleTarget.performDragOperation?(middle)
+        middleTarget.concludeDragOperation?(middle)
+        try await waitAsync("the page to hear the drop") {
+            (try? await self.pageScript("return window.heard", in: tab)) as? String == self.server.url("/page/held").absoluteString
+        }
+        XCTAssertNil(browser.state.splitViews[window.spaceID], "a drop over the middle makes no split")
+
+        let side = linkDrag(server.url("/page/dragged"),
+                            at: page.convert(NSPoint(x: page.bounds.width * 0.9, y: page.bounds.midY), to: nil))
+        let target = try XCTUnwrap(dragDestination(of: side, in: nsWindow))
+        XCTAssertTrue(target === page, "the page's view takes the drag, not a view inside it: \(target)")
+        let destination = target as any NSDraggingDestination
+        XCTAssertNotEqual(destination.draggingEntered?(side), [])
+        XCTAssertTrue(destination.performDragOperation?(side) ?? false)
+        destination.concludeDragOperation?(side)
+        let split = try XCTUnwrap(browser.state.splitViews[window.spaceID])
+        XCTAssertEqual(split.members.first, tab.nodeID, "the page on screen stays left")
+        let dropped = try XCTUnwrap(browser.liveTabs[split.members[1]])
+        try await waitForLoad(dropped, title: "Page dragged")
+        XCTAssertEqual(dropped.engine, Self.engine)
+        XCTAssertEqual(tab.url, server.url("/page/one"))
+    }
+
     // MARK: Helpers
 
     /// Leaves `field` with Escape, types `text` into its window as key events, and waits for the page to hear every
@@ -439,15 +593,78 @@ class PageContractTests: ShellTestCase {
     }
 
     /// A real click at the centre of the element with `id`, which pages treat as a user gesture.
-    func clickElement(_ id: String, in tab: BrowserTab) async throws {
-        if Self.engine == .webkit { return try await click(elementID: id, in: tab) }
+    func clickElement(_ id: String, in tab: BrowserTab, modifiers: NSEvent.ModifierFlags = []) async throws {
+        if Self.engine == .webkit { return try await click(elementID: id, in: tab, modifiers: modifiers) }
         let rect = try await pageScript("""
             const r = document.getElementById('\(id)').getBoundingClientRect();
             return [r.left + r.width / 2, r.top + r.height / 2];
             """, in: tab)
         let center = try XCTUnwrap(rect as? [Double])
         let zoom = tab.pageZoom ?? 1
-        try XCTUnwrap(tab.chromiumView?.browser).click(at: CGPoint(x: center[0] * zoom, y: center[1] * zoom))
+        try XCTUnwrap(tab.chromiumView?.browser).click(at: CGPoint(x: center[0] * zoom, y: center[1] * zoom),
+                                                       modifiers: modifiers)
+    }
+
+    /// Waits for the Peek to show a page titled `title`; on a timeout it records where the link went from
+    /// `source`, so a failure tells a link that stayed in its tab from a Peek that never loaded.
+    func waitForPeek(title: String, from source: BrowserTab, file: StaticString = #filePath,
+                     line: UInt = #line) async throws -> BrowserTab {
+        do {
+            try await wait("a Peek showing \(title)", file: file, line: line) {
+                self.window.linkPeek?.tab.map { !$0.isLoading && $0.title == title } ?? false
+            }
+        } catch {
+            let peek = window.linkPeek
+            XCTFail("""
+                the link's page: \(source.url?.absoluteString ?? "none")\(source.isLoading ? ", loading" : ""); \
+                Peek: \(peek == nil ? "never opened" : peek?.isOpen == true ? "open" : "closed"), \
+                showing \(peek?.tab?.url?.absoluteString ?? "nothing") titled "\(peek?.tab?.title ?? "")"\
+                \(peek?.tab?.isLoading == true ? ", loading" : "")
+                """, file: file, line: line)
+            throw error
+        }
+        window.window?.layoutIfNeeded()
+        return try XCTUnwrap(window.linkPeek?.tab, file: file, line: line)
+    }
+
+    /// Types Escape into the window, as the person would with the Peek in front, and waits for the Peek to close
+    /// and let its page go.
+    func pressEscape(closing peek: BrowserTab, file: StaticString = #filePath, line: UInt = #line) async throws {
+        let nsWindow = try XCTUnwrap(window.window, file: file, line: line)
+        try await wait("the Peek's page to hold the keyboard", file: file, line: line) {
+            guard let responder = nsWindow.firstResponder as? NSView, let page = peek.pageView else { return false }
+            return responder.isDescendant(of: page)
+        }
+        let escape = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+                                                    timestamp: ProcessInfo.processInfo.systemUptime,
+                                                    windowNumber: nsWindow.windowNumber, context: nil,
+                                                    characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}",
+                                                    isARepeat: false, keyCode: PageWebView.escapeKeyCode),
+                                   file: file, line: line)
+        nsWindow.sendEvent(escape)
+        try await wait("the Peek to close", file: file, line: line) { self.window.linkPeek?.isOpen == false }
+        try await wait("the Peek's page to go", file: file, line: line) { peek.isClosed }
+    }
+
+    /// A drag of a link out of another page or app, at `location` in window points: a web address and nothing else.
+    func linkDrag(_ url: URL, at location: NSPoint) -> FakeDrag {
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name("loon.test.\(UUID().uuidString)"))
+        addTeardownBlock { @MainActor in pasteboard.releaseGlobally() }
+        pasteboard.clearContents()
+        pasteboard.setString(url.absoluteString, forType: .URL)
+        return FakeDrag(pasteboard: pasteboard, source: nil, location: location)
+    }
+
+    /// The view AppKit hands `drag` to: the innermost view under it that takes one of its types.
+    func dragDestination(of drag: FakeDrag, in nsWindow: NSWindow) -> NSView? {
+        let types = Set(drag.draggingPasteboard.types ?? [])
+        guard let content = nsWindow.contentView, let frame = content.superview else { return nil }
+        var view = content.hitTest(frame.convert(drag.draggingLocation, from: nil))
+        while let current = view {
+            if !types.isDisjoint(with: current.registeredDraggedTypes) { return current }
+            view = current.superview
+        }
+        return nil
     }
 
     /// Ends the page's content process, as a crash does.
@@ -506,6 +723,28 @@ final class ChromiumPageContractTests: PageContractTests {
         try await wait("the profile's folder to go") { !FileManager.default.fileExists(atPath: folder.path) }
     }
 
+    /// A Chromium profile reaches only the pages it shows: Chromium's own services, such as component updates,
+    /// network time and Safe Browsing's download check, do not contact Google on their own (intent: a Chromium
+    /// profile makes no connection the person did not cause). Every page of this test process is served on this Mac,
+    /// so any other host in Chromium's network log is a connection nobody asked for.
+    func testChromiumConnectsOnlyToThePagesItShows() async throws {
+        let tab = try await open("/download-link", title: "Download Link")
+        // The page's own script follows the link, rather than a synthetic mouse click: this test is about where
+        // Chromium connects, and a script click leaves input delivery out of it. The timer lets the script return
+        // before the download starts.
+        _ = try await pageScript("setTimeout(() => document.getElementById('dl').click(), 0); return 'ok'", in: tab)
+        try await wait("the page to ask for the file") { self.server.requests.contains { $0.path == "/download" } }
+        let downloads = window.context.downloads
+        try await wait("the download to finish") { downloads.items.first?.state == .finished }
+        // Measured on CEF 158: component updates, network time, search preconnect and search's AI Mode check ask
+        // Google within two seconds of the engine starting. The pause lets those requests reach the log, which
+        // Chromium writes in batches.
+        try await Task.sleep(for: .seconds(3))
+        let hosts = try ChromiumNetLog.hosts()
+        XCTAssertTrue(hosts.contains("127.0.0.1"), "the log holds the page's own requests")
+        XCTAssertEqual(hosts.subtracting(["127.0.0.1", "localhost"]), [], "hosts Chromium contacted on its own")
+    }
+
     /// The ad and tracker blocker does not reach Chromium pages, so Allow Ads on This Site is unavailable there.
     func testAllowAdsOnThisSiteIsUnavailableOnAChromiumPage() async throws {
         let tab = try await open("/page/ads", title: "Page ads")
@@ -538,11 +777,121 @@ final class ChromiumPageContractTests: PageContractTests {
         try await waitForLoad(moved, title: "Page moved")
         XCTAssertNil(moved.webView, "no WebKit view behind the moved tab")
     }
+
+    // MARK: Sound and camera
+
+    /// A Chromium page playing a clip shows the sidebar's speaker, which mutes the page through Chromium; out of
+    /// view, the strip pauses the clip and plays it again (requested: the sidebar's sound controls work in
+    /// Chromium profiles; `MediaControlsTests` owns them on WebKit). The clip is silent, so the run makes no noise.
+    func testTheSpeakerMutesAChromiumPageAndTheStripPausesAndPlaysIt() async throws {
+        let tab = try await open("/media-loop/one", title: "Media one")
+        try await clickElement("play", in: tab)
+        try await wait("the speaker") { self.media(of: tab) == ["Mute Tab"] }
+        let speaker = try XCTUnwrap(cell(of: tab)).speakerButton
+        XCTAssertEqual(speaker.toolTip, NodeCellView.speakerHelp(muted: false, unmutable: false))
+        try await saveScreenshot("chromium-media-speaker")
+        speaker.performClick(nil)
+        try await wait("the muted speaker") { self.media(of: tab) == ["Unmute Tab"] }
+        XCTAssertTrue(try XCTUnwrap(tab.chromiumView?.browser).audioMuted, "Chromium silences the page")
+        try performContextMenu("Unmute Tab", for: tab.nodeID)
+        XCTAssertFalse(try XCTUnwrap(tab.chromiumView?.browser).audioMuted)
+        try await wait("the speaker unmuted") { self.media(of: tab) == ["Mute Tab"] }
+
+        let strip = window.sidebar.nowPlaying
+        let reading = try XCTUnwrap(window.newTab(url: server.url("/page/reading")))
+        try await waitForLoad(reading, title: "Page reading")
+        try await wait("the strip") { !strip.isHidden && strip.nodeID == tab.nodeID }
+        XCTAssertEqual(strip.playPauseButton.toolTip, "Pause")
+        strip.playPauseButton.performClick(nil)
+        try await waitAsync("the clip paused") { await self.clipIsPaused(in: tab) == true }
+        try await wait("Play") { strip.playPauseButton.toolTip == "Play" }
+        strip.playPauseButton.performClick(nil)
+        try await waitAsync("the clip playing again") { await self.clipIsPaused(in: tab) == false }
+        try await wait("Pause") { strip.playPauseButton.toolTip == "Pause" }
+
+        try await pageScript("document.getElementById('clip').pause(); return 1", in: tab)
+        try await wait("the strip to go") { strip.isHidden }
+        XCTAssertEqual(media(of: tab), [])
+    }
+
+    /// Sound a Chromium page makes through Web Audio shows the speaker, and muting silences it, unlike on WebKit,
+    /// whose speaker says muting cannot (`MediaControlsTests`).
+    func testAChromiumPagesWebAudioShowsTheSpeakerAndMutingSilencesIt() async throws {
+        let tab = try await open("/web-audio", title: "Web Audio")
+        try await clickElement("play", in: tab)
+        try await wait("the speaker") { self.media(of: tab) == ["Mute Tab"] }
+        let speaker = try XCTUnwrap(cell(of: tab)).speakerButton
+        XCTAssertEqual(speaker.toolTip, NodeCellView.speakerHelp(muted: false, unmutable: false))
+        speaker.performClick(nil)
+        try await wait("the muted speaker") { self.media(of: tab) == ["Unmute Tab"] }
+        XCTAssertTrue(try XCTUnwrap(tab.chromiumView?.browser).audioMuted)
+        try await pageScript("await window.audioContext.close(); return 1", in: tab)
+        try await wait("no running audio") { tab.chromiumView?.browser?.webAudioRunning == false }
+        XCTAssertEqual(media(of: tab), ["Unmute Tab"], "a muted page keeps its speaker to unmute it")
+    }
+
+    /// The row of a Chromium page using the camera and microphone shows both, from Chromium's report, and drops them
+    /// when the page stops (requested: the sidebar's camera controls work in Chromium profiles). Chromium's
+    /// stand-in devices take the place of the Mac's.
+    func testARowShowsTheCameraAndMicrophoneAChromiumPageUses() async throws {
+        let tab = try await open("/page/camera", title: "Page camera")
+        XCTAssertEqual(media(of: tab), [])
+        startScript("""
+            navigator.mediaDevices.getUserMedia({video: true, audio: true})
+              .then(stream => { window.stream = stream; document.title = 'granted' },
+                    error => { document.title = 'refused ' + error.name });
+            """, in: tab)
+        try await wait("the camera prompt") { !tab.prompts.isEmpty }
+        window.content.promptBar.primaryButton.performClick(nil)
+        try await wait("the page to get the camera") { tab.title == "granted" }
+        try await wait("both glyphs") { self.media(of: tab) == ["Using camera", "Using microphone"] }
+        XCTAssertTrue(cell(of: tab)?.accessibilityLabel()?.hasSuffix("using camera, using microphone") == true)
+        try await saveScreenshot("chromium-media-capture")
+        try await pageScript("window.stream.getTracks().forEach(track => track.stop()); return 1", in: tab)
+        try await wait("no glyphs") { self.media(of: tab) == [] }
+    }
+
+    private func media(of tab: BrowserTab) -> [String]? {
+        window.sidebar.rowStates().first { $0.id == tab.nodeID }?.media
+    }
+
+    private func clipIsPaused(in tab: BrowserTab) async -> Bool? {
+        (try? await pageScript("return document.getElementById('clip').paused", in: tab)) as? Bool
+    }
+}
+
+/// Chromium's network log for this test process: every request, lookup and connection of all of Chromium's processes.
+/// The engine opens it once, when it first starts, so every Chromium test names it before then.
+private enum ChromiumNetLog {
+    static let file = FileManager.default.temporaryDirectory.appending(path: "chromium-net-log-\(UUID().uuidString).json")
+
+    /// The hosts the log names so far, from its requests' addresses and its host lookups and sessions. Chromium
+    /// closes the log only when the engine shuts down, so this reads it event by event, one per line, and skips
+    /// the constants before them.
+    static func hosts() throws -> Set<String> {
+        var hosts: Set<String> = []
+        for line in try String(contentsOf: file, encoding: .utf8).split(separator: "\n") {
+            let event = line.trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: ","))
+            guard event.hasPrefix("{"),
+                  let object = try? JSONSerialization.jsonObject(with: Data(event.utf8)) as? [String: Any],
+                  let params = object["params"] as? [String: Any] else { continue }
+            if let url = (params["url"] as? String).flatMap(URL.init(string:)),
+               ["http", "https", "ws", "wss"].contains(url.scheme ?? ""), let host = url.host() {
+                hosts.insert(host)
+            }
+            // Lookups and sessions name a host as `https://host`, `host:port` or `host` alone.
+            if let named = params["host"] as? String, !named.isEmpty {
+                let host = URL(string: named.contains("://") ? named : "http://\(named)")?.host() ?? named
+                hosts.insert(host)
+            }
+        }
+        return hosts
+    }
 }
 
 /// Stops Chromium when the test bundle finishes. Its helper processes otherwise outlive the test process, holding
 /// its output open, so `swift test` never sees the run end.
-private final class ChromiumShutdown: NSObject, XCTestObservation {
+final class ChromiumShutdown: NSObject, XCTestObservation {
     @MainActor private static var registered = false
 
     @MainActor static func registerOnce() {
@@ -553,5 +902,6 @@ private final class ChromiumShutdown: NSObject, XCTestObservation {
 
     func testBundleDidFinish(_ testBundle: Bundle) {
         MainActor.assumeIsolated { ChromiumEngine.shutDown() }
+        try? FileManager.default.removeItem(at: ChromiumNetLog.file)
     }
 }

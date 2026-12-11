@@ -11,6 +11,9 @@ import LoonCore
 protocol WebLinkHandlers: AnyObject {
     /// The bundle identifier of the app macOS opens `scheme` links with, nil when it names none.
     func handler(forScheme scheme: String) -> String?
+    /// The bundle identifier macOS keeps as the choice for `scheme` links, even when no app with it is installed
+    /// any more (an app that changed its identifier), nil when none was chosen.
+    func chosenHandler(forScheme scheme: String) -> String?
     /// Asks macOS to open `scheme` links with the app at `app`. macOS shows its own confirmation and changes nothing
     /// unless the person agrees there; this throws when they keep their browser or the change fails.
     func makeHandler(_ app: URL, forScheme scheme: String) async throws
@@ -26,8 +29,26 @@ final class SystemWebLinkHandlers: WebLinkHandlers {
         return Bundle(url: app)?.bundleIdentifier
     }
 
+    func chosenHandler(forScheme scheme: String) -> String? {
+        (LaunchServicesChoice() as ChosenHandlerReading).chosenHandler(forScheme: scheme)
+    }
+
     func makeHandler(_ app: URL, forScheme scheme: String) async throws {
         try await NSWorkspace.shared.setDefaultApplication(at: app, toOpenURLsWithScheme: scheme)
+    }
+}
+
+private protocol ChosenHandlerReading {
+    func chosenHandler(forScheme scheme: String) -> String?
+}
+
+/// `NSWorkspace` answers with an installed app only, so once the app under the earlier identifier is replaced it
+/// names whichever browser macOS falls back to. LaunchServices' own record still names the identifier chosen, and
+/// only this deprecated call reads it; reached through the protocol, the call stays out of the build's warnings.
+private struct LaunchServicesChoice: ChosenHandlerReading {
+    @available(macOS, deprecated: 12.0)
+    func chosenHandler(forScheme scheme: String) -> String? {
+        LSCopyDefaultHandlerForURLScheme(scheme as CFString)?.takeRetainedValue() as String?
     }
 }
 
@@ -38,6 +59,7 @@ final class NoWebLinkHandlers: WebLinkHandlers {
         var errorDescription: String? { "A hidden run never changes the default browser." }
     }
     func handler(forScheme scheme: String) -> String? { nil }
+    func chosenHandler(forScheme scheme: String) -> String? { nil }
     func makeHandler(_ app: URL, forScheme scheme: String) async throws { throw Refused() }
 }
 
@@ -55,16 +77,38 @@ final class DefaultBrowser {
     /// without them (`scripts/background-check.sh` makes one) cannot be chosen.
     let declaresWebLinks: Bool
     let handlers: WebLinkHandlers
+    /// Where the answer to the offer made again after the identifier changed is kept: the app's preferences, since
+    /// the default browser is the Mac's choice, not one library's.
+    let preferences: UserDefaults
 
-    init(app: URL, identifier: String?, info: [String: Any]?, handlers: WebLinkHandlers) {
+    init(app: URL, identifier: String?, info: [String: Any]?, handlers: WebLinkHandlers, preferences: UserDefaults = .standard) {
         self.app = app
         self.identifier = identifier
         declaresWebLinks = Self.declaresWebLinks(info)
         self.handlers = handlers
+        self.preferences = preferences
     }
 
     convenience init(bundle: Bundle, handlers: WebLinkHandlers) {
         self.init(app: bundle.bundleURL, identifier: bundle.bundleIdentifier, info: bundle.infoDictionary, handlers: handlers)
+    }
+
+    nonisolated static let renameOfferEndedKey = "DefaultBrowserOfferAfterRenameEnded"
+
+    /// Whether macOS's choice of browser still names the app's earlier bundle identifier, which it had before
+    /// (`StorageNames.earlierIdentifier`): links then no longer open in Loon.
+    var namesEarlierIdentifier: Bool {
+        guard let earlier = StorageNames.earlierIdentifier(of: identifier)?.lowercased() else { return false }
+        return Self.schemes.contains { handlers.chosenHandler(forScheme: $0)?.lowercased() == earlier }
+    }
+
+    /// Whether to make the offer again, once, for a Mac whose choice still names the earlier identifier, even in a
+    /// library whose offer was answered.
+    var offersAgainAfterRename: Bool { namesEarlierIdentifier && !preferences.bool(forKey: Self.renameOfferEndedKey) }
+
+    /// The person answered the offer made again after the identifier changed.
+    func endOfferAfterRename() {
+        if namesEarlierIdentifier { preferences.set(true, forKey: Self.renameOfferEndedKey) }
     }
 
     /// Whether an Info.plist's `CFBundleURLTypes` claim every one of `schemes`.
@@ -96,9 +140,11 @@ final class DefaultBrowser {
 
 extension BrowserApplication {
     /// Shows the sidebar's offer to make Loon the default browser in every window, unless this library's offer was
-    /// answered, Loon cannot be chosen or already is the default. The launch calls it once its first window shows.
+    /// answered, Loon cannot be chosen or already is the default. A Mac whose choice still names the app's earlier
+    /// bundle identifier is offered once more whatever the library says. The launch calls it once its first window shows.
     func startDefaultBrowserOffer() {
-        guard !store.defaultBrowserOfferEnded, defaultBrowser.declaresWebLinks, !defaultBrowser.isDefault else { return }
+        guard !store.defaultBrowserOfferEnded || defaultBrowser.offersAgainAfterRename, defaultBrowser.declaresWebLinks,
+              !defaultBrowser.isDefault else { return }
         offersDefaultBrowser = true
         windows.forEach { $0.sidebar.updateFooter() }
     }
@@ -107,6 +153,7 @@ extension BrowserApplication {
     /// library, does not come back. A library that cannot be written makes it again at the next launch.
     func endDefaultBrowserOffer() {
         if !store.defaultBrowserOfferEnded { try? store.endDefaultBrowserOffer() }
+        if offersDefaultBrowser { defaultBrowser.endOfferAfterRename() }
         guard offersDefaultBrowser else { return }
         offersDefaultBrowser = false
         windows.forEach { $0.sidebar.updateFooter() }
@@ -123,10 +170,12 @@ extension BrowserApplication {
         guard canAskForDefaultBrowser else { return }
         let request = Task { [defaultBrowser] in try await defaultBrowser.ask() }
         defaultBrowserRequest = request
+        settingsDidChange()
         Task { [weak self, weak window] in
             let result = await request.result
             guard let self, defaultBrowserRequest == request else { return }
             defaultBrowserRequest = nil
+            settingsDidChange()
             switch result {
             case .success(true): window?.sidebar.showNotice("Links from other apps now open in Loon.", style: .info)
             case .success(false): break

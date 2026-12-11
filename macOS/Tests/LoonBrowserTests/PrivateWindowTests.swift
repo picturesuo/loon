@@ -97,7 +97,9 @@ final class PrivateWindowTests: ShellTestCase {
     /// The brief: after closing, the library file is byte-for-byte unchanged by the private browsing, nothing in Loon's
     /// data folder changes beyond downloads, and a download still saves to the download folder and says so.
     func testPrivateBrowsingLeavesTheLibraryAndDataFolderUnchangedButSavesItsDownload() async throws {
+        // The profile window's own pending writes land before the snapshot, not during the private browsing.
         browser.flushSessionSaves()
+        browser.saveWindowsNow()
         let files = try fileDigests(in: dataDirectory)
         XCTAssertNotNil(files["/" + StorageNames.database] ?? files[StorageNames.database], "the library is among them")
         let state = browser.state, visits = browser.store.siteVisits, zooms = browser.store.pageZooms
@@ -261,9 +263,10 @@ final class PrivateWindowTests: ShellTestCase {
         let menu = MainMenu.make()
         for (menuTitle, itemTitle) in [("Tabs", "Keep Tab"), ("Tabs", "Add to Favorites"), ("Tabs", "Add Page as Web App"),
                                        ("File", "New Web App…"), ("File", "New Space"), ("File", "New Folder"),
-                                       ("File", "Import from Arc"), ("File", "Import Arc Export File…"),
+                                       ("File", "Import from Arc"), ("File", "Import Arc Export File…"), ("File", "Import Bookmarks…"),
                                        ("History", "Show Library"),
-                                       ("History", "Show History"), ("History", "Clear History…")] {
+                                       ("History", "Show History"), ("History", "Clear History…"),
+                                       ("History", "Clear Browsing Data…")] {
             let item = try XCTUnwrap(menu.item(withTitle: menuTitle)?.submenu?.item(withTitle: itemTitle), itemTitle)
             XCTAssertFalse(privateWindow.validateMenuItem(item), "\(itemTitle) is not offered")
         }

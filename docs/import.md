@@ -1,12 +1,17 @@
-# Importing from Arc
+# Importing from Arc and other browsers
 
 Loon brings Arc over in two ways:
 
 - **File > Import from Arc** reads Arc's own folder on this Mac and brings everything over in one
-  click: profiles, spaces, favorites, pinned tabs and folders, Today tabs, split views, archived tabs
-  and visited sites.
+  click: profiles, spaces, favorites, pinned tabs and folders, Today tabs, split views, archived tabs,
+  visited sites and, after one macOS Keychain prompt, website sign-ins (Google's stay in Arc; see
+  [Sign-ins](#sign-ins)).
 - **File > Import Arc Export File…** reads the links in the file Arc saves with Export Data, for a
   Mac without Arc's folder.
+
+Bookmarks from Chrome, Brave, Edge, Vivaldi, Safari and Firefox come in with **File > Import
+Bookmarks…**, from the bookmarks file each of those browsers exports
+([below](#importing-another-browsers-bookmarks)).
 
 Arc for macOS and Windows stops working on December 22, 2026 (The Browser Company's
 [Arc Sunset: Key Dates](https://resources.arc.net/hc/en-us/articles/44412972248471)). Arc's own files
@@ -22,9 +27,10 @@ Over** and **Not Now**. Either answer is kept, and the offer never comes back. T
 
 The click imports at once, with no preview, as Arc's own import from Chrome does. Loon then shows
 the first imported space and says under the address field what came over (profiles, spaces,
-favorites, tabs and folders, archived tabs) and what it skipped, with **Undo** for 30 seconds. Undo
-removes, in one change, every profile, space, folder, tab, favorite and archived tab that import
-added, wherever they now are. Visited sites stay; History > Clear Site Suggestions clears them.
+favorites, tabs and folders, archived tabs, and the sites whose sign-ins came over) and what it
+skipped, with **Undo** for 30 seconds. Undo removes every sign-in that import set, then, in one change,
+every profile, space, folder, tab, favorite and archived tab it added, wherever they now are. Visited
+sites stay; History > Clear Site Suggestions clears them.
 
 ### What Loon reads
 
@@ -36,10 +42,11 @@ Only these files in `~/Library/Application Support/Arc`, and only when you click
 | `StorableArchiveItems.json` | The 2,000 newest archived tabs |
 | `User Data/Local State` | Each Arc profile's name |
 | `User Data/<profile>/History` | Each profile's 500 busiest sites, for site completion |
+| `User Data/<profile>/Cookies` | Each profile's sign-ins, after you allow it in macOS's prompt (see [Sign-ins](#sign-ins)) |
 
-Loon copies each `History` file (and its journal) to a temporary folder, reads the copy and deletes
-it, because Arc may hold the original open. It never reads cookies, saved passwords or anything else
-that needs the Keychain, and it opens no page: imported rows load when you click them.
+Loon copies each `History` and `Cookies` file (and its journal or write-ahead log) to a temporary
+folder, reads the copy and deletes it, because Arc may hold the original open. It never reads saved
+passwords, and it opens no page: imported rows load when you click them.
 
 Arc publishes none of these formats. Loon reads the keys that public readers of Arc's sidebar file
 describe; anything else is skipped and counted, never a reason to fail:
@@ -60,6 +67,52 @@ If Arc is saving its sidebar at that moment, Loon waits a second and reads it ag
 50,000 items, is refused, and nothing is written. If macOS refuses to let Loon read the folder, Loon
 shows an Open panel on it; choosing it there lets Loon read it.
 
+### Sign-ins
+
+Arc keeps each profile's website sign-ins as cookies in `User Data/<profile>/Cookies`, Chromium's
+cookie database, and encrypts each value with a key it keeps in your login Keychain under **Arc Safe
+Storage** (Chromium names this item "<browser> Safe Storage" in
+[keychain_password_mac.mm](https://chromium.googlesource.com/chromium/src/+/refs/tags/120.0.6099.109/components/os_crypt/sync/keychain_password_mac.mm);
+the [kooky](https://pkg.go.dev/github.com/browserutils/kooky@v0.2.8/internal/chrome) cookie reader lists
+Arc's as "Arc Safe Storage").
+
+1. Once Arc's sidebar is read, and only when an imported Arc profile has a `Cookies` file, Loon asks
+   macOS for that item once. macOS shows its own prompt, naming Loon and the item; only your **Allow**
+   there gives Loon the key. Loon never asks for or sees your Mac's password.
+2. **Deny**, or no such item, imports everything else, and the summary says sign-ins stayed in Arc.
+3. With the key, Loon reads a copy of each profile's `Cookies` file and decrypts each value the way
+   Chromium encrypts it on macOS
+   ([os_crypt_mac.mm](https://chromium.googlesource.com/chromium/src/+/refs/tags/120.0.6099.109/components/os_crypt/sync/os_crypt_mac.mm)):
+   the value starts with `v10`, then AES-128-CBC with an IV of 16 spaces, under a key made with
+   PBKDF2-HMAC-SHA1 from the Keychain password, salt `saltysalt`, 1003 rounds. From database version 24
+   ([sqlite_persistent_cookie_store.cc](https://chromium.googlesource.com/chromium/src/+/HEAD/net/extras/sqlite/sqlite_persistent_cookie_store.cc),
+   2024-08-15) the decrypted value starts with the SHA-256 of the cookie's host, which Loon checks and
+   removes.
+4. Each sign-in goes into the Loon profile that Arc profile's sidebar went to, with its domain, path,
+   expiry, Secure, HttpOnly and SameSite. A cookie that lasts only until Arc quits lasts until Loon quits.
+   An Arc profile whose Loon profile browses with Chromium is not read and its sign-ins stay in Arc,
+   because Loon sets sign-ins only into WebKit's store; the summary says how many profiles that left.
+   When every Arc profile with sign-ins goes into a Chromium profile, macOS is not asked.
+5. Loon deletes the copies, drops the password once the key is made, wipes the key when reading ends,
+   and keeps, logs or prints nothing of either; the cookies themselves are all it keeps.
+
+Google's sign-ins stay in Arc: cookies for Google and YouTube on any of their country domains
+(`google.com`, `mail.google.com`, `google.co.uk`, `youtube.com`) are skipped before they are decrypted.
+Google ends a sign-in it sees used by two browsers at once
+([Google Workspace help](https://support.google.com/a/answer/14211409)), so a copy used in Loon while Arc
+stays open signs you out of Google in Arc. A run on real Arc data did exactly that. The summary says
+Google's sign-ins stayed in Arc; sign in to Google once in Loon.
+
+Left out, and counted: cookies that have expired, values that do not decrypt or fail the host check,
+cookies only one top-level site may use (partitioned, which a WebKit cookie cannot hold), and more than
+20,000 in one profile. A sign-in Loon already has for the same name, domain and path is kept as it is,
+so importing again adds only new ones and never signs you out of a site you signed in to in Loon.
+
+The summary counts sign-ins by site (registrable domain, such as `github.com`) and names up to three.
+A cookie Arc saved with no SameSite comes over as SameSite=Lax, which is how Chromium treats it; WebKit
+would otherwise treat it as None. Some sites will still ask you to sign in again, for example a site
+that ties its sign-in to the browser it was made in.
+
 ### Where things go
 
 | In Arc | In Loon |
@@ -73,6 +126,7 @@ shows an Open panel on it; choosing it there lets Loon read it.
 | A split view | Its tabs, where the split was. The split last used in each space becomes that space's split, at Arc's widths, when it holds two to four tabs |
 | An archived tab | The archive of its space's profile, with its date; one from a space not imported goes to that profile's first imported space |
 | History | Site completion: typing `you` completes `youtube.com` at once |
+| Sign-ins (cookies) | That profile's website data, after your Allow in macOS's prompt |
 | Easels, notes and other kinds | Skipped and counted. Save easels in Arc with Library > Easels > Export All Easels |
 
 Only `http` and `https` addresses come over, and a `user:password@` part is removed, as everywhere in
@@ -113,10 +167,12 @@ for its 30 seconds through Review… and Bring Over. Undo removes the profiles t
 the extensions brought into them, but leaves extensions brought into a profile that was already
 there; uninstall those in Loon > Extensions.
 
-Chromium profiles run no extensions yet, so an Arc profile whose extensions would go into a Chromium
-profile (Arc's default one, when you import from a Chromium profile's window) is not offered: its
-extensions stay in Arc, and the summary says how many, for example "3 of Arc’s extensions stay in
-Arc: Chromium profiles don’t run extensions yet."
+An Arc profile whose extensions go into a Chromium profile (Arc's default one, when you import from
+a Chromium profile's window) gets them copied as Arc ran them, without converting anything, and
+the list reads what each asks for as Chromium will run it
+([extensions.md](extensions.md#chromium-profiles)). Chromium runs Manifest V3 only, so a Manifest V2
+extension is listed unticked with "Can’t bring this over: Chromium no longer runs Manifest V2
+extensions."
 
 Arc's folder is only read, through the same file access as the rest of the import, which never
 follows a link: a manifest or `messages.json` is read only when its folder's listing shows it as a
@@ -238,8 +294,85 @@ the same heading). So:
 
 Arc's export holds only links. Passwords, history, cookies and sign-ins, open-tab state, split
 views, Easels and Boosts are not in it, so this import cannot bring them; File > Import from Arc
-brings history, open tabs and split views from Arc's own folder. Arc saves Easels separately (Library > Easels > Export All Easels, a ZIP of
+brings history, sign-ins, open tabs and split views from Arc's own folder. No import reads Arc's saved
+passwords. Arc saves Easels separately (Library > Easels > Export All Easels, a ZIP of
 web pages); Loon does not import that file.
+
+## Importing another browser's bookmarks
+
+File > Import Bookmarks… adds the bookmarks in another browser's exported bookmarks file to the
+current Loon profile, with the same preview, limits and repeat-import rules as Arc's export file. It
+reads only the file you pick, and imports nothing until you have seen what it will add and chosen
+Import. It is a one-time copy: Loon does not sync bookmarks.
+
+### Exporting from each browser
+
+Every one of these browsers saves bookmarks in the same HTML format (the Netscape bookmark file,
+which starts with `<!DOCTYPE NETSCAPE-Bookmark-file-1>`):
+
+- **Chrome, Brave, Edge and Vivaldi** use Chromium's exporter: open the bookmark manager (Edge calls
+  bookmarks favorites) and choose Export Bookmarks (Edge: Export Favorites). Loon was checked
+  against the strings in Chrome's and Brave's exporter; Edge and Vivaldi share it, but no file from
+  their own builds was checked.
+- **Firefox**: Bookmarks > Manage Bookmarks, then Import and Backup > Export Bookmarks to HTML….
+- **Safari**: File > Export > Bookmarks… saves one HTML file. File > Export Browsing Data saves a ZIP
+  archive instead: open it in the Finder and choose the `Bookmarks.html` inside.
+
+Then, in a Loon window showing the profile you want the bookmarks in, choose **File > Import
+Bookmarks…**, pick the file, read the preview and choose **Import** or **Cancel**. Loon adds
+everything in one change, shows the "Bookmarks" space and says under the address field how many
+bookmarks and folders it added, how many were already in Loon and how many it skipped. No page opens
+until you click it. A file at the 10,000-bookmark limit with an icon on every bookmark (19 MB) took
+about a second to read and 2.5 seconds to add in a test build on an M1 MacBook Air, and from 5,000
+new folders and tabs the preview says Loon will not respond for a few seconds.
+
+### What Loon reads
+
+- Each folder (`<H3>` and the `<DL>` list after it) becomes a kept folder, nested as in the file. A
+  folder without a name becomes a folder named "Untitled".
+- Each bookmark (`<A HREF>`) becomes a kept tab with its title, in the folder it is in. Folders and
+  bookmarks keep the file's order, mixed as they are written.
+- A browser's own top folders are ordinary folders: Chrome's Bookmarks bar and Other bookmarks,
+  Edge's Favorites bar, Firefox's Bookmarks Toolbar and Other Bookmarks (its Bookmarks Menu entries
+  sit at the top of the space), Safari's Favorites, Bookmarks Menu and Reading List. None of them
+  become Loon favorites.
+- Character references in titles and addresses (`&amp;`, `&quot;`, `&#39;` and the like) are decoded.
+  Chromium leaves a bare `&` in an address, which stays as written.
+- Only `http` and `https` addresses are imported. Icons, dates, keywords, tags, descriptions and
+  separators are left out.
+
+Everything else is reported, never imported silently:
+
+| In the file | What Loon does |
+| --- | --- |
+| A bookmark to anything but a web page (`javascript:` bookmarklets, Firefox's `place:` queries, `chrome:`, `file:`, `data:` and so on) | skipped, listed by title and line with its scheme |
+| A bookmark without an address, or without a complete web address | skipped, listed by title and line |
+| A file that is not UTF-8 text, contains a NUL byte, is larger than 64 MB, or does not start with `<!DOCTYPE NETSCAPE-Bookmark-file-1>` | refused whole |
+| More than 10,000 bookmarks (Arc import's limit) or 10,000 folders, or a folder more than 64 folders deep | refused whole |
+| A folder list that never closes, as in a file cut short | refused whole, with the line the list starts on |
+
+The size limit is larger than Arc's 4 MB because Chromium and Firefox write each bookmark's icon into
+the file. A file cut short is refused, since every folder's list has an end marker; only Safari's
+older file, which has no list around its top folders, can be cut between two of them without Loon
+noticing.
+
+### Where the bookmarks go
+
+One new space named "Bookmarks", last in the profile, holds the whole file, and the rules for Arc's
+export file apply ([Where the links go](#where-the-links-go)): nothing else in the library changes,
+there is no automatic undo, a user name or password in an address is left out, and addresses are
+read by Foundation's `URL(string:)`. The "Bookmarks" space and an Arc import's "Arc" space are
+separate: each import adds only to its own and never counts the other's rows as already there.
+
+### Importing again
+
+Bookmarks get IDs the same way as Arc's links, from the profile and their place in the file (folder
+path, address and how many times that address came before in the same folder), under a seed of their
+own (`loon.bookmarks-import.v1`), so they never meet an Arc import's IDs. The same file imported again
+adds nothing, a newer export adds only what is new, at the end of the folder an earlier import made,
+and the rest of Importing again for Arc's export file holds too. Files from two browsers share a folder
+only where the folder path is the same: Chrome's and Brave's "Bookmarks bar" are one folder, while
+Firefox's "Bookmarks Toolbar" is another.
 
 ## Tests
 
@@ -265,8 +398,20 @@ inside an extension, which refuses its copy without being followed, and a linked
 hidden browser) check the summary, the list, that Bring Over copies only ticked extensions, newest
 version only and without `_metadata`, into the mapped profiles, each turned off with nothing
 granted, Undo staying through Review… and Bring Over, a repeat import, an update replacing a copy
-that was turned on under the same id, which comes back off with nothing granted, and the review in
-Loon > Extensions.
+that was turned on under the same id, which comes back off with nothing granted, the review in
+Loon > Extensions, and a Chromium profile getting the Manifest V3 ones byte for byte, off with nothing
+granted, with the Manifest V2 one left unticked.
+
+`ArcSignInsTests` (LoonCore) read invented `Cookies` databases encrypted with a made-up password: both
+value forms (before and from version 24), a database without the partition column, expired rows, values
+that do not decrypt, a value moved from another host, partitioned rows, plain values, every SameSite value,
+a row only in the write-ahead log, the wrong key, and that the copy is deleted. `ArcFolderImportTests`
+then import them in the hidden browser through a Keychain stand-in: the sign-ins land in each mapped
+profile's WebKit store with their attributes, a page on the test server receives its sign-in, a cookie Loon
+already had stays, Deny and a missing item import the rest and say so, a later import brings only the
+sign-ins, and Undo removes exactly the imported cookies. A hidden browser never reads the real Keychain:
+with no stand-in the import counts the request and asks nothing, and every hidden-browser test fails on
+such a count.
 
 `ArcImportTests` (LoonCore) and `ArcImportFlowTests` (the hidden browser) cover the outline mapping
 field by field on synthetic exports (nested and repeated headings, titled, bare and angle links,
@@ -280,3 +425,14 @@ refused files between good ones, a failed import tried again, files cut short, a
 gives, which are pinned so later versions still recognize earlier imports. `appendNodes`, the core command an
 import uses to add many items in one pass, is checked against creating each item one by one. A test
 imports a file at the 10,000-link limit and prints how long each step took.
+
+`BookmarksHTMLTests` (LoonCore) read one file per browser, each written the way that browser's
+exporter writes it (Chromium's line endings and indents, Safari's two files, Firefox's separators and
+`place:` entries), with invented bookmarks, and check the folders, titles, addresses and skipped
+entries typed out by hand; refused files with nothing written; a repeat import and a newer export;
+an Arc import beside a bookmarks import; the IDs a bookmarks import gives, pinned; and a file at the
+10,000-bookmark limit with an icon on every bookmark, printing how long each step took
+(`BOOKMARKS-IMPORT-TIMING`). `BookmarksImportJourneyTests` (the hidden browser) follow File > Import
+Bookmarks… through the preview, the sidebar and a relaunch, a repeat import and a newer export, Arc's
+export beside it, cancelling, refused files after a good import, a file with nothing to import, the
+window's profile and the open panel's file types.

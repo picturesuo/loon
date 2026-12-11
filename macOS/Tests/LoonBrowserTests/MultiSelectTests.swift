@@ -252,6 +252,24 @@ final class MultiSelectTests: ShellTestCase {
 
     // MARK: Split view and links
 
+    /// Copy Links on chosen rows leaves out each address's tracking parameters, as Copy Link does for one page
+    /// (Arc's Copy Link, which the approved plan matches); other parameters and anchors stay.
+    func testCopyLinksOfChosenRowsLeaveOutTrackingParameters() throws {
+        let space = window.spaceID
+        let shared = NodeID(), plain = NodeID()
+        try browser.tryPerform([
+            .openTab(id: shared, url: server.url("/page/shared?utm_source=news&utm_medium=email&id=7#part"), title: "Page shared",
+                     at: Location(.temporary(space))),
+            .openTab(id: plain, url: server.url("/page/plain?id=8"), title: "Page plain", at: Location(.temporary(space))),
+        ])
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name("loon.test.\(UUID().uuidString)"))
+        addTeardownBlock { @MainActor in pasteboard.releaseGlobally() }
+        browser.pasteboard = pasteboard
+        window.copyChosenLinks([shared, plain], markdown: false)
+        XCTAssertEqual(pasteboard.string(forType: .string),
+                       [server.url("/page/shared?id=7#part"), server.url("/page/plain?id=8")].map(\.absoluteString).joined(separator: "\n"))
+    }
+
     /// Open in Split View makes the chosen pages a split in sidebar order, in one commit, the shown page keeping the
     /// keyboard; Copy Links copies their addresses one per line, and its ⌥ twin Markdown links.
     func testSplitAndCopyLinksOfChosenRows() async throws {

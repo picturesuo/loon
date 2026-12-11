@@ -10,15 +10,24 @@ import LoonCore
 /// accent color and increased contrast follow the person's macOS settings.
 @MainActor
 enum Theme {
-    static let sidebarWidth: CGFloat = 260
-    /// Sidebar rows, measured against Arc's: a 16 pt icon, 10 pt to the title and 14 pt words, one row every
-    /// 40 pt once the outline's 2 pt between rows is added (Arc's come every 41 pt).
-    static let rowHeight: CGFloat = 38
+    static let sidebarWidth: CGFloat = 250
+    /// Sidebar rows, measured against Arc's at 2x: one row every 41 pt once the outline's 2 pt between rows is added,
+    /// a 36 pt plate centered in it, a 16 pt icon 18 pt from the sidebar's edge and 14 pt words 44.5 pt from it.
+    static let rowHeight: CGFloat = 39
+    static let rowPlateHeight: CGFloat = 36
     static let compactRowHeight: CGFloat = 30
     static let rowTitleSize: CGFloat = 14
     static let compactRowTitleSize: CGFloat = 12
     /// From a row's icon to its title.
-    static let rowIconGap: CGFloat = 10
+    static let rowIconGap: CGFloat = 10.5
+    /// Where a top-level row's icon and title start, from the sidebar's leading edge; the space heading and the New Tab
+    /// row line up with them.
+    static let rowIconX: CGFloat = 18
+    static var rowTitleX: CGFloat { rowIconX + siteIconSize + rowIconGap }
+    /// How far the address field, pinned tiles, row plates and the line above New Tab keep from the sidebar's edges.
+    static let sidebarInset: CGFloat = 8
+    /// The corner of the address field, pinned tiles and row plates.
+    static let sidebarCorner: CGFloat = 11
     static let corner: CGFloat = 8
     static let topStripHeight: CGFloat = 36
     /// Site icons and letters in rows and favorite tiles.
@@ -38,6 +47,11 @@ enum Theme {
     /// Text wells and their cards: address field, suggestions card, find field.
     static let controlFill = adaptive(light: NSColor.black.withAlphaComponent(0.06), dark: NSColor.white.withAlphaComponent(0.08))
     nonisolated static func controlFillAlpha(_ appearance: NSAppearance) -> CGFloat { isDark(appearance) ? 0.08 : 0.06 }
+    /// The sidebar's address field and pinned tiles: Arc's white at 10 % in Dark, the text wells' strength in Light.
+    static let sidebarFill = adaptive(light: NSColor.black.withAlphaComponent(0.06), dark: NSColor.white.withAlphaComponent(0.10))
+    nonisolated static func sidebarFillAlpha(_ appearance: NSAppearance) -> CGFloat { isDark(appearance) ? 0.10 : 0.06 }
+    /// The line above New Tab: Arc's white at 16 % in Dark, the separator in Light.
+    static let sidebarDivider = adaptive(light: .separatorColor, dark: NSColor.white.withAlphaComponent(0.16))
     static let hoverFill = adaptive(light: NSColor.black.withAlphaComponent(0.05), dark: NSColor.white.withAlphaComponent(0.09))
     /// Behind a bottom-strip button while it is held down.
     static let pressFill = adaptive(light: NSColor.black.withAlphaComponent(0.1), dark: NSColor.white.withAlphaComponent(0.16))
@@ -46,6 +60,28 @@ enum Theme {
     /// Behind a row's title while it is renamed.
     static let editingFill = adaptive(light: .textBackgroundColor, dark: NSColor.white.withAlphaComponent(0.08))
     static let hairline = NSColor.separatorColor
+
+    /// The colors of Arc's + panel and View Library pill, worked out from the space's accent: the same in Light and
+    /// Dark, as Arc's are. From Arc's blue accent (101, 104, 255) they give its panel (6, 7, 38) and its chosen
+    /// row's plate (51, 53, 141).
+    struct AccentMenu: Equatable {
+        /// The panel's and pill's fill: the accent's hue, more saturated, at 15 % brightness.
+        var fill: NSColor
+        /// The chosen row's plate: about halfway from the fill to the accent.
+        var plate: NSColor
+        /// The lines between groups and the pill's edge.
+        var divider: NSColor
+        /// The small boxes that hold a shortcut's keys on the pill, and the keys' color in them.
+        var keyBox: NSColor
+        var keyInk: NSColor
+    }
+
+    static func accentMenu(_ accent: NSColor) -> AccentMenu {
+        let color = accent.usingColorSpace(.sRGB) ?? NSColor(srgbRed: 0.4, green: 0.41, blue: 1, alpha: 1)
+        let fill = NSColor(hue: color.hueComponent, saturation: min(1, color.saturationComponent * 1.4), brightness: 0.15, alpha: 1)
+        return AccentMenu(fill: fill, plate: SidebarChrome.mix(fill, color, 0.475), divider: color.withAlphaComponent(0.4),
+                          keyBox: SidebarChrome.mix(color, .white, 0.7), keyInk: SidebarChrome.mix(color, fill, 0.3))
+    }
     /// Page prompts and the find bar share one raised sheet: white in Light, a grey a step above the window in Dark,
     /// so a prompt reads as the shell's own over any page.
     static let sheetFill = adaptive(light: .white, dark: NSColor(srgbRed: 0.17, green: 0.17, blue: 0.18, alpha: 1))
@@ -180,7 +216,7 @@ struct SidebarChrome: Equatable {
             ink = NSColor.labelColor.usingColorSpace(.sRGB)?.withAlphaComponent(1) ?? .black
         }
         let background = composite(NSColor(tint), over: base)
-        let field = composite(ink.withAlphaComponent(Theme.controlFillAlpha(appearance)), over: background)
+        let field = composite(ink.withAlphaComponent(Theme.sidebarFillAlpha(appearance)), over: background)
         func readable(from alpha: CGFloat, over surface: NSColor) -> NSColor {
             var alpha = alpha
             while alpha < 1, contrast(composite(ink.withAlphaComponent(alpha), over: surface), surface) < minimumContrast {
@@ -274,6 +310,20 @@ struct SidebarChrome: Equatable {
                        blue: a.blueComponent + (b.blueComponent - a.blueComponent) * amount,
                        alpha: a.alphaComponent + (b.alphaComponent - a.alphaComponent) * amount)
     }
+
+    /// `fill` as it is, or mixed toward black only as far as white text on it needs `minimumContrast`, so a dark
+    /// or mid color keeps its exact shade and a light one deepens just enough.
+    static func readableUnderWhite(_ fill: NSColor) -> NSColor {
+        let ratio = minimumContrast
+        let opaque = (fill.usingColorSpace(.sRGB) ?? fill).withAlphaComponent(1)
+        guard contrast(.white, opaque) < ratio else { return opaque }
+        var (low, high): (CGFloat, CGFloat) = (0, 1)
+        for _ in 0..<20 {
+            let amount = (low + high) / 2
+            if contrast(.white, mix(opaque, .black, amount)) >= ratio { high = amount } else { low = amount }
+        }
+        return mix(opaque, .black, high)
+    }
 }
 
 /// How a selected row, favorite tile or space chip is drawn.
@@ -306,7 +356,7 @@ struct SelectionStyle: Equatable {
 
     // The plate, in points and white or black opacities.
     static let plateLightAlpha: CGFloat = 0.85
-    static let plateDarkAlpha: CGFloat = 0.13
+    static let plateDarkAlpha: CGFloat = 0.20
     static let plateLightRingAlpha: CGFloat = 0.07
     static let plateDarkRingAlpha: CGFloat = 0.06
     static let plateRingWidth: CGFloat = 0.5
@@ -323,7 +373,7 @@ struct SelectionStyle: Equatable {
     /// toward a neutral one reading at 3:1 against the background, so it still shows with no wash left.
     static func plate(dark: Bool, accent: NSColor, background: NSColor, ink: NSColor, content: NSColor, contentContrast: Double,
                       separator: NSColor, increaseContrast: Bool, emphasized: Bool) -> SelectionStyle {
-        // A light wash lowers the contrast of Dark's light title, and over a strongly tinted sidebar the full 13 % would
+        // A light wash lowers the contrast of Dark's light title, and over a strongly tinted sidebar the full 20 % would
         // drop it below `contentContrast`; the wash then thins only as far as the title needs, over the estimated
         // background and one `backgroundTolerance` closer to the ink.
         let backgrounds = [background, SidebarChrome.mix(background, ink, backgroundTolerance)]

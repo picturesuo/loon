@@ -290,44 +290,52 @@ extension ExtensionCoordinator: NSPopoverDelegate {
     }
 }
 
-/// The page area's extension buttons: each enabled extension's toolbar action for the shown
-/// tab, with its badge. A click runs the action through the profile's host. When its width is
-/// limited (the sidebar row in compact mode), the buttons that do not fit are listed behind an
-/// overflow button instead, so every action stays reachable.
+/// The window's extension buttons: each enabled extension's toolbar action for the page with the keyboard, with its
+/// badge, as tiles four to a row, then a tile that opens Loon's extension settings. They show in the site controls
+/// (`SitePanelController`), as Arc's do; a click runs the action through the profile's host.
 @MainActor
-final class ExtensionActionBar: NSStackView {
+final class ExtensionActionBar: NSView {
     weak var presenter: ContentViewController?
     private(set) var buttons: [ExtensionID: ExtensionActionButton] = [:]
     /// The buttons in toolbar order.
-    private var orderedButtons: [ExtensionActionButton] = []
+    private(set) var orderedButtons: [ExtensionID] = []
     private weak var tab: BrowserTab?
-    /// The width the toolbar may use; nil lets it be as wide as its buttons (the title strip).
-    var availableWidth: CGFloat? {
-        didSet { if availableWidth != oldValue { fitButtons() } }
+    /// Opens Loon's extension settings for the window's profile.
+    let addButton = SiteControlTile(style: .flat)
+    /// Where a popup points while its button is not on screen: the site controls are closed, or were closed to
+    /// make way for the popup.
+    var fallbackAnchor: (() -> NSView?)?
+    /// Called just before a button's action runs, so the site controls can close first.
+    var willPerformAction: (() -> Void)?
+
+    static let columns = 4
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        identifier = NSUserInterfaceItemIdentifier("extension.tiles")
+        addButton.image = Theme.symbol("plus", "Add Extensions", pointSize: 14, weight: .medium)
+        addButton.toolTip = "Extension Settings"
+        addButton.setAccessibilityLabel("Extension settings")
+        addButton.identifier = NSUserInterfaceItemIdentifier("extension.add")
+        addButton.target = self
+        addButton.action = #selector(showSettings)
+        addSubview(addButton)
     }
 
-    private(set) lazy var overflowButton: NSButton = {
-        let button = NSButton(image: Theme.symbol("chevron.right.2", "More Extensions", pointSize: 11, weight: .semibold)!,
-                              target: self, action: #selector(showOverflow(_:)))
-        button.isBordered = false
-        button.bezelStyle = .accessoryBarAction
-        button.imagePosition = .imageOnly
-        button.contentTintColor = .secondaryLabelColor
-        button.toolTip = "More Extensions"
-        button.setAccessibilityLabel("More extensions")
-        button.identifier = NSUserInterfaceItemIdentifier("extension.overflow")
-        button.translatesAutoresizingMaskIntoConstraints = false
-        button.widthAnchor.constraint(equalToConstant: ExtensionActionButton.width).isActive = true
-        button.heightAnchor.constraint(equalToConstant: 24).isActive = true
-        return button
-    }()
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    override var isFlipped: Bool { true }
 
     func reload(for tab: BrowserTab?) {
         self.tab = tab
-        spacing = 2
-        arrangedSubviews.forEach { removeArrangedSubview($0); $0.removeFromSuperview() }
+        buttons.values.forEach { $0.removeFromSuperview() }
         buttons.removeAll()
         orderedButtons.removeAll()
+        defer { invalidateIntrinsicContentSize(); needsLayout = true }
+        if let tab, let chromium = tab.context.profile.chromiumExtensionCoordinator {
+            reloadChromium(tab, chromium)
+            return
+        }
         guard let tab, let host = tab.context.profile.extensions else { return }
         // A private window shows only the extensions opted into private windows, the only ones WebKit lets act there.
         let isPrivate = tab.context.profile.isPrivate
@@ -345,81 +353,91 @@ final class ExtensionActionBar: NSStackView {
             button.target = self
             button.action = #selector(clicked(_:))
             buttons[installed.id] = button
-            orderedButtons.append(button)
-            addArrangedSubview(button)
+            orderedButtons.append(installed.id)
+            addSubview(button)
         }
-        if !orderedButtons.isEmpty { addArrangedSubview(overflowButton) }
-        fitButtons()
+    }
+
+    /// A Chromium profile's buttons: each running extension with a toolbar action, as its bridge state says.
+    private func reloadChromium(_ tab: BrowserTab, _ coordinator: ChromiumExtensionCoordinator) {
+        for installed in coordinator.host.installedExtensions where installed.isEnabled && installed.isLoaded {
+            guard let state = coordinator.buttonState(for: installed.id, in: tab) else { continue }
+            let button = ExtensionActionButton(extensionID: installed.id)
+            button.image = state.icon ?? Theme.symbol("puzzlepiece.extension", installed.displayName, pointSize: 13)
+            button.badgeText = state.badgeText
+            button.isEnabled = state.isEnabled
+            let label = state.title.isEmpty ? installed.displayName : state.title
+            button.toolTip = label
+            button.setAccessibilityLabel(state.badgeText.isEmpty ? label : "\(label), \(state.badgeText)")
+            button.target = self
+            button.action = #selector(clicked(_:))
+            buttons[installed.id] = button
+            orderedButtons.append(installed.id)
+            addSubview(button)
+        }
     }
 
     func button(for id: ExtensionID) -> ExtensionActionButton? { buttons[id] }
 
-    /// Where an extension's popup points: its button, or the overflow button while it is listed there.
+    /// The tiles in reading order: the extensions', then the settings tile.
+    var tiles: [NSButton] { orderedButtons.compactMap { buttons[$0] } + [addButton] }
+
+    /// Where an extension's popup points: its tile while the site controls show it, else the fallback.
     func anchor(for id: ExtensionID) -> NSView? {
         guard let button = buttons[id] else { return nil }
-        return button.isHidden ? overflowButton : button
+        return button.window?.isVisible == true ? button : fallbackAnchor?() ?? button
     }
 
-    /// Shows as many buttons as fit `availableWidth`, keeping room for the overflow button when
-    /// some do not. Hidden buttons take no space (the stack detaches them).
-    private func fitButtons() {
-        let slot = ExtensionActionButton.width + spacing
-        var shown = orderedButtons.count
-        if let availableWidth, CGFloat(shown) * slot - spacing > availableWidth {
-            shown = max(0, Int((availableWidth + spacing) / slot) - 1)
+    override var intrinsicContentSize: NSSize {
+        let rows = (tiles.count + Self.columns - 1) / Self.columns
+        let height = CGFloat(rows) * SiteControlTile.height + CGFloat(max(rows - 1, 0)) * SiteControlTile.gap
+        return NSSize(width: NSView.noIntrinsicMetric, height: height)
+    }
+
+    override func layout() {
+        super.layout()
+        let width = (bounds.width - CGFloat(Self.columns - 1) * SiteControlTile.gap) / CGFloat(Self.columns)
+        for (index, tile) in tiles.enumerated() {
+            let column = index % Self.columns, row = index / Self.columns
+            tile.frame = NSRect(x: CGFloat(column) * (width + SiteControlTile.gap),
+                                y: CGFloat(row) * (SiteControlTile.height + SiteControlTile.gap),
+                                width: width, height: SiteControlTile.height)
         }
-        for (index, button) in orderedButtons.enumerated() { button.isHidden = index >= shown }
-        overflowButton.isHidden = shown == orderedButtons.count
-    }
-
-    /// One item per action that does not fit, doing what a click on its button does.
-    func overflowMenuItems() -> [NSMenuItem] {
-        orderedButtons.filter(\.isHidden).map { button in
-            let label = button.toolTip ?? ""
-            let item = NSMenuItem(title: button.badgeText.isEmpty ? label : "\(label) (\(button.badgeText))",
-                                  action: #selector(clicked(_:)), keyEquivalent: "")
-            item.image = button.image
-            item.isEnabled = button.isEnabled
-            item.target = self
-            item.representedObject = button.extensionID
-            return item
-        }
-    }
-
-    @objc private func showOverflow(_ sender: NSButton) {
-        let menu = NSMenu()
-        menu.autoenablesItems = false
-        overflowMenuItems().forEach(menu.addItem)
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.maxY + 4), in: sender)
     }
 
     @objc func clicked(_ sender: Any?) {
-        guard let id = (sender as? ExtensionActionButton)?.extensionID ?? (sender as? NSMenuItem)?.representedObject as? ExtensionID,
-              let tab, let host = tab.context.profile.extensions else { return }
+        guard let id = (sender as? ExtensionActionButton)?.extensionID, let tab else { return }
+        willPerformAction?()
+        if let chromium = tab.context.profile.chromiumExtensionCoordinator {
+            chromium.performAction(for: id, in: tab)
+            return
+        }
+        guard let host = tab.context.profile.extensions else { return }
         do {
             try host.performAction(for: id, in: tab.extensionTab)
         } catch {
             (presenter?.presenter as? BrowserWindowController)?.sidebar.showNotice(error.localizedDescription)
         }
     }
+
+    /// Loon's extension settings, for the profile of the page the buttons act on.
+    @objc func showSettings() {
+        guard let window = presenter?.presenter as? BrowserWindowController else { return }
+        willPerformAction?()
+        ExtensionsSettingsController.show(for: window.application, profile: tab?.context.profile.id ?? window.profileID)
+    }
 }
 
+/// An extension's tile, with its badge at the icon's top right as Arc draws it.
 @MainActor
-final class ExtensionActionButton: NSButton {
-    static let width: CGFloat = 28
+final class ExtensionActionButton: SiteControlTile {
     let extensionID: ExtensionID
     var badgeText = "" { didSet { needsDisplay = true } }
 
     init(extensionID: ExtensionID) {
         self.extensionID = extensionID
-        super.init(frame: .zero)
-        isBordered = false
-        bezelStyle = .accessoryBarAction
-        imagePosition = .imageOnly
+        super.init(style: .flat)
         identifier = NSUserInterfaceItemIdentifier("extension.action")
-        translatesAutoresizingMaskIntoConstraints = false
-        widthAnchor.constraint(equalToConstant: Self.width).isActive = true
-        heightAnchor.constraint(equalToConstant: 24).isActive = true
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
@@ -430,9 +448,11 @@ final class ExtensionActionButton: NSButton {
         let text = NSAttributedString(string: badgeText, attributes: [
             .font: NSFont.systemFont(ofSize: 8, weight: .bold), .foregroundColor: NSColor.white])
         let size = text.size()
-        let rect = NSRect(x: bounds.maxX - size.width - 6, y: bounds.minY + 1, width: size.width + 5, height: 11)
+        // The 16 pt icon sits in the middle; the badge overlaps its top right corner.
+        let width = max(size.width + 5, 11)
+        let rect = NSRect(x: bounds.midX + 4, y: bounds.midY - 13, width: width, height: 11)
         NSColor.systemRed.setFill()
         NSBezierPath(roundedRect: rect, xRadius: 5.5, yRadius: 5.5).fill()
-        text.draw(at: NSPoint(x: rect.minX + 2.5, y: rect.minY + (rect.height - size.height) / 2))
+        text.draw(at: NSPoint(x: rect.midX - size.width / 2, y: rect.minY + (rect.height - size.height) / 2))
     }
 }

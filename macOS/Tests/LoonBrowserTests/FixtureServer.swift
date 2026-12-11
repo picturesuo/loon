@@ -13,7 +13,7 @@ import UniformTypeIdentifiers
 
 /// A deterministic HTTP/1.1 server on 127.0.0.1 with fixed pages for shell tests, or, given an identity,
 /// an HTTPS one with the routes a test names. One request per connection; every request is recorded with
-/// its Host, Cookie, Authorization and Referer headers.
+/// its Host, Cookie, Authorization, Referer and User-Agent headers.
 final class FixtureServer: Sendable {
     struct Request: Sendable {
         var path: String
@@ -22,6 +22,7 @@ final class FixtureServer: Sendable {
         var authorization: String?
         var host: String? = nil
         var referer: String? = nil
+        var userAgent: String? = nil
     }
     typealias Routes = @Sendable (_ path: String) -> Route?
 
@@ -216,13 +217,14 @@ final class FixtureServer: Sendable {
         let cookie = headers["cookie"], authorization = headers["authorization"]
         log.entries.withLock {
             $0.append(Request(path: path, query: query, cookie: cookie, authorization: authorization,
-                              host: headers["host"], referer: headers["referer"]))
+                              host: headers["host"], referer: headers["referer"], userAgent: headers["user-agent"]))
         }
         let route = routes.map { $0(path) ?? Route(status: "404 Not Found", body: Data()) }
             ?? Self.route(path: path, query: query, cookie: cookie, authorization: authorization)
         var head = "HTTP/1.1 \(route.status)\r\nConnection: close\r\n"
         if route.sendsLength { head += "Content-Length: \(route.declaredLength ?? route.body.count)\r\n" }
-        head += "Cache-Control: no-store\r\n"
+        // Pages are no-store so each load reaches the server; a route that names its own caching keeps it.
+        if !route.headers.contains(where: { $0.0.lowercased() == "cache-control" }) { head += "Cache-Control: no-store\r\n" }
         for (name, value) in route.headers { head += "\(name): \(value)\r\n" }
         var data = Data((head + "\r\n").utf8)
         guard let holdKey = route.holdKey else {
@@ -529,9 +531,31 @@ final class FixtureServer: Sendable {
             var route = Route(body: page("Set \(value)"))
             route.headers += [("Set-Cookie", "loon_private=\(value); Path=/; SameSite=Lax")]
             return route
+        case "/cached":
+            // A page WebKit keeps in its disk cache for an hour.
+            var route = Route(body: page("Cached"))
+            route.headers.append(("Cache-Control", "max-age=3600"))
+            return route
         case "/form":
             return Route(body: page("Form", "<input id=\"field\" style=\"font-size:20px\">",
                                     script: "window.__token = String(Math.random());"))
+        case "/context-menu":
+            // A link to right-click.
+            return Route(body: page("Context Menu", """
+                <p><a id="link" href="/page/linked">Linked page</a></p>
+                """))
+        case "/context-menu-spoof":
+            // A page that tries to make Loon's link menu open another link: it rewrites every link's href for scripts
+            // in its own world, and answers a right-click by dispatching a contextmenu event of its own on the other link.
+            return Route(body: page("Context Menu Spoof", """
+                <p><a id="link" href="/page/linked">Linked page</a></p>
+                <p><a id="other" href="/page/elsewhere">Elsewhere</a></p>
+                """, script: """
+                Object.defineProperty(HTMLAnchorElement.prototype, 'href', { get() { return location.origin + '/page/elsewhere'; } });
+                window.addEventListener('contextmenu', (event) => {
+                  if (event.isTrusted) document.getElementById('other').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, composed: true }));
+                }, true);
+                """))
         case "/split-docs":
             // A document editor for split view: what is typed lives only in the page, and `__token`
             // changes if the page ever reloads.
@@ -670,6 +694,17 @@ final class FixtureServer: Sendable {
                 <script>window.__dnr = "pending";</script>
                 <script src="/dnr-blocked.js" onload="window.__dnr = 'loaded'" onerror="window.__dnr = 'blocked'"></script>
                 """.utf8))
+        case "/ad-page":
+            // An ad script from an ad server's name, which the test's Chromium sends to this server; the query is
+            // this server's port.
+            return Route(body: page("Ad page", script: "") + Data("""
+                <script>window.__ad = "pending";</script>
+                <script src="http://ad.doubleclick.net:\(query ?? "")/ad.js" onload="window.__ad = 'loaded'" onerror="window.__ad = 'blocked'"></script>
+                """.utf8))
+        case "/ad.js":
+            var route = Route(body: Data("window.__adRan = true;".utf8))
+            route.headers = [("Content-Type", "text/javascript")]
+            return route
         case "/dnr-blocked.js":
             var route = Route(body: Data("window.__dnrRan = true;".utf8))
             route.headers = [("Content-Type", "text/javascript")]
@@ -692,6 +727,9 @@ final class FixtureServer: Sendable {
                 """))
             route.headers.append(("Set-Cookie", "loon_site=\(value); Path=/; Max-Age=86400"))
             return route
+        case "/site-data-read":
+            // What /site-data stored in this origin's localStorage, in the title.
+            return Route(body: page("Reading", script: "document.title = 'Read ' + (localStorage.getItem('loon') ?? 'nothing');"))
         case "/sw.js":
             var route = Route(body: Data("self.addEventListener('install', () => self.skipWaiting()); self.addEventListener('fetch', () => {});".utf8))
             route.headers = [("Content-Type", "text/javascript")]

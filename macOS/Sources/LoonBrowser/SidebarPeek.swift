@@ -20,9 +20,12 @@ final class SidebarPeek: NSObject {
     static let slideDuration: TimeInterval = 0.2
     /// How long after the pointer leaves the peek it slides back, so a short trip off it keeps it.
     static let leaveDelay: TimeInterval = 0.4
-    /// The panel's distance from the window's top, left and bottom edges: the page's own island inset.
-    static let inset = PageAreaController.islandInset
+    /// The panel's distance from the window's top, left and bottom edges, as Arc floats its sidebar.
+    static let inset: CGFloat = 5
     static let cornerRadius: CGFloat = 12
+    /// Arc's hairline around the floating sidebar.
+    static let borderWidth: CGFloat = 1
+    static let borderColor = NSColor.white.withAlphaComponent(0.3)
 
     enum Phase: Equatable { case hidden, showing, shown, hiding }
 
@@ -302,7 +305,7 @@ final class SidebarPeek: NSObject {
         }
     }
 
-    /// Puts the peek away at once: the sidebar is being docked (⌃⌘S, the peek's sidebar button, ⌘L) or the window
+    /// Puts the peek away at once: the sidebar is being docked (⌘S, the peek's sidebar button, ⌘L) or the window
     /// is going.
     func dock() {
         guard phase != .hidden else { return }
@@ -325,7 +328,7 @@ final class SidebarPeek: NSObject {
         edge.isHidden = !browser.sidebarItem.isCollapsed
         updateWindowButtons()
         // A row clicked in the peek left the keyboard on the list, which is now out of sight in the hidden column:
-        // the page it chose takes the keyboard instead. ⌃⌘S and the peek's sidebar button dock before the column opens,
+        // the page it chose takes the keyboard instead. ⌘S and the peek's sidebar button dock before the column opens,
         // so the page takes it then too; ⌘L opens the column first and puts the keyboard in the address field.
         if keyboardInSidebar, browser.sidebarItem.isCollapsed { browser.focusShownPage() }
     }
@@ -409,7 +412,13 @@ final class PeekHoverView: NSView {
     override func mouseExited(with event: NSEvent) { peek?.pointerExitedPeek() }
 }
 
-/// The floating panel: 12 pt corners, the sidebar's material (system glass on macOS 26 and later, the sidebar
+/// The peek's hairline border; clicks go through it.
+@MainActor
+final class PeekBorderView: NSView {
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
+
+/// The floating panel: 12 pt corners, a 1 pt white 30 % hairline, the sidebar's material (system glass on macOS 26 and later, the sidebar
 /// material before), and a soft shadow on the page. The sidebar's own background, inside the content, paints the
 /// chosen glass tint, or its solid color under Reduce Transparency or Increase Contrast.
 @MainActor
@@ -417,6 +426,8 @@ final class PeekPanelView: NSView {
     /// Where the sidebar's content goes.
     let contentHost = NSView()
     private let material: NSView
+    /// Above the material and the sidebar's content, which would cover a border drawn on the panel itself.
+    let border = PeekBorderView()
 
     override init(frame: NSRect) {
         let radius = SidebarPeek.cornerRadius
@@ -448,17 +459,25 @@ final class PeekPanelView: NSView {
         wantsLayer = true
         layer?.cornerRadius = radius
         contentHost.wantsLayer = true
+        border.wantsLayer = true
+        border.layer?.cornerRadius = radius
+        border.layer?.borderWidth = SidebarPeek.borderWidth
+        border.layer?.borderColor = SidebarPeek.borderColor.cgColor
         contentHost.layer?.cornerRadius = radius
         contentHost.layer?.masksToBounds = true
         shadow = Theme.cardShadow(alpha: 0.25, blur: 24, y: 0)
         material.translatesAutoresizingMaskIntoConstraints = false
         addSubview(material)
-        NSLayoutConstraint.activate([
-            material.topAnchor.constraint(equalTo: topAnchor),
-            material.leadingAnchor.constraint(equalTo: leadingAnchor),
-            material.trailingAnchor.constraint(equalTo: trailingAnchor),
-            material.bottomAnchor.constraint(equalTo: bottomAnchor),
-        ])
+        border.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(border)
+        for view in [material, border] {
+            NSLayoutConstraint.activate([
+                view.topAnchor.constraint(equalTo: topAnchor),
+                view.leadingAnchor.constraint(equalTo: leadingAnchor),
+                view.trailingAnchor.constraint(equalTo: trailingAnchor),
+                view.bottomAnchor.constraint(equalTo: bottomAnchor),
+            ])
+        }
         setAccessibilityElement(false)
     }
 

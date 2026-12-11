@@ -4,8 +4,11 @@
 profiles, spaces, nested folders, kept and temporary tabs, web-app entries,
 favorites, the temporary-tab archive and per-space customization. It is a
 standalone Swift package (macOS 15+, Swift 6) that links only system libraries:
-SQLite, and CryptoKit for the Arc import's stable IDs ([import.md](import.md)).
-It never imports WebKit and never holds web views, cookies or site data.
+SQLite, CryptoKit for the Arc and bookmarks imports' stable IDs, and
+CommonCrypto to decrypt the sign-ins an Arc import brings
+([import.md](import.md)). It never imports WebKit and never holds web views or
+site data; `ArcSignIns` reads Arc's cookies and hands them to the app, which
+sets them in WebKit.
 
 ```sh
 cd Packages/LoonCore
@@ -33,7 +36,7 @@ kept and temporary tabs from `BrowserState`, and makes every change, including d
   shared tint once one is saved, otherwise the space's own tint at its strength
   or 0.18 when it has none. `SpaceSettings`' default tint is hue 232
   (`RGBAColor(sidebarHue:)`) at strength 0; the macOS New Space command and
-  Arc import store the space's accent color at strength 0 instead, which only
+  the Arc and bookmarks imports store the space's accent color at strength 0 instead, which only
   a library without a shared tint ever draws.
 - **Node** - a folder, tab, web app or easel in one `Container`:
   - `.kept(space)`: the space's kept tree. Folders nest without limit.
@@ -149,6 +152,14 @@ The rules the store enforces:
   Actual size removes the row, and deleting a profile removes its rows in the
   same transaction. A row that does not name a present profile, a well-formed
   site and a zoom in `PageZoom.range` is ignored and left as it is.
+- **Camera and microphone answers are remembered per profile and site.**
+  `setSitePermission(_:for:onSite:in:)` keeps Allow or Block for a
+  `SiteCapability` (camera or microphone) on a site (`PageZoom.site(of:)`) in a
+  `meta` row keyed by profile, capability and site, so it needs no schema change
+  of its own; Ask, the default, removes the row. Deleting a profile removes its
+  rows in the same transaction. A row that does not name a present profile, a
+  known capability, a well-formed site and Allow or Block is ignored and left as
+  it is.
 - **Sidebar glass is one setting for the library.** `setSidebarGlass(_:)` keeps
   Neutral or Tinted in the `meta` row `sidebar_glass`, so it needs no schema
   change of its own and builds that do not know the row ignore it; it rewrites no
@@ -173,6 +184,15 @@ The rules the store enforces:
   `meta` row `default_browser_offer`, and `defaultBrowserOfferEnded` reads it, so the macOS shell's
   sidebar offer to make Loon the default browser is not made again. It needs no schema change, and
   builds that do not know the row ignore it.
+- **The open windows are one `meta` row.** `setOpenWindows(_:)` keeps the shell's open browser windows,
+  front to back, each with its space, the tab, web app or easel it showed and its frame (`WindowPlacement`),
+  in the `meta` row `open_windows`, so the next launch reopens them; `openWindows` reads them. The row is
+  written `v1` followed by one `<space id>,<selected id or nothing>,<x>,<y>,<width>,<height>` per window
+  (numbers in their shortest round-trip form), and no windows remove it. A space that is not in the library
+  or a frame without a positive, finite size is refused, leaving the row as it was; a window whose space is
+  deleted later stays in the row for the shell to skip. A malformed window is skipped and a value in another
+  form reads as no windows and is left as it is. It needs no schema change, and builds that do not know the
+  row ignore it.
 - **Visited sites live in the `site_visits` table** (schema 3) for site
   completion: one row per profile and site (`SiteMemory.site(of:)`, the same
   HTTP(S) origin as page zoom) with its visit count, typed visit count and last
@@ -274,7 +294,7 @@ The rules the store enforces:
   (`user_version` above 0 and below the current one) and can write, the store
   copies it as it stands with `VACUUM INTO` to
   `Backups/<name>-v<old version>-<UTC time>.sqlite` beside it (for example
-  `Backups/loom-v2-20261209T141502Z.sqlite`), where `<name>` is the database
+  `Backups/loon-v2-20261209T141502Z.sqlite`), where `<name>` is the database
   file's name without its extension. A copy that cannot be made (a `Backups`
   folder that cannot be written, a full disk, a failed check) stops the upgrade
   before any step runs with `backupFailed`, naming the copy and why, and the
@@ -282,7 +302,10 @@ The rules the store enforces:
   folder cannot be written opens as stored instead, as a read-only file does.
   An error reading the library itself (`SQLITE_CORRUPT`, `SQLITE_NOTADB` from
   `VACUUM INTO`) is thrown as SQLite gave it, not as `backupFailed`; the same
-  error from the new copy after it is `backupFailed`. `LoonStore.dailyBackup()`
+  error from the new copy after it is `backupFailed`. The copy is kept, and
+  older ones removed, only once the upgrade commits; an upgrade that a step or
+  the checks of opening refuse removes its copy, so a library that fails them at
+  every launch never pushes the copies made before it out. `LoonStore.dailyBackup()`
   gives that UTC day's copy, `Backups/<name>-daily-<UTC date>.sqlite`; its
   `make()` blocks while it copies, so the caller runs it off the main thread, and
   it writes nothing when that day's copy is already there. It reads through its own read-only connection,
@@ -290,6 +313,9 @@ The rules the store enforces:
   There is no daily copy for a read-only open, for an in-memory store
   (`LoonStore.inMemory()`), or on the UTC day this store created the library. Each kind keeps its three newest copies and removes
   older ones; no other file in the folder is read, changed or removed.
+  `LibraryBackup.copies(of:)` lists the whole copies by those names, each with
+  its file's modification time and, for a copy made before an upgrade, the version
+  it is in; the macOS app's library error window offers the newest from it.
 - A copy leaves out History visits and site suggestions: in the `.partial` file,
   with `secure_delete` on, `history_visits` and `site_visits` are emptied and
   the file is vacuumed, so clearing them and the 90-day limit hold for every
@@ -344,6 +370,10 @@ against SQLite's own in-memory database:
   current schema opens as stored and is adopted once writable; and a schema 1
   library with Tinted Glass and a space at 0.12 keeps both through the upgrade
   to the current schema.
+- **Open windows.** Two windows, the front one on a display left of the main
+  one with a fractional origin and its selected tab, come back after a reopen in
+  order with every number exact; recording no windows removes the row; and a
+  value in another form reads as no windows and is left as it is.
 - **Site memory.** Typed starts and names complete to the right site with its
   home page, text with blanks, schemes or paths completes nothing, a whole
   address (numeric, `xn--` and `www.` hosts included) completes nothing, not even a
@@ -400,13 +430,16 @@ against SQLite's own in-memory database:
   unchanged, and the upgrade runs once the folder is writable; a schema 2
   library whose own folder cannot be written opens as stored and unchanged with
   no copy, and upgrades once the folder is writable; a damaged library throws
-  SQLite's `SQLITE_CORRUPT`, leaving no copy; only the three newest pre-upgrade
+  SQLite's `SQLITE_CORRUPT`, leaving no copy; a library that fails the checks
+  of opening during its upgrade (a pending removal naming a profile it has) at
+  three launches in a row leaves the three earlier pre-upgrade copies as they
+  were and adds none; only the three newest pre-upgrade
   copies stay, while daily copies, other names and other
   files are kept; a daily copy is written once a UTC day off the main thread
   with the same rows, keeping three; daily and pre-upgrade copies hold no
   History visit or site suggestion, nor any of their text, and every other row; a new library and a read-only open get
   none; and copies made after a Crest folder or `crest.sqlite` is moved stay
-  beside `loom.sqlite` unchanged through the next launch.
+  beside `loon.sqlite` unchanged through the next launch.
 - **Opening.** Reopening in a fresh store, newer schemas, foreign files, junk
   files, invariant-breaking files, migration rollback, and the second-store
   lock.
@@ -418,6 +451,9 @@ against SQLite's own in-memory database:
   second open commits nothing, a write failing midway rolls every value back and
   the library still opens, a read-only file opens and is cleaned once writable,
   and a library that fails to load is not written.
+- **Saving existing rows.** One save that changes every column of an existing
+  profile, space, node, archive entry and easel item reads back exactly, so no
+  column is left out of the update that saves a row in place.
 - **Failed writes.** A write failing in the middle of a transaction (injected
   after N rows), and a write blocked by another SQLite writer. In both cases
   the published state and the file stay unchanged.

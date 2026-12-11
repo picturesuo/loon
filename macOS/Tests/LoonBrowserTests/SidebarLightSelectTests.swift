@@ -165,7 +165,7 @@ final class SidebarLightSelectTests: ShellTestCase {
 
     func testRandomJourneysDrawWhatAFullReloadDraws() async throws {
         let home = window.spaceID
-        let seeds = Int(ProcessInfo.processInfo.environment["LOON_SIDEBAR_SEEDS"] ?? "") ?? 30
+        let seeds = journeySeedCount(of: 30, variable: "LOON_SIDEBAR_SEEDS")
         let clock = SuspendingClock()
         for seed in 0..<seeds {
             let began = clock.now

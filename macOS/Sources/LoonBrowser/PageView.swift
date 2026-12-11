@@ -15,6 +15,8 @@ protocol PageView: NSView {
     var dialogKeyHandler: ((NSEvent) -> Bool)? { get set }
     /// Set by the page area showing this view: a click into the page, or the page taking the keyboard.
     var onFocusRequest: (() -> Void)? { get set }
+    /// Set by a Peek showing this view (`PageWebView.escapeHandler`).
+    var escapeHandler: (() -> Bool)? { get set }
     /// The view to give the keyboard to.
     var keyView: NSView { get }
     /// Searches the page for `query` from its selection, wrapping around, case-insensitively, and selects the

@@ -17,8 +17,8 @@ their own windows and WebExtensions, with drag and drop between all of them.
 - One third-party dependency: the Chromium Embedded Framework (CEF) 158 for Chromium profiles, the
   ready-made Apple silicon build, pinned by version and SHA-1 in `scripts/fetch-cef.sh`. The build and test
   scripts fetch it (about 140 MB) into `~/Library/Caches/loon-build/cef`, build its C++ wrapper library
-  there with CMake, and link `macOS/.cef` to it. Otherwise the app links the local packages, AppKit,
-  WebKit and the system SQLite.
+  there with CMake, and link `macOS/.cef` to it. Otherwise the app links the three local packages
+  (`LoonCore`, `LoonExtensions` and `LoonRuntime`), AppKit, WebKit and the system SQLite.
 - CMake, to build the CEF wrapper library once.
 
 ## Build and run
@@ -39,21 +39,36 @@ the ad hoc signed Chromium framework. Every helper carries the same exception. `
 `Chromium Embedded Framework.framework` and the five Loon Helper apps Chromium starts its processes from
 (`scripts/chromium-runtime.sh`), each signed ad hoc with the entitlements Chromium documents for its kind of
 process: JIT memory for the base, GPU, renderer and plugin helpers, and, for the plugin helper, unsigned
-executable memory and code that is not Loon's. It is built for the
+executable memory and code that is not Loon's. The framework keeps only Chromium's English locales: Loon sets
+no Chromium locale, so Chromium shows its own text, such as form validation messages, in US English whatever the
+system language. It is built for the
 host CPU only, so the packaged app is Apple silicon (`arm64`) and macOS 15.4 or later; it does not
-run on Intel Macs. It is not Developer ID signed or notarized; `scripts/release-macos.sh` signs and
-notarizes a release copy once a Developer ID is set up ([release.md](release.md)). Its Info.plist claims `http` and
+run on Intel Macs. It is signed ad hoc, not with a Developer ID, and not notarized; `scripts/release-macos.sh`
+signs a release copy with Loon's own certificate, and notarizes it once a Developer ID is set up
+([release.md](release.md)). Its Info.plist claims `http` and
 `https` links and HTML documents, so macOS lists it as a web browser; see [Default browser](#default-browser).
 Only `--install` puts it in `/Applications`: `scripts/install-macos.sh` copies it to `/Applications/Loon.app`,
 replacing only an earlier Loon there (an app with the same bundle identifier that is not running) and refusing
 anything else at that path, a link included, then registers that copy with LaunchServices. Without `--install`
 nothing is installed.
+[install.md](install.md) says how to install it, open it on another Mac, update it and remove it
+completely, and [privacy.md](privacy.md) lists every connection it makes on its own.
 
-The app icon is packed from `macOS/App/AppIcon.png`. This original provisional loon mark is for
-local review, not supplied seasonal artwork. It is not covered by the code license, and a source copy without it still builds: the app then names no icon, so macOS shows
-its generic app icon and the empty page shows no mark. A site without its own icon shows its initial in
+The app icon is packed from `macOS/App/Icons/beanie.png`, and the eight icons the running app chooses from
+([App icon](#app-icon)) are copied from `macOS/App/Icons` to `Contents/Resources/Icons`. That artwork is not
+covered by the code license, and a source copy without it still builds: the app then names no icon, so macOS
+shows its generic app icon and the empty page shows no mark. A site without its own icon shows its initial in
 the sidebar either way, never the app mark. `PackagedAppTests` check whichever of the two the app was
 built with.
+
+The app carries Loon's licence, the Mozilla Public License 2.0, as `Contents/Resources/LICENSE`, and the
+credits for Loon and the software it includes as `Credits.html`, which the standard About panel shows on its own
+(**Loon > About Loon**, or **Help > Acknowledgements**). The credits repeat, word for word, the licence texts of
+the notices beside them: `Lucide-NOTICE.txt` for the Lucide icons the window controls draw, and
+`CEF-LICENSE.txt`, the licence of the Chromium Embedded Framework, copied with Chromium's own credits
+(`Chromium-CREDITS.html`) from the pinned CEF distribution. They name the filter lists' licence too, whose notice
+is `FilterLists-NOTICE.txt` ([Filter lists](#filter-lists)). `CreditsTests` keep the credits and the Lucide notice
+in step with the icons the chrome draws, and `PackagedAppTests` check that a built app carries every file.
 
 A release build carries no path from the machine that built it: the script maps the source
 folders' paths out of the debug info the compiler writes (the checkout and its `.build` keep real
@@ -72,26 +87,30 @@ executable's LC_UUID, is never put inside `Loon.app` and holds build machine pat
 local: do not ship or upload it with the app. The next build deletes it, so `scripts/release-macos.sh` keeps a
 ZIP of it with each release ([release.md](release.md)).
 
-A normal launch keeps its library in `~/Library/Application Support/Loom` (database
-`loom.sqlite`) and saves downloads to `~/Downloads`. Nothing is imported from other browsers
+A normal launch keeps its library in `~/Library/Application Support/Loon` (database
+`loon.sqlite`) and saves downloads to `~/Downloads`; when macOS asks whether Loon may use that folder, the
+request says "Loon saves the files you download here." Nothing is imported from other browsers
 until you ask: File > Import from Arc reads Arc's own folder, `~/Library/Application Support/Arc`, and
-File > Import Arc Export File… reads an export file you choose ([import.md](import.md)). A launch with
+File > Import Arc Export File… and File > Import Bookmarks… read an export file you choose
+([import.md](import.md)). A launch with
 `--data-dir` or `--background-check` has no Arc folder unless `--arc-dir` names one, so tests and checks
-never read yours.
-A library an earlier build left under the name Crest or CRS is moved there at launch; see
+never read yours. A hidden run (tests, background checks) never asks the Keychain for Arc's sign-in key;
+tests give the import a stand-in, and a hidden-browser test fails if an import reaches for the real one.
+A library an earlier build left under the name Loom, Crest or CRS is moved there at launch; see
 [Compatibility identifiers](#compatibility-identifiers).
 
 **File Library.** The File Library button at the bottom left of the sidebar holds this session's
 downloads, page captures and screenshots together in one list, newest first, with no split between them.
 Resting the pointer on it for 0.3 s raises
-**Recent files** from the strip inside the sidebar, over the lower tabs: up to six files of every kind
-mixed, each with a 40 pt picture or file icon, its name, its age (or progress and Cancel while it
-downloads, or why it failed) and, for a download, its size. The list stays while the pointer is on the
+the four newest files from the strip across the sidebar, over the lower tabs, as Arc's: every kind mixed,
+in 56 pt rows, each with a 40 pt picture or file icon, its name, its age in seconds under a minute ("35
+seconds ago"; or progress and Cancel while it downloads, or why it failed) and, for a download, its size.
+While they show, a **View Library** pill with the ⌥⌘L keys stands in the strip where the spaces were. The list stays while the pointer is on the
 button or the list and goes once it leaves both, or on Escape once a row has the keyboard. Return or a double-click opens a file, a row
 drags its file to a page or to Finder, the round folder button on the selected or pointed-at row shows it
-in Finder, and the row's menu does the same. **Show all** opens the Library.
+in Finder, and the row's menu does the same. **View Library** opens the Library.
 
-A click on the button, View > Show File Library (⌥⌘L) or the launcher's File Library opens the
+A click on the button, View > Show File Library (⇧⌘J or ⌥⌘L) or the launcher's File Library opens the
 **Library**: the sidebar widens over the page to 420 pt without moving or resizing the
 page. A switch at its top, beside the window's buttons, chooses **Files** or **Archived tabs** with its count
 (see [Library](library.md)). Under **Files** sit **Search files** and a date filter (**All Dates**, **Today**,
@@ -127,7 +146,7 @@ Archived tabs shows no files). The launcher and the
 Library never show at once. The download folder itself is shared by every profile, so the per-profile list is a
 view and not a separation of files.
 
-**Capture Page** (File > Capture Page… or ⇧⌘S, the Library's Capture Page…, or the launcher) saves a picture of the page
+**Capture Page** (File > Capture Page…, ⇧⌘2 or ⇧⌘S, the Library's Capture Page…, or the launcher) saves a picture of the page
 with the keyboard as a PNG, through the standard save sheet with the page's title as the name, wherever
 you choose; nothing is saved without that choice, and the page is not reloaded. A tab or web app whose first navigation turns into a download never showed a page: a temporary tab
 closes without an archive entry, a kept tab or web app (in a tab or its own window) keeps its row,
@@ -145,7 +164,7 @@ old bytes in free space until it reuses that space, so this is not secure erasur
 |---|---|
 | `--data-dir DIR` | Use another library directory. |
 | `--downloads-dir DIR` | Save downloads somewhere else. |
-| `--search-template URL` | Search URL with `%s` for the query (default: Google). |
+| `--search-template URL` | Send every search to this http(s) URL, with `%s` for the query, instead of each profile's search engine. |
 | `URL ...` | Open these http(s) pages as tabs (each must have a host). |
 
 ## Filter lists
@@ -153,12 +172,15 @@ old bytes in free space until it reuses that space, so this is not secure erasur
 The ad and tracker blocker is built from copies of [EasyList](https://easylist.to/easylist/easylist.txt) and
 [EasyPrivacy](https://easylist.to/easylist/easyprivacy.txt) in `macOS/App/FilterLists`.
 `scripts/build-macos.sh` converts their network filters with `scripts/filter-lists-to-content-rules.py` into
-`ContentRules.json` in the app, and prints how many rules it kept and why it left the others out: element
+one JSON list, and prints how many rules it kept and why it left the others out: element
 hiding, regular-expression filters, options WebKit cannot express (such as `csp`, `redirect` and
 `removeparam`) and a `domain=` list that both includes and excludes sites. Exceptions (`@@`) are placed after
 every blocking rule, because WebKit lets an exception cancel only the rules before it in the same list. The
 converter refuses a result over WebKit's limit of 150,000 rules per list (`maxRuleCount` in WebKit's
-`ContentExtensionParser.cpp`); the December 2026 lists give about 113,000.
+`ContentExtensionParser.cpp`); the December 2026 lists give about 113,000. The app carries the list compressed
+with LZMA (xz), about 1 MB in place of 13 MB, as `ContentRules/<digest>.json.xz`, named by the first 24 hex digits
+of the JSON's SHA-256. The build keeps it in `macOS/.build/content-rules` under the digest of the lists and the
+converter, and converts again only when one of them changes.
 
 `scripts/update-filter-lists.sh` replaces the copies with the current lists and converts them once to check
 they still fit; the next build ships them. A source copy without `macOS/App/FilterLists` builds an app without
@@ -200,7 +222,31 @@ Browser** (**Make Loon Default** in a narrow sidebar) above the space bar, unles
 default. The offer asks macOS as the menu item does; its × dismisses it. Once you choose either, or use
 the menu item, it is gone from every window and does not come back: the library records it in the
 `meta` row `default_browser_offer`. A library that cannot be written makes the offer again at the next
-launch. Hidden test runs and background checks never make the offer and never ask macOS.
+launch. Hidden test runs and background checks never make the offer and never ask macOS. **Settings > General**
+says whether Loon is the default browser and has the same **Make Loon the Default Browser…** button.
+
+## Settings
+
+**Loon > Settings…** (⌘,) opens one window with Loon's choices in four panes, chosen from its toolbar, with ⌃⇥
+and ⌃⇧⇥, or from the launcher by name; ⌘W closes it. Each switch there changes the same stored choice as its
+menu item, and the window shows a change made from a menu at once. With Keyboard Navigation off, as macOS ships,
+Tab still reaches every control, and VoiceOver reads a name for each.
+
+- **General**: whether Loon is the default browser, with the button that asks macOS (see
+  [Default browser](#default-browser)), and the three **Loon > Links** choices: open links from other apps in a
+  little window, Peek other sites from favorites and kept tabs, and Shift-click opens Peek; and the search engine
+  of the profile chosen in its menu (the front window's to begin with), see **Search engine** below.
+- **Appearance**: the sidebar look editor (Neutral or Tinted Glass, hue and strength), the same one **Loon >
+  Sidebar Settings…** opens over the sidebar.
+- **Privacy**: **Block ads and trackers**, the same switch as View > Block Ads and Trackers, with what the list is
+  doing while it is prepared, and, for the profile chosen in its menu (the front window's to begin with),
+  **Clear Browsing Data…**, the sheet History > Clear Browsing Data… opens, shown on Settings for that profile,
+  **Clear History…**, which opens History asking which range to clear, and **Clear Site Suggestions**.
+- **Extensions**: the extension manager (see **Extensions** below), on the front window's profile. **Loon >
+  Extensions…** opens Settings on this pane. It is the one pane you can make larger.
+
+A private window's Settings… opens the Settings of the library that opened it, on the profile it was opened
+from. A space's own name, icon, accent and width stay in Customize Space… (⌃⌘,).
 
 A link another app hands over opens in a little window, or as a new tab in the front window's space with
 **Loon > Links > Open Links from Other Apps in a Little Window** off (see **Little windows** below). Loon claims HTML
@@ -211,7 +257,18 @@ such as an `.html` file double-clicked in Finder, is not opened, and the sidebar
 
 Swipe two fingers **left over the tab list or Favorites tiles** for the next space, or right
 for the previous space. Both directions wrap in the same order as the Spaces menu and
-Control-Command-Left/Right. Vertical scrolling and page history do not switch spaces. Drag the sidebar divider to resize; each space keeps its own width.
+⌥⌘→ / ⌥⌘← (or ⌃⌘→ / ⌃⌘←). Vertical scrolling and page history do not switch spaces. Drag the sidebar divider to resize; each space keeps its own width.
+
+**Windows come back after a quit.** The next launch reopens every browser window that was open, each
+on its space, where it was on screen and with the tab, web app or easel it showed, the front one in front.
+Every window shows its tabs at once and its pages load after: the front window's selected page first, then
+its other panes' and the pages of the windows behind it, one at a time. Loon records the windows a second
+after they open, close, move, resize, change what they show or come to the front, and again at quit, so after
+a crash they come back as they were a moment before. A window that was on a display no longer connected
+opens centered on the main display, a window whose space was deleted since stays closed, and with none left
+one window opens on the selected space. Private and little windows never come back. Addresses given on the
+command line at launch open as tabs of the front window. In safe mode every window reopens with its
+notice and no page until a click or Continue Normally, which loads them in the same order.
 
 **The sidebar** shows one space at a time. Profile favorites sit above the current space's
 tabs, with no profile badge. Under them the space's heading shows its icon and name: a click opens the
@@ -219,33 +276,75 @@ sidebar look editor, and a double-click renames the space in place (Return keeps
 
 **The address field** at the top of the sidebar shows the site of the page while you are not editing it: a lock
 for HTTPS (or the page's other security glyph: a warning for plain HTTP, the info glyph for a page on this Mac),
-then the host without a leading `www.`, in medium weight. A long host is cut at its start, so the end of the
+then the host without a leading `www.`, in regular weight. A long host is cut at its start, so the end of the
 domain stays in view. An IP address or a loopback name such as `localhost` keeps its port, other hosts drop it;
 a file shows its name; an address's `name:password@` part never shows; an internationalized host shows in the
 same ASCII (`xn--`) form as the full address. An address without a host, such as `about:blank#…` or a `blob:`
-page, has no site and shows whole from its start, in regular weight. The tooltip is the full address. A click or ⌘L shows the full
-address, all selected, for editing, and Escape shows the site again. With the pointer over the field, a copy
-button at its right copies the full address, as does **Edit > Copy Link** (⇧⌘C) whatever has the keyboard.
-A secondary click on the field at rest opens its menu, with **Allow Ads on This Site** (see below).
+page, has no site and shows whole from its start. The tooltip is the full address. A click or ⌘L shows the full
+address, all selected, for editing, behind a search glyph, and Escape shows the site again. With the pointer over
+the field, two glyphs show at its right: a link that copies the address without its tracking parameters, as does
+**Edit > Copy Link** (⇧⌘C) whatever has the keyboard (see Copy Link below), and the site controls, which open the
+site panel (below) on a web page and elsewhere the field's menu. A secondary click on the field at rest opens that
+menu, with **Allow Ads on This Site** (see below).
+
+**The site panel.** On a web page, a click on the field's site controls or on its lock (or its other security glyph)
+opens one panel for the shown page's site in the window's profile, laid out as Arc's site controls: 235 pt wide,
+with a caret pointing at the glyph clicked, which stays shown while the panel is open. At the top, four tiles act on
+the page as their menu items do: **Share**, **Capture Page** (⇧⌘2), **Copy Link as Markdown** (⌥⇧⌘C) and **Print**
+(⌘P). Under **Extensions** come the window's extension buttons, four to a row with their badges, and a last **+**
+tile that opens Settings on the Extensions pane for the window's profile. Under **Settings** each of the site's
+settings is a row, its name over its state, whose click opens its choices in place: **Zoom** (Zoom Out, Zoom In and
+Reset to 100%, which forgets the site's zoom as ⌘0 does); **Allow Ads**, On or Off, the same choice as the field's
+menu item, each showing what the other set; **Camera** and **Microphone**, each Ask (the default), Allow or Block for
+the site (see page prompts below); and **Site Data**, the kinds of data the profile keeps for the site's
+registrable domain (`example.com` for `www.example.com` and `mail.example.com`, as WebKit groups it), with **Clear
+Cookies and Site Data**, which removes that domain's data in that profile only. A setting that lets the site do
+something is drawn with a lit icon. WebKit's public API reports which kinds of data a site keeps but not their
+size, so the row names the kinds, such as "Cookies and local storage". Clearing does not reload the page, so a
+page still open can store data again. A Chromium profile's panel has no Allow Ads or site data rows. At the
+bottom, a pill says whether the connection is Secure, Not secure or Local, and the ... button offers Copy Link,
+Reset Zoom to 100%, Clear Cookies and Site Data and Extension Settings. Each page action, extension and the
+settings tile closes the panel first; an extension's popup then hangs from the address field. Tab moves through
+every tile, row and the ... button and back round, even with Keyboard Navigation off, and VoiceOver names each
+with its site; with Keyboard Navigation on, Shift-Tab from the address field reaches the lock, where Space opens
+the panel. Escape or a click elsewhere closes it, and so does the
+window showing another site. On a blank page, or while the address is edited, the glyph is only a picture.
+
+**Search engine.** Text the address field or the launcher reads as a search goes to the search engine of the
+window's profile: Google until you choose another in **Settings > General**, which reads “[profile] searches with
+[engine]” and opens on the front window's profile. Its engine menu lists Google, DuckDuckGo, Bing, Brave Search,
+Ecosia, Kagi, Startpage and Perplexity, then **Custom…**, which asks, as a sheet on Settings, for an address of
+your own with `%s` where the search words go, such as `https://search.example/?q=%s`. Use Address stays off until
+the address starts with `https://`, so what you search for is encrypted on its way, names a site and has `%s` after
+it; the line under the field says what is missing. A custom engine is named after its site, as in **Custom
+(search.example)…**. Each profile keeps its own engine in the library, and deleting the profile forgets it. A
+private window searches with the engine of the profile it was opened from; its Settings… opens on that profile, and
+choosing an engine there changes it for both. The launcher's search row names the engine, as in “Search DuckDuckGo
+for “loon birds””. `--search-template` overrides every profile's engine for that launch, and the row then reads
+“Search the web for …”.
 
 **Page commands** act on the page with the keyboard (the focused side of a split), from the menu bar or the
 launcher, and are off while it is blank, failed or crashed. **File > Print…** (⌘P) opens macOS's print panel,
 whose PDF menu also saves the page as a PDF. **File > Share…** opens the system share menu with the page's
 address and title. **Edit > Copy Link as Markdown** (⌥⇧⌘C) copies `[title](address)`, the address as Copy
-Link gives it and the title's square brackets escaped. **Tabs > Duplicate Tab** opens the same address as a
+Link gives it, without tracking parameters, and the title's square brackets escaped. **Tabs > Duplicate Tab** opens the same address as a
 new temporary tab just below the page, or at the top of the Tabs list for a kept tab or favorite, and shows
 it; the page itself stays loaded. A page row's menu has Duplicate Tab and Copy Link as Markdown for that
 row's page, loaded or not. Print, Share and Copy Link as Markdown work in web app windows too.
 
-**The bar at the bottom** has the File Library button at the left, one button per space in the middle
-(the current one filled and underlined) and **+** at the right. **+** opens a menu of New Tab (⌘T),
-New Split (⌃⇧=), New Folder (⌃⌥⌘N), New Easel (⌃⇧E) and New Space (⌃⌘N). A space
+**The bar at the bottom** sits 25.5 pt above the sidebar's bottom, as Arc's, with the File Library button
+at the left, one button per space in the middle, 34 pt apart (the current one at full strength, the others
+at 40 %), and **+** at the right. **+** turns into an x over 0.2 s (at once with Reduce Motion) and opens a
+panel above it in the space's accent: New Space (⌃⌘N) and New Folder (⌃⌥⌘N), New Easel (⌃⇧E), then New
+Split (⌃⇧=) and New Tab (⌘T), with New Tab chosen. The arrow keys move, Return picks, and Escape, a click
+outside or a click on the x closes it. A space
 button's menu has Customize…, Rename, Edit Sidebar Look…, New Space, Move Left, Move Right and Delete Space….
 
 - **Favorites** belong to the profile and appear in every one of its spaces, as small tiles at the top:
   each tile shows only its site's icon, 16 pt, or the site's initial on a color that stays the same for that site when it has none, with the title in its tooltip and
   for VoiceOver, on the selection plate while its page is shown and quieter while it is closed.
-  Three tiles fit a row at every width the sidebar can have. Site artwork is larger than the navigation
+  Three tiles fill a row at every width the sidebar can have, growing wider with it, 47 pt tall (38 pt in compact
+  mode) and 8 pt apart, as in Arc. Site artwork is larger than the navigation
   symbols; a small corner badge marks a favorite that belongs to a split. With no favorites the tiles take no
   room; while you drag a tab or app from the sidebar an empty tile offers a place to drop it.
   An HTTPS main document, ordinary tab or favorite, can supply a raster icon or PNG touch icon
@@ -285,8 +384,9 @@ button's menu has Customize…, Rename, Edit Sidebar Look…, New Space, Move Le
   remembered. Removing the profile removes its artwork.
 
 - **Kept** is the space's tree of kept tabs, web apps and folders. Folders nest without limit.
-  Clicking a folder or its disclosure triangle opens or closes it; the folders inside a closed folder
-  keep their own state for when it opens again.
+  Folders have no disclosure triangle, as in Arc: the folder glyph sits where a tab's icon does, filled while the
+  folder is open, and clicking a folder's row opens or closes it; the folders inside a closed folder keep their own
+  state for when it opens again.
   A kept tab remembers its home page, the address it was kept with (Go to Home Page and Make This Page Its Home in
   its menu). Closing a kept tab or a favorite (⌘W or its close button) unloads its page and, as in Arc, sends it back
   to its home page: the row stays, quieter (dimmer title and icon), with the home page's title, and clicking it opens
@@ -311,7 +411,9 @@ button's menu has Customize…, Rename, Edit Sidebar Look…, New Space, Move Le
   at most 2560 pixels on the longer side, in `Profiles/<profile>/Easels/<easel>/` in the data
   folder; removing an item, deleting the easel or deleting its profile removes them, and files the
   library no longer names are removed at the next launch (only item pictures in Loon's own folders, never
-  through a linked folder, the profiles folder included). Typed note text is saved when typing pauses, when the note loses the
+  through a linked folder, the profiles folder included, and never those of a profile only a library set aside
+  after it could not be opened names, or those present when it was set aside; see **When the library cannot be
+  opened** below). Typed note text is saved when typing pauses, when the note loses the
   keyboard and when the window closes; text whose save fails stays as typed and is saved next time,
   and closing the window (from Loon or an extension) or quitting while it still cannot be saved asks before
   losing it.
@@ -344,10 +446,18 @@ button's menu has Customize…, Rename, Edit Sidebar Look…, New Space, Move Le
   tab, and so does the Peek itself when its page asks something (a dialog, the camera or microphone), so
   the question shows. A window has one Peek; another link replaces it. ⇧⌘T right after closing a Peek
   reopens it with its history; once a tab is archived after it, ⇧⌘T reopens archived tabs as before. A
-  Peek's page has no row and is never saved. **Loon > Links** holds two ticks, both on by default as in
-  Arc: **Peek Other Sites from Favorites and Kept Tabs** and **Shift-Click Opens Peek**, saved in the
+  Peek's page has no row and is never saved. **Loon > Links** (also Settings > General) holds two ticks, both on
+  by default as in Arc: **Peek Other Sites from Favorites and Kept Tabs** and **Shift-Click Opens Peek**, saved in the
   library's folder (`LinkSettings.json`). Maintainers refresh the list with
   `scripts/update-public-suffix-list.py`, which writes `PublicSuffixRules.swift`.
+- **Right-clicking a link** in a page offers **Open Link in New Tab**, **Open Link in Background Tab**,
+  **Open Link in Split View** and **Open Link in Peek** where WebKit's menu has Open Link in New Window.
+  Each opens the link in the page's space and profile: as a temporary tab just after the page, in front or
+  behind; beside the page in a split, or added to the split shown; or in the window's Peek. A Peek's page,
+  a web app window and a little window offer the two tabs only. The link comes from a script in Loon's own
+  script world, which the page can neither see nor change. Items an extension adds for links, pages,
+  selected text or pictures follow below a line, and choosing one tells that extension; its items for tabs
+  are at the end of the tab's row menu. In a private window only extensions allowed there add items.
 - **Several rows at once**, as in Arc. ⌘-click adds a row to the selection or takes it out, and ⇧-click
   selects the rows from the last one clicked to this one, across folders and from the kept items into the
   Tabs; folders themselves are never selected. ⇧-arrows and Select All in the list do the same. The page
@@ -356,7 +466,7 @@ button's menu has Customize…, Rename, Edit Sidebar Look…, New Space, Move Le
   close and keep their rows) with the notice "Archived N tabs" and Clear's Undo; ⌘D keeps them (or, when all
   are kept already, unkeeps them to the top of the Tabs); ⌥⌘G (**New Folder with Selection**) puts them in a
   new folder; **Open in Split View** makes two to four of them a split; Copy Link (⇧⌘C) copies their
-  addresses one per line and ⌥⇧⌘C their Markdown links. A selected row's menu offers these with the count,
+  addresses one per line, without tracking parameters, and ⌥⇧⌘C their Markdown links. A selected row's menu offers these with the count,
   plus Move to Space and Move to Folder, which move them together in their order, and **Copy N Links**, which
   turns into its Markdown twin while ⌥ is held. Dragging one of them moves them all, in order. Each of these
   is one change to the library. ⌘-click on a kept tab's icon still opens its page as a new tab.
@@ -382,7 +492,9 @@ button's menu has Customize…, Rename, Edit Sidebar Look…, New Space, Move Le
   world's reach and keeps playing; on a page where WebKit reports playback that no element explains, the
   speaker's tooltip says muting can’t silence its Web Audio. A row also shows a green camera or an orange
   microphone while its page uses them (slashed while the page has paused them), from WebKit's camera and
-  microphone capture state. While a page of the window's profile that no window shows makes sound, a strip
+  microphone capture state. A Chromium page is muted by Chromium itself, which silences its Web Audio too; a
+  script in each of its frames reports its elements, and Chromium's DevTools events say when its Web Audio
+  runs. While a page of the window's profile that no window shows makes sound, a strip
   above the space bar gives its icon and name, Pause (Play again for media Loon paused) and Show, which
   brings the page up in this window; with several it shows the one that started most recently and a count
   of the others. Every 2 seconds Loon asks WebKit whether each page on screen, or already playing, plays, for
@@ -401,17 +513,17 @@ or badge is showing. A row shows a page's short name rather than its whole title
 shows what was searched for, a site's front page shows the site's name, and other pages leave out the
 site's name, a leading unread count like (3) and the separators, then cut at the last colon or dash that
 fits rather than ending in an ellipsis. The row shows only that name, never the site, which its icon
-shows; VoiceOver hears the site after a name that left the site's name out. Rows are 38 pt tall (30 pt in
-compact mode), one every 40 pt, with the 16 pt icon and a 14 pt title 10 pt after it, measured against
-Arc's rows. A name you set
+shows; VoiceOver hears the site after a name that left the site's name out. Rows come one every 41 pt (32 pt in
+compact mode), each on a 36 pt plate (the whole row in compact mode) 8 pt from the sidebar's edges, with the 16 pt icon 18 pt from the
+sidebar's edge and a 14 pt title 44.5 pt from it, measured against Arc's rows. A name you set
 with Rename always shows as you typed it. The original title and address stay in the row's tooltip and
 in launcher search; nothing saved changes. Rows draw at once with the title, and short names fill in
 from a low-priority background queue, worked out on this Mac from the title, the address and the name the
 page gives its site, kept in memory for the session only. The launcher and the split picker show the same
-short names. The selected row shows its close button. Below a 260 pt sidebar each level of folders
-indents less, down to 6 pt at the narrowest, so titles deep in a tree (an Arc import often nests five
+short names. The selected row shows its close button. Each level of folders indents 14 pt; below a 245 pt sidebar
+each indents less, down to 6 pt at the narrowest, so titles deep in a tree (an Arc import often nests five
 levels) keep room. The sidebar is shown at least 180 pt wide and at most 320 pt, and never wider than two
-fifths of its window (a 736 pt window shows at most 294 pt); the divider stops at both ends. A library from
+fifths of its window (a 738 pt window shows at most 295 pt); the divider stops at both ends. A library from
 an earlier build that saved a narrower width (down to 160) or a wider one (up to 640) shows at the nearest
 of those limits and keeps its saved width until you move the divider.
 
@@ -434,19 +546,19 @@ to switch, create, rename, reorder or remove a local profile. These operations d
 While Settings or a web app's window is in front, **File > Profiles** and **Tabs > Split With Open Tab** act on
 the browser window nearest the front.
 
-**The page island.** The page has an 8 pt inset and rounded corners in both windowed and
-browser full-screen modes. In Tinted Glass the inset takes the sidebar look's tint; in Neutral Glass it is a quiet gray that
+**The page island.** With the sidebar shown, the page sits 10 pt from the window's top, right and bottom
+and 8 pt from the sidebar, with rounded corners, in both windowed and browser full-screen modes. In Tinted Glass the inset takes the sidebar look's tint; in Neutral Glass it is a quiet gray that
 stays distinct from a white page. Split commands live in the Tabs menu, tab context menus and the sidebar's **+** (New Split), not the New Tab
 row. The sidebar toggle is separate from Back, Forward and Reload. Tuck the sidebar with the toggle or
-⌃⌘S: nothing replaces it. While the sidebar is tucked the pages fill the window inside the 8 pt inset, with
-no strip, title bar or page bar, and the native window controls hide until the sidebar peeks. Rest the
+⌘S: nothing replaces it. While the sidebar is tucked a page shown alone reaches every edge of the window,
+whose own corners round it, and a split keeps 10 pt margins; there is no strip, title bar or page bar, and the native window controls hide until the sidebar peeks. Rest the
 pointer for 0.15 s on the window's leftmost 6 pt, or drag a tab there, and the whole sidebar (toolbar,
-address field, favorites, list and bottom strip) slides in over the page in 0.2 s, floating 8 pt from the
-window's top, left and bottom at the space's sidebar width, with the window controls on it; Reduce Motion
+address field, favorites, list and bottom strip) slides in over the page in 0.2 s, floating 5 pt from the
+window's top, left and bottom at the space's sidebar width with 12 pt corners and a 1 pt white hairline, with the window controls on it; Reduce Motion
 fades it instead. The page is never resized or reloaded, and clicking a row switches the page with the peek
 still out. The peek stays while the pointer is over it or while one of its menus, a rename, the address
 field, a drag, the launcher, the File Library, a popover or a sheet is open, and slides away 0.4 s after the
-pointer leaves. Its sidebar button, ⌃⌘S or View > Show Sidebar docks the sidebar again; full screen peeks the
+pointer leaves. Its sidebar button, ⌘S or View > Show Sidebar docks the sidebar again; full screen peeks the
 same way. Page history shortcuts still work while it is tucked. The native window title remains available
 to macOS and the Window menu. WebKit owns web content fullscreen.
 
@@ -472,8 +584,10 @@ fourth page. **Tabs > Open in Split View** (⌃⇧=) adds an empty pane at the n
 window if it must, headed “Search or enter address” with Back and Forward off, and opens the **Add Pane**
 launcher inside it, narrower in a narrow pane. The selected tab's row menu has the same entry (Open in
 Split View, or Add Pane to Split View with a split on screen). Choose another open tab of this
-space, paste an address, or type a search. Nothing is saved until you choose: Return on an empty field with
-no selection does nothing, and the empty pane is never saved, so it is gone after a relaunch. Escape, or the
+space, paste an address, or type a search. The open tabs are listed most recently shown first, and with
+nothing typed the first, the tab you were on just before, is chosen, so Return alone puts it in the split;
+clearing the field chooses it again. Nothing is saved until you choose: with no open tab that can join,
+Return on an empty field does nothing, and the empty pane is never saved, so it is gone after a relaunch. Escape, or the
 empty pane's ×, removes it and puts the pages, their widths and the window's size back as they were (where you moved the
 window, and a size you gave it while the pane waited, are kept; zoom or full screen and back changes
 nothing of this, and growth cancelled while zoomed or full screen goes once the window is back); closing the window does the same, and the
@@ -509,8 +623,10 @@ or leaving a split never reloads a page or loses what was typed.
   focused pane as it was. Focus Left Side and Focus Right Side
   (⌃⇧⌘← and ⌃⇧⌘→), and with four pages Focus Pane Above and Below (⌃⇧⌘↑ and ⌃⇧⌘↓), move it to the
   neighbouring pane from the keyboard; none uses VoiceOver's Control-Option. The focused pane is
-  outlined in the space's accent. Each rounded pane has its own Back, Forward and Reload controls
-  and a small site label (host and port only). **Remove Pane from Split** (×) keeps the loaded tab and its
+  outlined 2 pt in the space's accent with a soft 6 pt glow. Panes sit 10 pt apart and 10 pt from the
+  window's edges. Each rounded pane has a 32 pt header in the page's own top color (its theme color, else the
+  color under the page) with black or white text, whichever reads on it: Back, Forward and Reload on the left,
+  a link glyph and the site (host and port only) centered in 13 pt semibold, and × on the right. **Remove Pane from Split** (×) keeps the loaded tab and its
   form or history; it only moves the keyboard if you remove the focused pane. An untouched temporary blank
   is discarded. A single page has no pane header, with the sidebar shown or tucked. A dialog, permission request or find bar
   stays in its own pane; a dialog in another pane does not take the keyboard.
@@ -522,14 +638,13 @@ or leaving a split never reloads a page or loses what was typed.
   (two pages; each keeps its width) or Move Left and Move Right in Split View (more pages; the two trade
   places, each place keeping its size), and Close Split View. VoiceOver reads each divider as a
   splitter it can adjust.
-- **New tabs.** ⌘T (or ⇧⌘A, or the New Tab row) opens the launcher over the pane with the keyboard: centered
-  in that pane, as wide as usual or the pane's width less 32 pt. What it opens goes in that pane: a typed
+- **New tabs.** ⌘T (or ⇧⌘A, or the New Tab row) opens the launcher centered on the window, as it is without
+  a split, for the pane with the keyboard. What it opens goes in that pane: a typed
   address or search and a blank tab (Return with nothing typed) become a new tab there, and a page of the
   space found in the list moves there as the same live page. The page that was in the pane leaves the split
   and stays in the sidebar as an ordinary tab, still open (a blank tab nobody typed in is removed); the
   other panes and every share stay as they are. A found page that is already in the split, or lives in
-  another space, is shown where it is. A pane too narrow for a 280 pt launcher (three side by side in a
-  small window) gets the launcher in the middle of the page area, still for that pane. Escape changes nothing.
+  another space, is shown where it is. Escape changes nothing.
 - **The split's row.** When every page of the split is a tab or web app in the same sidebar list (the
   Tabs, the top of the kept items, or one folder), the sidebar shows the split as one rounded row in the
   place of the first of them, split into two to four equal halves in the split's order, each with its
@@ -578,15 +693,28 @@ WebKit data store and extension host.
 WebKit, the engine Safari uses and the choice it starts on, or Chromium, the engine Chrome uses. The engine is
 fixed for the profile's life, and **Rename Profile…** shows it. A Chromium profile's pages sit in the same sidebar,
 windows, split views and launcher as WebKit pages, with the same loading, history, find, zoom, dialogs,
-permission requests, file choosing, downloads (quarantined), crash view, pictures and site icons. They
-sleep as WebKit pages do, but a slept Chromium page wakes at its address without its back and forward history
-or scroll position.
+permission requests, file choosing, downloads (quarantined), crash view, pictures and site icons, Peek,
+⌥-click (split) and ⌥⌘-click (little window) on links, dropping a page or link onto the page area to split, and
+the sidebar's sound and camera controls. Muting a Chromium page silences all of its sound, Web Audio included;
+the strip's Pause pauses its audio and video elements but not its Web Audio, and its camera and microphone show
+as in use or not, never paused. They sleep as WebKit pages do, but a slept Chromium page wakes at its address
+without its back and forward history or scroll position.
 Chromium starts the first time such a profile shows a page; a session with only WebKit profiles starts no
 Chromium process. Each Chromium profile keeps its cookies and site data in its own folder,
-`Chromium/<profile>` in the data folder, removed when the profile is deleted. Not yet in Chromium
-profiles: a tab's back and forward history after it sleeps or Loon restarts, extensions, the ad and tracker blocker,
-Peek, ⌥-click (split) and ⌥⌘-click (little window) on links, dropping a page or link onto the page area to
-split, the sidebar's sound and camera controls, and H.264, AAC or DRM video (the ready-made CEF build leaves those codecs out). A private window
+`Chromium/<profile>` in the data folder, removed when the profile is deleted.
+A Chromium profile connects only where its pages lead: Loon turns off the Chromium services that reach Google
+with no page asking (`LCEngine.mm`). It downloads no component updates, among them Chrome's list of revoked
+certificates, fetches no Safe Browsing lists, network time, translation model or search features, and opens no
+connection to Google ahead of a search. It sends no page's forms to Google's autofill server and no download to
+Safe Browsing for checking, and looks up addresses with the DNS servers macOS uses rather than moving them to
+DNS over HTTPS. `LOON_CHROMIUM_NET_LOG` records what it connects to
+(see [Hidden background check](#hidden-background-check)). Not yet in Chromium
+profiles: a tab's back and forward history after it sleeps or Loon restarts, clearing cookies, site data or cached
+files with Clear Browsing Data, the ad and tracker blocker,
+the fraudulent website warning (the ready-made CEF build has no Google key for Safe Browsing),
+the right-click menu's tab, split and Peek places for a link, the list of pages a long press or right-click on
+Back or Forward shows (a ⌘-click on them still opens the nearest page in a new tab), and H.264, AAC or DRM video
+(the ready-made CEF build leaves those codecs out). A private window
 opened from a Chromium profile runs on WebKit, as every private window does. Print shows Chromium's own
 print panel. Moving a tab between profiles of different engines
 reloads it, as any move between profiles does. Moving a tab into another profile asks first: the page
@@ -607,8 +735,8 @@ cancelled: it can finish saving to the download folder while the removal waits.
 private window has its own WebKit website data store that lives only in memory, so it shares no cookies,
 sign-ins, caches or site data with any profile or with another private window, and all of it is gone
 when the window closes. Its sidebar is one dark fill with a "Private" heading and the window's own tabs:
-no spaces, favorites or kept items, and Keep, Favorites, folders, Move to Space, web apps, easels and
-Arc import are not offered. ⌘T, ⌘W, ⇧⌘T, find, zoom, split view, Peek and the File Library work as in any
+no spaces, favorites or kept items, and Keep, Favorites, folders, Move to Space, web apps, easels,
+Arc import and bookmarks import are not offered. ⌘T, ⌘W, ⇧⌘T, find, zoom, split view, Peek and the File Library work as in any
 window; History is not offered, and ⌥⌘-clicking a link opens it as a tab of the private window, not in a little window. Nothing
 of it is written to the library or the data folder: no rows, archive, site suggestions, remembered zoom,
 history, saved icons or recent files. A download still saves to the download folder and shows in the
@@ -617,9 +745,10 @@ download. Closing the window or quitting discards it, and since nothing was save
 nothing to restore. ⇧⌘N in a private window opens another one, each with its own data.
 Ads and trackers are blocked there as in every window. View > Block Ads and Trackers in a private window turns
 the library's one switch. Allow Ads on This Site works there for that window only: the site's ads load in its
-pages until the window closes, and neither the library nor another window learns of it.
+pages until the window closes, and neither the library nor another window learns of it. Camera and microphone
+answers kept there last as long, and the site panel's Clear removes data from the window's own store.
 Extensions of the profile whose window ⇧⌘N was pressed in run there only when they are opted into
-private windows in Loon > Extensions…; others do not run in it, cannot see it or its tabs, and their
+private windows in Settings > Extensions; others do not run in it, cannot see it or its tabs, and their
 buttons are not shown. An opted-in extension can read a private window's tabs, but its requests to
 open, show, close, pin, mute or duplicate a tab there, or to focus or close the window, are refused.
 Links that other apps open go to a little window or an ordinary window, never to a private one. Loon > Links
@@ -646,28 +775,30 @@ happen at the old page's zoom.
 **Ad and tracker blocking** is on from the start, in every WebKit profile, for browser tabs, web apps and popups;
 Chromium profiles do not block yet, and **Allow Ads on This Site** is unavailable on their pages.
 Loon blocks the requests that EasyList and EasyPrivacy name, so pages load fewer scripts, images and frames and
-use less memory. **View > Block Ads and Trackers** turns it off or on again for every profile; the choice is kept
+use less memory. **View > Block Ads and Trackers** (also Settings > Privacy) turns it off or on again for every
+profile; the choice is kept
 in the library and pages follow it from their next load. **Allow Ads on This Site**, in the address field's
-menu, lets the shown page's site load everything in that profile and reloads the page; choosing it again blocks
-the site once more. It is remembered for the site, meaning the scheme, host and port as for page zoom, in that
+menu and as the site panel's Allow Ads row, lets the shown page's site load everything in that profile and
+reloads the page; choosing it again blocks the site once more. It is remembered for the site, meaning the scheme, host and port as for page zoom, in that
 profile only, and deleting the profile forgets it. Extensions keep working beside the blocker, and their own
 blocking rules still apply.
 
 The lists are converted to one WebKit content rule list when Loon is built (`scripts/build-macos.sh`, see
 [Filter lists](#filter-lists)); only their network filters are used, so the blank space an ad leaves is not
 hidden. Loon compiles the list once per list version, off the main thread, on its first launch with that
-version, and keeps it in `ContentRuleLists` in the library folder; later launches find it compiled. Pages opened
+version, and keeps it in `ContentRuleLists` in the library folder under the list's digest; later launches find it
+compiled and do not read the list. Pages opened
 before the first compile ends are not blocked, and while it runs the View menu item reads **Block Ads and
 Trackers (Preparing List…)**. Loon never fetches a list while it runs: the list changes only when Loon is built
 from newer lists. It shows no count of blocked requests, because WebKit does not report them.
 
 **Customization** (per space, from Customize Space… in the Spaces menu or a space button's menu, the
 launcher, or ⌃⌘,): name, icon (a symbol or any emoji), accent color, sidebar width from
-180 to 320 pt (dragging the divider also saves it; changing another setting never rewrites the width),
+180 to 320 pt (a new space starts at 250 pt, as Arc's sidebar does) (dragging the divider also saves it; changing another setting never rewrites the width),
 compact mode (denser rows) and when open tabs are archived. Rename a profile separately
 in **File > Profiles > Rename Profile…**. Every change is saved at once and applies to every window showing the space.
 The **sidebar look** is one setting for every space and window, new and imported spaces included. Its editor opens
-from **Loon > Sidebar Settings…**, a click on the space's heading, **Edit Sidebar Look…** in a space button's menu, or the
+from **Loon > Sidebar Settings…**, a click on the space's heading, **Settings > Appearance**, **Edit Sidebar Look…** in a space button's menu, or the
 Sidebar Look… button in the space panel. **Neutral Glass** (the default) draws no tint anywhere; **Tinted Glass** draws one of eight hues at a
 strength from 5 to 40 % (hue 232 at 18 % to begin with) over every space, new profiles' first spaces and imported
 spaces included. The look is saved once for the library, and every window recolors at once; the accent colors only
@@ -682,17 +813,18 @@ on every space draws that. A new library saves Neutral Glass and hue 232 at 18 %
 one-time clearing of 0.12, the spaces' own stored tints are never rewritten. macOS 26 and later supplies Liquid Glass; earlier versions use the native sidebar material. Reduced transparency or increased contrast uses a solid readable surface.
 The New Tab row, buttons and the address field's placeholder and search glyph get only as much stronger
 as a tint needs to stay readable (WCAG 4.5:1 contrast); disabled controls stay dim.
-The address field's suggestions and the command bar hold their details, key hints and
-placeholder to the same 4.5:1 on their own backgrounds, in Light and Dark; a command bar notice (why it
+The address field's suggestions and the command bar hold their details, the bar's sites, Return cues
+and command shortcuts, and the placeholder to the same 4.5:1 on their own backgrounds, in Light and Dark; a command bar notice (why it
 did not open something) is an orange warning sign with its words in the label color.
-The selected row, a selected favorite, a selected split row and the launcher's chosen result sit on a
-neutral raised plate, the same in every space: white at 85 % with a soft shadow and a hairline ring in
+The selected row, a selected favorite and a selected split row sit on a
+neutral raised plate (the launcher's chosen row is instead filled with the space's color, as in Arc, deepened only as far as
+its white words need to read at 4.5:1), the same in every space: white at 85 % with a soft shadow and a hairline ring in
 Light, white at 13 % with a hairline ring in Dark. It carries no accent at rest; the selected title turns
 medium weight and reads at 4.5:1 on the plate wherever it does on the sidebar itself. Over a strong tint
 in Dark the wash thins as far as the title needs, and its edge strengthens in step, up to a 1 pt neutral
 grey that reads at 3:1 against the sidebar where no wash is left. In a selected split row the half
 whose page has the keyboard keeps its accent outline. With Increase Contrast the plate gains a 1 pt edge
-in the window's separator color, the same on rows, favorite tiles and the launcher. The current space's button is still filled with the accent, deepened toward the
+in the window's separator color, the same on rows and favorite tiles. The current space's button is still filled with the accent, deepened toward the
 text color where a tint would swallow it, until it stands apart from the sidebar at least as clearly as
 macOS's own unfocused selection does. While the sidebar's list has the keyboard, the plate gets a 1.5 pt
 accent ring, as does a space button with the keyboard, and while the address field is being edited a
@@ -722,19 +854,22 @@ again while its little window is open brings that window forward instead of open
 tabs in a browser window on its space. Extensions run in its page and see it as a tab in a window
 of its own. Little windows do not remember where they were put; each opens centered. To have links
 from other apps open as new tabs in the front browser window's space instead, untick **Loon > Links >
-Open Links from Other Apps in a Little Window**, which is on by default and kept in the library.
+Open Links from Other Apps in a Little Window** (also in Settings > General), which is on by default and kept in
+the library.
 
-**Extensions** (Loon > Extensions…, ⌘,): add an unpacked folder or a `.zip` you choose. Loon shows
+**Extensions** (Settings > Extensions, also Loon > Extensions…): add an unpacked folder or a `.zip` you choose. Loon shows
 what it asks for and what will not work in Loon, and nothing is allowed until you tick it and turn
 the extension on. Each permission and site pattern can be allowed or denied later; extensions can
 be turned off, opted into private windows (an extension runs in a private window only once opted in;
 the change takes effect at once) and uninstalled. Startup problems reported by WebKit are shown. "Loaded" never claims the
 background script runs, and declared content rules are shown as allowed but unconfirmed, because
-WebKit does not report when they take effect. Toolbar actions appear in a row under the address field,
-with their badges, and act on the page with the keyboard; actions that do not fit a narrow sidebar are
-listed behind its » button. A click opens the extension's popup. Pages and windows an extension opens
+WebKit does not report when they take effect. Toolbar actions appear as tiles in the site panel (see the
+address field above), four to a row with their badges, and act on the page with the keyboard. A click opens the
+extension's popup. Pages and windows an extension opens
 (`tabs.create`, `windows.create`) are ordinary Loon tabs and windows. There is no extension store,
-no CRX install, no native messaging.
+no CRX install, no native messaging. A Chromium profile takes Chrome Manifest V3 extensions in the same
+window, review and toolbar, run by Chromium itself; it does not offer private windows (they run on
+WebKit) and refuses Manifest V2 ([extensions.md](extensions.md#chromium-profiles)).
 
 **Find in page** (⌘F, in browser and web app windows) opens a compact bar at the top right of the
 page and puts the caret in its field. Typing searches as you go, Return or ⌘G goes to the next
@@ -764,31 +899,125 @@ tree, order, settings and selection survive a crash or a forced quit. Each page'
 state is saved shortly after it loads and when it closes. On launch, Loon shows the saved space and
 selected tab, with the other page of its split view beside it if it is in one, and loads only those
 pages; other tabs load when you open them. With no tab to show, the window opens the launcher. A split's pages, order, divider and focused side are
-written when they change, so they come back after a crash too. If the library cannot be
-opened (another Loon is using it, it is from a newer Loon, or it is damaged), Loon says the library
-could not be opened and offers to try again. It does not repair, change, delete or replace the file.
+written when they change, so they come back after a crash too.
+
+**When the library cannot be opened**, Loon shows a window that says what happened and offers only
+the buttons that can help. It never repairs, changes or deletes the library; a button that replaces
+it first renames it in the same folder.
+
+- **Damaged, or not a Loon library** (SQLite reports it malformed or not a database, the file is a
+  database another app made, or it fails Loon's checks): Start with a New Library renames
+  `loon.sqlite` and the `-wal`, `-shm` and `-journal` files SQLite keeps beside it to
+  `loon-damaged-<date>.sqlite` and so on (a second one that day gets `-2`) and opens an empty library. Open Last Backup, shown
+  only when the `Backups` folder beside the library holds a copy of it, renames the damaged file the
+  same way and opens a copy of the newest backup, which stays in `Backups`; like every copy, it has
+  no History or site suggestions. A copy saved during the launch that failed, such as one made
+  before an upgrade that Loon could not then remove, is of the same file and is not offered. No Try Again: reading the file again gives the same answer.
+- **Made by a newer Loon**: the window names the library format the file is in and the newest one
+  this Loon reads. With a copy saved before that upgrade (`Backups/loon-v<format>-<time>.sqlite` in a
+  format this Loon reads), Open Last Backup renames the newer library to `loon-newer-<date>.sqlite`
+  and opens a copy of that one; changes made since the upgrade are not in it. No Try Again.
+- **Another copy of Loon is using it**: Try Again, and, when that copy is running (found by Loon's
+  bundle identifier), Switch to Loon, which brings it forward and quits this one.
+- **The disk is full** (SQLite's `SQLITE_FULL` or the system's `ENOSPC`): it says so, with Try Again.
+- Anything else, such as a permission, a copy before an upgrade that could not be made, or libraries
+  under two of Loon's names: the reason, with Try Again.
+
+Neither Start with a New Library nor Open Last Backup removes the files of the library's profiles. At every
+launch Loon removes the easel pictures the library does not name and the Chromium folder of a profile it does
+not name, so before renaming the library these buttons record, beside it, each profile with a folder in
+`Profiles` or `Chromium` in `SetAsideProfiles` and each easel picture in `SetAsidePictures`. The library
+opened in its place leaves those profiles' files and those pictures as they are, including pictures added
+after a copy was saved to a profile the copy also has. A recorded profile the opened library does name leaves
+`SetAsideProfiles` and is looked after as any profile is, apart from its recorded pictures. A recorded picture
+leaves `SetAsidePictures` once its file is gone, such as when its profile is deleted; a picture saved later
+that no library names is still removed at the next launch.
+
+Closing the window leaves Loon running: clicking its Dock icon or choosing File > New Window shows
+the window again. Links other apps send meanwhile are kept and open once the library does; Switch
+to Loon leaves this copy open while it holds any, so they are not lost.
 
 **Copies of the library.** Before a newer Loon changes the library to its own format, it copies the
-library as it was to `Backups/loom-v<old version>-<UTC time>.sqlite` in the library's folder
-(`~/Library/Application Support/Loom/Backups`). If that copy cannot be made, for example because the
+library as it was to `Backups/loon-v<old version>-<UTC time>.sqlite` in the library's folder
+(`~/Library/Application Support/Loon/Backups`). If that copy cannot be made, for example because the
 `Backups` folder cannot be written or the disk is full, Loon does not change the library: it says the
-library could not be opened, names the copy and why it failed, and offers to try again. A library
+library could not be opened, names the copy and why it failed, and offers to try again. If the
+upgrade itself fails, for example because the library fails Loon's checks, Loon leaves the library as
+it was and removes that copy, so launching again and again does not replace the earlier copies with
+copies of a library that cannot be opened. A library
 whose own folder cannot be written, from the Loon just before site suggestions or later, opens as it
 is instead, as a read-only library does, without what that Loon's library did not have yet: site
 suggestions, History or Chromium profiles. A damaged library is
 reported as a library Loon could not read, not as a failed copy. Once the first window shows, Loon
 also copies the library in the background once a day (by UTC date) to
-`Backups/loom-daily-<UTC date>.sqlite`. The launch that creates a library makes no daily copy of it
+`Backups/loon-daily-<UTC date>.sqlite`. The launch that creates a library makes no daily copy of it
 that day, and a library opened read-only gets none. Loon keeps the three newest copies of each kind
 and removes older ones. The copies hold profiles, spaces, tabs with each tab's saved back and forward
 history, favorites, archived tabs and settings. They leave out every profile's History visits and site
-suggestions, so Clear History, Clear Site Suggestions and the 90-day limit hold for the copies too, and
-a restored copy starts with no History or site suggestions. A deleted profile's spaces, tabs,
-favorites and archived tabs stay in the copies made before it was deleted until newer copies replace
-them. Sign-ins, site data, extensions
-and easel pictures are not in `loom.sqlite` and are not copied. To go back to a copy, quit Loon, move `loom.sqlite`, `loom.sqlite-wal` and `loom.sqlite-shm`
-out of the folder, and copy the backup in as `loom.sqlite`. A copy made before an upgrade is in the
+suggestions, so clearing them (Clear History, Clear Site Suggestions or Clear Browsing Data) and the
+90-day limit hold for the copies too, and a restored copy starts with no History or site suggestions. A
+deleted profile's spaces, tabs, favorites and archived tabs stay in the copies made before it was deleted
+until newer copies replace them, as an archived tab deleted in the Library or by Clear Browsing Data does. Sign-ins, site data, extensions
+and easel pictures are not in `loon.sqlite` and are not copied. When the library cannot be opened because it is damaged or from a newer Loon, the
+window's Open Last Backup goes back to a copy for you (see above). To go back to a copy yourself, quit Loon, move `loon.sqlite`, `loon.sqlite-wal` and `loon.sqlite-shm`
+out of the folder, and copy the backup in as `loon.sqlite`. A copy made before an upgrade is in the
 earlier Loon's format, so that Loon opens it as it was, and this Loon copies and upgrades it again.
+
+**Safe mode.** Each launch counts itself in `LaunchMarker.json` in the library folder before it
+restores anything, and removes the file once its windows have stayed up for 10 seconds or Loon quits
+normally. If the two launches before it both left the file behind, or Shift is held as Loon opens, the
+launch is in safe mode: the sidebar shows every row, but no page loads until its row is clicked (in a
+split, only the page clicked; a page shown in place of one closed or taken out of the split waits too)
+and no profile's extensions start, while each keeps its on or off setting. A notice at the top of the
+sidebar says why and offers Continue Normally, which loads the shown pages and starts the extensions.
+Chromium starts a Chromium profile's turned-on extensions by itself with the engine, so safe mode turns
+them off in Chromium as soon as that profile's first page creates its Chromium storage, leaving Loon's
+own list unchanged, and the profile's pages wait for that before they load. An extension's worker may
+still run for the moment between. Meanwhile a tab can be closed, or an extension turned off in Loon > Extensions, which lists each one
+turned on as waiting for Continue Normally. Safe mode changes nothing saved, so the launch after one
+that stays up restores as usual. After Continue Normally, and after a click that loads a page, the file
+is written again as if two launches had failed, so a crash in what loaded brings safe mode back at the
+next launch, unless the window then stays up for 10 seconds. The hidden background check neither reads
+nor writes the file.
+
+## App icon
+
+Loon has eight loon icons: Spring, Summer, Autumn and Winter, which follow the seasons, and Classic, Beanie,
+Sailor and Stargazer. By default the icon follows the season; **Loon > App Icon**, directly under About Loon,
+pins one instead. The submenu has Follow the Seasons, with "Now:" and today's icon under it while that is the
+choice, then the eight icons, each with its picture, and a checkmark on the choice. Choosing applies at once.
+The choice is one preference for the whole app (`appIconChoice` in Loon's defaults: `seasonal` or an icon's
+id, such as `stargazer`), not part of the library or of a profile; a missing or unknown value follows the
+seasons.
+
+**Seasons** are the meteorological ones, by the calendar month on that day in the Mac's time zone:
+
+| Season | Northern Hemisphere | Southern Hemisphere | Icon |
+|---|---|---|---|
+| Spring | March to May | September to November | Spring |
+| Summer | June to August | December to February | Summer |
+| Autumn | September to November | March to May | Autumn |
+| Winter | December to February | June to August | Winter |
+
+The hemisphere comes from the region in System Settings: southern for AR, AU, BO, BR, BW, CL, FJ, LS,
+MG, MZ, NA, NZ, PE, PY, SZ, UY, ZA, ZM and ZW, northern for every other region and when none is set.
+There is no hemisphere setting. The month is always the Gregorian one, also when the Mac uses another
+calendar, whose months do not line up with the seasons. Loon resolves the icon at launch, when the choice
+changes, when the day changes, and when the time zone, the clock or the region changes.
+
+The Dock, the app switcher, the mark on an empty page and the About panel show that icon while Loon
+runs. **When Loon is not running, Finder and the Dock show the Beanie icon**, because a running app can
+change only its own Dock tile: the icon in the bundle stays Beanie (`macOS/App/Icons/beanie.png`, packed
+into `AppIcon.icns`), and Loon never rewrites its bundle. A Loon kept in the Dock therefore shows Beanie
+until it is opened, and for a moment while it opens. `AppIcon.icns` holds no 1x 16 or 32 pt image, because
+macOS 26 draws the sizes it takes from those shrunk inside a gray frame; those sizes come from the larger
+images. An installed Loon shows a new build's icon only once that build is installed again
+(`scripts/build-macos.sh --install`). The pure rule is `AppIcon` in `Packages/LoonRuntime`,
+and `AppIconController` in the shell applies it.
+
+The icons are 1024 by 1024 pixels, drawn on the 824-pixel rounded square of Apple's icon grid with clear
+corners. `scripts/icons/cut-app-icons.py` cut them from the design sheet, which is not in the repository.
+Each tile on that sheet is about 385 pixels wide, so the largest sizes are enlarged from it.
 
 ## Keyboard
 
@@ -803,34 +1032,70 @@ earlier Loon's format, so that Loon opens it as it was, and this Loon copies and
 | New private window | ⇧⌘N |
 | New easel | ⌃⇧E |
 | Open location (address field) | ⌘L |
-| Copy the page's full address (Copy Link) | ⇧⌘C |
-| Copy the page's title and address as a Markdown link | ⌥⇧⌘C |
+| Copy the page's address without tracking parameters (Copy Link) | ⇧⌘C |
+| Copy the page's title and address as a Markdown link, without tracking parameters | ⌥⇧⌘C |
+| Open a copied address in a new tab, or search copied text (Paste as New Tab) | ⌥⌘V |
 | Close tab (or the Peek) / window | ⌘W / ⇧⌘W |
 | Reopen closed tab (or the Peek just closed) | ⇧⌘T |
 | Open a link in a Peek / open the Peek as a tab | ⇧-click / ⌘O |
 | Clear the space's tabs no window shows | ⇧⌘K |
 | Keep or unkeep tab | ⌘D |
 | Add to or remove from Favorites | ⇧⌘D |
-| Move item up / down | ⌥⌘↑ / ⌥⌘↓ |
-| Move into folder above / out of folder | ⌥⌘→ / ⌥⌘← |
+| Move item up / down | ⌃⌥⌘↑ / ⌃⌥⌘↓ |
+| Move into folder above / out of folder | ⌃⌥⌘→ / ⌃⌥⌘← |
 | New folder with the selected item / rename | ⌥⌘G / ⌥⌘E |
 | Add a row to the selection / select a range | ⌘-click / ⇧-click |
-| Next / previous tab | ⌃⇥ / ⌃⇧⇥ |
+| Next / previous tab in sidebar order | ⌥⌘↓ / ⌥⌘↑ |
+| Recent tabs: back to the tab shown before, or hold ⌃ to choose | ⌃⇥, then ⌃⇥ / ⌃⇧⇥ or ⌃` |
 | Tab 1-8 / last tab | ⌘1-⌘8 / ⌘9 |
-| Next / previous space, space 1-9 | ⌃⌘→ / ⌃⌘←, ⌃1-⌃9 |
-| Customize space / extensions | ⌃⌘, / ⌘, |
-| File Library / search it while open | ⌥⌘L / ⌘F |
-| Capture the focused page as a PNG | ⇧⌘S |
+| Next / previous space, space 1-9 | ⌥⌘→ / ⌥⌘← (or ⌃⌘→ / ⌃⌘←), ⌃1-⌃9 |
+| Customize space / Settings | ⌃⌘, / ⌘, |
+| Next / previous Settings pane, while Settings is in front | ⌃⇥ / ⌃⇧⇥ |
+| File Library / search it while open | ⇧⌘J or ⌥⌘L / ⌘F |
+| Capture the focused page as a PNG | ⇧⌘2 or ⇧⌘S |
 | Print the focused page, or save it as a PDF | ⌘P |
 | Library on Archived tabs | ⇧⌘L |
+| Clear browsing data | ⇧⌘⌫ |
 | Back / forward, reload / stop | ⌘[ / ⌘], ⌘R / ⌘. |
 | Find in page / next / previous | ⌘F / ⌘G / ⇧⌘G |
 | Zoom in / out / actual size | ⌘= or ⌘+ / ⌘- / ⌘0 |
-| Toggle sidebar | ⌃⌘S |
+| Toggle sidebar | ⌘S or ⌃⌘S |
 | Add a blank split pane / focus the pane left, right, above or below | ⌃⇧= / ⌃⇧⌘← ⌃⇧⌘→ ⌃⇧⌘↑ ⌃⇧⌘↓ |
+| Focus split pane 1-4 / remove the focused pane from the split | ⌃⇧1-⌃⇧4 / ⌃⇧- |
+
+The keys follow Arc's where Arc has one, so hands used to Arc do the same thing here. Where Loon used a key
+for something else, Arc's meaning won and Loon's command moved: Move Up and Down and the folder moves now use
+⌃⌥⌘ with an arrow. ⌃⌘N stays New Space, as Loon has no blank window like Arc's.
+
+**Recent tabs.** ⌃⇥ walks the tabs in the order they were last shown, as in Arc. A tap shows the tab shown
+before, and another tap goes back again. Holding ⌃ for a moment (0.2 s) after ⌃⇥ shows a row of cards in the
+middle of the window: the shown tab first, then the window's space's tabs (in open or closed folders) and its
+profile's favorites, the most recently shown first, up to nine (Arc shows five). Each card is a picture of the page
+as it was last seen, with its icon and short name; a page with no picture (never shown, unloaded or asleep) shows
+its icon on the space's accent. A split view is one card, its pages side by side. While ⌃ is held, ⌃⇥ (or →) moves
+on, ⌃⇧⇥, ⌃` (or ←) goes back, both wrapping around, and a click picks a card. Letting go of ⌃ (or Return) shows the
+chosen tab the way a sidebar click does: the same live page without a reload, a sleeping page woken, and a split
+whole. Escape cancels, and W closes the highlighted tab as ⌘W does and leaves the others. The window takes these
+keys before the page, as Arc does, so a page cannot keep ⌃⇥. The pictures are taken as a page leaves the screen,
+320 points wide, kept in memory only, at most nine per window, and dropped when their tab closes, sleeps or moves to
+another window, and all of them when the window closes; nothing is saved. Choosing Recent Tabs Forward or Backward
+from the Tabs menu acts as a tap.
+
+**Copy Link** leaves out the query parameters that only say where a click came from: every `utm_` parameter,
+`fbclid`, `gclid`, `dclid`, `gbraid`, `wbraid`, `msclkid`, `mc_cid`, `mc_eid`, `igshid`, `_hsenc`, `_hsmi` and
+`yclid`, compared without regard to case. The other parameters and the anchor stay as they were, and the
+address field and the page keep the whole address. The same goes for Copy Link in a Peek's bar, in a little
+window and on several chosen rows. **Paste as New Tab** reads a copied address first, opens a
+web address as it is, searches anything else with the profile's search engine, and does nothing with an empty
+pasteboard.
+
+**Back and Forward history.** A long press or a right-click on Back or Forward, in the sidebar or a split
+pane's header, lists the pages that way, nearest first; choosing one goes straight there. A ⌘-click on Back,
+Forward or a listed page opens it in a new tab behind the current one (in front with Shift too), as a ⌘-click
+on a link does. Chromium profiles do not list the pages yet.
 
 Tab organization actions are also in the row's (or favorite tile's) context menu, including Move to Space
-(any profile's spaces) and Move to Folder. Tab moves from the address field to the favorites' tiles,
+(any profile's spaces) and Move to Folder. Items extensions add for tabs follow below a line. Tab moves from the address field to the favorites' tiles,
 where the arrow keys move between tiles and Return or Space shows one, on to the list and then to the
 current space's button (with Keyboard Navigation on, the File Library button comes first), where the arrow
 keys switch spaces, and on to **+**, where Space opens its menu. Shift-Tab goes back the same way.
@@ -877,7 +1142,9 @@ shows. The same completion works in the
 library, the sites (scheme, host and port, never a page's path, query or user name) of the pages it
 showed in a tab or web app window, with how often each was visited, how often from typed text, and when last: at most
 500 sites, the least recently visited forgotten first. **History > Clear Site Suggestions** forgets
-the sites of the window's profile only, and deleting a profile forgets its sites with it. The sites
+the sites of the window's profile only (Settings > Privacy clears the profile chosen there),
+**History > Clear Browsing Data…** forgets those it last visited in a time range (see
+[Clearing browsing data](library.md#clearing-browsing-data)), and deleting a profile forgets its sites with it. The sites
 are kept in a library table added by this version, so an earlier Loon refuses a library this one
 has upgraded with that table as too new. A library from the build just before site completion that cannot be
 written opens as it is, without that table: it completes no sites and remembers none until Loon opens it writable
@@ -888,8 +1155,7 @@ one has upgraded as too new, and a library from just before it that cannot be wr
 Return in the address field opens the page and hands the keyboard to it, so scrolling keys and a
 site's own shortcuts work without a click; Escape restores the address and does the same. ⌘L, and a
 blank tab from the launcher (⌘T, Return), show a hidden sidebar before focusing the address field; the
-launcher itself opens over the page area (the whole window while the sidebar is hidden) and leaves a hidden
-sidebar hidden. Switching to a blank tab
+launcher itself opens centered on the whole window and leaves a hidden sidebar hidden. Switching to a blank tab
 while the sidebar is hidden leaves it hidden and focuses nothing.
 
 ⌘W, ⌘T, ⌘L and ⇧⌘A always reach Loon, even when the page has the keyboard and handles Command keys
@@ -904,6 +1170,18 @@ sheet says what the site wants, such as "wants to use your camera" with a camera
 the page's own message for an alert, confirm or prompt. A permission request offers Don't Allow, marked
 with ↩ because Return chooses it, and Allow, which has no key. VoiceOver reads the site and the request
 as one sentence. The find bar is drawn as the same sheet, with the same corners and fill.
+
+**Camera and microphone answers.** A Don't Allow answers that site's same request again, without asking, until
+Loon quits. A camera or microphone request from the page's own site also offers **Remember for This Site**,
+unticked: ticked, Allow or Don't Allow is kept for the site in the window's profile as Allow or Block, for the
+camera, the microphone or both as the request asked, leaving one already set as it was. The site panel shows and
+changes the same answers, and a change there replaces any Don't Allow from this session. A site set to Block is
+refused without a prompt, and so is a frame of another site inside its pages. A site set to Allow gets the camera
+or microphone without Loon's prompt; macOS still asks once whether Loon may use the device. A frame of another
+site is still asked, and a request for both devices is asked unless both are Allow. A change applies from the
+site's next request: a camera already on keeps running until the page stops it. Answers are kept per site, the
+scheme, host and port as for page zoom, and deleting the profile forgets them. A private window keeps them until
+it closes.
 
 A page's own alert, confirm or prompt stops the page until it is answered, so a key the page got
 meanwhile would reach it only afterwards. While one is showing it takes the keyboard from the page,
@@ -965,8 +1243,15 @@ and a page can still reach this Mac's loopback services directly. The proxy cove
 web content and icon reads, not connections macOS or WebKit's helper processes make on their own, such as fraudulent-site lookups and certificate checks, so it
 cannot promise that a check reaches only the allowed hosts.
 
+For Chromium profiles, set `LOON_CHROMIUM_NET_LOG` to a file's path in the environment of any launch, the
+script's included, and Chromium writes every request, address lookup and connection of all its processes there,
+as a JSON NetLog, which is complete once Loon quits. Unlike the proxy, it also shows what Chromium does on its
+own. The page tests read it to check that a Chromium profile contacts only the pages it shows.
+
 The bundle is marked as a UI element, so it has no Dock icon even before its code runs; a
-normal launch then switches itself to a regular app. A background check sets the activation
+normal launch then switches itself to a regular app. macOS does not give the activation of a Finder,
+Dock or `open` launch to a UI element that turns regular, so a normal launch activates as if from the app
+that was in front, which brings its window (or the library error window) in front of that app. A background check sets the activation
 policy to *prohibited*, never orders a window in, refuses every page question, opens each URL as
 a tab (or, with no URLs, restores the library's selected tab or easel, which shows its canvas and no page; with
 none to restore the hidden window opens its launcher, as any empty window does, which takes no focus), and writes a JSON receipt: the
@@ -981,19 +1266,26 @@ load (a blank tab, or a kept tab or web app whose address became a download) is 
 not loaded, without waiting for a page; the check still waits, up to 20 seconds, for a download in
 progress to land. `--data-dir` is required, but the app accepts any folder, a real library's
 included, so give it a fresh scratch folder (the script does); it does not move WebKit data, which is
-why the script's copy has its own identifier.
+why the script's copy has its own identifier. Like a quit, the end of a check stops Chromium, which writes its
+profiles' cookies then. A check whose copy's identifier is the app's own with a suffix, as the script makes,
+first moves what a copy under the earlier identifier with the same suffix left (see
+[Compatibility identifiers](#compatibility-identifiers)); the script's identifiers are new for each run, so
+there is nothing to move.
 
 | Option | Meaning |
 |---|---|
 | `--screenshot OUT.png` | Render the window offscreen. |
 | `--library-screenshot OUT.png` | Render the window offscreen with the Library open on Archived tabs; see [Library](library.md#hidden-checks). |
-| `--discard-profile` | Delete the library's WebKit data stores afterwards. |
+| `--discard-profile` | Delete the library's WebKit data stores afterwards. Without it, a check keeps what its extensions saved, so a later check of the same library can read it. |
 | `--hold` | Stay running (still hidden) after the receipt, until killed. Used to test crash durability. |
 | `--find QUERY` | Search the shown page with the find bar; the receipt lists whether it stayed open, whether nothing matched and the text the page selected. |
 | `--command-bar QUERY` | Open the [command bar](command-bar.md) with this search typed in; the receipt lists its results and the screenshot shows it. |
 | `--check-extension DIR_OR_ZIP` | Install a test extension, allow what WebKit recognizes of its required requests, and turn it on before loading pages. |
 | `--split` | Show the first two to four URLs in a split view, the first one focused; the receipt's `splitView` lists the pages with each pane's frame, the focused one, the shares, and (as before) the first and last pages' titles and widths and the first's share. A check with no URLs restores the library's split and waits for all its pages. |
 | `--check-proxy PORT` | Hand the selected profile's page requests and icon reads to an HTTP CONNECT proxy on this Mac's loopback port, without falling back to a direct connection; loopback addresses and helper processes' own connections go around it. `scripts/background-check.sh --allow-host` runs one. |
+| `--app-icon CHOICE` | Resolve the [app icon](#app-icon) for this choice (`seasonal` or an icon's id) in place of the seasons. A check never reads or writes the stored choice. The receipt's `appIcon` lists the `choice`, the `icon` it resolved to, whether the region counted as `southern`, and whether that icon's artwork was found in the bundle and shown (`applied`), beside the bundle icon's `file` and `resource`. |
+| `--app-icon-date YYYY-MM-DD` | Resolve the app icon for this day in place of today. |
+| `--app-icon-region CC` | Take the hemisphere from this region code in place of the system's. |
 
 ## Tests
 
@@ -1025,6 +1317,12 @@ scripts/test.sh --package-path macOS --skip PackagedAppTests
 scripts/build-macos.sh --output /tmp/loon-app
 LOON_APP_PATH=/tmp/loon-app/Loon.app scripts/test.sh --package-path macOS --filter PackagedAppTests --skip DoesNotReplay
 ```
+
+Four random-journey tests (`SplitChangeTests`, `SidebarLightSelectTests`, `DownloadsPanelRowTests` and
+`PageLifecycleShellTests`) run the first fifth of their seeds on these runs, the same seeds each time, because
+all of them together took over a third of a full run. `LOON_ALL_SEEDS=1` runs all 5,350 steps; do that before a release
+([Releasing Loon](release.md#before-a-release)). `LOON_SPLIT_SEEDS`, `LOON_SIDEBAR_SEEDS` and `LOON_SHELF_SEEDS`
+set one test's count, and `LOON_SHELL_SEED` replays one of `PageLifecycleShellTests`' ten seeds.
 
 Optional:
 
@@ -1181,6 +1479,21 @@ prompts, error and crash recovery, keyboard tab commands), they check:
   extension's content script runs in it, and its frame is not saved;
 - quitting and relaunching restores the rows, nesting, order, selection, customization and
   rendered sidebar width, loading only the selected page;
+- safe mode (`LaunchRecoveryTests`): a `LaunchMarker.json` planted in the library folder as left by
+  two launches that never settled, or Shift at launch, opens the split's rows and the notice with no
+  page created and no extension loaded, its enabled flag unchanged; one such launch restores as usual;
+  a click creates only the page clicked, in a Chromium profile too, and writes the file again; a page
+  shown in place of one taken out of the split, closed, or closed among chosen rows, or in place of a
+  closed easel, waits for its own click; the selected tab can be closed and the extension, which Loon >
+  Extensions lists as waiting, turned off before Continue Normally, which loads the rest; a launch that
+  settles or quits removes the file, and the launch after a settled safe-mode launch restores as usual;
+- quitting with two windows on two spaces reopens both on their spaces, at their frames and with their
+  tabs, the front one in front, and again the same at the launch after; no page exists before the
+  windows show, then the front window's selected page is created before the window's behind it; little
+  and private windows are never recorded; a frame right of every screen reopens inside the main screen at
+  its size; a window whose space was deleted is left out; a moved window is recorded without a quit; in
+  safe mode both windows reopen with the notice and no page, and Continue Normally creates the front
+  window's selected page first;
 - ad and tracker blocking, with a test list that blocks a second loopback host: a page on `127.0.0.1` loading a
   script and an image from `localhost` gets neither, and the server sees no request for them; with View > Block
   Ads and Trackers off, or with Allow Ads on This Site chosen through the address field's menu, both load; the
@@ -1189,6 +1502,12 @@ prompts, error and crash recovery, keyboard tab commands), they check:
   while the menu says the list is being prepared; and a compiled list is found at the next launch, not compiled
   again. `PackagedAppTests` check the shipped list stays under WebKit's limit, compiles, carries its credit, and
   print how long the compile took;
+- the search engine, through a loopback proxy that refuses every host and records which one a tab asked for, so
+  no search leaves the Mac: two profiles' windows search with their own engines from the address field and the
+  launcher, whose search row names the engine; the choice survives a relaunch; Custom… refuses an empty, an http
+  and a `%s`-less address with its reason and takes an https one, which the engine menu names; Settings > General
+  opens on the window's profile and keeps each profile's engine apart; a private window uses its opening profile's
+  engine, and its Settings changes it; and `--search-template` still overrides every profile's;
 - page zoom, driven by key presses from virtual key codes through the real menu bar: ⌘=, ⌘+, ⌘-
   and ⌘0, the 30% to 500% limits, the same zoom for a site's pages across tabs, browser and web app
   windows, links, redirects, back and forward and a relaunch, a new view's (popups included) first layout at the remembered zoom, zooming while a slow, cancelled or
@@ -1226,6 +1545,14 @@ prompts, error and crash recovery, keyboard tab commands), they check:
   Leave Split View is unavailable without one;
 - with Settings in front, File > Profiles lists the browser window's profiles with its own checked, and
   Tabs > Split With Open Tab lists its pages and opens the chosen one beside the selected page;
+- Settings (`SettingsWindowTests`): ⌘, through the menu bar opens it on General with General, Appearance, Privacy
+  and Extensions in its toolbar, and nothing else claims ⌘,; Loon > Extensions… has no key and opens the
+  Extensions pane; ⌃⇥ and ⌃⇧⇥ move between panes and ⌘W closes it; each General switch and Privacy's
+  blocking switch change the stored choice and their menu item's tick, and the menu item changes the switch
+  back; Appearance and Loon > Sidebar Settings… show and set one look; Privacy clears only the chosen profile's
+  site suggestions and, through Clear Browsing Data…, its History, and opens Clear History on it; the default browser row follows macOS and asks it as the menu
+  item does; the launcher finds Settings and each pane by name; with Keyboard Navigation off, Tab reaches every
+  control of every pane, Space presses a checkbox, and each control has a name VoiceOver reads;
 - split view with a document editor and a chat page: Tabs > Open in Split View, the launcher
   and a row's menu open it; typing goes to the focused side; a click (on the page or a blank side's
   start view) and Focus Left or Right Side move the focus, and the address field, back, reload, zoom and
@@ -1250,17 +1577,17 @@ prompts, error and crash recovery, keyboard tab commands), they check:
   increased contrast, and survive a relaunch; a library saved with no glass setting opens in Neutral Glass with
   its 0.12 default strengths cleared and a chosen strength kept, and one with Tinted Glass saved but no shared
   look reopens Tinted, drawing each space's own tint with its rows kept; and
-  the extension toolbar stays usable in the sidebar, compact or not, overflowing into a menu when the
-  sidebar is narrow;
+  the extension buttons sit in the site panel, compact or not, every one with a tile, and none under the
+  address field;
 - the sidebar stops at 320 pt and at two fifths of a narrow window, by the divider, the slider, a stored
   480 pt and a relaunch, without rewriting the stored width, and widens again with the window; the
   narrowest is unchanged; a width dragged just before its window closes is saved then;
-- the launcher's card is where `LauncherLayout` puts it for the window's measurements: in the middle of
-  the page area at every sidebar width, following the divider, the sidebar hiding and showing and the
-  window's size while open with what was typed and the keyboard kept, inside a short window; in a split of
-  two and of four over the pane with the keyboard, where a typed address, a blank tab and a found page take
+- the launcher's card is where `LauncherLayout` puts it for the window's measurements: centered on the
+  whole window at every sidebar width, staying put while the divider moves or the sidebar hides and
+  shows, following the window's size while open, its top staying put while the list grows and shrinks, with what was typed and the keyboard kept, inside a short window; in a split of
+  two and of four for the pane with the keyboard, where a typed address, a blank tab and a found page take
   that pane's place at its size while the replaced page stays in the sidebar, live and unreloaded, the
-  other panes are untouched and Escape changes nothing; a pane too narrow gets the page area's card;
+  other panes are untouched and Escape changes nothing, even in a narrow pane;
 - a window with no tab opens the launcher once, with the keyboard and hidden: after the last tab is closed,
   archived or moved away, in a new window and after a launch with none; Escape leaves the empty page until
   the window has shown a tab and is empty again; a restored session with tabs opens none;
@@ -1290,14 +1617,15 @@ prompts, error and crash recovery, keyboard tab commands), they check:
 - the bottom strip at 180, 260 and 320 pt in light and dark has the File Library button left of the space
   buttons, which sit in the middle, and + right of them, none cut off; with 1, 4, 9 and 14 spaces at 180,
   260 and 320 pt in light and dark every space's button shows whole between the two without scrolling,
-  as 16 to 26 pt icons, as dots of at least 9 pt beside the current space's icon, or in two rows (14 at
+  as icons in 16 to 34 pt slots, as dots of at least 9 pt beside the current space's icon, or in two rows (14 at
   180 pt), in order and without widening the sidebar; ten spaces fit one row at 180 pt and eleven wrap; a
   dot keeps its tooltip, VoiceOver label, button role and space menu, takes a drop and is reached by the
-  arrow keys; the pointer gives +, the File Library button, a dot and the current space a 28 pt fill
+  arrow keys; the pointer gives +, the File Library button, a dot and the current space a 34 × 32 pt fill with 8 pt corners
   centred on it, darker while pressed and gone when the pointer leaves; the heading's icon and one-line name sit above the kept items;
-  + lists New Tab, New Split, New Folder, New Easel and New Space with the menu
-  bar's shortcuts, and each acts; Tab reaches + after the current space's button, + draws its focus edge
-  and Space opens its menu; a click on the heading opens the sidebar look editor, a double-click renames
+  +'s panel lists New Space and New Folder, New Easel, New Split and New Tab with the menu bar's
+  shortcuts, and each acts; New Tab starts chosen, the arrows move, Return picks, Escape or a click outside
+  or on + closes it and gives the keyboard back to +, which turns 45° over 0.2 s, or at once with Reduce
+  Motion; Tab reaches + after the current space's button, + draws its focus edge and Space opens its panel; a click on the heading opens the sidebar look editor, a double-click renames
   without opening it, Escape keeps the old name and the name survives a relaunch; a space button's
   Rename shows and names that space, a draft is saved to its own space when another space shows first, and
   Rename on an empty space keeps the keyboard until the name is done; New Space works from a space button's
@@ -1318,28 +1646,30 @@ prompts, error and crash recovery, keyboard tab commands), they check:
   half-typed address or inline rename;
 - the address field at rest shows the site (a loopback page's host and port, an HTTPS host without `www.`)
   with the full address as its tooltip; a click and ⌘L show the full address all selected, Escape shows the
-  site again, and the hover button and ⇧⌘C copy the full address without user info;
+  site again, and the hover button and ⇧⌘C copy the address without user info or tracking parameters;
 - Return and Escape in the address field give the page the keyboard, ⌘L and a blank tab from the launcher
   show a hidden sidebar first while the launcher leaves it hidden, and the placeholder uses the
   contrast-checked hint color;
 - the sidebar's rows, its tab order, the command bar's entries and results and the address field's
   suggestions match the store through moves, space switches, collapses, changes made without a
   redraw and a relaunch, in two windows, with a typed query kept while the library changes under it;
-  a folder's disclosure triangle writes the change through at once and the outline is redrawn only
+  opening or closing a folder in the outline writes the change through at once and the outline is redrawn only
   once it has finished collapsing or expanding (redrawing in the middle crashed AppKit), keeping the
   inner folders' state and the shown page's selected row;
-- the command bar's details, key hints and notices and the suggestions' 11 pt details read at 4.5:1
+- the command bar's sites, Return cues and notices and the suggestions' 11 pt details read at 4.5:1
   in Light and Dark; the entire New Tab row opens the launcher; the custom accent color, a row's loading spinner and the load progress have names for VoiceOver;
-- no title band appears with the sidebar shown or tucked. Tucked, the pages fill the window inside the inset,
+- no title band appears with the sidebar shown or tucked. Tucked, a page shown alone reaches every edge of the window,
   the window controls hide until the sidebar peeks, resting 0.15 s on the left edge or dragging a tab there
   brings the peek out over an unchanged page, menus, a rename, a drag, the launcher, the File Library and
-  popovers keep it out, it leaves 0.4 s after the pointer, ⌃⌘S and its sidebar button dock it, and the window
+  popovers keep it out, it leaves 0.4 s after the pointer, ⌘S and its sidebar button dock it, and the window
   menu retains its title; a web app whose address
   gives a file says so; a favorite's command bar detail does not repeat itself;
-- resting the pointer 0.3 s on the File Library button shows the six newest files, mixed and newest
-  first, inside the sidebar just above the strip at 180, 260 and 320 pt; they stay while the pointer is on
-  the button or the list and go once it leaves both; a click opens the Library instead; rows are 52 pt with
-  a 40 pt picture, show a download's size, a running download's progress and Cancel, open on Return or a
+- resting the pointer 0.3 s on the File Library button shows the four newest files, mixed and newest
+  first, across the sidebar down to the View Library pill at 180, 250 and 320 pt, with no heading, the
+  pill's label whole from 250 pt and its keys showing there, and the sidebar never widened; they stay
+  while the pointer is on the button, the list or the pill and go once it leaves them; a click opens the
+  Library instead, and so does the pill; rows are 56 pt with a 40 pt picture with 6 pt corners, a file
+  under a minute old says its age in seconds, show a download's size, a running download's progress and Cancel, open on Return or a
   double-click, drag their file and keep their menu; the rows a change redraws match a full reload;
 - the Library opens from the button, View > Show File Library and the launcher, one overlay at a time,
   widens from the sidebar's edge to 420 pt over the page at 180, 260 and 320 pt (and at the window's edge
@@ -1384,7 +1714,7 @@ prompts, error and crash recovery, keyboard tab commands), they check:
   and in the launcher only while the page with the keyboard is loaded, off on a blank or failed page; Print
   prints the focused side of a split to a PDF holding that page's text and not the other's, and ⌘P reaches a
   page first, which may keep it; Copy Link as Markdown copies `[title](address)` with the title's brackets
-  escaped and no `name:password@`, from the key, a row's menu and the launcher; Duplicate Tab adds one
+  escaped and no `name:password@` or tracking parameters, from the key, a row's menu and the launcher; Duplicate Tab adds one
   temporary tab just below the original (at the top for a kept tab) with the same address while the
   original keeps its web view without a reload; Print, Share and Copy Link as Markdown work in a web app
   window, where Duplicate Tab is off;
@@ -1458,6 +1788,12 @@ tools; see [release.md](release.md#tests).
   its web view is created. Popups use the configuration WebKit hands over, so they stay in the
   opener's profile and extension controller. Extensions restore in the background; a broken one
   cannot hold up launch.
+- **WebKit pages name the Safari installed on the Mac.** Every WebKit profile's configuration ends the
+  user agent the way Safari does, with the installed Safari's version as major and minor, such as
+  `Version/27.2 Safari/605.1.15`, read once per launch from `/Applications/Safari.app`. Pages run on the
+  system's WebKit, which Safari's updates bring, so sites that check the Safari version for features or
+  support judge the engine the page gets. When Safari's version cannot be read, Loon names the Safari the
+  Mac's macOS came with: 18.n on macOS 15.n, and the macOS version itself from macOS 26 on.
 - **A private window is a browser of its own.** ⇧⌘N makes a second `BrowserApplication` for the
   window, in private mode, whose library is an in-memory LoonCore store (`LoonStore.inMemory()`, SQLite's
   `:memory:` database with no file, lock or log) holding one profile and one space. Its profile's
@@ -1478,81 +1814,113 @@ tools; see [release.md](release.md#tests).
   tracker list is then added to or left out of one page as its site changes, as a main-frame navigation
   is allowed and again at its commit, without compiling the list again for each allowed site: WebKit lets
   an exception cancel only rules in its own list.
-- **Page content has no native bridge.** The shell registers no script message handlers. Typed
-  input only navigates to http(s); pages cannot put a `data:` document at the top level, cannot
-  open other apps, and can open windows only from a user gesture.
+- **Page content has no native bridge.** WebKit page scripts can reach no script message handler. The
+  shell's two, both added in `BrowserProfile.makeUserContentController`, live in content worlds of their own
+  that WebKit pages cannot see or reach: `PageSleep`'s `loonTextInput` (`LoonTextInput`) only tells the tab
+  that its page took text input, so that page does not sleep, and `PageMedia`'s `loonMedia` (`LoonMedia`)
+  only reports the page's sound and video playback and answers whether its tab is muted. In Chromium profiles Loon's
+  scripts run in the page's main world instead (see Page engines in [architecture.md](architecture.md)). Typed input only navigates to http(s); pages
+  cannot put a `data:` document at the top level, cannot open other apps, and can open windows only from
+  a user gesture.
 - **Prompts are in-tab and attributed**, refusing is the default, and the address field shows the
   committed URL truthfully, as in the shell's first milestone.
 
 ## Compatibility identifiers
 
-The browser was first called CRS, then Crest, then Loom, and is now Loon. The last
-rename changes the product, **not its storage**. New installs and upgrades use exactly
-the same path, database, writer lock and window frame keys as Loom. Neither app
-creates a second default library; only one writer can open it at a time. There is
-no new migration era and no copy, replacement or deletion of an existing Loom library.
-Loon has no separate app-managed Keychain namespace. WebKit identity stays intact.
+The browser was first called CRS, then Crest, then Loom, and is now Loon. Before its first public build
+its permanent names became Loon too: the library folder, database, window frame names and bundle
+identifier. The first launch of a renamed build moves everything an earlier build kept under the earlier
+names, so nothing is lost and no second library or sign-in store is made. Only one writer can open the
+library at a time. Loon has no separate app-managed Keychain namespace.
 
-| Earlier names (Crest, then CRS) | Now | How existing data gets there |
+| Earlier names (Loom, then Crest, then CRS) | Now | How existing data gets there |
 |---|---|---|
-| Library folder `~/Library/Application Support/Crest`, `~/Library/Application Support/CRS` | `~/Library/Application Support/Loom` | Moved at launch, before the library opens (`LibraryRename` in `Packages/LoonCore`). Only for the default folder; a `--data-dir` folder keeps its name. |
-| Database `crest.sqlite`, `crs.sqlite` (with their `.lock` files) | `loom.sqlite` | Renamed at launch, in the default folder or a `--data-dir` one. |
-| Window frame names `CrestBrowserWindow` and `CrestApp-<node id>`, `CRSBrowserWindow` and `CRSApp-<node id>` | `LoomBrowserWindow` and `LoomApp-<node id>` | A window with no frame saved under its new name takes the one saved under its newest earlier name, saves it under the new name, then forgets the earlier ones. |
+| Library folder `~/Library/Application Support/Loom`, `…/Crest`, `…/CRS` | `~/Library/Application Support/Loon` | Moved at launch, before the library opens (`LibraryRename` in `Packages/LoonCore`). Only for the default folder, which `--data-dir` may also name; another `--data-dir` folder keeps its name. |
+| Database `loom.sqlite`, `crest.sqlite`, `crs.sqlite` (with their `.lock` files) | `loon.sqlite` | Renamed at launch, in the default folder or a `--data-dir` one. |
+| Library copies `Backups/loom-…`, `Backups/crest-…`, `Backups/crs-…` | `Backups/loon-…` | Renamed after the database, so the three-copy limits keep counting them. |
+| Window frame names `LoomBrowserWindow` and `LoomApp-<node id>`, and the Crest and CRS ones | `LoonBrowserWindow` and `LoonApp-<node id>` | A window with no frame saved under its new name takes the one saved under its newest earlier name, saves it under the new name, then forgets the earlier ones. |
+| Bundle identifier `io.github.picturesuo.crs` | `io.github.picturesuo.loon` | `~/Library/WebKit/<id>` (every WebKit profile's cookies, sign-ins and site storage, and extensions' saved data) and `~/Library/HTTPStorages/<id>` are renamed at launch, before any WebKit object exists. Preferences (window frames, the App Icon choice) the new identifier lacks are copied from the earlier domain, which is then removed. The earlier `Caches/<id>` and `Saved Application State/<id>.savedState` are removed last; macOS rebuilds them. |
 
-The move holds the lock of every earlier database name an earlier build could be holding in the
-folder (its own, and `crs.sqlite.lock` or `crest.sqlite.lock` when that file is there) throughout,
-so it waits, as "Another copy of Loon is using this library", while an earlier build has the
-library open or is still moving it. It first renames the folder, then checkpoints the database's
-write-ahead log into the file and takes it out of WAL mode so the library is one file, flushes it
-with `F_FULLFSYNC`, renames it and flushes the folder, then removes the earlier lock files; the
-store turns WAL back on when it opens the file. Every step is one rename on the same volume, so a
-crash or power loss leaves the whole library under one name and the next launch finishes the move,
-including a Crest folder that a Crest build left holding `crs.sqlite`. Profiles, spaces, folders,
-tabs and their saved history, settings, zoom levels and each profile's extension folder are inside
-the library folder and move with it. Sign-ins, site data, extension storage and camera or
-microphone grants are not in the library folder and do not move (see the bundle identifier below).
+The library move holds the lock of every earlier database name an earlier build could be holding in the
+folder (its own, and `loom.sqlite.lock`, `crest.sqlite.lock` or `crs.sqlite.lock` when that file is there)
+throughout, so it waits, as "Another copy of Loon is using this library", while an earlier build has the
+library open or is still moving it. Before anything moves it also waits up to five seconds for every running
+app under the earlier bundle identifier to quit, then says "An earlier Loon is still open" and moves nothing.
+Under those locks it moves the bundle identifier's folders and preferences, then renames the library folder,
+then checkpoints the database's write-ahead log into the file and takes it out of WAL mode so the library is
+one file, flushes it with `F_FULLFSYNC`, renames it and flushes the folder, renames the copies in `Backups`,
+then removes the earlier lock files; the store turns WAL back on when it opens the file. Every step is one
+rename on the same volume, or a preference write that leaves the earlier one in place until it is done, so a
+crash or power loss leaves each thing under one name and the next launch finishes the move, including a Crest
+folder that a Crest build left holding `crs.sqlite`. Profiles, spaces, folders, tabs and their saved history,
+settings, zoom levels, each profile's extension folder and every Chromium profile's data are inside the
+library folder and move with it.
 
-Libraries found under more than one name, current or earlier (two or three of the folders, two or
-more database files in one folder, or an earlier database beside `loom.sqlite` or its write-ahead
-log), are refused with every path named, before anything moves: Loon does not merge, move or remove
-any of them, and it opens again once all but one are moved out of the way. Running a Crest or CRS build
-after the legacy move creates a new empty library under its own name, which the next Loon launch refuses
-in the same way.
+Libraries found under more than one name, current or earlier (two or more of the folders, two or more
+database files in one folder, an earlier database beside `loon.sqlite` or its write-ahead log, or a copy in
+`Backups` under both names), are refused with every path named, before anything moves: Loon does not merge,
+move or remove any of them, and it opens again once all but one are moved out of the way. The same holds for
+website data: when `~/Library/WebKit` or `~/Library/HTTPStorages` holds files under both bundle identifiers,
+Loon names both folders and moves nothing. An empty folder under the new identifier is replaced. Running an
+earlier build after the move creates a new empty library under its own name, which the next Loon launch
+refuses in the same way.
+
+macOS keeps the camera, microphone and folder access answers by bundle identifier and offers no way to carry
+them over, so macOS asks for them again once. If macOS still names the earlier identifier as the default web
+browser, Loon offers once more to be the default browser, even when that offer had ended.
+
+macOS keeps preferences under the account's own home even for a process given another one
+(`CFFIXED_USER_HOME`), while WebKit's folders follow the home it was given. So the app's own identifier moves
+only when its home is the account's own: scripts/test.sh's disposable home never moves your preferences.
+A copy under another identifier (`<identifier>.<suffix>`, as scripts/background-check.sh makes) moves from
+`io.github.picturesuo.crs.<suffix>`, whose preferences no one else uses.
 
 These identifiers keep an earlier spelling:
 
 | Identifier | Why it stays |
 |---|---|
-| Bundle identifier `io.github.picturesuo.crs` (`macOS/App/Info.plist`) | WebKit keeps each profile's cookies, logins and site storage under `~/Library/WebKit/<bundle id>/WebsiteDataStore/<profile id>`, and persistent extension storage, the app's defaults (window frames) and camera or microphone grants are keyed by it too. WebKit has no supported way to move a website data store to another bundle identifier, and privacy grants cannot be transferred, so a new identifier would sign every profile out and reset those grants. It changes only by an explicit decision to accept that. |
 | `PRAGMA application_id` `0x43525331` (`"CRS1"`, `Packages/LoonCore`) | The library file format's marker, not a name. Every existing library carries it, so a new value would make Loon refuse them as foreign or accept two values forever. It changes only with a file format that older builds must not open. |
 | Arc import ID seed `crest.arc-import.v1` (`ArcImport.stableID` in `Packages/LoonCore`) | The IDs an Arc import gives its space, folders and tabs are hashed from it, and libraries hold those IDs. A repeated import finds what an earlier one added by them, so a new seed would add everything again. |
 
 `PackagedAppTests.testPreRenameLibraryRestoresUnderLoon` opens a library written before the
 first rename (as `crs.sqlite`) and `testCrestLibraryRestoresUnderLoon` the same library as
 `crest.sqlite`, and both check that Loon shows the same profiles, spaces, tabs and settings from
-`loom.sqlite`; `testPackagedAppRefusesLibrariesUnderTwoNamesAndLeavesThemUntouched` checks each
-pair of file names is refused byte for byte. `LibraryRenameTests` (core) and `StorageNamesTests`
-(shell) cover both earlier names: the moved logged changes, a stop after each step, a Crest move
-left unfinished, libraries under two or three names, a library another copy has open or is moving,
-and window frames.
+`loon.sqlite`; `testPackagedAppRefusesLibrariesUnderTwoNamesAndLeavesThemUntouched` checks each
+pair of file names is refused byte for byte. `testRenamedBuildKeepsEverythingTheBuildBeforeTheRenameWrote`
+runs a copy of the app under an earlier-style identifier on a Loom library, then a copy under the new-style
+one, and checks the library, its backup copy, a WebKit cookie and site storage, extension storage, a Chromium
+profile's cookie, the window frame and the App Icon choice; `testAStopAfterAnyStepOfTheMoveIsFinishedByTheRenamedBuild`
+stops the move after each step and relaunches; `testTheRenamedBuildWaitsForTheEarlierBuildAndRefusesDataUnderBothIdentifiers`
+covers a running earlier build and data under both identifiers. `LibraryRenameTests` (core),
+`StorageNamesTests` and `IdentifierMoveTests` (shell) cover every earlier name: the moved logged changes,
+a stop after each step, a Crest move left unfinished, libraries under two or more names, a library another
+copy has open or is moving, backup copies, and window frames.
 
 ## Known limitations
 
 - Loon opens web addresses only. Local files, `.html` files included, are not opened, even though Loon claims
   HTML documents to be listed as a browser.
-- No bookmarks import or sync. The archive is reachable through Reopen Closed Tab and the [Library](library.md).
-- Several windows can show the same space, but a page is shown in one window at a time; the
-  library remembers one selected space, so a relaunch opens one window. When another window takes
-  a page, a window that showed its row as selected drops that selection, and clicking the row
+- No bookmarks sync: File > Import Bookmarks… reads another browser's exported file once
+  ([import.md](import.md#importing-another-browsers-bookmarks)). The archive is reachable through Reopen Closed Tab and the
+  [Library](library.md).
+- Several windows can show the same space, but a page is shown in one window at a time. When another
+  window takes a page, a window that showed its row as selected drops that selection, and clicking the row
   moves the same page back without a reload.
-- Extension toolbar actions show in browser windows, not in web app windows or little windows. Muting a tab
-  silences its audio and video elements only: WebKit has no public page mute, so sound made through Web Audio
-  keeps playing. No Picture in Picture: public WebKit on macOS does not allow it.
+- A window that was in full screen reopens beside it, at its size before full screen, and windows reopen on
+  the current macOS desktop (Mission Control space), not the one each was on. Windows from a display no
+  longer connected all open centered on the main display, one over another.
+- Extension toolbar actions show in browser windows, not in web app windows or little windows. Muting a WebKit
+  tab silences its audio and video elements only: WebKit has no public page mute, so sound made through Web
+  Audio keeps playing. No Picture in Picture: public WebKit on macOS does not allow it.
+- Safe mode counts a launch as failed only when Loon ends within 10 seconds of opening its window without
+  quitting normally, so a crash later in a session does not lead to it, and two force quits that soon do.
 - WebKit holds camera and location requests until a page is in a visible window, so hidden tests
   drive the shell's permission handling with live frames rather than WebKit's own request path.
+- The site panel names the kinds of data a site keeps but not their size: WebKit's public API does not report
+  it. Blocking the camera or microphone in the panel does not stop a capture already running.
 - Offscreen screenshots approximate the macOS 26 glass sidebar with a flat fill in the window's
   appearance; the layout and controls are real. The tests do not cover foreground focus, privacy
   (TCC) prompts, DRM media or sign-in to real sites.
-- Not a production security posture: ad hoc signing until a Developer ID is set up for releases
-  ([release.md](release.md)), no app sandbox, no update channel, and
+- Not a production security posture: releases are signed with a self-made certificate and not notarized
+  until a Developer ID is set up ([release.md](release.md)), no app sandbox, no update channel, and
   WebKit's own process isolation is whatever the installed macOS provides.

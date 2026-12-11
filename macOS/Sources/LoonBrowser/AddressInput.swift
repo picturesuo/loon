@@ -11,11 +11,20 @@ import Foundation
 public struct AddressInput: Sendable {
     /// A search URL template where `%s` is replaced by the percent-encoded query.
     public var searchTemplate: String
+    /// The name of the engine `searchTemplate` searches, which the launcher's search row shows; nil for an address
+    /// given with `--search-template`, which names no engine.
+    public var searchEngineName: String?
 
-    public static let defaultSearchTemplate = "https://www.google.com/search?q=%s"
+    public static let defaultSearchTemplate = SearchEngine.default.template
 
-    public init(searchTemplate: String = AddressInput.defaultSearchTemplate) {
+    public init(searchTemplate: String = AddressInput.defaultSearchTemplate, searchEngineName: String? = nil) {
         self.searchTemplate = searchTemplate
+        self.searchEngineName = searchEngineName
+    }
+
+    /// Searches go to `engine`, under its name.
+    public init(engine: SearchEngine) {
+        self.init(searchTemplate: engine.template, searchEngineName: engine.name)
     }
 
     public enum Destination: Equatable, Sendable {

@@ -98,7 +98,7 @@ final class NarrowSidebarTests: ShellTestCase {
                     XCTAssertGreaterThanOrEqual(tile.frame.height, 36)
                     XCTAssertLessThanOrEqual(tile.frame.maxX, grid.bounds.width - FavoritesGridView.horizontalInset + 0.5, context)
                 }
-                XCTAssertEqual(FavoritesGridView.columns(forWidth: grid.bounds.width), 3, context)
+                XCTAssertEqual(Set(grid.tiles.map { $0.frame.minY }).count, 1, "both tiles share a row of three: \(context)")
 
                 record.append([
                     "state": name, "storedWidth": width, "shownWidth": sidebar.view.frame.width,

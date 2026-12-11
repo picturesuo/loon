@@ -22,7 +22,7 @@ final class TempDirectory {
 
     deinit { try? FileManager.default.removeItem(at: url) }
 
-    var database: URL { url.appendingPathComponent("loom.sqlite") }
+    var database: URL { url.appendingPathComponent("loon.sqlite") }
 }
 
 /// A clock tests can advance.

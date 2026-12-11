@@ -237,6 +237,11 @@ public enum CoreError: Error, Hashable, Sendable {
     /// A library exists under more than one of Loon's names, current or earlier (paths given,
     /// earlier names first), so none was moved, merged or removed.
     case conflictingLibraries([String])
+    /// Website data is under both the app's earlier bundle identifier and its current one (paths given, earlier
+    /// first), so neither was moved, merged or removed.
+    case conflictingAppData([String])
+    /// A copy of the app under its earlier bundle identifier (given) is still running, so nothing was moved.
+    case earlierAppRunning(String)
     /// The copy of the library an upgrade makes first (`LibraryBackup`) could not be written to `path`, so the
     /// library was not upgraded and is as it was.
     case backupFailed(path: String, reason: String)

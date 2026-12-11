@@ -161,6 +161,31 @@ extension ShelfController {
         restore(tab)
     }
 
+    /// Deletes an archived tab with the core delete command, which also drops its saved back and forward history,
+    /// and selects the tab listed after it, or before it when it was the last. A tab no longer in this profile's
+    /// archive is refused, as Restore refuses it. Returns whether it deleted.
+    @discardableResult
+    func delete(_ tab: ArchivedTab) -> Bool {
+        let profile = browser.profileID
+        guard tab.profileID == profile, let entry = browser.state.archive[tab.id], entry.profileID == profile else {
+            return refuse(tab)
+        }
+        let archive = overlay.archive
+        let listed = archive.tabs.map(\.id)
+        let next = listed.firstIndex(of: tab.id).flatMap { index in
+            index + 1 < listed.count ? listed[index + 1] : index > 0 ? listed[index - 1] : nil
+        }
+        do {
+            try browser.application.tryPerform([.deleteArchived([tab.id])])
+        } catch {
+            archive.feedback = BrowserApplication.describe(error)
+            reload()
+            return false
+        }
+        if let next, let row = archive.row(of: next) { archive.select(row: row, scroll: true) }
+        return true
+    }
+
     /// The tab is gone, or not in this profile's archive: say so, change nothing, list again.
     private func refuse(_ tab: ArchivedTab) -> Bool {
         overlay.archive.feedback = "“\(tab.title)” is no longer in this profile’s archive."
@@ -237,6 +262,7 @@ final class ArchivedTabsView: NSView, NSSearchFieldDelegate, NSTableViewDataSour
     var chrome: SidebarChrome? { didSet { if chrome != oldValue { needsDisplay = true } } }
     var icons: FavoriteIcons?
     var onRestore: ((ArchivedTab) -> Void)?
+    var onDelete: ((ArchivedTab) -> Void)?
     var onDismiss: (() -> Void)?
     var onQueryChanged: (() -> Void)?
 
@@ -505,8 +531,8 @@ final class ArchivedTabsView: NSView, NSSearchFieldDelegate, NSTableViewDataSour
     override func viewDidChangeEffectiveAppearance() { needsDisplay = true }
 }
 
-/// Archived tabs' list. Return restores the selected tab, Escape returns to the tabs, the arrows skip the day
-/// headings, and a double-click restores.
+/// Archived tabs' list. Return restores the selected tab, Delete or Forward Delete deletes it, Escape returns to the
+/// tabs, the arrows skip the day headings, and a double-click restores. A row's menu offers Restore and Delete.
 @MainActor
 final class ArchivedTabsTableView: NSTableView {
     weak var owner: ArchivedTabsView?
@@ -514,11 +540,23 @@ final class ArchivedTabsTableView: NSTableView {
     override func keyDown(with event: NSEvent) {
         switch event.keyCode {
         case 36, 76: owner?.selectedTab.map { owner?.onRestore?($0) }
+        case 51, 117: owner?.selectedTab.map { owner?.onDelete?($0) }
         case 53: owner?.onDismiss?()
         case 125: owner?.moveSelection(by: 1)
         case 126: owner?.moveSelection(by: -1)
         default: super.keyDown(with: event)
         }
+    }
+
+    /// The menu of the tab under the pointer, which it selects; a heading has none.
+    override func menu(for event: NSEvent) -> NSMenu? {
+        let clicked = row(at: convert(event.locationInWindow, from: nil))
+        guard let owner, let tab = owner.tab(at: clicked) else { return nil }
+        owner.select(row: clicked, scroll: false)
+        let menu = NSMenu()
+        menu.addItem(ClosureMenuItem(title: "Restore") { [weak owner] in owner?.onRestore?(tab) })
+        menu.addItem(ClosureMenuItem(title: "Delete") { [weak owner] in owner?.onDelete?(tab) })
+        return menu
     }
 
     /// A double-click restores the tab under the pointer; a heading does nothing.
@@ -719,6 +757,11 @@ extension BrowserWindowController {
     /// File > Import Arc Export File…: adds the links in Arc's export file to this window's profile.
     @objc func importFromArc(_ sender: Any?) {
         ArcImportController.begin(in: self)
+    }
+
+    /// File > Import Bookmarks…: adds the bookmarks in a file another browser exported to this window's profile.
+    @objc func importBookmarks(_ sender: Any?) {
+        ArcImportController.begin(in: self, source: .bookmarks)
     }
 
     /// File > Import from Arc: brings Arc's sidebar over from Arc's own folder in one click.

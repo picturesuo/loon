@@ -34,7 +34,7 @@
 	<key>CFBundleIconFile</key>
 	<string>AppIcon</string>
 	<key>CFBundleIdentifier</key>
-	<string>io.github.picturesuo.crs</string>
+	<string>io.github.picturesuo.loon</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
@@ -78,6 +78,8 @@
 	<string>Loon lists the screenshots you take in its File Library.</string>
 	<key>NSDocumentsFolderUsageDescription</key>
 	<string>Loon lists the screenshots you take in its File Library.</string>
+	<key>NSDownloadsFolderUsageDescription</key>
+	<string>Loon saves the files you download here.</string>
 	<key>NSHumanReadableCopyright</key>
 	<string>Loon by Good Company Company</string>
 	<key>NSHighResolutionCapable</key>

@@ -45,21 +45,40 @@ final class PageWebView: WKWebView {
     /// greeting.
     var onMediaMessage: ((String, [String: Any], WKFrameInfo) -> Any?)?
 
+    // MARK: The right-click menu
+
+    /// The link under the latest right-click, as `PageContextMenu.script` reported it; nil when that click was on no
+    /// link Loon opens in a tab. Forgotten as a right-click goes down and when the menu closes, so a menu never offers
+    /// the link of an earlier click.
+    var contextMenuLink: URL?
+    /// Set by the page's tab: the places its link menu offers, in order.
+    var linkMenuPlaces: (() -> [PageContextMenu.Place])?
+    /// Set by the page's tab: the person chose to open `link` in `place` from the menu.
+    var onOpenLink: ((URL, PageContextMenu.Place) -> Void)?
+
+    override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
+        super.willOpenMenu(menu, with: event)
+        PageContextMenu.offer(linkMenuPlaces?() ?? [], for: contextMenuLink, in: menu, target: self,
+                              action: #selector(openContextMenuLink(_:)))
+    }
+
+    override func didCloseMenu(_ menu: NSMenu, with event: NSEvent?) {
+        super.didCloseMenu(menu, with: event)
+        contextMenuLink = nil
+    }
+
+    @objc func openContextMenuLink(_ sender: NSMenuItem) {
+        guard let choice = sender.representedObject as? PageContextMenu.Choice else { return }
+        onOpenLink?(choice.link, choice.place)
+    }
+
     // MARK: Dropping a page to split
 
     /// Whether the drag over this view is at one of the page area's drop places (or is a sidebar page), which the
     /// page area answers; WebKit, which never heard of it, gets the drag back when it moves on to the page.
     private var dragIsSplitDrop = false
 
-    /// The page area this page is shown in, which takes drags of sidebar pages and links at its drop places.
-    private var splitDropTarget: PageAreaController? {
-        var view = superview
-        while let current = view {
-            if let grid = current as? PaneGridView { return grid.dropTarget }
-            view = current.superview
-        }
-        return nil
-    }
+    private var splitDropTarget: PageAreaController? { PageAreaController.splitDropTarget(of: self) }
 
     override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
         if let operation = splitDropTarget?.dragUpdated(sender) {
@@ -108,11 +127,14 @@ final class PageWebView: WKWebView {
 
     override func mouseDown(with event: NSEvent) {
         onFocusRequest?()
+        // A Control-click opens the right-click menu.
+        if event.modifierFlags.contains(.control) { contextMenuLink = nil }
         super.mouseDown(with: event)
     }
 
     override func rightMouseDown(with event: NSEvent) {
         onFocusRequest?()
+        contextMenuLink = nil
         super.rightMouseDown(with: event)
     }
 

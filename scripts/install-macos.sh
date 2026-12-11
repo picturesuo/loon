@@ -9,13 +9,14 @@
 #
 #   scripts/install-macos.sh APP
 #
-# It replaces only an earlier Loon there, an app with APP's bundle identifier that is not running, and refuses
-# anything else at that path, a link included. The installed copy is registered with LaunchServices, so System
-# Settings lists it as a web browser at once; nothing changes which browser is the default.
+# It replaces only an earlier Loon there, an app with APP's bundle identifier or the one Loon had before
+# (io.github.picturesuo.crs) that is not running, and refuses anything else at that path, a link included. The
+# installed copy is registered with LaunchServices, so System Settings lists it as a web browser at once; nothing
+# changes which browser is the default.
 # LOON_INSTALL_DIR installs into that folder instead and registers nothing, for tests.
 set -euo pipefail
 
-if [ $# -ne 1 ]; then sed -n '7,15p' "$0" >&2; exit 64; fi
+if [ $# -ne 1 ]; then sed -n '7,17p' "$0" >&2; exit 64; fi
 app="${1%/}"
 folder="${LOON_INSTALL_DIR:-/Applications}"
 folder="${folder%/}"
@@ -32,7 +33,10 @@ if [ -L "$target" ]; then
 fi
 if [ -e "$target" ]; then
   existing="$(identifier "$target")"
-  if [ "$existing" != "$id" ]; then
+  # Loon's identifier before its rename; the renamed app moves that app's data on its first launch.
+  earlier=""
+  if [ "$id" = io.github.picturesuo.loon ]; then earlier=io.github.picturesuo.crs; fi
+  if [ "$existing" != "$id" ] && { [ -z "$earlier" ] || [ "$existing" != "$earlier" ]; }; then
     echo "install-macos.sh: $target is not Loon (${existing:-no identifier}); not replacing it" >&2; exit 64
   fi
   # Replacing the files of a running app can crash it when it next reads one. A running Loon has its program

@@ -10,7 +10,8 @@ import XCTest
 
 /// Pictures of where the launcher sits, rendered offscreen for review: over one page at the sidebar's
 /// narrowest, default and widest, with the sidebar hidden, over the focused pane of a split of two and of
-/// four, and in a window with no tab. Runs only when `LOON_TEST_ARTIFACTS` names a directory, and asserts
+/// four, and in a window with no tab; then, in the dark appearance to set beside Arc's, the card with nothing
+/// typed, with a query typed and a row chosen, and while a visited site completes in its field. Runs only when `LOON_TEST_ARTIFACTS` names a directory, and asserts
 /// nothing about the placement itself (`LauncherPlacementTests` does), so the same test pictures any build.
 @MainActor
 final class LauncherScreensTests: ShellTestCase {
@@ -95,6 +96,59 @@ final class LauncherScreensTests: ShellTestCase {
         for node in temporaryNodes { window.closeNode(node.id) }
         XCTAssertNil(window.selectedTab)
         try await picture("e-empty-window")
+        closeLauncher()
+    }
+
+    /// Types into the launcher's field the way the keyboard does, through its field editor.
+    private func typeInLauncher(_ text: String) throws {
+        let editor = try XCTUnwrap(window.window?.firstResponder as? NSTextView)
+        for character in text { editor.insertText(String(character), replacementRange: editor.selectedRange()) }
+    }
+
+    func testLauncherDarkScreensForReview() async throws {
+        try XCTSkipUnless(artifactsDirectory() != nil, "set LOON_TEST_ARTIFACTS to a directory to save the launcher's screens")
+        window.window?.setContentSize(NSSize(width: 1280, height: 820))
+        var tabs: [BrowserTab] = []
+        for (path, title) in [("/page/one", "Page one"), ("/page/two", "Page two"), ("/page/three", "Page three"),
+                              ("/page/four", "Page four"), ("/page/five", "Page five"), ("/page/six", "Page six")] {
+            tabs.append(try await openTab(path, title: title))
+        }
+        // A deep page of the fixture site under the name localhost, so typing its start completes it.
+        let site = try XCTUnwrap(window.selectedTab)
+        window.navigate(to: URL(string: "http://localhost:\(server.port)/page/deep")!)
+        try await waitForLoad(site, title: "Page deep")
+        let space = window.spaceID
+
+        func dark(_ name: String) async throws {
+            try await settle()
+            try await saveScreenshot(name, appearance: .darkAqua)
+        }
+
+        openLauncher()
+        try await dark("f-dark-nothing-typed")
+        try typeInLauncher("page")
+        try await dark("g-dark-typed-page")
+        closeLauncher()
+
+        window.sidebarItem.isCollapsed = true
+        try await settle()
+        openLauncher()
+        try await dark("h-dark-nothing-typed-sidebar-hidden")
+        closeLauncher()
+        window.sidebarItem.isCollapsed = false
+        try await settle()
+
+        openLauncher()
+        try typeInLauncher("loc")
+        try await dark("i-dark-site-completing")
+        closeLauncher()
+
+        try browser.tryPerform([.setSplitView(space, SplitView(members: tabs.prefix(2).map(\.nodeID)))])
+        window.select(tabs[0])
+        window.select(tabs[1])
+        try await settle()
+        openLauncher()
+        try await dark("j-dark-split-2-right-pane")
         closeLauncher()
     }
 }

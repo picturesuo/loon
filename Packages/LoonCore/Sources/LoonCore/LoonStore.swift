@@ -31,6 +31,12 @@ public final class LoonStore {
     public private(set) var blocksAdsAndTrackers: Bool
     /// The sites (see `PageZoom.site(of:)`) where a person allowed ads, per profile.
     public private(set) var adsAllowedSites: [ProfileID: Set<String>]
+    /// A person's remembered answers for what sites may use, per profile and site (see `PageZoom.site(of:)`). A
+    /// capability with no entry asks.
+    public private(set) var sitePermissions: [ProfileID: [String: [SiteCapability: SitePermission]]]
+    /// The engine each profile chose for its typed searches. A profile without an entry searches with
+    /// `SearchEngine.default`; see `searchEngine(for:)`.
+    public private(set) var searchEngines: [ProfileID: SearchEngine]
     /// The one tint every space shows under Tinted Glass: saved with a new library (hue 232 at 18 percent) and
     /// changed in the sidebar look editor. Nil in a library an earlier build made where none was chosen yet, which
     /// draws each space's own stored tint.
@@ -43,19 +49,25 @@ public final class LoonStore {
     public private(set) var defaultBrowserOfferEnded: Bool
     /// False for a library opened read-only before its upgrade to the schema that keeps visited sites: it shows
     /// no site completions and records no visits until a writable open upgrades it.
-    public let keepsSiteMemory: Bool
+    public var keepsSiteMemory: Bool { schema.siteVisits }
     /// False for a library opened read-only before its upgrade to the schema that keeps history: it records and
     /// lists no visits until a writable open upgrades it.
-    public let keepsHistory: Bool
+    public var keepsHistory: Bool { schema.history }
     /// Changes with every write to history (a visit, a title, a deletion, a clear, a profile's deletion), so a
     /// History window knows to search again. History itself stays on disk, never in memory.
     public private(set) var historyRevision = 0
     /// Whether this library has brought over Arc's sidebar or turned down the offer to, so the offer is not
     /// shown again. One `meta` row records it.
     public private(set) var answeredArcOffer: Bool
+    /// The browser windows that were open when the shell last recorded them (`setOpenWindows`), front to back, so the
+    /// next launch reopens them. Empty when none were recorded or open, or the record is in a form this build cannot
+    /// read. A window's space may have been deleted since.
+    public private(set) var openWindows: [WindowPlacement]
     /// The library file; nil for a store made with `inMemory(clock:)`.
     @ObservationIgnored public let url: URL?
     @ObservationIgnored private let database: Database
+    /// The tables and columns the library's schema has, read once when it opened.
+    @ObservationIgnored private let schema: StoredSchema
     /// Nil for an in-memory store, which no other store can open.
     @ObservationIgnored private let lock: FileLock?
     @ObservationIgnored private let clock: () -> Date
@@ -94,46 +106,50 @@ public final class LoonStore {
         let database = try Database(path: url?.path ?? ":memory:", busyTimeoutMilliseconds: busyTimeoutMilliseconds)
         // A database at version 0 that `migrate` accepts is an empty one, which it makes into a new library.
         let isNew = (try? database.scalarInt("PRAGMA user_version")) == 0
-        var opened: (state: BrowserState, removals: Set<ProfileID>, zooms: [ProfileID: [String: Double]],
-                     visits: [ProfileID: [String: SiteVisit]]?, glass: SidebarGlass?, blocks: Bool,
-                     allowed: [ProfileID: Set<String>], switches: [PreferenceSwitch: Bool],
-                     offerEnded: Bool, history: Bool)?
+        var opened: (schema: StoredSchema, state: BrowserState, removals: Set<ProfileID>, zooms: [ProfileID: [String: Double]],
+                     visits: [ProfileID: [String: SiteVisit]], glass: SidebarGlass?, blocks: Bool,
+                     allowed: [ProfileID: Set<String>], permissions: [ProfileID: [String: [SiteCapability: SitePermission]]],
+                     engines: [ProfileID: SearchEngine],
+                     switches: [PreferenceSwitch: Bool], offerEnded: Bool)?
         try Persistence.migrate(database, migrations: migrations) { db throws(CoreError) in
-            let state = try Persistence.load(db)
-            // A read-only library opened at the schema before site memory has no `site_visits` table.
-            let visits = try db.hasTable("site_visits") ? try Persistence.loadSiteVisits(db, state: state) : nil
-            opened = (state, try Persistence.loadPendingProfileRemovals(db, state: state),
-                      try Persistence.loadPageZooms(db, state: state), visits, try Persistence.loadSidebarGlass(db),
-                      try Persistence.loadBlocksAdsAndTrackers(db), try Persistence.loadAdsAllowedSites(db, state: state),
-                      try Persistence.loadPreferenceSwitches(db), try Persistence.loadDefaultBrowserOfferEnded(db),
-                      try db.hasTable("history_visits"))
+            let schema = try StoredSchema(reading: db)
+            let state = try Persistence.load(db, schema: schema)
+            let visits = try schema.siteVisits ? Persistence.loadSiteVisits(db, state: state) : [:]
+            opened = (schema, state, try Persistence.loadPendingProfileRemovals(db, state: state),
+                      try Persistence.loadPageZooms(db, state: state), visits,
+                      try Persistence.loadSidebarGlass(db), try Persistence.loadBlocksAdsAndTrackers(db),
+                      try Persistence.loadAdsAllowedSites(db, state: state), try Persistence.loadSitePermissions(db, state: state),
+                      try Persistence.loadSearchEngines(db, state: state),
+                      try Persistence.loadPreferenceSwitches(db), try Persistence.loadDefaultBrowserOfferEnded(db))
         }
         guard let opened else { throw .invalidState("library not read") }
         var state = opened.state
+        self.schema = opened.schema
         self.pendingProfileRemovals = opened.removals
         self.pageZooms = opened.zooms
         self.blocksAdsAndTrackers = opened.blocks
         self.adsAllowedSites = opened.allowed
-        self.siteVisits = opened.visits ?? [:]
+        self.sitePermissions = opened.permissions
+        self.searchEngines = opened.engines
+        self.siteVisits = opened.visits
         self.preferenceSwitches = opened.switches
-        self.keepsSiteMemory = opened.visits != nil
         self.defaultBrowserOfferEnded = opened.offerEnded
-        self.keepsHistory = opened.history
         let storedGlass = opened.glass
         // Only once the whole library loaded: a refused library is never written.
         Persistence.removeLegacyUserInfo(database, afterEachWrite: afterEachLegacyUserInfoWrite)
         Persistence.removeIgnoredSplitViews(database, keeping: state)
-        if storedGlass == nil, let adopted = Persistence.adoptSidebarGlass(database, state: state) { state = adopted }
+        if storedGlass == nil, let adopted = Persistence.adoptSidebarGlass(database, state: state, schema: opened.schema) {
+            state = adopted
+        }
         // Visits older than the retention go at every launch. A library that cannot take the write keeps them until
         // one that can; they are past the limit, not wrong.
-        if opened.history {
+        if opened.schema.history {
             _ = try? Persistence.pruneHistory(database, before: clock().addingTimeInterval(-History.retention),
                                               profiles: state.profiles.keys)
         }
         self.sidebarTint = try Persistence.loadSidebarTint(database)
-        self.answeredArcOffer = try database.query("SELECT 1 FROM meta WHERE key = ?", [.text(Self.arcOfferKey)]) {
-            _ throws(CoreError) in true
-        }.first ?? false
+        self.answeredArcOffer = try Persistence.metaValue(Self.arcOfferKey, in: database) != nil
+        self.openWindows = try Persistence.loadOpenWindows(database)
         self.state = state
         self.sidebarGlass = storedGlass ?? .neutral
         self.url = url
@@ -169,7 +185,7 @@ public final class LoonStore {
             throw .duplicateID("profile \(reused)")
         }
         try Persistence.transaction(database) { () throws(CoreError) in
-            try Persistence.write(from: state, to: next, in: database, afterEachWrite: afterEachWrite)
+            try Persistence.write(from: state, to: next, in: database, schema: schema, afterEachWrite: afterEachWrite)
             for id in effects.profileChanged {
                 try database.run("DELETE FROM tab_sessions WHERE node_id = ?", [.text(id.description)])
             }
@@ -177,6 +193,8 @@ public final class LoonStore {
                 try Persistence.recordPendingProfileRemoval(id, at: now, in: database)
                 try Persistence.deletePageZooms(of: id, in: database)
                 try Persistence.deleteAdsAllowedSites(of: id, in: database)
+                try Persistence.deleteSitePermissions(of: id, in: database)
+                try Persistence.deleteSearchEngine(of: id, in: database)
             }
             try extra?(next)
         }
@@ -185,6 +203,8 @@ public final class LoonStore {
         for id in effects.deletedProfiles {
             pageZooms[id] = nil
             adsAllowedSites[id] = nil
+            sitePermissions[id] = nil
+            searchEngines[id] = nil
             siteVisits[id] = nil
         }
         if !effects.deletedProfiles.isEmpty { historyRevision += 1 }
@@ -196,7 +216,7 @@ public final class LoonStore {
     public func completeProfileRemoval(_ id: ProfileID) throws(CoreError) {
         guard !isClosed else { throw .closed }
         guard pendingProfileRemovals.contains(id) else { throw .notFound("pending removal of profile \(id)") }
-        try database.run("DELETE FROM meta WHERE key = ?", [.text(Persistence.pendingRemovalKey(id))])
+        try Persistence.deleteMeta(Persistence.pendingRemovalKey(id), in: database)
         pendingProfileRemovals.remove(id)
     }
 
@@ -216,10 +236,10 @@ public final class LoonStore {
         if let zoom, !PageZoom.range.contains(zoom) { throw .invalidSettings("page zoom \(zoom)") }
         let key = Persistence.pageZoomKey(site, in: profile)
         if let zoom, zoom != 1 {
-            try database.run("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", [.text(key), .text(String(zoom))])
+            try Persistence.setMeta(key, to: String(zoom), in: database)
             pageZooms[profile, default: [:]][site] = zoom
         } else {
-            try database.run("DELETE FROM meta WHERE key = ?", [.text(key)])
+            try Persistence.deleteMeta(key, in: database)
             pageZooms[profile]?[site] = nil
             if pageZooms[profile]?.isEmpty == true { pageZooms[profile] = nil }
         }
@@ -231,9 +251,9 @@ public final class LoonStore {
     public func setBlocksAdsAndTrackers(_ blocks: Bool) throws(CoreError) {
         guard !isClosed else { throw .closed }
         if blocks {
-            try database.run("DELETE FROM meta WHERE key = ?", [.text(Persistence.contentBlockingKey)])
+            try Persistence.deleteMeta(Persistence.contentBlockingKey, in: database)
         } else {
-            try database.run("INSERT OR REPLACE INTO meta (key, value) VALUES (?, 'off')", [.text(Persistence.contentBlockingKey)])
+            try Persistence.setMeta(Persistence.contentBlockingKey, to: "off", in: database)
         }
         blocksAdsAndTrackers = blocks
     }
@@ -250,13 +270,54 @@ public final class LoonStore {
         guard PageZoom.site(of: URL(string: site)) == site else { throw .invalidOperation("not a site: \(site)") }
         let key = Persistence.adsAllowedKey(site, in: profile)
         if allowed {
-            try database.run("INSERT OR REPLACE INTO meta (key, value) VALUES (?, '1')", [.text(key)])
+            try Persistence.setMeta(key, to: "1", in: database)
             adsAllowedSites[profile, default: []].insert(site)
         } else {
-            try database.run("DELETE FROM meta WHERE key = ?", [.text(key)])
+            try Persistence.deleteMeta(key, in: database)
             adsAllowedSites[profile]?.remove(site)
             if adsAllowedSites[profile]?.isEmpty == true { adsAllowedSites[profile] = nil }
         }
+    }
+
+    // MARK: Site permissions
+
+    /// What a profile does when `site` (see `PageZoom.site(of:)`) asks for `capability`: Ask unless a person chose.
+    public func sitePermission(_ capability: SiteCapability, onSite site: String, in profile: ProfileID) -> SitePermission {
+        sitePermissions[profile]?[site]?[capability] ?? .ask
+    }
+
+    /// Remembers what a profile does when a site asks for a capability. Ask forgets the answer.
+    public func setSitePermission(_ permission: SitePermission, for capability: SiteCapability, onSite site: String,
+                                  in profile: ProfileID) throws(CoreError) {
+        guard !isClosed else { throw .closed }
+        guard state.profiles[profile] != nil else { throw .notFound("profile \(profile)") }
+        guard PageZoom.site(of: URL(string: site)) == site else { throw .invalidOperation("not a site: \(site)") }
+        let key = Persistence.sitePermissionKey(capability, site, in: profile)
+        if permission == .ask {
+            try Persistence.deleteMeta(key, in: database)
+            sitePermissions[profile]?[site]?[capability] = nil
+            if sitePermissions[profile]?[site]?.isEmpty == true { sitePermissions[profile]?[site] = nil }
+            if sitePermissions[profile]?.isEmpty == true { sitePermissions[profile] = nil }
+        } else {
+            try Persistence.setMeta(key, to: permission.rawValue, in: database)
+            sitePermissions[profile, default: [:]][site, default: [:]][capability] = permission
+        }
+    }
+
+    // MARK: Search engine
+
+    /// Where a profile's typed searches go: the engine it chose, or `SearchEngine.default` until it chooses one.
+    public func searchEngine(for profile: ProfileID) -> SearchEngine {
+        searchEngines[profile] ?? .default
+    }
+
+    /// Sends a profile's typed searches to `engine` from now on. Choosing the default engine is kept as a choice
+    /// too, so a later change of default leaves the profile where its person put it.
+    public func setSearchEngine(_ engine: SearchEngine, for profile: ProfileID) throws(CoreError) {
+        guard !isClosed else { throw .closed }
+        guard state.profiles[profile] != nil else { throw .notFound("profile \(profile)") }
+        try Persistence.writeSearchEngine(engine, of: profile, in: database)
+        searchEngines[profile] = engine
     }
 
     // MARK: Sidebar glass
@@ -268,7 +329,7 @@ public final class LoonStore {
         if let tint, !tint.isValid { throw .invalidState("invalid sidebar tint") }
         var next = state
         try Persistence.transaction(database) { () throws(CoreError) in
-            next = try Persistence.writeSidebarGlass(glass, state: state, in: database)
+            next = try Persistence.writeSidebarGlass(glass, state: state, in: database, schema: schema)
             if let tint { try Persistence.writeSidebarTint(tint, in: database) }
         }
         state = next
@@ -309,6 +370,22 @@ public final class LoonStore {
         guard !isClosed else { throw .closed }
         try Persistence.writeDefaultBrowserOfferEnded(in: database)
         defaultBrowserOfferEnded = true
+    }
+
+    // MARK: Open windows
+
+    /// Records the browser windows open now, front to back, replacing the earlier record; none forgets it. Refuses a
+    /// window on a space the library does not have, or with a frame that is not `WindowPlacement.isValid`, and then
+    /// keeps the earlier record. The same windows as recorded write nothing.
+    public func setOpenWindows(_ windows: [WindowPlacement]) throws(CoreError) {
+        guard !isClosed else { throw .closed }
+        for window in windows {
+            guard state.spaces[window.spaceID] != nil else { throw .notFound("space \(window.spaceID)") }
+            guard window.isValid else { throw .invalidOperation("not a window frame: \(window)") }
+        }
+        guard windows != openWindows else { return }
+        try Persistence.writeOpenWindows(windows, in: database)
+        openWindows = windows
     }
 
     // MARK: Site memory
@@ -441,18 +518,41 @@ public final class LoonStore {
         guard state.profiles[profile] != nil else { throw .notFound("profile \(profile)") }
         let start = range.start(now: clock(), calendar: calendar)
         try Persistence.transaction(database) { () throws(CoreError) in
-            if keepsHistory {
-                if let start {
-                    try database.run("DELETE FROM history_visits WHERE profile_id = ? AND visited_at >= ?",
-                                     [.text(profile.description), .double(start.timeIntervalSinceReferenceDate)])
-                } else {
-                    try database.run("DELETE FROM history_visits WHERE profile_id = ?", [.text(profile.description)])
-                }
-            }
+            if keepsHistory { try Persistence.deleteHistoryVisits(of: profile, since: start, in: database) }
             if range == .all, keepsSiteMemory { try Persistence.deleteSiteVisits(of: profile, in: database) }
         }
         if range == .all { siteVisits[profile] = nil }
         historyRevision += 1
+    }
+
+    // MARK: Clearing browsing data
+
+    /// History > Clear Browsing Data…: removes the parts `items` names of `profile`'s library data from `range`'s
+    /// start, counted back from now in `calendar`, as one transaction: History visits made since then, remembered
+    /// sites last visited since then, and tabs archived since then, through `Command.deleteArchived`, which also
+    /// drops their saved back and forward history. Unlike `clearHistory(.all)`, clearing History leaves site
+    /// suggestions to their own item. Other profiles keep theirs.
+    @discardableResult
+    public func clearBrowsingData(_ items: LibraryBrowsingData, from range: HistoryClearRange, in profile: ProfileID,
+                                  calendar: Calendar = .autoupdatingCurrent) throws(CoreError) -> CommandEffects {
+        guard !isClosed else { throw .closed }
+        guard state.profiles[profile] != nil else { throw .notFound("profile \(profile)") }
+        let start = range.start(now: clock(), calendar: calendar)
+        func inRange(_ date: Date) -> Bool { start.map { date >= $0 } ?? true }
+        let archived = items.contains(.archivedTabs)
+            ? state.archive.values.filter { $0.profileID == profile && inRange($0.archivedAt) }.map(\.id) : []
+        let clearsHistory = items.contains(.history) && keepsHistory
+        let clearsSites = items.contains(.siteSuggestions) && keepsSiteMemory
+        let effects = try perform(archived.isEmpty ? [] : [.deleteArchived(archived)]) { _ throws(CoreError) in
+            if clearsHistory { try Persistence.deleteHistoryVisits(of: profile, since: start, in: self.database) }
+            if clearsSites { try Persistence.deleteSiteVisits(of: profile, since: start, in: self.database) }
+        }
+        if clearsSites {
+            let kept = (siteVisits[profile] ?? [:]).filter { !inRange($0.value.lastVisit) }
+            siteVisits[profile] = kept.isEmpty ? nil : kept
+        }
+        if clearsHistory { historyRevision += 1 }
+        return effects
     }
 
     // MARK: Arc import
@@ -462,7 +562,7 @@ public final class LoonStore {
     /// Records that the offer to bring over Arc's sidebar was turned down, so it is not shown again.
     public func declineArcOffer() throws(CoreError) {
         guard !isClosed else { throw .closed }
-        try database.run("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", [.text(Self.arcOfferKey), .text("declined")])
+        try Persistence.setMeta(Self.arcOfferKey, to: "declined", in: database)
         answeredArcOffer = true
     }
 
@@ -496,7 +596,7 @@ public final class LoonStore {
                     merged[profile] = known
                 }
             }
-            try self.database.run("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", [.text(Self.arcOfferKey), .text("imported")])
+            try Persistence.setMeta(Self.arcOfferKey, to: "imported", in: self.database)
         }
         for (profile, visits) in merged { self.siteVisits[profile] = visits.isEmpty ? nil : visits }
         answeredArcOffer = true

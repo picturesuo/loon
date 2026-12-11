@@ -188,7 +188,7 @@ final class LaunchOptionsTests: XCTestCase {
 
     func testInteractiveDefaults() throws {
         let options = try LaunchOptions.parse([], defaults: base)
-        XCTAssertEqual(options.dataDirectory.path(), "/Users/someone/Library/Application%20Support/Loom/")
+        XCTAssertEqual(options.dataDirectory.path(), "/Users/someone/Library/Application%20Support/Loon/")
         XCTAssertEqual(options.downloadsDirectory.path(), "/Users/someone/Downloads/")
         XCTAssertNil(options.backgroundCheckReceipt)
     }
@@ -215,6 +215,13 @@ final class LaunchOptionsTests: XCTestCase {
                              "--split only applies to a background check")
     }
 
+    /// Only --search-template gives a search address that overrides every profile's chosen engine.
+    func testOnlyTheFlagGivesASearchTemplate() throws {
+        XCTAssertNil(try LaunchOptions.parse([], defaults: base).searchTemplate, "without it each profile's engine is used")
+        XCTAssertEqual(try LaunchOptions.parse(["--search-template", "https://find.test/?q=%s"], defaults: base).searchTemplate,
+                       "https://find.test/?q=%s")
+    }
+
     func testRejectsUnsafeOrAmbiguousInput() {
         XCTAssertThrowsError(try LaunchOptions.parse(["--background-check", "/tmp/r.json"], defaults: base))
         XCTAssertThrowsError(try LaunchOptions.parse(["file:///etc/hosts"], defaults: base))
@@ -233,7 +240,8 @@ final class LaunchOptionsTests: XCTestCase {
     func testBackgroundCheckFlagsNeedBackgroundCheck() throws {
         let checkOnly: [[String]] = [["--screenshot", "/tmp/s.png"], ["--library-screenshot", "/tmp/l.png"],
                                      ["--discard-profile"], ["--hold"], ["--check-extension", "/tmp/ext"],
-                                     ["--command-bar", "github"], ["--check-proxy", "8899"]]
+                                     ["--command-bar", "github"], ["--check-proxy", "8899"], ["--app-icon", "stargazer"],
+                                     ["--app-icon-date", "2026-12-10"], ["--app-icon-region", "AU"]]
         for flag in checkOnly {
             XCTAssertThrowsError(try LaunchOptions.parse(flag, defaults: base), flag[0]) { error in
                 XCTAssertTrue((error as? LaunchOptions.UsageError)?.description.hasSuffix("only apply to --background-check") == true,

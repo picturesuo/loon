@@ -302,8 +302,7 @@ final class EaselShellTests: ShellTestCase {
         frameView.layoutSubtreeIfNeeded()
         XCTAssertNotEqual(window.content.paneHeader?.isHidden, false, "no bar above the canvas")
         let island = window.pageArea.grid.convert(window.pageArea.grid.bounds, to: nil)
-        let inset = PageAreaController.islandInset
-        XCTAssertEqual(island, frameView.bounds.insetBy(dx: inset, dy: inset), "the easel's island fills the window inside the inset")
+        XCTAssertEqual(island, frameView.bounds, "the easel reaches every edge of the window, as a page does")
         XCTAssertEqual(canvas.view.convert(canvas.view.bounds, to: nil).maxY, island.maxY, accuracy: 0.5, "the canvas starts at the island's top")
 
         window.peek.show()

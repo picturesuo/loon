@@ -586,6 +586,55 @@ final class ArchivedTabsTests: ShellTestCase {
         XCTAssertNil(archive.feedback)
         XCTAssertTrue(archive.feedbackLabel.isHidden)
     }
+
+    // MARK: Deleting
+
+    /// People can delete single archived tabs in the Library: Delete or Forward Delete in the list deletes the
+    /// selected tab and selects the one listed after it, or the one before when it was last, and a row's menu offers
+    /// Delete beside Restore for the row under the pointer. The rest of the archive, and another profile's, stay, and a
+    /// deleted tab stays deleted after a relaunch.
+    func testTheDeleteKeysAndARowsMenuDeleteSingleArchivedTabs() throws {
+        let ids = try seed()
+        let other = try addOtherProfile()
+        window.showLibrary(nil)
+        nsWindow.contentView?.layoutSubtreeIfNeeded()
+        let listed = archive.tabs.map(\.id)
+        XCTAssertEqual(Set(listed), [ids.old, ids.lost, ids.cafe])
+
+        archive.select(row: try XCTUnwrap(archive.row(of: listed[1])), scroll: false)
+        XCTAssertTrue(nsWindow.makeFirstResponder(archive.table))
+        try key("\u{7f}", keyCode: 51)
+        XCTAssertNil(state.archive[listed[1]], "Delete deleted the selected tab")
+        XCTAssertEqual(archive.tabs.map(\.id), [listed[0], listed[2]], "only it left the list")
+        XCTAssertEqual(archive.selectedTab?.id, listed[2], "the tab listed after it is selected for the next Delete")
+        XCTAssertNotNil(state.archive[other.tab], "another profile's archive stays")
+        XCTAssertTrue(shelf.isOpen, "the Library stays open")
+        XCTAssertNil(state.nodes[listed[1]], "nothing was restored")
+
+        try key("\u{F728}", keyCode: 117)
+        XCTAssertNil(state.archive[listed[2]], "Forward Delete deletes the tab selected in its place")
+        XCTAssertEqual(archive.tabs.map(\.id), [listed[0]])
+        XCTAssertEqual(archive.selectedTab?.id, listed[0], "with the last tab gone, the one before it is selected")
+
+        nsWindow.contentView?.layoutSubtreeIfNeeded()
+        let rect = archive.table.rect(ofRow: try XCTUnwrap(archive.row(of: listed[0])))
+        let point = archive.table.convert(NSPoint(x: rect.midX, y: rect.midY), to: nil)
+        let click = try XCTUnwrap(NSEvent.mouseEvent(with: .rightMouseDown, location: point, modifierFlags: [],
+                                                     timestamp: ProcessInfo.processInfo.systemUptime,
+                                                     windowNumber: nsWindow.windowNumber, context: nil, eventNumber: 0,
+                                                     clickCount: 1, pressure: 1))
+        let menu = try XCTUnwrap(archive.table.menu(for: click))
+        XCTAssertEqual(menu.items.map(\.title), ["Restore", "Delete"])
+        XCTAssertEqual(archive.selectedTab?.id, listed[0], "the row under the pointer is selected")
+        menu.performActionForItem(at: try XCTUnwrap(menu.items.firstIndex { $0.title == "Delete" }))
+        XCTAssertNil(state.archive[listed[0]])
+        XCTAssertEqual(titles, [])
+        XCTAssertEqual(archive.emptyText, "No archived tabs")
+
+        try relaunch()
+        for id in [ids.old, ids.lost, ids.cafe] { XCTAssertNil(browser.state.archive[id]) }
+        XCTAssertNotNil(browser.state.archive[other.tab])
+    }
 }
 
 // MARK: - Model

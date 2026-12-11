@@ -7,10 +7,10 @@ import AppKit
 import LoonCore
 import LoonRuntime
 
-/// The command bar of one browser window, also its launcher (⌘T): a search field over a short grouped list.
-/// With nothing typed it lists the tabs most recently active in any space, the other spaces and three
-/// actions; typing lists the top hit, a row that opens the typed text as an address or searches the web for
-/// it, then the matching tabs, kept items and favorites, spaces and commands (`CommandBarSearch`). Return
+/// The command bar of one browser window, also its launcher (⌘T): a search field over at most five rows, as
+/// in Arc. With nothing typed it lists the tabs most recently active in any space; typing lists the top hit, a
+/// row that opens the typed text as an address or searches the web for it, then the best matching tabs, kept
+/// items and favorites, spaces and commands (`CommandBarSearch`). Return
 /// does what clicking the entry in the sidebar (or the command's menu item) does, and every entry is looked
 /// up again at that moment. Return with nothing typed and nothing chosen opens a blank tab with the address
 /// field ready.
@@ -19,14 +19,12 @@ final class CommandBarController: NSObject {
     unowned let browser: BrowserWindowController
     let overlay = CommandBarView()
     private(set) var query = ""
-    /// The list as shown: its groups in order, each under its heading.
-    private(set) var sections: [CommandBarSection] = []
+    /// Every row that can be chosen, in the order listed.
+    private(set) var rows: [CommandBarEntry] = []
     /// The open-or-search row; nil while nothing is typed.
     private(set) var action: CommandBarEntry?
     /// The row of the visited site completed in the field; nil while none is.
     private(set) var site: CommandBarEntry?
-    /// What the launcher lists first with nothing typed.
-    static let emptyOrder = CommandBarSearch.EmptyOrder.recent
     /// Completes a visited site of the window's profile as it is typed.
     let siteCompletion = InlineSiteCompletion()
     /// The entry the selection follows when the results change.
@@ -67,36 +65,8 @@ final class CommandBarController: NSObject {
     /// The bar's view while it is open, for snapshots.
     var shownOverlay: NSView? { isOpen ? overlay : nil }
 
-    /// Every row that can be chosen, in the order listed; headings are not rows.
-    var rows: [CommandBarEntry] { sections.flatMap(\.entries) }
-
     /// The listed items of the profile: the rows without those of the typed text and the visited site.
-    var results: [CommandBarEntry] { rows.filter { $0.kind.group != nil } }
-
-    /// A line of the list as the table shows it: a group's heading, or the row at an index of `rows`.
-    enum Line: Equatable {
-        case heading(String)
-        case row(Int)
-
-        var listLine: CommandBarView.ListLine {
-            if case .heading = self { return .heading }
-            return .row
-        }
-    }
-
-    /// The table's lines: each group's heading, if it has one, then its rows.
-    var lines: [Line] {
-        var lines: [Line] = [], next = 0
-        for section in sections {
-            if let title = section.title { lines.append(.heading(title)) }
-            lines += (next..<(next + section.entries.count)).map(Line.row)
-            next += section.entries.count
-        }
-        return lines
-    }
-
-    /// Where the table shows the row at `index` of `rows`.
-    func tableRow(of index: Int) -> Int? { lines.firstIndex(of: .row(index)) }
+    var results: [CommandBarEntry] { rows.filter(\.kind.isListedItem) }
 
     var selectedIndex: Int? {
         selectedTarget.flatMap { target in rows.firstIndex { $0.target == target } }
@@ -135,9 +105,9 @@ final class CommandBarController: NSObject {
         window.makeFirstResponder(overlay.field)
     }
 
-    /// Places the card for the window as it is now: in the middle of the page area (the window less its
-    /// sidebar), or over the pane with the keyboard while a split shows. `LauncherLayout` decides where from
-    /// the window's measurements; the view only applies it. The window calls this whenever the sidebar, the
+    /// Places the card for the window as it is now: in the middle of the whole window, or inside the empty pane
+    /// a split adds while that pane waits for its page. `LauncherLayout` decides where from the window's
+    /// measurements; the view only applies it. The window calls this whenever the sidebar, the
     /// window or a pane changes size while the bar is open.
     func updatePlacement() {
         guard isOpen else { return }
@@ -159,10 +129,8 @@ final class CommandBarController: NSObject {
             paneFrames = panes.map { frame(of: $0.view) }
             target = browser.shownSplit == nil ? nil : panes.firstIndex { $0.isFocusedPane }
         }
-        let placed = LauncherLayout.placement(
-            contentSize: bounds.size, sidebarWidth: frame(of: browser.pageArea.view).minX,
-            isSidebarCollapsed: browser.sidebarItem.isCollapsed, paneFrames: paneFrames, focusedPane: target,
-            staysOverPane: addingPane != nil)
+        let placed = LauncherLayout.placement(contentSize: bounds.size, paneFrames: paneFrames, focusedPane: target,
+                                              staysOverPane: addingPane != nil)
         placement = placed
         overlay.place(card: placed.frame)
     }
@@ -177,7 +145,7 @@ final class CommandBarController: NSObject {
         overlay.removeFromSuperview()
         overlay.field.stringValue = ""
         query = ""
-        sections = []
+        rows = []
         action = nil
         site = nil
         siteCompletion.reset()
@@ -261,48 +229,56 @@ final class CommandBarController: NSObject {
         query = text
         overlay.setNotice(nil)
         site = siteCompletion.completion.map(CommandBarSearch.siteEntry(for:))
-        (sections, action) = computeSections()
+        (rows, action) = computeRows()
         // Nothing typed chooses nothing, so Return opens a blank tab; typing chooses the first row, the top hit.
-        selectedTarget = Self.isBlank(text) ? nil : rows.first?.target
+        // Adding a pane, nothing typed chooses the first tab, the one shown last, so Return puts it in the split.
+        if Self.isBlank(text) {
+            selectedTarget = addingPane != nil ? rows.first { $0.kind == .tab }?.target : nil
+        } else {
+            selectedTarget = rows.first?.target
+        }
         render()
     }
 
     static func isBlank(_ text: String) -> Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
-    private func computeSections() -> (sections: [CommandBarSection], action: CommandBarEntry?) {
+    private func computeRows() -> (rows: [CommandBarEntry], action: CommandBarEntry?) {
         let action = CommandBarSearch.action(for: query, input: browser.context.addressInput)
         if addingPane != nil {
             let tabs = browser.application.liveTabs.values.compactMap { tab -> CommandBarEntry? in
                 guard browser.canChooseSplitTab(tab.nodeID) else { return nil }
+                let node = browser.state.nodes[tab.nodeID]
                 return CommandBarEntry(target: .node(tab.nodeID), kind: .tab,
-                                       title: browser.state.nodes[tab.nodeID]?.customTitle ?? tab.displayTitle,
-                                       location: browser.space.name, address: SplitPaneHeader.siteName(tab.url), isCurrentSpace: true)
+                                       title: node?.customTitle ?? tab.displayTitle,
+                                       location: browser.space.name, address: SplitPaneHeader.siteName(tab.url), isCurrentSpace: true,
+                                       lastActiveAt: node?.lastActiveAt)
             }.sorted { lhs, rhs in
+                // Most recently shown first, as the ⌘T launcher's Recent tabs, so the tab left last leads.
+                let lhsDate = lhs.lastActiveAt ?? .distantPast, rhsDate = rhs.lastActiveAt ?? .distantPast
+                if lhsDate != rhsDate { return lhsDate > rhsDate }
                 let order = lhs.title.localizedStandardCompare(rhs.title)
                 if order != .orderedSame { return order == .orderedAscending }
                 if case .node(let a) = lhs.target, case .node(let b) = rhs.target { return a.description < b.description }
                 return false
             }
-            // One list with no headings: the completed site, the open tabs
-            // that can join, then the typed text's row.
-            let listed = (site.map { [$0] } ?? []) + CommandBarSearch.filter(tabs, query: query) + (action.map { [$0] } ?? [])
-            return (listed.isEmpty ? [] : [CommandBarSection(title: nil, entries: listed)], action)
+            // The completed site, every open tab that can join, then the typed text's row; past five rows the
+            // list scrolls, since a tab left out could not be chosen for the pane.
+            return ((site.map { [$0] } ?? []) + CommandBarSearch.filter(tabs, query: query) + (action.map { [$0] } ?? []), action)
         }
         let state = browser.state
         if Self.isBlank(query) {
-            return (CommandBarSearch.emptySections(in: state, profile: browser.profileID, currentSpace: browser.spaceID,
-                                                   shown: browser.selectedTab?.nodeID, commands: browser.launcherCommands,
-                                                   order: Self.emptyOrder), action)
+            return (CommandBarSearch.recentTabs(in: state, profile: browser.profileID, currentSpace: browser.spaceID,
+                                                shown: browser.selectedTab?.nodeID), action)
         }
         let all = CommandBarSearch.entries(in: state, profile: browser.profileID, currentSpace: browser.spaceID,
                                            commands: browser.launcherCommands)
         let visited = siteCompletion.completion?.site.site
-        let sections = CommandBarSearch.typedSections(all, query: query, site: site, action: action,
-                                                      shown: browser.selectedTab?.nodeID) { entry in
+        let rows = CommandBarSearch.typedRows(all, query: query, site: site, action: action,
+                                              shown: browser.selectedTab?.nodeID) { entry in
             guard let visited, case .node(let id) = entry.target else { return false }
             return SiteMemory.site(of: state.nodes[id]?.url) == visited
         }
-        return (sections, action)
+        return (rows, action)
     }
 
     /// Recomputes the results after the store or a page title changed, keeping the selection on
@@ -310,11 +286,11 @@ final class CommandBarController: NSObject {
     func reload() {
         guard isOpen else { return }
         revalidateSiteCompletion()
-        let fresh = computeSections()
-        guard fresh.sections != sections || fresh.action != action else { return }
+        let fresh = computeRows()
+        guard fresh.rows != rows || fresh.action != action else { return }
         let index = selectedIndex
         let hadSelection = selectedTarget != nil
-        (sections, action) = fresh
+        (rows, action) = fresh
         if hadSelection, selectedIndex == nil {
             let rows = rows
             selectedTarget = rows.isEmpty ? nil : rows[min(index ?? 0, rows.count - 1)].target
@@ -343,17 +319,16 @@ final class CommandBarController: NSObject {
 
     private func render() {
         overlay.accent = browser.sidebar.accent
+        overlay.setSiteIcon(site == nil ? nil : Theme.monogram(for: completedSite?.homeURL.host(), size: CommandBarCell.iconSize))
         overlay.table.reloadData()
-        overlay.showResults(lines: lines.map(\.listLine), query: query)
+        overlay.showResults(rows: rows.count, query: query)
         syncSelection()
     }
 
     private func syncSelection() {
         let table = overlay.table
-        if let row = selectedIndex.flatMap(tableRow(of:)) {
+        if let row = selectedIndex {
             table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
-            // The first row of a group comes into view with its heading.
-            if row > 0, case .heading = lines[row - 1] { table.scrollRowToVisible(row - 1) }
             table.scrollRowToVisible(row)
         } else {
             table.deselectAll(nil)
@@ -364,7 +339,7 @@ final class CommandBarController: NSObject {
         })
     }
 
-    /// The rows in view show which one is selected: its action and ↩ at the right, and its title medium.
+    /// The rows in view show which one is chosen: filled with the space's accent, its words white.
     private func showSelectedCue() {
         let table = overlay.table
         let selected = table.selectedRow
@@ -375,7 +350,8 @@ final class CommandBarController: NSObject {
 
     /// What Return does on `entry`, as the selected row says it. In Add Pane mode a tab opens in the new pane.
     func actionLabel(for entry: CommandBarEntry) -> String {
-        addingPane != nil && entry.kind == .tab ? "Open" : entry.kind.actionLabel
+        if addingPane != nil { return entry.kind == .tab ? "Open" : entry.kind.actionLabel }
+        return isOpenTab(entry) ? CommandBarEntry.Kind.tab.actionLabel : entry.kind.actionLabel
     }
 
     // MARK: Selection
@@ -392,10 +368,8 @@ final class CommandBarController: NSObject {
     @objc private func rowClicked() {
         // A pointer click names the row; an accessibility press acts on the selected one.
         let row = overlay.table.clickedRow >= 0 ? overlay.table.clickedRow : overlay.table.selectedRow
-        let lines = lines, rows = rows
-        // A click on a heading names no row; the selection is put back where it was.
-        guard lines.indices.contains(row), case .row(let index) = lines[row] else { return syncSelection() }
-        selectedTarget = rows[index].target
+        guard rows.indices.contains(row) else { return syncSelection() }
+        selectedTarget = rows[row].target
         activateSelection()
     }
 
@@ -413,7 +387,7 @@ final class CommandBarController: NSObject {
             return
         }
         guard let work = resolve(entry.target) else {
-            (sections, action) = computeSections()
+            (rows, action) = computeRows()
             if selectedIndex == nil { selectedTarget = rows.first?.target }
             render()
             overlay.setNotice("That item is no longer available.")
@@ -612,12 +586,7 @@ final class CommandBarController: NSObject {
             "open": isOpen, "query": query,
             "results": rows.map { ["kind": $0.kind.label, "title": $0.title, "location": $0.location,
                                    "address": $0.address ?? NSNull()] as [String: Any] },
-            "lines": lines.map { line -> String in
-                switch line {
-                case .heading(let title): "# \(title)"
-                case .row(let index): rows[index].rowTitle
-                }
-            },
+            "lines": rows.map(\.rowTitle),
             "selected": selectedIndex ?? NSNull(),
             "message": overlay.messageText ?? NSNull(),
             "notice": overlay.noticeText ?? NSNull(),
@@ -649,49 +618,48 @@ extension CommandBarController: NSTextFieldDelegate {
 }
 
 extension CommandBarController: NSTableViewDataSource, NSTableViewDelegate {
-    func numberOfRows(in tableView: NSTableView) -> Int { lines.count }
+    func numberOfRows(in tableView: NSTableView) -> Int { rows.count }
 
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
-        let lines = lines
-        guard lines.indices.contains(row) else { return nil }
-        switch lines[row] {
-        case .heading(let title):
-            let cell = (tableView.makeView(withIdentifier: CommandBarHeadingCell.reuseID, owner: nil) as? CommandBarHeadingCell)
-                ?? CommandBarHeadingCell()
-            cell.configure(title, ink: overlay.ink)
-            return cell
-        case .row(let index):
-            let cell = (tableView.makeView(withIdentifier: CommandBarCell.reuseID, owner: nil) as? CommandBarCell) ?? CommandBarCell()
-            let entry = rows[index]
-            let tint: NSColor? = entry.kind.isAction ? browser.sidebar.accent
-                : entry.kind == .folder || entry.kind == .easel || entry.kind == .command ? overlay.ink.secondary : nil
-            cell.configure(entry, title: shortName(of: entry) ?? entry.rowTitle, cue: actionLabel(for: entry), icon: icon(for: entry),
-                           tint: tint, ink: overlay.ink, selected: index == selectedIndex)
-            return cell
-        }
+        guard rows.indices.contains(row) else { return nil }
+        let cell = (tableView.makeView(withIdentifier: CommandBarCell.reuseID, owner: nil) as? CommandBarCell) ?? CommandBarCell()
+        let entry = rows[row]
+        let tint: NSColor? = entry.kind.isAction ? browser.sidebar.accent
+            : entry.kind == .folder || entry.kind == .easel || entry.kind == .command ? overlay.ink.secondary : nil
+        let isOpenTab = isOpenTab(entry)
+        cell.configure(entry, title: shortName(of: entry) ?? entry.rowTitle, domain: isOpenTab ? nil : domain(of: entry),
+                       cue: actionLabel(for: entry), isOpenTab: isOpenTab, icon: icon(for: entry), tint: tint,
+                       ink: overlay.ink, accent: chosenFill, selected: row == selectedIndex)
+        return cell
     }
 
     func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
-        let rowView = TabRowView()
-        rowView.accent = browser.sidebar.accent
-        // The card is drawn on the window background, which the overlay's ink is worked out over; the window's
-        // contrast decision is the sidebar's.
-        var ink = overlay.ink
-        ink.increaseContrast = browser.sidebar.chrome.increaseContrast
-        rowView.chrome = ink
+        let rowView = CommandBarRowView()
+        rowView.accent = chosenFill
         return rowView
     }
 
-    func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
-        let lines = lines
-        return lines.indices.contains(row) ? lines[row].listLine.height : CommandBarView.rowHeight
+    /// The chosen row's fill: the space's accent, deepened only as far as its white words need.
+    private var chosenFill: NSColor { SidebarChrome.readableUnderWhite(browser.sidebar.accent) }
+
+    /// Whether `entry` is a tab open in this window's profile, which Return switches to: a space's temporary tab,
+    /// or a kept tab, favorite or web app that has a page.
+    private func isOpenTab(_ entry: CommandBarEntry) -> Bool {
+        guard case .node(let id) = entry.target else { return false }
+        switch entry.kind {
+        case .tab: return true
+        case .keptTab, .favorite, .webApp: return browser.application.liveTabs[id] != nil
+        default: return false
+        }
     }
 
-    /// A heading is never selected, by a click or by the keyboard.
-    func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool {
-        let lines = lines
-        guard lines.indices.contains(row), case .row = lines[row] else { return false }
-        return true
+    /// The site a page row that is not open would open, shown after its title as Arc shows a site's domain.
+    /// It is read from the page's URL, not the shown address text, so a page with no host (a file, a data
+    /// page) shows none.
+    private func domain(of entry: CommandBarEntry) -> String? {
+        guard case .node(let id) = entry.target, let node = browser.state.nodes[id],
+              let host = (node.homeURL ?? node.url)?.host(), !host.isEmpty else { return nil }
+        return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
     }
 
     func tableViewSelectionDidChange(_ notification: Notification) { showSelectedCue() }

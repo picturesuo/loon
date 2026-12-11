@@ -31,6 +31,8 @@ final class StandInWebLinkHandlers: WebLinkHandlers {
     }
 
     func handler(forScheme scheme: String) -> String? { handlers[scheme] }
+    /// The stand-in keeps the choice and the app it opens as one: an app chosen is always installed.
+    func chosenHandler(forScheme scheme: String) -> String? { handlers[scheme] }
 
     func makeHandler(_ app: URL, forScheme scheme: String) async throws {
         requests.append(scheme)
@@ -58,13 +60,14 @@ final class DefaultBrowserTests: ShellTestCase {
     var handlers: StandInWebLinkHandlers!
     var loonIdentifier: String!
 
-    /// Gives the browser Loon's own Info.plist and the stand-in, with Arc opening every web link.
-    func useStandIn(info: [String: Any]? = nil) throws {
+    /// Gives the browser Loon's own Info.plist and the stand-in, with `chosen` (Arc unless given) opening every web
+    /// link, and keeps the app's preferences in `preferences`.
+    func useStandIn(info: [String: Any]? = nil, chosen: String = arc, preferences: UserDefaults = .standard) throws {
         let info = try info ?? Self.packagedInfo()
         loonIdentifier = try XCTUnwrap(info["CFBundleIdentifier"] as? String)
-        handlers = StandInWebLinkHandlers(handlers: ["http": Self.arc, "https": Self.arc], loon: loonIdentifier)
+        handlers = StandInWebLinkHandlers(handlers: ["http": chosen, "https": chosen], loon: loonIdentifier)
         browser.defaultBrowser = DefaultBrowser(app: dataDirectory.appending(path: "Loon.app"), identifier: loonIdentifier,
-                                                info: info, handlers: handlers)
+                                                info: info, handlers: handlers, preferences: preferences)
     }
 
     func menuItem() throws -> (NSMenuItem, AppDelegate) {
@@ -161,6 +164,33 @@ final class DefaultBrowserTests: ShellTestCase {
         try useStandIn()
         browser.startDefaultBrowserOffer()
         XCTAssertTrue(window.sidebar.defaultBrowserButton.isHiddenOrHasHiddenAncestor)
+    }
+
+    /// Plan for renaming Crescent to Loon, part 1: "If macOS's default browser still names the old identifier, offer
+    /// once to make Loon the default again." The offer returns once in a library that answered it, and an answer
+    /// to that ends it.
+    func testAMacStillChoosingTheEarlierIdentifierIsOfferedOnceMore() throws {
+        let suite = "loon-default-browser-\(UUID().uuidString)"
+        let preferences = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { preferences.removePersistentDomain(forName: suite) }
+        let earlier = "io.github.picturesuo.crs"
+        try useStandIn(preferences: preferences)
+        browser.startDefaultBrowserOffer()
+        window.sidebar.dismissDefaultBrowser.performClick(nil)
+        XCTAssertTrue(browser.store.defaultBrowserOfferEnded)
+        XCTAssertFalse(preferences.bool(forKey: DefaultBrowser.renameOfferEndedKey), "Arc's choice is no reason to ask again")
+
+        try relaunch()
+        try useStandIn(chosen: earlier, preferences: preferences)
+        browser.startDefaultBrowserOffer()
+        XCTAssertFalse(window.sidebar.defaultBrowserButton.isHiddenOrHasHiddenAncestor, "offered again for the earlier identifier")
+
+        window.sidebar.dismissDefaultBrowser.performClick(nil)
+        try relaunch()
+        try useStandIn(chosen: earlier, preferences: preferences)
+        browser.startDefaultBrowserOffer()
+        XCTAssertTrue(window.sidebar.defaultBrowserButton.isHiddenOrHasHiddenAncestor, "offered once more, not every launch")
+        XCTAssertTrue(handlers.requests.isEmpty)
     }
 
     func testNothingIsOfferedWhenLoonIsTheDefaultOrCannotBeChosen() throws {

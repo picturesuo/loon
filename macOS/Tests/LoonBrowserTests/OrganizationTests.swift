@@ -117,7 +117,7 @@ final class OrganizationTests: ShellTestCase {
         XCTAssertEqual(state.nodes[folder.id]?.isExpanded, false)
         XCTAssertEqual(rowTitles(), ["Research"])
         window.sidebar.outlineView.expandItem(window.sidebar.item(.node(folder.id)))
-        XCTAssertEqual(state.nodes[folder.id]?.isExpanded, true, "the disclosure triangle writes through the core")
+        XCTAssertEqual(state.nodes[folder.id]?.isExpanded, true, "opening it in the outline writes through the core")
         try performContextMenu("Ungroup", for: papers.id)
         XCTAssertEqual(rowTitles(), ["Research", "  Form"])
         try await assertSamePage(tab, token: token, webView: webView)

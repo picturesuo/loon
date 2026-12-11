@@ -1021,7 +1021,8 @@ final class ScreenGalleryTests: ShellTestCase {
         try await expect("the tucked cards to settle") {
             self.root.layoutSubtreeIfNeeded()
             let grid = self.window.pageArea.grid
-            return abs(grid.convert(grid.bounds, to: self.root).minX - PageAreaController.islandInset) < 1
+            // A split keeps Arc's 10 pt margins with the sidebar hidden.
+            return abs(grid.convert(grid.bounds, to: self.root).minX - 10) < 1
         }
         try await windowPair(workspace, "studio-four-panes-tucked", view: "BrowserWindowController") { root.bounds }
         try split([notes, chat]); window.select(notes)
@@ -1116,7 +1117,7 @@ final class ScreenGalleryTests: ShellTestCase {
         }
         window.commandBar?.close(restoringFocus: false)
 
-        // The grouped list at its fullest: tabs last active at different moments in three spaces, a closed tab
+        // The list at its fullest: tabs last active at different moments in three spaces, a closed tab
         // to reopen, and a visited site with a tab open on it.
         let work = SpaceID(), studio = SpaceID(), tides = NodeID(), closed = NodeID()
         try browser.tryPerform([.createSpace(id: work, profileID: window.profileID, name: "Work"),
@@ -1143,24 +1144,21 @@ final class ScreenGalleryTests: ShellTestCase {
             }
             await attempt(sheet, "empty-three-spaces-\(size)") {
                 bar.setQuery("")
-                guard bar.lines.contains(.heading("Recent tabs")), bar.lines.contains(.heading("Spaces")),
-                      bar.rows.contains(where: { $0.target == .command(.reopenClosedTab) }) else {
-                    throw Unavailable("the empty list lacks a group: \(bar.lines)")
+                guard bar.rows.count >= 3, bar.rows.allSatisfy(\.isRecent) else {
+                    throw Unavailable("the empty list is not the recent tabs: \(bar.rows.map(\.rowTitle))")
                 }
                 try await windowPair(sheet, "empty-three-spaces-\(size)", view: view) { self.root.bounds }
             }
-            await attempt(sheet, "empty-space-chosen-\(size)") {
+            await attempt(sheet, "empty-second-chosen-\(size)") {
                 bar.setQuery("")
-                let space = try need(bar.rows.firstIndex { $0.kind == .space }, "no space is listed")
-                bar.moveSelection(by: space + 1)
-                try await windowPair(sheet, "empty-space-chosen-\(size)", view: view) { self.root.bounds }
+                bar.moveSelection(by: 2)
+                guard bar.selectedIndex == 1 else { throw Unavailable("the second recent tab is not chosen") }
+                try await windowPair(sheet, "empty-second-chosen-\(size)", view: view) { self.root.bounds }
             }
-            await attempt(sheet, "typed-groups-\(size)") {
+            await attempt(sheet, "typed-five-\(size)") {
                 bar.setQuery("st")
-                guard bar.lines.filter({ if case .heading = $0 { true } else { false } }).count >= 3 else {
-                    throw Unavailable("“st” lists fewer than three groups: \(bar.lines)")
-                }
-                try await windowPair(sheet, "typed-groups-\(size)", view: view) { self.root.bounds }
+                guard bar.rows.count == 5 else { throw Unavailable("“st” lists \(bar.rows.count) rows, not five") }
+                try await windowPair(sheet, "typed-five-\(size)", view: view) { self.root.bounds }
             }
             await attempt(sheet, "typed-site-tab-top-\(size)") {
                 bar.setQuery("")
@@ -1172,19 +1170,18 @@ final class ScreenGalleryTests: ShellTestCase {
             }
         }
         window.commandBar?.close(restoringFocus: false)
-        // The message line shows when there is nothing to list: a profile with no items.
+        // With nothing to list and nothing typed the card is its field alone: a profile with no items.
         _ = window.createProfile()
         for (width, height) in [(1280.0, 820.0), (760, 460)] {
-            let state = "message-empty-profile-\(Int(width))"
+            let state = "field-alone-empty-profile-\(Int(width))"
             await attempt(sheet, state) {
                 setWindow(width, height)
                 if window.commandBar?.isOpen != true { window.showCommandBar(nil) }
                 let bar = try need(window.commandBar, "no launcher")
                 bar.setQuery("")
-                guard let message = bar.overlay.messageText else {
-                    throw Unavailable("not reachable: with nothing typed the launcher always lists its \(bar.rows.count) actions, so its message line never shows")
+                guard bar.rows.isEmpty, bar.overlay.messageText == nil else {
+                    throw Unavailable("the new profile lists \(bar.rows.count) rows")
                 }
-                _ = message
                 try await windowPair(sheet, state, view: view) { self.root.bounds }
             }
         }
@@ -1621,9 +1618,10 @@ final class ScreenGalleryTests: ShellTestCase {
     func test16LibraryError() async throws {
         let directory = try galleryDirectory()
         let sheet = GallerySheet(id: "16-library-error")
-        let message = BrowserApplication.describe(CoreError.database(code: 11, message: "database disk image is malformed"), context: .open)
-        let view = LibraryErrorView(message: message, location: "~/Library/Application Support/Loom")
-        let host = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 520, height: 300), styleMask: [.titled, .closable],
+        let problem = LibraryOpenProblem(CoreError.database(code: 11, message: "database disk image is malformed"))
+        let view = LibraryErrorView(message: problem.message(backup: nil, runningCopy: false),
+                                    location: "~/Library/Application Support/Loon", actions: problem.actions(backup: nil, runningCopy: false))
+        let host = NSWindow(contentRect: NSRect(origin: .zero, size: view.fittingSize), styleMask: [.titled, .closable],
                             backing: .buffered, defer: false)
         host.isReleasedWhenClosed = false
         host.contentView = view
@@ -1668,6 +1666,13 @@ final class ScreenGalleryTests: ShellTestCase {
             ("arc-offer", .info, false, ArcImportController.offerText, ["Bring Over", "Not Now"]),
             ("arc-summary", .info, false, "Brought over 1 profile, 3 spaces, 2 favorites, 4 tabs and 1 folder, and 1 archived tab from Arc. "
                 + "Skipped 1 easel. Save easels in Arc with Library > Easels > Export All Easels.", ["Undo"]),
+            ("arc-summary-sign-ins", .info, false, "Brought over 1 profile, 3 spaces, 2 favorites, 4 tabs and 1 folder, and 1 archived tab "
+                + "from Arc. " + (ArcImportController.signInSummary(.imported(
+                    added: ["github.com": 9, "notion.so": 7, "figma.com": 5, "linear.app": 1, "slack.com": 1, "zoom.us": 1,
+                            "dropbox.com": 1, "stripe.com": 1, "vercel.com": 1, "x.com": 1, "reddit.com": 1, "apple.com": 1],
+                    alreadyInLoon: 0, leftOut: 0, leftInArc: 6)) ?? ""), ["Undo"]),
+            ("arc-summary-sign-ins-denied", .info, false, "Brought over 1 profile, 3 spaces, 2 favorites, 4 tabs and 1 folder, and 1 archived "
+                + "tab from Arc. Sign-ins stayed in Arc, because macOS didn’t give Loon Arc’s key.", ["Undo"]),
         ]
         for width in [260.0, 180] {
             for (name, style, isHint, text, actions) in notices {

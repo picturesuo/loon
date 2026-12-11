@@ -12,7 +12,12 @@ import LoonCore
 /// positional, so reordering a split moves the pages between them, and the same live web views move.
 @MainActor
 final class PageAreaController: NSViewController {
-    static let islandInset: CGFloat = 8
+    /// Arc's page insets, measured from its screenshots at 2 pixels a point: the page card sits this far from the
+    /// window's top, right and bottom edges while the sidebar shows, and a split keeps this margin on every side and
+    /// between its panes.
+    static let islandInset: CGFloat = 10
+    /// The page card's distance from the sidebar while the sidebar shows.
+    static let sidebarGap: CGFloat = 8
     static let islandRadius: CGFloat = 13
     /// The narrowest a pane may get with two to a row (two side by side, or each column of four).
     static let minimumPaneWidth: CGFloat = 320
@@ -24,10 +29,18 @@ final class PageAreaController: NSViewController {
     let sizeNotice = NoticeView(overPage: true)
     private var settings: SpaceSettings?
     private(set) var isFullScreen = false
-    /// The pages sit the island inset in from every side, the sidebar shown or hidden: a hidden sidebar leaves
-    /// nothing above the page, and its window buttons show only on its peek (`SidebarPeek`).
-    var horizontalInset: CGFloat { 2 * Self.islandInset }
-    var verticalInset: CGFloat { 2 * Self.islandInset }
+    /// With the sidebar hidden a page shown alone reaches every edge of the window, as in Arc, and the window's own
+    /// corners round it; a split keeps its margins. The window buttons show only on the peek (`SidebarPeek`).
+    private(set) var isSidebarHidden = false
+    /// The page card's distances from the page area's edges.
+    var insets: NSEdgeInsets {
+        if isSidebarHidden && !isSplit { return NSEdgeInsetsZero }
+        let inset = Self.islandInset
+        return NSEdgeInsets(top: inset, left: isSidebarHidden ? inset : Self.sidebarGap, bottom: inset, right: inset)
+    }
+    var horizontalInset: CGFloat { insets.left + insets.right }
+    var verticalInset: CGFloat { insets.top + insets.bottom }
+    private var gridPins: (top: NSLayoutConstraint, leading: NSLayoutConstraint, bottom: NSLayoutConstraint, trailing: NSLayoutConstraint)?
     /// The first pane, and the only one while no split is shown.
     let leading: ContentViewController
     /// The other panes, made the first time a split needs them and kept for the next one.
@@ -88,7 +101,10 @@ final class PageAreaController: NSViewController {
             self.shownLayout = SplitView(members: layout.members, widths: widths, topShare: top)
             self.onUserResize?(widths, top)
         }
-        grid.onLayout = { [weak self] in self?.onPaneLayout?() }
+        grid.onLayout = { [weak self] in
+            self?.updateFocusGlow()
+            self?.onPaneLayout?()
+        }
         grid.dropTarget = self
         grid.registerForDraggedTypes([.loonNode, .URL])
         root.addSubview(grid)
@@ -100,12 +116,13 @@ final class PageAreaController: NSViewController {
             sizeNotice.widthAnchor.constraint(equalToConstant: 320).withPriority(.defaultHigh),
             sizeNotice.widthAnchor.constraint(lessThanOrEqualTo: grid.widthAnchor, constant: -16),
         ])
-        NSLayoutConstraint.activate([
-            grid.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: Self.islandInset),
-            grid.topAnchor.constraint(equalTo: root.topAnchor, constant: Self.islandInset),
-            grid.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -Self.islandInset),
-            grid.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -Self.islandInset),
-        ])
+        let pins = (top: grid.topAnchor.constraint(equalTo: root.topAnchor),
+                    leading: grid.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+                    bottom: root.bottomAnchor.constraint(equalTo: grid.bottomAnchor),
+                    trailing: root.trailingAnchor.constraint(equalTo: grid.trailingAnchor))
+        NSLayoutConstraint.activate([pins.top, pins.leading, pins.bottom, pins.trailing])
+        gridPins = pins
+        grid.addSubview(focusGlow, positioned: .below, relativeTo: nil)
         addChild(leading)
         let page = leading.view
         page.translatesAutoresizingMaskIntoConstraints = false
@@ -131,17 +148,50 @@ final class PageAreaController: NSViewController {
         isFullScreen = fullScreen
     }
 
+    func setSidebarHidden(_ hidden: Bool) {
+        guard isSidebarHidden != hidden else { return }
+        isSidebarHidden = hidden
+        updateIslandAppearance()
+    }
+
     private func updateIslandAppearance() {
         guard isViewLoaded else { return }
-        let radius = Self.islandRadius
-        grid.layer?.cornerRadius = radius
-        grid.layer?.masksToBounds = true
+        let insets = self.insets
+        if let gridPins {
+            if gridPins.top.constant != insets.top { gridPins.top.constant = insets.top }
+            if gridPins.leading.constant != insets.left { gridPins.leading.constant = insets.left }
+            if gridPins.bottom.constant != insets.bottom { gridPins.bottom.constant = insets.bottom }
+            if gridPins.trailing.constant != insets.right { gridPins.trailing.constant = insets.right }
+        }
+        let edgeToEdge = insets.top == 0
+        grid.layer?.cornerRadius = edgeToEdge ? 0 : Self.islandRadius
+        // Each pane of a split clips its own corners, and the focused pane's glow reaches past its edges.
+        grid.layer?.masksToBounds = !isSplit
         view.effectiveAppearance.performAsCurrentDrawingAppearance {
             grid.layer?.backgroundColor = isSplit ? nil : NSColor.windowBackgroundColor.cgColor
         }
         if let settings {
             (view as? TintedView)?.tint = SidebarChrome.gutter(tint: settings.tint, appearance: view.effectiveAppearance)
+            focusGlow.color = NSColor(settings.accent)
         }
+        updateFocusGlow()
+    }
+
+    /// The soft accent glow around the pane that has the keyboard, drawn under the panes so only what reaches past
+    /// the pane's edges shows.
+    let focusGlow = FocusGlowView()
+
+    func updateFocusGlow() {
+        guard isViewLoaded else { return }
+        guard isSplit, let pane = panes.first(where: { $0.isFocusedPane && $0.view.superview === grid }) else {
+            focusGlow.isHidden = true
+            return
+        }
+        // Panes join the grid at its back, so the glow goes back under them.
+        if grid.subviews.first !== focusGlow { grid.addSubview(focusGlow, positioned: .below, relativeTo: nil) }
+        let frame = pane.view.frame.insetBy(dx: -FocusGlowView.reach, dy: -FocusGlowView.reach)
+        if focusGlow.frame != frame { focusGlow.frame = frame }
+        focusGlow.isHidden = false
     }
 
     /// Shows a split's pages in its layout and shares. The first pane stays in the window throughout (its
@@ -210,6 +260,16 @@ final class PageAreaController: NSViewController {
         }
         if point.x >= frame.maxX - third {
             return DropPlace(index: index + 1, frame: NSRect(x: frame.maxX - third, y: frame.minY, width: third, height: frame.height))
+        }
+        return nil
+    }
+
+    /// The page area `page` is shown in, which takes drags of sidebar pages and links at its drop places.
+    static func splitDropTarget(of page: NSView) -> PageAreaController? {
+        var view = page.superview
+        while let current = view {
+            if let grid = current as? PaneGridView { return grid.dropTarget }
+            view = current.superview
         }
         return nil
     }
@@ -305,6 +365,7 @@ private final class IslandBackdropView: TintedView {
 /// it, and VoiceOver reads and adjusts each one as a splitter.
 @MainActor
 final class PaneGridView: NSView {
+    /// Arc's gap between split panes, the same as the split's margins.
     static let dividerWidth = PageAreaController.islandInset
     private(set) var panes: [NSView] = []
     private(set) var layoutShape: SplitView?
@@ -313,8 +374,8 @@ final class PaneGridView: NSView {
     var onUserResize: ((_ widths: [Double], _ topShare: Double) -> Void)?
     /// Called after each layout of the grid, whose panes may have moved.
     var onLayout: (() -> Void)?
-    /// Takes drags of sidebar pages and links over the grid (a pane's header, a divider); a page's own web view
-    /// hands them on too (`PageWebView`).
+    /// Takes drags of sidebar pages and links over the grid (a pane's header, a divider); a page's own view hands
+    /// them on too (`PageWebView`, `ChromiumPageView`).
     weak var dropTarget: PageAreaController?
 
     override var isFlipped: Bool { true }
@@ -601,7 +662,7 @@ struct SplitPosition: Equatable {
 final class FocusRingView: NSView {
     var color: NSColor = .controlAccentColor { didSet { needsDisplay = true } }
     let cornerRadius = PageAreaController.islandRadius
-    static let width: CGFloat = 1.5
+    static let width: CGFloat = 2
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
@@ -613,6 +674,46 @@ final class FocusRingView: NSView {
                                  ink: chrome.secondary.withAlphaComponent(1)).setStroke()
         path.lineWidth = Self.width
         path.stroke()
+    }
+}
+
+/// Arc's soft accent glow around the pane with the keyboard. It is drawn rather than a layer shadow so offscreen
+/// pictures of the window (`WindowSnapshot`) show it too.
+@MainActor
+final class FocusGlowView: NSView {
+    /// How far past the pane the glow is laid out: room for its 6 pt blur to fade out.
+    static let reach: CGFloat = 12
+    static let blur: CGFloat = 6
+    var color: NSColor = .controlAccentColor { didSet { needsDisplay = true } }
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        isHidden = true
+        setAccessibilityElement(false)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let card = bounds.insetBy(dx: Self.reach, dy: Self.reach)
+        let radius = PageAreaController.islandRadius
+        let shadow = NSShadow()
+        shadow.shadowBlurRadius = Self.blur
+        shadow.shadowOffset = .zero
+        shadow.shadowColor = color.withAlphaComponent(0.7)
+        let outline = NSBezierPath(roundedRect: card, xRadius: radius, yRadius: radius)
+        // Only the glow past the card is drawn: a pane that is not opaque (one waiting for its page) shows no fill.
+        let outside = NSBezierPath(rect: bounds)
+        outside.append(outline)
+        outside.windingRule = .evenOdd
+        NSGraphicsContext.saveGraphicsState()
+        outside.addClip()
+        shadow.set()
+        color.setFill()
+        outline.fill()
+        NSGraphicsContext.restoreGraphicsState()
     }
 }
 
@@ -634,7 +735,7 @@ final class SplitDropPlaceView: NSView {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
     override func draw(_ dirtyRect: NSRect) {
-        let inset = PageAreaController.islandInset / 2
+        let inset: CGFloat = 4
         let shape = NSBezierPath(roundedRect: bounds.insetBy(dx: inset, dy: inset),
                                  xRadius: PageAreaController.islandRadius - inset, yRadius: PageAreaController.islandRadius - inset)
         accent.withAlphaComponent(0.22).setFill()

@@ -182,10 +182,10 @@ final class ArcExtensionsImportTests: ShellTestCase {
 
     // MARK: Importing again
 
-    /// Chromium profiles run no extensions yet (their settings list it as a gap), so importing Arc into a Chromium
-    /// profile's window offers only what goes into WebKit profiles and says how many stay in Arc, rather than listing
-    /// extensions Bring Over would then refuse.
-    func testArcsExtensionsForAChromiumProfileStayInArcAndTheSummarySaysSo() async throws {
+    /// Importing Arc into a Chromium profile's window brings Arc's extensions into that profile as Arc ran them, with
+    /// Chromium's reading of what they ask for (the Chromium extensions brief: copied as is, not converted). Chromium
+    /// runs Manifest V3 only, so the Manifest V2 one is shown and left unticked.
+    func testArcsExtensionsForAChromiumProfileComeOverAsTheyAreTurnedOff() async throws {
         try writeArcFolder()
         let chromium = try XCTUnwrap(window.createProfile(engine: .chromium))
         profileIDs.insert(chromium.rawValue)
@@ -194,14 +194,39 @@ final class ArcExtensionsImportTests: ShellTestCase {
         let work = try workProfile()
         XCTAssertEqual(browser.state.profiles[work]?.engine, .webkit)
         let text = try XCTUnwrap(window.sidebar.noticeView.text)
-        XCTAssertTrue(text.hasSuffix(" 1 extension found. 3 of Arc’s extensions stay in Arc: Chromium profiles don’t run extensions yet."), text)
+        XCTAssertTrue(text.hasSuffix(" 4 extensions found."), text)
 
         let review = try await review()
-        XCTAssertEqual(review.rows.map { ArcExtensionsReviewController.title($0) }, ["App Bridge  0.3"])
-        XCTAssertEqual(review.rows.map(\.offer.profileID), [work])
+        XCTAssertEqual(review.rows.map { ArcExtensionsReviewController.title($0) },
+                       ["Notepad  2.0", "Quiet Pages  1.10.0", "Vault Keeper  4.2.0", "App Bridge  0.3"])
+        XCTAssertEqual(review.rows.map(\.offer.profileID), [chromium, chromium, chromium, work])
+        XCTAssertEqual(review.rows.map(\.ticked), [true, false, true, true])
+        XCTAssertEqual(ArcExtensionsReviewController.details(review.rows[1]).first,
+                       "Can’t bring this over: Chromium no longer runs Manifest V2 extensions.")
+        let vault = ArcExtensionsReviewController.details(review.rows[2])
+        XCTAssertFalse(vault.contains { $0.hasPrefix("Won’t work in Loon:") }, "Chromium runs offscreen documents: \(vault)")
+        try saveViewScreenshot("arc-extensions-review-chromium", view: try XCTUnwrap(review.window?.contentView))
+
         let outcome = await review.bringOver()
         XCTAssertEqual(outcome.failed, [:])
-        XCTAssertEqual(outcome.installed.count, 1)
+        XCTAssertEqual(outcome.installed.count, 3)
+        let store = try XCTUnwrap(browser.context(for: chromium)?.profile.extensionStore)
+        XCTAssertTrue(store is ChromiumExtensionHost)
+        XCTAssertEqual(store.installedExtensions.map(\.displayName).sorted(), ["Notepad", "Vault Keeper"])
+        for item in store.installedExtensions {
+            XCTAssertFalse(item.isEnabled, item.displayName)
+            XCTAssertFalse(item.isLoaded, item.displayName)
+            let report = try await store.capabilityReport(for: item.id)
+            for permission in report.permissions { XCTAssertEqual(permission.status, .notDecided, permission.name) }
+            for access in report.hostAccess { XCTAssertEqual(access.status, .notDecided, access.pattern) }
+        }
+        let vaultCopy = try XCTUnwrap(store.installedExtensions.first { $0.displayName == "Vault Keeper" })
+        let package = try XCTUnwrap((store as? ChromiumExtensionHost)?.packageFolder(vaultCopy.id))
+        let arcPackage = arc.appending(path: folder("Default", Self.password, "4.2.0_0"))
+        for file in ["manifest.json", "worker.js"] {
+            XCTAssertEqual(try Data(contentsOf: package.appending(path: file)), try Data(contentsOf: arcPackage.appending(path: file)),
+                           "\(file) is copied as it is")
+        }
     }
 
     func testARepeatSkipsWhatCameOverAndOffersANewerVersionAsAnUpdateInPlace() async throws {

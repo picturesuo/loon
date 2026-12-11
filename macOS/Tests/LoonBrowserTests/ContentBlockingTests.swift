@@ -4,6 +4,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 import AppKit
+import CryptoKit
 import LoonCore
 import WebKit
 import XCTest
@@ -38,15 +39,27 @@ final class ContentBlockingTests: ShellTestCase {
         }
     }
 
+    var rulesFolder: URL!
     var rulesFile: URL!
     /// A second site: the same pages on another port.
     var otherServer: FixtureServer!
 
     override var contentRules: URL? { rulesFile }
 
+    /// Writes `json` into `folder` as `scripts/build-macos.sh` ships a list: compressed with LZMA (xz) and named by the
+    /// first 24 hex digits of its SHA-256.
+    static func writeRules(_ json: String, in folder: URL) throws -> URL {
+        let data = Data(json.utf8)
+        let digest = SHA256.hash(data: data).prefix(12).map { String(format: "%02x", $0) }.joined()
+        let file = folder.appending(path: "\(digest).json.xz")
+        try (data as NSData).compressed(using: .lzma).write(to: file)
+        return file
+    }
+
     override func setUp() async throws {
-        rulesFile = FileManager.default.temporaryDirectory.appending(path: "loon-rules-\(UUID().uuidString).json")
-        try Data(Self.rule.utf8).write(to: rulesFile)
+        rulesFolder = FileManager.default.temporaryDirectory.appending(path: "loon-rules-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: rulesFolder, withIntermediateDirectories: true)
+        rulesFile = try Self.writeRules(Self.rule, in: rulesFolder)
         try await super.setUp()
         server.stop()
         server = try FixtureServer(routes: Self.routes)
@@ -56,7 +69,7 @@ final class ContentBlockingTests: ShellTestCase {
     override func tearDown() async throws {
         otherServer?.stop()
         try await super.tearDown()
-        try? FileManager.default.removeItem(at: rulesFile)
+        try? FileManager.default.removeItem(at: rulesFolder)
     }
 
     struct Loaded: Equatable {
@@ -271,7 +284,7 @@ final class ContentBlockingTests: ShellTestCase {
     func testAPageOpenedWhileTheListCompilesLoadsAndTheMenuSaysSo() async throws {
         browser.shutDown()
         // Other rules than the ones the first launch compiled, so this launch compiles them.
-        try Data((Self.rule + " ").utf8).write(to: rulesFile)
+        rulesFile = try Self.writeRules(Self.rule + " ", in: rulesFolder)
         try openBrowser()
         @MainActor final class Gate { var open: CheckedContinuation<Void, Never>?; var reached = false }
         let gate = Gate()
@@ -300,13 +313,19 @@ final class ContentBlockingTests: ShellTestCase {
         XCTAssertEqual(later.adRequests, 2)
     }
 
-    /// The list compiles once: a relaunch finds it compiled.
-    func testAListCompiledOnceIsFoundAtTheNextLaunch() async throws {
+    /// The list compiles once: a relaunch finds it compiled by the name the build gave the file, and blocks with it
+    /// without reading the file, which the approved plan's smaller-app part leaves to WebKit's compiles alone.
+    func testAListCompiledOnceIsFoundAtTheNextLaunchWithoutReadingTheFile() async throws {
         await browser.contentBlocking.prepare().value
         XCTAssertNotNil(browser.contentBlocking.compileDuration)
+        // Bytes that do not decompress, under the same name: a launch that read them would fail to prepare the list.
+        try Data("not xz".utf8).write(to: rulesFile)
         try relaunch()
         await browser.contentBlocking.prepare().value
         XCTAssertEqual(browser.contentBlocking.status, .ready)
         XCTAssertNil(browser.contentBlocking.compileDuration, "found compiled, not compiled again")
+        let tab = try await openAdPage()
+        let blocked = try await loaded(tab, from: server)
+        XCTAssertEqual(blocked, Loaded(scriptRan: false, imageShown: false, adRequests: 0))
     }
 }

@@ -29,6 +29,7 @@ public final class BrowserWindowController: NSWindowController {
             // A Peek belongs to the page shown under it.
             if selectedNodeID != oldValue { linkPeek?.selectionDidChange() }
             application.screenDidChange()
+            application.windowsDidChange()
         }
     }
     /// The node this window last showed in each space it showed.
@@ -82,8 +83,12 @@ public final class BrowserWindowController: NSWindowController {
     var customization: SpaceCustomizationController?
     /// The open sidebar look editor, if any.
     var sidebarLook: SidebarLookController?
+    /// The site panel the address field's site button opened, while it is open (or, in hidden runs, until another opens).
+    var sitePanel: SitePanelController?
     /// The open "New Web App" sheet, if any.
     var webAppSheet: WebAppSheetController?
+    /// History > Clear Browsing Data…'s sheet, from when it opens until its clearing finishes.
+    var clearBrowsingDataPrompt: ClearBrowsingDataPrompt?
     /// The canvas that shows the selected easel, kept while this window shows easels.
     var easel: EaselViewController?
     /// The window's command bar, created when first opened.
@@ -96,11 +101,13 @@ public final class BrowserWindowController: NSWindowController {
     var unseenDownloads: Set<UUID> = []
     /// How many times the window redrew from the store, for tests and benchmarks.
     private(set) var syncCount = 0
-    /// Follows the sidebar hiding and showing (menu, ⌃⌘S, ⌘L): the hidden sidebar's edge listens for the pointer,
+    /// Follows the sidebar hiding and showing (menu, ⌘S, ⌘L): the hidden sidebar's edge listens for the pointer,
     /// the window buttons hide with it, and docking puts a peek away.
     private var sidebarCollapse: NSKeyValueObservation?
     /// The hidden sidebar's peek over the page.
     private(set) lazy var peek = SidebarPeek(browser: self)
+    /// ⌃⇥'s switch to a recent tab, and the pictures of this window's pages its cards show.
+    private(set) lazy var recentTabs = RecentTabsSwitcher(browser: self)
     /// The linked page shown over the page area, made when a link first opens in a Peek.
     private(set) var linkPeek: LinkPeek?
     /// Whether this window offered its launcher for the empty page it shows now. Cleared when it shows a tab,
@@ -120,7 +127,7 @@ public final class BrowserWindowController: NSWindowController {
         privateApplication = application.isPrivate ? application : nil
         self.spaceID = spaceID
         self.lastProfileID = application.state.spaces[spaceID]?.profileID ?? application.state.selectedProfile.id
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1280, height: 820),
+        let window = BrowserWindow(contentRect: NSRect(x: 0, y: 0, width: 1280, height: 820),
                               styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                               backing: .buffered, defer: false)
         window.titlebarAppearsTransparent = true
@@ -131,11 +138,14 @@ public final class BrowserWindowController: NSWindowController {
         window.title = "Loon"
         super.init(window: window)
         window.delegate = self
+        window.recentTabs = recentTabs
 
         sidebar.browser = self
         configurePane(content)
         // The window's extension toolbar acts on the page with the keyboard.
         content.extensionActionsTab = { [weak self] in self?.selectedTab }
+        // An extension's popup hangs from the address field while the site controls, which hold its button, are closed.
+        content.extensionActions.fallbackAnchor = { [weak self] in self?.sidebar.addressField }
         pageArea = PageAreaController(leading: content)
         pageArea.makePane = { [weak self] in
             let pane = ContentViewController()
@@ -176,6 +186,7 @@ public final class BrowserWindowController: NSWindowController {
         sidebarCollapse = sidebarItem.observe(\.isCollapsed, options: [.initial, .new]) { [weak self] _, _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
+                self.pageArea.setSidebarHidden(self.sidebarItem.isCollapsed)
                 self.peek.sidebarVisibilityChanged()
                 self.commandBar?.updatePlacement()
                 if self.sidebarItem.isCollapsed { self.recentFiles?.hide() }
@@ -203,15 +214,19 @@ public final class BrowserWindowController: NSWindowController {
             guard let self, let id = self.selectedNodeID else { return }
             self.select(node: id)
         }
-        pane.onExtensionActionsReload = { [weak self] in self?.sidebar.updateExtensionActionsRow() }
+        pane.onExtensionActionsReload = { [weak self] in self?.sitePanel?.extensionsDidReload() }
         pane.onFocusRequest = { [weak self] pane in self?.focus(pane) }
+        pane.onPageWillLeave = { [weak self] tab in
+            guard let self, tab.host === self else { return }
+            self.recentTabs.pictures.capture(tab, in: self.window)
+        }
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
     /// The smallest a browser window's content may be with one page on screen.
-    static let minimumWindowSize = NSSize(width: 720 + 2 * PageAreaController.islandInset,
+    static let minimumWindowSize = NSSize(width: 720 + PageAreaController.sidebarGap + PageAreaController.islandInset,
                                           height: 420 + 2 * PageAreaController.islandInset)
 
     // MARK: Reading the store
@@ -395,7 +410,6 @@ public final class BrowserWindowController: NSWindowController {
         sidebar.apply(settings, space: space)
         for pane in [content] + pageArea.extraPanes { pane.apply(settings) }
         pageArea.apply(settings)
-        dockExtensionActions()
         applySidebarWidth()
     }
 
@@ -434,12 +448,6 @@ public final class BrowserWindowController: NSWindowController {
         peek.updateWidth()
     }
 
-    /// The extension toolbar lives in the sidebar, under the address field, and acts on the page with the keyboard.
-    func dockExtensionActions() {
-        sidebar.hostExtensionActions(content.extensionActions)
-        sidebar.updateExtensionActionsRow()
-    }
-
     /// The sidebar column's width: where the divider sits.
     var sidebarWidth: CGFloat {
         splitController.splitView.arrangedSubviews.first?.frame.width ?? sidebar.view.frame.width
@@ -463,6 +471,13 @@ public final class BrowserWindowController: NSWindowController {
         guard abs(shownSidebarWidth(settings.sidebarWidth) - width) >= 1 else { return }
         settings.sidebarWidth = width
         application.perform([.updateSpaceSettings(space, settings)], in: self)
+    }
+
+    /// Where this window is, for the next launch to reopen it there (`BrowserApplication.restoreWindows`).
+    var placement: WindowPlacement {
+        let frame = restorableFrame
+        return WindowPlacement(spaceID: space.id, selectedNodeID: selectedNodeID,
+                               x: frame.minX, y: frame.minY, width: frame.width, height: frame.height)
     }
 
     // MARK: Spaces
@@ -496,17 +511,18 @@ public final class BrowserWindowController: NSWindowController {
         focusExtensionWindow()
     }
 
-    /// Selects what this window last showed in the space, else the space's remembered tab, loading it, or
-    /// shows the space's empty state. `staged` leaves the shown pages without web views for
-    /// `createStagedPages()`.
-    func restoreSelection(staged: Bool = false) {
-        let candidates = [lastShown[spaceID], space.selectedNodeID].compactMap { $0 }
+    /// Selects `preferred` (what a window reopened at launch showed), else what this window last showed in the
+    /// space, else the space's remembered tab, loading it, or shows the space's empty state. A candidate another
+    /// window shows is passed over. `staged` leaves the shown pages without web views for `createStagedPages()`.
+    func restoreSelection(staged: Bool = false, preferring preferred: NodeID? = nil) {
+        let candidates = [preferred, lastShown[spaceID], space.selectedNodeID].compactMap { $0 }
         if let remembered = candidates.first(where: { id in
             guard let node = state.nodes[id], isVisible(node) else { return false }
             return !(node.kind == .webApp && node.displayMode == .window)
                 && (application.liveTabs[id].map { $0.host === self || $0.host == nil } ?? true)
         }) {
-            select(node: remembered, activate: false, staged: staged)
+            // Safe mode (`LaunchRecovery`) restores the selection without its page.
+            select(node: remembered, activate: false, staged: staged || application.holdsRestore)
         } else {
             syncWithState()
             if !hasLeaves(atLeast: 1) { focusAddressField(revealingSidebar: false) }
@@ -516,7 +532,8 @@ public final class BrowserWindowController: NSWindowController {
     // MARK: Selection
 
     /// Shows a tab or web app. A web app set to open in a window opens there instead.
-    /// `staged` is for `restoreSelection(staged:)` alone.
+    /// `staged` shows the page without creating it: for `restoreSelection(staged:)`, and in safe mode for a page
+    /// selected in place of one that closed or left the split.
     public func select(node id: NodeID, activate: Bool = true, staged: Bool = false) {
         guard let node = state.nodes[id], node.kind != .folder, isVisible(node) else { return }
         let tabSwitch = FlowTrace.begin("TabSwitch")
@@ -529,6 +546,8 @@ public final class BrowserWindowController: NSWindowController {
         // moved the space's selection, and activating also needs the space to be the selected one.
         if isShowingSelection(id), space.selectedNodeID == id, !activate || state.selectedSpaceID == spaceID {
             if selectedTab?.isBlank == true { focusAddressField(revealingSidebar: false) }
+            // A click on the row of a page safe mode held back creates it.
+            if !staged { createHeldPage() }
             return
         }
         let previousSelection = selectedNodeID
@@ -562,9 +581,12 @@ public final class BrowserWindowController: NSWindowController {
             bar.close(restoringFocus: false)
         }
         showPages(staged: staged)
+        // In safe mode only the page selected is created, not the other pages of its split.
+        if !staged { createHeldPage() }
         if let extensionTab = tab.extensionTab, extensionTab.window != nil {
             try? tab.context.profile.extensions?.activateTab(extensionTab)
         }
+        tab.context.profile.chromiumExtensionCoordinator?.tabActivated(tab)
         // A removed blank tab takes its row away; otherwise only these rows' state changed.
         if discarded {
             sidebar.reload()
@@ -621,15 +643,25 @@ public final class BrowserWindowController: NSWindowController {
 
     /// After a staged restore: creates the pages the panes show, the focused pane's on the next turn of the main
     /// queue and one more pane per turn after it, in pane order. A turn skips a pane that no longer shows the
-    /// same tab, and stops when the window has closed.
-    func createStagedPages() {
+    /// same tab, and stops when the window has closed. `then` runs once this window has no more to create, closed
+    /// or not, so the windows reopened behind it create theirs after it (`BrowserApplication.restoreWindows`).
+    func createStagedPages(then next: (() -> Void)? = nil) {
         let panes = pageArea.isSplit ? pageArea.panes : [content]
         let ordered = panes.filter(\.isFocusedPane) + panes.filter { !$0.isFocusedPane }
         let work = ordered.compactMap { pane in pane.shownTab.map { (pane: pane, tab: $0) } }
         func create(from index: Int) {
-            guard index < work.count else { return }
+            guard index < work.count else {
+                next?()
+                return
+            }
             DispatchQueue.main.async { [weak self] in
-                guard let self, self.window != nil, self.application.windows.contains(where: { $0 === self }) else { return }
+                // `hasClosed` comes before `application`: the app can be gone by this turn. A hidden check that
+                // discards its profile shuts the app down, closing this window, and releases it at once.
+                guard let self, !self.hasClosed, self.window != nil, self.application.windows.contains(where: { $0 === self })
+                else {
+                    next?()
+                    return
+                }
                 let (pane, tab) = work[index]
                 if pane.shownTab === tab { pane.createPageIfNeeded() }
                 create(from: index + 1)
@@ -814,7 +846,7 @@ public final class BrowserWindowController: NSWindowController {
             // An easel has no page to close; closing it only moves the selection on.
             guard id == selectedNodeID else { return }
             if let next = neighbour(of: id) {
-                select(node: next)
+                select(node: next, staged: application.holdsRestore)
             } else {
                 selectedNodeID = nil
                 syncWithState()
@@ -831,7 +863,8 @@ public final class BrowserWindowController: NSWindowController {
         } else {
             application.perform((reset.map { [$0] } ?? []) + [.closeTab(id)], in: self)
         }
-        if let next, state.nodes[next] != nil { select(node: next) }
+        // In safe mode the page taking its place waits for its own click, like every page the launch restored.
+        if let next, state.nodes[next] != nil { select(node: next, staged: application.holdsRestore) }
     }
 
     /// The tab to show after `id` closes: the next one in its section, else the previous one,
@@ -939,6 +972,7 @@ extension BrowserWindowController: TabHost, TabPresenting {
         let tabDidChange = FlowTrace.begin("TabDidChange")
         defer { FlowTrace.end(tabDidChange) }
         application.scheduleSessionSaveIfIdle(of: tab)
+        tab.context.profile.chromiumExtensionCoordinator?.tabChanged(tab)
         commandBar?.reload()
         sidebar.suggestions.reload()
         sidebar.refresh(tab)
@@ -951,6 +985,7 @@ extension BrowserWindowController: TabHost, TabPresenting {
     }
 
     func tabDidCreateWebView(_ tab: BrowserTab) {
+        tab.context.profile.chromiumExtensionCoordinator?.tabOpened(tab)
         guard let extensionTab = tab.extensionTab, let host = tab.context.profile.extensions else { return }
         extensionTab.actions = application.extensionCoordinators[tab.context.profile.id]
         let window = extensionWindow(for: tab.context.profile.id)
@@ -963,6 +998,8 @@ extension BrowserWindowController: TabHost, TabPresenting {
 
     func liveTabWillClose(_ tab: BrowserTab) {
         for pane in pageArea.panes where pane.shownTab === tab { pane.show(nil, placeholder: placeholder) }
+        // A page that closes, sleeps or moves to another window takes its picture with it.
+        recentTabs.pictures.drop(tab.nodeID)
     }
 
     func tab(_ tab: BrowserTab, openPopup source: BrowserTab.PopupSource, requestedURL: URL?) -> BrowserTab? {
@@ -989,6 +1026,13 @@ extension BrowserWindowController: TabHost, TabPresenting {
         }
     }
     func tab(_ tab: BrowserTab, openInSplit url: URL) { openLinkBeside(tab, url: url) }
+
+    /// A split and a Peek open beside or over the page on screen, so a page this window does not show offers tabs only.
+    func linkMenuPlaces(for tab: BrowserTab) -> [PageContextMenu.Place] {
+        pane(showing: tab) != nil ? [.newTab, .backgroundTab, .splitView, .peek] : [.newTab, .backgroundTab]
+    }
+
+    func tab(_ tab: BrowserTab, openInPeek url: URL) { openPeek(url, from: tab) }
 
     func tabRequestsClose(_ tab: BrowserTab) { close(tab) }
 
@@ -1039,11 +1083,14 @@ extension BrowserWindowController: NSWindowDelegate {
     public func windowWillClose(_ notification: Notification) {
         peek.dock()
         linkPeek?.close(remembering: false)
+        // Its window holds the page's tab, and with it the profile's data store.
+        sitePanel?.close()
         easel?.saveTextNow()
         // The empty pane was never saved; nor is the size the window grew for it, which the frame autosave would keep.
         cancelPendingPane()
         settleAwaitingGrowth(closing: true)
         hasClosed = true
+        recentTabs.end()
         saveSplitResize()
         sidebar.windowWillClose()
         if let mouseDownMonitor { NSEvent.removeMonitor(mouseDownMonitor) }
@@ -1053,16 +1100,23 @@ extension BrowserWindowController: NSWindowDelegate {
             application.saveSessionNow(id)
             application.unload(id)
         }
+        recentTabs.pictures.removeAll()
         closeExtensionWindows()
         application.windowDidClose(self)
     }
 
     public func windowDidBecomeKey(_ notification: Notification) {
         focusExtensionWindow()
+        application.existingContext(for: profileID)?.profile.chromiumExtensionCoordinator?.windowFocused(self)
         if state.selectedSpaceID != spaceID { application.perform([.selectSpace(spaceID)], in: self, refresh: false) }
+        // The front window changed: the next launch reopens them in this order.
+        application.windowsDidChange()
     }
 
     public func windowDidResignKey(_ notification: Notification) {
+        application.existingContext(for: profileID)?.profile.chromiumExtensionCoordinator?.windowFocused(nil)
+        // A switch whose ⌃ is let go in another window ends where it started.
+        recentTabs.cancel()
         guard let host = application.existingContext(for: profileID)?.profile.extensions,
               host.focusedWindow === extensionWindows[profileID] else { return }
         host.focusWindow(nil)
@@ -1071,6 +1125,7 @@ extension BrowserWindowController: NSWindowDelegate {
     public func windowDidMove(_ notification: Notification) {
         updateExtensionFrames()
         windowWasMoved()
+        application.windowsDidChange()
     }
     public func windowWillEnterFullScreen(_ notification: Notification) {
         if window?.isZoomed == false { lastWindowedFrame = window?.frame }
@@ -1118,6 +1173,7 @@ extension BrowserWindowController: NSWindowDelegate {
         applySidebarWidth()
         splitDidResize()
         commandBar?.updatePlacement()
+        application.windowsDidChange()
     }
 }
 
@@ -1128,7 +1184,7 @@ final class LoonSplitViewController: NSSplitViewController {
     var onUserResize: (() -> Void)?
     /// Called after the sidebar and page area were resized, by the person or by layout.
     var onResize: (() -> Void)?
-    /// Called before the sidebar is shown or hidden from the menu, ⌃⌘S or a sidebar button.
+    /// Called before the sidebar is shown or hidden from the menu, ⌘S or a sidebar button.
     var willToggleSidebar: (() -> Void)?
     private(set) var isUserResizing = false
 

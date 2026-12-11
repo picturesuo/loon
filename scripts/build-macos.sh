@@ -78,38 +78,66 @@ if [ "$configuration" = release ]; then
 fi
 cp "$package/App/Info.plist" "$app/Contents/Info.plist"
 cp "$package/App/Lucide-NOTICE.txt" "$app/Contents/Resources/"
+# Loon's licence and the credits the standard About panel shows on its own when the bundle has a Credits.html.
+cp "$root/LICENSE" "$package/App/Credits.html" "$app/Contents/Resources/"
 if [ -f "$package/App/ReleaseNotes.json" ]; then cp "$package/App/ReleaseNotes.json" "$app/Contents/Resources/"; fi
 # The ad and tracker blocker's rules, converted from the filter lists kept in App/FilterLists
 # (scripts/update-filter-lists.sh replaces them). A source copy without the lists builds an app
-# without the blocker.
+# without the blocker. The app carries the rules' JSON compressed with LZMA (xz), named by the first 24
+# hex digits of its SHA-256, the name its compiled list is stored under (ContentBlocking): a launch that
+# finds the list compiled reads nothing else. The result is kept in macOS/.build/content-rules under the
+# digest of the lists and the converter, so a build whose lists did not change does not convert again.
 lists="$package/App/FilterLists"
 if [ -f "$lists/easylist.txt" ] && [ -f "$lists/easyprivacy.txt" ]; then
-  python3 -I "$root/scripts/filter-lists-to-content-rules.py" "$app/Contents/Resources/ContentRules.json" \
-    "$lists/easylist.txt" "$lists/easyprivacy.txt" >&2
+  converter="$root/scripts/filter-lists-to-content-rules.py"
+  rules_cache="$package/.build/content-rules"
+  rules="$rules_cache/$(cat "$converter" "$lists/easylist.txt" "$lists/easyprivacy.txt" | shasum -a 256 | cut -c1-64)"
+  if [ ! -d "$rules" ]; then
+    rm -rf "$rules_cache"
+    mkdir -p "$rules_cache"
+    staging="$(mktemp -d "$rules_cache/staging.XXXXXX")"
+    python3 -I "$converter" "$staging/rules.json" "$lists/easylist.txt" "$lists/easyprivacy.txt" >&2
+    mkdir "$staging/out"
+    compression_tool -encode -a lzma -i "$staging/rules.json" \
+      -o "$staging/out/$(shasum -a 256 "$staging/rules.json" | cut -c1-24).json.xz"
+    mv "$staging/out" "$rules"
+    rm -rf "$staging"
+  else
+    echo "build-macos.sh: filter lists unchanged; using the rules converted earlier" >&2
+  fi
+  cp -cR "$rules" "$app/Contents/Resources/ContentRules"
   cp "$lists/NOTICE.txt" "$app/Contents/Resources/FilterLists-NOTICE.txt"
 else
   echo "build-macos.sh: no App/FilterLists; the app has no ad and tracker blocker" >&2
 fi
 printf 'APPL????' > "$app/Contents/PkgInfo"
 
-# The icon artwork is App/AppIcon.png (square), scaled to every iconset size and packed into
-# the AppIcon.icns that Info.plist names. The app shows the same icon from its bundle at runtime.
-# A source copy without the artwork builds an app that names no icon, so macOS shows its generic
-# app icon and the sidebar shows no mark.
-artwork="$package/App/AppIcon.png"
+# The bundle's icon is App/Icons/beanie.png (square), scaled to every iconset size and packed into
+# the AppIcon.icns that Info.plist names: the icon Finder and the Dock show while Loon is not running.
+# The icons the running app can show in its Dock tile (docs/macos.md, "App icon") are App/Icons/*.png,
+# copied as they are to Contents/Resources/Icons. A source copy without the artwork builds an app that
+# names no icon, so macOS shows its generic app icon and the empty page shows no mark.
+artwork="$package/App/Icons/beanie.png"
 if [ -f "$artwork" ]; then
+  mkdir "$app/Contents/Resources/Icons"
+  cp "$package"/App/Icons/*.png "$app/Contents/Resources/Icons/"
   iconwork="$(mktemp -d)"
   trap 'rm -rf "$iconwork"' EXIT
   iconset="$iconwork/AppIcon.iconset"
   mkdir -p "$iconset"
+  # No 1x 16 or 32 pt image: iconutil packs those two as ARGB elements (ic04, ic05), and macOS 26 draws every
+  # size it takes from them shrunk inside a light gray frame. Without them macOS draws 16 and 32 pt from the
+  # 32 px and larger images, at full size.
   for size in 16 32 128 256 512; do
-    sips -z "$size" "$size" "$artwork" --out "$iconset/icon_${size}x${size}.png" >/dev/null
+    if [ "$size" -ge 128 ]; then
+      sips -z "$size" "$size" "$artwork" --out "$iconset/icon_${size}x${size}.png" >/dev/null
+    fi
     double=$((size * 2))
     sips -z "$double" "$double" "$artwork" --out "$iconset/icon_${size}x${size}@2x.png" >/dev/null
   done
   iconutil -c icns "$iconset" -o "$app/Contents/Resources/AppIcon.icns"
 else
-  echo "build-macos.sh: no App/AppIcon.png; the app uses the generic icon" >&2
+  echo "build-macos.sh: no App/Icons/beanie.png; the app uses the generic icon" >&2
   plutil -remove CFBundleIconFile "$app/Contents/Info.plist"
 fi
 
@@ -120,6 +148,10 @@ if [ "$configuration" = release ]; then
   strip -S -x "$helper"
 fi
 "$root/scripts/chromium-runtime.sh" "$helper" "$app/Contents/Frameworks"
+# CEF's licence and the notices of Chromium and everything it includes, from the same pinned distribution.
+cef="$("$root/scripts/fetch-cef.sh" --print-path)"
+cp "$cef/LICENSE.txt" "$app/Contents/Resources/CEF-LICENSE.txt"
+cp "$cef/CREDITS.html" "$app/Contents/Resources/Chromium-CREDITS.html"
 
 # The hardened runtime blocks capture devices unless entitled; sites still need a per-origin grant.
 codesign --force --sign - --options runtime --entitlements "$package/App/Loon.entitlements" --timestamp=none "$app"

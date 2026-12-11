@@ -22,8 +22,8 @@ public enum ArcImport {
     /// Leading columns (a tab counts four) past which a list item is refused as nested too deeply:
     /// eight levels of four-space indentation.
     public static let maximumIndent = 32
-    /// Name of the space an import creates.
-    public static let spaceName = "Arc"
+    /// Name of the space an import of Arc's export creates.
+    public static let spaceName = Source.arc.spaceName
     /// Name given to a folder whose heading has no text.
     public static let untitledFolderName = "Untitled"
 
@@ -39,7 +39,8 @@ public enum ArcImport {
         public var line: Int
     }
 
-    /// A heading and everything under it up to the next heading of the same or a lower level.
+    /// A heading and everything under it up to the next heading of the same or a lower level, or a folder of a
+    /// bookmarks file (`BookmarksHTML`).
     public struct Folder: Hashable, Sendable {
         /// The heading's text, without its `#` marks; `untitledFolderName` when it has none.
         public var title: String
@@ -47,8 +48,11 @@ public enum ArcImport {
         public var line: Int
         /// The links directly under the heading, in file order.
         public var links: [Link] = []
-        /// Headings nested under this one, in file order. They follow `links`, as in the file.
+        /// Headings nested under this one, in file order.
         public var folders: [Folder] = []
+        /// For each of `folders`, how many of `links` come before it in the file. Empty when every folder follows
+        /// every link, as under a Markdown heading; a bookmarks file mixes them.
+        public var linksBeforeEachFolder: [Int] = []
     }
 
     /// A line that holds something other than a heading or a web link, left out of the import.
@@ -75,6 +79,8 @@ public enum ArcImport {
         /// Links before the first heading.
         public var links: [Link] = []
         public var folders: [Folder] = []
+        /// As `Folder.linksBeforeEachFolder`, for the top level.
+        public var linksBeforeEachFolder: [Int] = []
         public var skipped: [SkippedLine] = []
 
         public var linkCount: Int { links.count + folders.reduce(0) { $0 + $1.linkCount } }
@@ -97,6 +103,32 @@ public enum ArcImport {
         case table(line: Int)
         case html(line: Int)
         case nestedTooDeeply(line: Int)
+    }
+
+    /// Where an export came from. Each source imports into a space of its own, under IDs of its own.
+    public enum Source: Hashable, Sendable {
+        /// Arc's export file, read by `ArcImport.parse`.
+        case arc
+        /// A bookmarks file another browser exported, read by `BookmarksHTML.parse`.
+        case bookmarks
+
+        /// Name of the space an import from this source creates.
+        public var spaceName: String {
+            switch self {
+            case .arc: "Arc"
+            case .bookmarks: "Bookmarks"
+            }
+        }
+
+        /// The first part hashed into every ID an import from this source gives. Libraries hold those IDs and a
+        /// repeated import finds what an earlier one added by them, so neither seed may change. Arc's keeps the name
+        /// Loon had when Arc import shipped.
+        var idSeed: String {
+            switch self {
+            case .arc: "crest.arc-import.v1"
+            case .bookmarks: "loon.bookmarks-import.v1"
+            }
+        }
     }
 }
 
@@ -217,7 +249,7 @@ extension ArcImport {
         return Substring(rest.trimmingCharacters(in: .whitespaces))
     }
 
-    private enum ListItem {
+    enum ListItem {
         case link(Link)
         case skipped(SkippedLine.Reason)
     }
@@ -238,6 +270,12 @@ extension ArcImport {
         }
         let (address, title, isMarkdown) = found
         guard let scheme = scheme(of: address) else { return .skipped(isMarkdown ? .invalidAddress : .notALink) }
+        return webLink(to: address, scheme: scheme, title: title, line: line)
+    }
+
+    /// The link to `address`, whose scheme is `scheme`, when it is a complete `http` or `https` address, as the
+    /// library records it: parsed by `URL(string:)`, its user name and password removed. Otherwise why it is left out.
+    static func webLink(to address: String, scheme: String, title: String, line: Int) -> ListItem {
         guard scheme == "http" || scheme == "https" else { return .skipped(.unsupportedScheme(scheme)) }
         guard let parsed = URL(string: address), let host = parsed.host(), !host.isEmpty else { return .skipped(.invalidAddress) }
         let url = parsed.removingUserInfo
@@ -245,7 +283,7 @@ extension ArcImport {
     }
 
     /// The lowercased scheme an absolute address starts with.
-    private static func scheme(of address: String) -> String? {
+    static func scheme(of address: String) -> String? {
         guard let colon = address.firstIndex(of: ":") else { return nil }
         let scheme = address[..<colon]
         guard let first = scheme.first, first.isASCII, first.isLetter,
@@ -354,6 +392,7 @@ extension ArcImport {
 extension ArcImport {
     /// The commands that add a file's links to a profile, and what they will do.
     public struct Plan: Sendable {
+        public var source: Source
         public var profileID: ProfileID
         /// The import space: created by this plan, or kept from an earlier import into the profile.
         public var spaceID: SpaceID
@@ -375,49 +414,57 @@ extension ArcImport {
         public var isEmpty: Bool { commands.isEmpty }
     }
 
-    /// Plans adding `export` to `profile`: the outline goes into one space named `spaceName`,
+    /// Plans adding `export` to `profile`: the outline goes into one space named after `source`,
     /// headings as nested kept folders and links as kept tabs, in file order. Every node gets an ID
-    /// derived from the profile and its place in the outline, so importing the same file again adds
+    /// derived from the source, the profile and its place in the outline, so importing the same file again adds
     /// nothing, and a newer export adds only what is new, appended to the folder an earlier import
     /// made wherever it now is in the profile. An item whose ID is still in the library or its
     /// archive is not added again; one that was deleted is. `spaceIcon` and `spaceSettings` dress a
     /// space the plan creates.
-    public static func plan(_ export: Export, into profile: ProfileID, state: BrowserState,
+    public static func plan(_ export: Export, into profile: ProfileID, state: BrowserState, source: Source = .arc,
                             spaceIcon: String? = nil, spaceSettings: SpaceSettings = SpaceSettings()) throws(CoreError) -> Plan {
         guard state.profiles[profile] != nil else { throw .notFound("profile \(profile)") }
-        let spaceID = Self.spaceID(in: profile)
+        let spaceID = Self.spaceID(in: profile, source: source)
         if let space = state.spaces[spaceID], space.profileID != profile {
             throw .invalidState("import space \(spaceID) belongs to another profile")
         }
         let createsSpace = state.spaces[spaceID] == nil
-        var plan = Plan(profileID: profile, spaceID: spaceID, createsSpace: createsSpace, commands: [])
+        var plan = Plan(source: source, profileID: profile, spaceID: spaceID, createsSpace: createsSpace, commands: [])
         // A file without links imports nothing, not even its headings.
         guard export.linkCount > 0 else { return plan }
         var nodes: [NewNode] = []
 
-        func add(_ links: [Link], _ folders: [Folder], path: [String], at location: Location?) {
+        // A link's or folder's ID counts only earlier links or earlier folders, so where folders sit among links
+        // changes no ID.
+        func add(_ links: [Link], _ folders: [Folder], linksBefore: [Int], path: [String], at location: Location?) {
             var seenLinks: [String: Int] = [:]
-            for link in links {
-                let address = link.url.absoluteString
-                let occurrence = seenLinks[address, default: 0]
-                seenLinks[address] = occurrence + 1
-                let id = NodeID(stableID(["tab", profile.description] + path + [address, String(occurrence)]))
-                if state.nodes[id] != nil || state.archive[id] != nil {
-                    plan.alreadyImported += 1
-                } else if let location {
-                    nodes.append(NewNode(id: id, .tab(url: link.url, title: link.title), at: location))
-                    plan.linksToAdd += 1
-                    if link.hadUserInfo { plan.removedUserInfo += 1 }
-                } else {
-                    plan.inAnotherProfile += 1
+            var nextLink = 0
+            func addLinks(upTo end: Int) {
+                while nextLink < min(end, links.count) {
+                    let link = links[nextLink]
+                    nextLink += 1
+                    let address = link.url.absoluteString
+                    let occurrence = seenLinks[address, default: 0]
+                    seenLinks[address] = occurrence + 1
+                    let id = NodeID(stableID(["tab", profile.description] + path + [address, String(occurrence)], seed: source.idSeed))
+                    if state.nodes[id] != nil || state.archive[id] != nil {
+                        plan.alreadyImported += 1
+                    } else if let location {
+                        nodes.append(NewNode(id: id, .tab(url: link.url, title: link.title), at: location))
+                        plan.linksToAdd += 1
+                        if link.hadUserInfo { plan.removedUserInfo += 1 }
+                    } else {
+                        plan.inAnotherProfile += 1
+                    }
                 }
             }
             var seenFolders: [String: Int] = [:]
-            for folder in folders {
+            for (index, folder) in folders.enumerated() {
+                addLinks(upTo: index < linksBefore.count ? linksBefore[index] : links.count)
                 let occurrence = seenFolders[folder.title, default: 0]
                 seenFolders[folder.title] = occurrence + 1
                 let folderPath = path + [folder.title, String(occurrence)]
-                let id = NodeID(stableID(["folder", profile.description] + folderPath))
+                let id = NodeID(stableID(["folder", profile.description] + folderPath, seed: source.idSeed))
                 let inside: Location?
                 if let existing = state.nodes[id] {
                     plan.alreadyImported += 1
@@ -430,28 +477,31 @@ extension ArcImport {
                     plan.inAnotherProfile += 1
                     inside = nil
                 }
-                add(folder.links, folder.folders, path: folderPath, at: inside)
+                add(folder.links, folder.folders, linksBefore: folder.linksBeforeEachFolder, path: folderPath, at: inside)
             }
+            addLinks(upTo: links.count)
         }
-        add(export.links, export.folders, path: [], at: Location(.kept(spaceID)))
+        add(export.links, export.folders, linksBefore: export.linksBeforeEachFolder, path: [], at: Location(.kept(spaceID)))
 
         guard !nodes.isEmpty else { return plan }
         if createsSpace {
-            plan.commands.append(.createSpace(id: spaceID, profileID: profile, name: spaceName, icon: spaceIcon, settings: spaceSettings))
+            plan.commands.append(.createSpace(id: spaceID, profileID: profile, name: source.spaceName, icon: spaceIcon,
+                                              settings: spaceSettings))
         }
         plan.commands.append(.appendNodes(nodes))
         return plan
     }
 
-    /// The space an export-file import into `profile` creates, the same for every import into it.
-    public static func spaceID(in profile: ProfileID) -> SpaceID { SpaceID(stableID(["space", profile.description])) }
+    /// The space an export-file import from `source` into `profile` creates, the same for every such import into it.
+    public static func spaceID(in profile: ProfileID, source: Source = .arc) -> SpaceID {
+        SpaceID(stableID(["space", profile.description], seed: source.idSeed))
+    }
 
-    /// A UUID (RFC 9562 version 8) from the SHA-256 of length-prefixed parts, so no two different
-    /// part lists can collide by concatenation. The first part keeps the name Loon had when Arc
-    /// import shipped: libraries hold the IDs it made, and an import repeated now must find them.
-    static func stableID(_ parts: [String]) -> UUID {
+    /// A UUID (RFC 9562 version 8) from the SHA-256 of length-prefixed parts after `seed`, so no two different
+    /// part lists can collide by concatenation, and IDs under one seed never meet those under another.
+    static func stableID(_ parts: [String], seed: String = Source.arc.idSeed) -> UUID {
         var hash = SHA256()
-        for part in ["crest.arc-import.v1"] + parts {
+        for part in [seed] + parts {
             let bytes = Data(part.utf8)
             withUnsafeBytes(of: UInt64(bytes.count).bigEndian) { hash.update(bufferPointer: $0) }
             hash.update(data: bytes)

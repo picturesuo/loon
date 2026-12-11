@@ -10,9 +10,10 @@ import XCTest
 @testable import LoonBrowser
 
 /// What the launcher lists and in which order (`CommandBarSearch`), on a small library with known times.
-/// Intent: the launcher is a grouped list that puts recent tabs first with nothing typed, and with text
-/// typed the top hit, the typed text's row, then groups of at most four ranked by word-prefix and recency
-/// (docs/command-bar.md, "With nothing typed" and "Typed").
+/// Intent: as in Arc's ⌘T bar (the approved plan to match it, with its "up to five recent tabs" answer), the
+/// launcher lists at most five rows with no headings: with nothing typed the five most recent tabs and nothing
+/// else; with text typed the top hit, the typed text's row, then the best other matches ranked by word-prefix
+/// and recency (docs/command-bar.md, "With nothing typed" and "Typed").
 final class CommandBarSearchTests: XCTestCase {
     let profile = ProfileID(), home = SpaceID(), work = SpaceID(), studio = SpaceID()
     let birds = NodeID(), tides = NodeID(), weather = NodeID(), budget = NodeID(), standup = NodeID()
@@ -62,50 +63,38 @@ final class CommandBarSearchTests: XCTestCase {
 
     let everyCommand = LauncherCommand.allCases
 
-    func empty(_ state: BrowserState, order: CommandBarSearch.EmptyOrder, shown: NodeID? = nil,
-               commands: [LauncherCommand]? = nil) -> [CommandBarSection] {
-        CommandBarSearch.emptySections(in: state, profile: profile, currentSpace: home, shown: shown,
-                                       commands: commands ?? everyCommand, order: order)
-    }
-
     /// The typed list over the whole library; `site` names a visited site completed in the field.
-    func typed(_ state: BrowserState, _ query: String, site: String? = nil, shown: NodeID? = nil) -> [CommandBarSection] {
+    func typed(_ state: BrowserState, _ query: String, site: String? = nil, shown: NodeID? = nil) -> [CommandBarEntry] {
         let entries = CommandBarSearch.entries(in: state, profile: profile, currentSpace: home, commands: everyCommand)
         let visit = site.map { SiteVisit(site: $0, visitCount: 1, typedCount: 0, lastVisit: noon) }
         let row = visit.flatMap { SiteMemory.completion(for: query, among: [$0]) }.map(CommandBarSearch.siteEntry(for:))
-        return CommandBarSearch.typedSections(entries, query: query, site: row,
-                                              action: CommandBarSearch.action(for: query, input: AddressInput()), shown: shown) { entry in
+        return CommandBarSearch.typedRows(entries, query: query, site: row,
+                                          action: CommandBarSearch.action(for: query, input: AddressInput()), shown: shown) { entry in
             guard let site, case .node(let id) = entry.target else { return false }
             return SiteMemory.site(of: state.nodes[id]?.url) == site
         }
     }
 
-    /// Each group as its heading and its rows' titles, the way the list reads top to bottom.
-    func outline(_ sections: [CommandBarSection]) -> [String] {
-        sections.map { "\($0.title ?? "-"): \($0.entries.map(\.rowTitle).joined(separator: " | "))" }
-    }
+    /// The rows' titles, the way the list reads top to bottom.
+    func titles(_ rows: [CommandBarEntry]) -> [String] { rows.map(\.rowTitle) }
 
     // MARK: Nothing typed
 
-    func testTheRecentOrderListsRecentTabsThenOtherSpacesThenThreeActions() throws {
-        let sections = empty(try library(), order: .recent, shown: birds)
-        XCTAssertEqual(outline(sections), [
-            "Recent tabs: Trip budget | Standup notes | Tide tables – Point Reyes | Reading list | Weather – Inverness",
-            "Spaces: Work | Studio",
-            "Actions: New Space | Reopen Closed Tab | Open in Split View",
-        ], "the five newest open or kept tabs of every space without the shown one, the other spaces, three actions")
-        XCTAssertEqual(sections[0].entries.map(\.detail), ["Work", "Work", "Home", "Home · kept", "Home"],
+    func testNothingTypedListsTheFiveNewestTabsAndNothingElse() throws {
+        let recent = CommandBarSearch.recentTabs(in: try library(), profile: profile, currentSpace: home, shown: birds)
+        XCTAssertEqual(titles(recent), ["Trip budget", "Standup notes", "Tide tables – Point Reyes", "Reading list",
+                                        "Weather – Inverness"],
+                       "the five newest open or kept tabs of every space without the shown one; no space or action")
+        XCTAssertEqual(recent.map(\.detail), ["Work", "Work", "Home", "Home · kept", "Home"],
                        "a recent tab says its space, and that it is kept")
     }
 
-    func testTheRecentOrderLeavesOutWhatCannotActAndEmptyGroups() throws {
+    func testNothingTypedWithNoOtherTabListsNothing() throws {
         var state = BrowserState.initial(profileID: profile, spaceID: home, spaceName: "Home")
         state = try state.applying([.openTab(id: birds, url: URL(string: "https://fieldguide.example/coastal-birds")!,
                                              title: "Coastal birds of the Pacific shore", at: Location(.temporary(home)))], now: noon).0
-        let commands = everyCommand.filter { $0 != .reopenClosedTab }
-        XCTAssertEqual(outline(empty(state, order: .recent, shown: birds, commands: commands)),
-                       ["Actions: New Space | Open in Split View"],
-                       "no other tab, no other space and nothing to reopen: only the actions that can act")
+        XCTAssertEqual(CommandBarSearch.recentTabs(in: state, profile: profile, currentSpace: home, shown: birds), [],
+                       "the shown tab is the only one, and the actions are found by typing")
     }
 
     func testRecentTabsLeaveOutFavoritesBlankTabsAndAnotherProfile() throws {
@@ -135,89 +124,67 @@ final class CommandBarSearchTests: XCTestCase {
         // Typed, equally recent matches of one tier keep the order the sidebar lists them in.
         let inSidebarOrder = state.children(of: .temporary(home)).map(\.title)
         XCTAssertEqual(Set(inSidebarOrder).count, 3)
-        XCTAssertEqual(typed(state, "example").flatMap(\.entries).filter { $0.kind == .tab }.map(\.title), inSidebarOrder)
-    }
-
-    func testTheCommandsOrderListsEverySpaceThenEveryAction() throws {
-        let sections = empty(try library(), order: .commands, shown: birds)
-        XCTAssertEqual(sections.map(\.title), ["Spaces", "Actions"])
-        XCTAssertEqual(sections[0].entries.map(\.title), ["Home", "Work", "Studio"], "the current space too")
-        XCTAssertEqual(sections[1].entries.map(\.title), everyCommand.map(\.title))
+        XCTAssertEqual(typed(state, "example").filter { $0.kind == .tab }.map(\.title), inSidebarOrder)
     }
 
     // MARK: Typed
 
-    func testTypedListsTheTopHitThenTheSearchRowThenTheGroupsInOrder() throws {
-        XCTAssertEqual(outline(typed(try library(), "wo")), [
-            "Top hit: Work | Search the web for “wo”",
-        ], "one match: the space, then the typed text's row")
+    func testTypedListsTheTopHitThenTheSearchRowThenTheBestMatches() throws {
+        XCTAssertEqual(titles(typed(try library(), "wo")), ["Work", "Search the web for “wo”"],
+                       "one match: the space, then the typed text's row")
         // "st" starts Standup notes and Studio; Coastal, Reading list and Customize Space contain it; the tide
         // and weather addresses (stations, forecast) and the keywords of Reopen Closed Tab (restore) and
-        // Library (history) hold it.
-        XCTAssertEqual(outline(typed(try library(), "st")), [
-            "Top hit: Standup notes | Search the web for “st”",
-            "Tabs: Coastal birds of the Pacific shore | Tide tables – Point Reyes | Weather – Inverness",
-            "Kept and favorites: Reading list",
-            "Spaces: Studio",
-            "Actions: Customize Space | Reopen Closed Tab | Library",
-        ], "the top hit, the search row second, then Tabs, Kept and favorites, Spaces and Actions")
+        // Library (history) hold it. Five rows: the best of them, whatever their kind.
+        XCTAssertEqual(titles(typed(try library(), "st")), [
+            "Standup notes", "Search the web for “st”", "Studio", "Coastal birds of the Pacific shore", "Reading list",
+        ], "the top hit, the search row second, then a space starting with the text before tabs only containing it")
     }
 
-    func testAGroupListsAtMostFourAndLeavesTheRestToTyping() throws {
-        let actions = try XCTUnwrap(typed(try library(), "e").last)
-        XCTAssertEqual(actions.title, "Actions")
-        XCTAssertEqual(actions.entries.count, 4, "\(everyCommand.count) commands have an e in their title or keywords")
+    func testTheListHasAtMostFiveRows() throws {
+        let rows = typed(try library(), "e")
+        XCTAssertEqual(rows.count, 5, "\(everyCommand.count) commands and most tabs have an e in them")
+        XCTAssertEqual(rows[1].rowTitle, "Search the web for “e”")
     }
 
     func testWordPrefixComesBeforeContainsBeforeAddressOnlyThenTheNewest() throws {
-        // "re" starts Reading list (4 minutes ago), Research (an hour ago) and Reopen Closed Tab; it starts a
-        // later word of Point Reyes; the Pacific shore, Capture Page and Share only contain it; the weather address
-        // (forecast) and the keywords of New Space (create), File Library (screenshots), Copy Link as Markdown
-        // (address), Customize Space (preferences) and About Loon (credits) hold it.
-        XCTAssertEqual(outline(typed(try library(), "re")), [
-            "Top hit: Reading list | Search the web for “re”",
-            "Tabs: Tide tables – Point Reyes | Coastal birds of the Pacific shore | Weather – Inverness",
-            "Kept and favorites: Research",
-            "Actions: Reopen Closed Tab | Capture Page | Share | New Space",
-        ], "a word starting with the text wins over a newer tab that only contains it, and that over an address")
+        // "re" starts Reading list (4 minutes ago), Research (an hour ago) and Reopen Closed Tab (no time of its
+        // own); it starts a later word of Point Reyes; the Pacific shore, Capture Page and Share only contain it.
+        XCTAssertEqual(titles(typed(try library(), "re")), [
+            "Reading list", "Search the web for “re”", "Research", "Reopen Closed Tab", "Tide tables – Point Reyes",
+        ], "a word starting with the text wins over a newer tab that only contains it")
         // "example" is in every address and no title: all address-only, so the newest first.
-        XCTAssertEqual(outline(typed(try library(), "example")), [
-            "Top hit: Coastal birds of the Pacific shore | Search the web for “example”",
-            "Tabs: Trip budget | Standup notes | Tide tables – Point Reyes | Weather – Inverness",
-            "Kept and favorites: Reading list | Mail | Team calendar",
+        XCTAssertEqual(titles(typed(try library(), "example")), [
+            "Coastal birds of the Pacific shore", "Search the web for “example”", "Trip budget", "Standup notes",
+            "Tide tables – Point Reyes",
         ])
     }
 
     func testTheShownTabRanksAfterTheOthersOfItsTier() throws {
-        XCTAssertEqual(outline(typed(try library(), "example", shown: birds)), [
-            "Top hit: Trip budget | Search the web for “example”",
-            "Tabs: Standup notes | Tide tables – Point Reyes | Weather – Inverness | Coastal birds of the Pacific shore",
-            "Kept and favorites: Reading list | Mail | Team calendar",
+        XCTAssertEqual(titles(typed(try library(), "example", shown: birds)), [
+            "Trip budget", "Search the web for “example”", "Standup notes", "Tide tables – Point Reyes", "Reading list",
         ], "the tab on screen is the newest and the one nobody is looking for")
     }
 
     func testAnOpenTabOnTheVisitedSiteIsTheTopHitWithTheSiteNext() throws {
-        XCTAssertEqual(outline(typed(try library(), "tid", site: "https://tides.example")), [
-            "Top hit: Tide tables – Point Reyes | tides.example | Search the web for “tid”",
+        XCTAssertEqual(titles(typed(try library(), "tid", site: "https://tides.example")), [
+            "Tide tables – Point Reyes", "tides.example", "Search the web for “tid”",
         ], "the open tab on the completed site, the site's row next, then the search row")
     }
 
     func testTheVisitedSiteIsTheTopHitWithNoOpenTabOnIt() throws {
-        // The reading list is on its site but kept, not an open tab, and stays in its group.
-        XCTAssertEqual(outline(typed(try library(), "read", site: "https://readlater.example")), [
-            "Top hit: readlater.example | Search the web for “read”",
-            "Kept and favorites: Reading list",
+        // The reading list is on its site but kept, not an open tab, and follows the search row.
+        XCTAssertEqual(titles(typed(try library(), "read", site: "https://readlater.example")), [
+            "readlater.example", "Search the web for “read”", "Reading list",
         ])
-        XCTAssertEqual(outline(typed(try library(), "tid", site: "https://tides.example", shown: tides)), [
-            "Top hit: tides.example | Search the web for “tid”",
-            "Tabs: Tide tables – Point Reyes",
+        XCTAssertEqual(titles(typed(try library(), "tid", site: "https://tides.example", shown: tides)), [
+            "tides.example", "Search the web for “tid”", "Tide tables – Point Reyes",
         ], "the tab the window shows does not take the top from its site")
     }
 
-    func testTextThatMatchesNothingListsOnlyItsOwnRowWithoutAHeading() throws {
-        XCTAssertEqual(outline(typed(try library(), "zzzzqq")), ["-: Search the web for “zzzzqq”"])
-        XCTAssertEqual(outline(typed(try library(), "nowhere.example/path")), ["-: Open nowhere.example/path"])
-        XCTAssertEqual(outline(typed(try library(), "http://")), ["-: Search the web for “http://”"],
+    func testTextThatMatchesNothingListsOnlyItsOwnRow() throws {
+        XCTAssertEqual(titles(typed(try library(), "zzzzqq")), ["Search the web for “zzzzqq”"])
+        XCTAssertEqual(titles(typed(try library(), "nowhere.example/path")), ["Open nowhere.example/path"])
+        XCTAssertEqual(titles(typed(try library(), "http://")), ["Search the web for “http://”"],
                        "a bare scheme has no word to search for")
     }
 

@@ -4,7 +4,6 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 import AppKit
-import WebKit
 
 /// Renders a browser window to PNG without putting it on screen: AppKit draws the chrome
 /// offscreen and WebKit supplies a snapshot of the visible page, composited in place.
@@ -36,10 +35,8 @@ public enum WindowSnapshot {
         // A Peek's page, drawn later over the dimmed page area.
         var linkPeekPage: NSImage?
         if let overlay = controller.linkPeek?.view, !overlay.isHidden, overlay.window === window,
-           let webView = controller.linkPeek?.tab?.webView, webView.window === window {
-            let configuration = WKSnapshotConfiguration()
-            configuration.afterScreenUpdates = false
-            linkPeekPage = try? await webView.takeSnapshot(configuration: configuration)
+           let page = controller.linkPeek?.tab?.pageView, page.window === window {
+            linkPeekPage = try? await page.pagePicture(afterScreenUpdates: false)
         }
 
         guard let bitmap = root.bitmapImageRepForCachingDisplay(in: root.bounds) else { throw Failure.renderFailed }
@@ -164,6 +161,12 @@ public enum WindowSnapshot {
                 NSBezierPath(roundedRect: panel, xRadius: radius, yRadius: radius).addClip()
                 peekImage.draw(in: panel, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
                 NSGraphicsContext.restoreGraphicsState()
+                let inner = SidebarPeek.borderWidth / 2
+                let border = NSBezierPath(roundedRect: panel.insetBy(dx: inner, dy: inner),
+                                          xRadius: radius - inner, yRadius: radius - inner)
+                border.lineWidth = SidebarPeek.borderWidth
+                SidebarPeek.borderColor.setStroke()
+                border.stroke()
                 if let titlebar = window.standardWindowButton(.closeButton)?.superview,
                    let rep = titlebar.bitmapImageRepForCachingDisplay(in: titlebar.bounds) {
                     rep.size = titlebar.bounds.size
@@ -172,7 +175,8 @@ public enum WindowSnapshot {
                              operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
                 }
             }
-            let windowOverlays = [controller.pageArea.dropPlaceView, controller.pageArea.sizeNotice, controller.commandBar?.shownOverlay, controller.shelf?.shownOverlay].compactMap { $0 }
+            let windowOverlays = [controller.pageArea.dropPlaceView, controller.pageArea.sizeNotice, controller.commandBar?.shownOverlay, controller.shelf?.shownOverlay,
+                                  controller.recentTabs.view].compactMap { $0 }
             for overlay in windowOverlays where !overlay.isHidden && overlay.window === window {
                 guard let rep = overlay.bitmapImageRepForCachingDisplay(in: overlay.bounds) else { continue }
                 rep.size = overlay.bounds.size

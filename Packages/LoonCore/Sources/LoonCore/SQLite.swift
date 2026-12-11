@@ -56,9 +56,7 @@ final class Database {
 
     /// Runs `sql` once with `values` bound to its parameters.
     func run(_ sql: String, _ values: [SQLValue] = []) throws(CoreError) {
-        let statement = try prepare(sql)
-        try statement.bind(values)
-        while try statement.step() {}
+        try prepare(sql).run(values)
     }
 
     /// The rows `sql` returns, each read by `row`.
@@ -135,6 +133,12 @@ final class Statement {
             }
             guard rc == SQLITE_OK else { throw database.error(rc) }
         }
+    }
+
+    /// Runs the statement to its end with `values` bound, ready to run again with others.
+    func run(_ values: [SQLValue]) throws(CoreError) {
+        try bind(values)
+        while try step() {}
     }
 
     /// Advances to the next row; false when done.

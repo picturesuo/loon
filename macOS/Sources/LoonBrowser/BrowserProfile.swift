@@ -12,8 +12,8 @@ import WebKit
 /// The live side of one core profile: its persistent WebKit data store, named by the core
 /// `ProfileID`, and its extension host. Every tab and every popup in the profile shares the
 /// store, and every web view configuration is attached to the host before the view exists.
-/// A Chromium profile's pages use its Chromium storage instead (`chromiumContext`), and it has no
-/// extension host yet.
+/// A Chromium profile's pages use its Chromium storage instead (`chromiumContext`), and Chromium runs its
+/// extensions (`chromiumExtensions`) instead of WebKit.
 @MainActor
 public final class BrowserProfile {
     public let id: ProfileID
@@ -21,8 +21,17 @@ public final class BrowserProfile {
     /// The engine its pages run on, fixed for the profile's life.
     public let engine: BrowserEngine
     public let dataStore: WKWebsiteDataStore
-    /// Nil when the host could not start; `extensionError` says why. Browsing still works.
+    /// Nil when the host could not start, or for a Chromium profile; `extensionError` says why. Browsing still works.
     public let extensions: ExtensionHost?
+    /// A Chromium profile's extensions, which Chromium runs; nil for a WebKit profile, or when its install list could
+    /// not be read (`extensionError`).
+    public let chromiumExtensions: ChromiumExtensionHost?
+    /// How `chromiumExtensions` changes what Chromium runs.
+    let chromiumExtensionManager: ChromiumExtensionManager?
+    /// What shows `chromiumExtensions` in the windows: their toolbar buttons, popups and the tabs they see.
+    weak var chromiumExtensionCoordinator: ChromiumExtensionCoordinator?
+    /// The profile's extensions, whichever engine runs them.
+    public var extensionStore: (any ProfileExtensions)? { extensions ?? chromiumExtensions }
     public let extensionError: String?
     /// Host-owned extension packages and the install list for this profile.
     public let extensionsDirectory: URL
@@ -46,11 +55,23 @@ public final class BrowserProfile {
         self.extensionsDirectory = extensionsDirectory
         isPrivate = false
         dataStore = WKWebsiteDataStore(forIdentifier: id.rawValue)
-        guard engine.runsExtensions else {
+        guard engine == .webkit else {
             extensions = nil
-            extensionError = "Extensions are not available in Chromium profiles yet."
+            let manager = ChromiumExtensionManager(bridgeFolder: extensionsDirectory.appending(path: "bridge"))
+            chromiumExtensionManager = manager
+            do {
+                chromiumExtensions = try ChromiumExtensionHost(configuration: .init(storageDirectory: extensionsDirectory),
+                                                               engine: manager)
+                extensionError = nil
+            } catch {
+                chromiumExtensions = nil
+                extensionError = error.localizedDescription
+            }
+            manager.context = { [weak self] in self?.chromiumContext }
             return
         }
+        chromiumExtensions = nil
+        chromiumExtensionManager = nil
         do {
             extensions = try ExtensionHost(configuration: .init(
                 profileID: id.rawValue, storageDirectory: extensionsDirectory, websiteDataStore: dataStore,
@@ -77,13 +98,37 @@ public final class BrowserProfile {
         isPrivate = true
         dataStore = .nonPersistent()
         self.extensions = extensions
+        chromiumExtensions = nil
+        chromiumExtensionManager = nil
         extensionError = nil
     }
 
-    /// The UA suffix Safari-engine browsers send so sites serve their WebKit experience.
-    static var applicationNameForUserAgent: String {
-        let major = ProcessInfo.processInfo.operatingSystemVersion.majorVersion
-        return "Version/\(major).0 Safari/605.1.15"
+    /// The user agent's ending, as Safari sends it, naming the Safari installed on this Mac. Pages run on the
+    /// system's WebKit, which Safari's updates bring, so sites that check the Safari version for features or
+    /// support judge the engine the page gets. Read once per launch: a Safari update while Loon runs leaves
+    /// the WebKit already loaded as it was.
+    static let applicationNameForUserAgent = applicationName(
+        safariApp: URL(filePath: "/Applications/Safari.app"),
+        operatingSystem: ProcessInfo.processInfo.operatingSystemVersion)
+
+    /// "Version/<major.minor> Safari/605.1.15" for the Safari at `safariApp`, in Safari's own form: 605.1.15 is
+    /// the frozen build number every Safari sends. Without a readable version it names the Safari
+    /// `operatingSystem` came with: macOS 15.n, the only earlier macOS Loon runs on, came with Safari 18.n, and
+    /// from macOS 26 on Safari shares macOS's number.
+    static func applicationName(safariApp: URL, operatingSystem: OperatingSystemVersion) -> String {
+        let installed = Bundle(url: safariApp)?.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+        let shipped = operatingSystem.majorVersion == 15
+            ? "18.\(operatingSystem.minorVersion)"
+            : "\(operatingSystem.majorVersion).\(operatingSystem.minorVersion)"
+        return "Version/\(installed.flatMap(majorAndMinor(of:)) ?? shipped) Safari/605.1.15"
+    }
+
+    /// "18.3" for "18.3.1" and "26.0" for "26"; nil for anything that does not start with a version number.
+    private static func majorAndMinor(of version: String) -> String? {
+        let parts = version.split(separator: ".", omittingEmptySubsequences: false)
+        guard let major = Int(parts[0]), major > 0,
+              let minor = parts.count > 1 ? Int(parts[1]) : 0, minor >= 0 else { return nil }
+        return "\(major).\(minor)"
     }
 
     /// A configuration for a new top-level tab in this profile, already attached to the
@@ -105,6 +150,8 @@ public final class BrowserProfile {
         controller.add(PageSleep.TextInputMessages(), contentWorld: PageSleep.textInputWorld, name: PageSleep.textInputMessage)
         controller.addUserScript(PageMedia.script)
         controller.addScriptMessageHandler(PageMedia.Messages(), contentWorld: PageMedia.world, name: PageMedia.message)
+        controller.addUserScript(PageContextMenu.script)
+        controller.add(PageContextMenu.Messages(), contentWorld: PageContextMenu.world, name: PageContextMenu.message)
         return controller
     }
 
@@ -139,18 +186,51 @@ public final class BrowserProfile {
             return nil
         }
         madeChromiumContext = made
+        onChromiumContextMade?()
+        onChromiumContextMade = nil
         return made
     }
     private var madeChromiumContext: LCRequestContext?
+    /// Runs once, when `chromiumContext` is first made.
+    var onChromiumContextMade: (() -> Void)?
+    /// In safe mode, the work turning off the extensions Chromium started with the engine; a page loads only once
+    /// it is done.
+    var chromiumLoadsWait: Task<Void, Never>?
+
+    /// Sets each of `cookies` the profile's store does not already hold under the same name, domain and path, and
+    /// returns those it set. A cookie Loon already has is left as it is, so a site the person signed in to in Loon
+    /// keeps that sign-in.
+    func addCookies(_ cookies: [HTTPCookie]) async -> [HTTPCookie] {
+        let store = dataStore.httpCookieStore
+        var held = Set(await store.allCookies().map(CookieKey.init))
+        var added: [HTTPCookie] = []
+        for cookie in cookies where held.insert(CookieKey(cookie)).inserted {
+            await store.setCookie(cookie)
+            added.append(cookie)
+        }
+        return added
+    }
+
+    /// Deletes `cookies` from the profile's store, by name, domain and path.
+    func removeCookies(_ cookies: [HTTPCookie]) async {
+        let store = dataStore.httpCookieStore
+        for cookie in cookies { await store.deleteCookie(cookie) }
+    }
+
+    /// What tells two cookies apart in a store.
+    struct CookieKey: Hashable {
+        var name: String
+        var domain: String
+        var path: String
+        init(_ cookie: HTTPCookie) {
+            name = cookie.name
+            domain = cookie.domain.lowercased()
+            path = cookie.path
+        }
+    }
 
     /// Deletes a profile's WebKit storage. Only valid once no web view uses it.
     public static func removeStorage(identifier: UUID) async throws {
         try await WKWebsiteDataStore.remove(forIdentifier: identifier)
     }
-}
-
-extension BrowserEngine {
-    /// Whether a profile on this engine runs extensions. Chromium profiles do not yet; whatever offers extensions to a
-    /// profile asks this, so bringing extensions to Chromium changes this one place.
-    var runsExtensions: Bool { self == .webkit }
 }

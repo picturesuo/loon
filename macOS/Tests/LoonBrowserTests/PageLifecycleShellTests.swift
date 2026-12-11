@@ -202,13 +202,15 @@ final class PageLifecycleShellTests: ShellTestCase {
 
     // MARK: The shell against the core, in random steps
 
-    /// Ten seeded runs of 25 steps against real hidden pages. After each step settles: the address
+    /// Seeded runs of 25 steps against real hidden pages, two routinely and ten with `LOON_ALL_SEEDS=1`;
+    /// `LOON_SHELL_SEED` runs one of the ten alone. After each step settles: the address
     /// field shows the core's address, the node holds the core's committed page, the core has a
     /// navigation in flight exactly while the view loads, an idle page's committed URL is the view's,
     /// and the pane shows the core's surface.
     func testTheShellFollowsTheCoreThroughRandomSteps() async throws {
         let only = ProcessInfo.processInfo.environment["LOON_SHELL_SEED"].flatMap(UInt64.init)
-        for seed in UInt64(1)...10 where only == nil || only == seed {
+        let seeds = only.map { $0...$0 } ?? (1...UInt64(journeySeedCount(of: 10)))
+        for seed in seeds {
             let tab = try XCTUnwrap(window.selectedTab)
             if tab.webView != nil || !tab.isBlank {
                 window.newTab()

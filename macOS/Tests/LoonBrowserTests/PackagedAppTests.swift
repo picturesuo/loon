@@ -5,7 +5,9 @@
 
 import AppKit
 import CoreGraphics
+import CryptoKit
 import LoonCore
+import LoonRuntime
 import SQLite3
 import XCTest
 @testable import LoonBrowser
@@ -25,16 +27,65 @@ final class PackagedAppTests: XCTestCase {
         XCTAssertNotNil(NSImage(contentsOf: resources.appending(path: "AppIcon.icns")))
     }
 
+    /// The app carries Loon's licence and the credits About Loon shows, as the source has them; CEF's licence and
+    /// Chromium's credits from the pinned distribution, with CEF's licence word for word in the credits; and the
+    /// reason macOS shows when it asks whether Loon may use the Downloads folder.
+    func testBuildCarriesItsLicenceCreditsAndTheDownloadsReason() throws {
+        guard let path = ProcessInfo.processInfo.environment["LOON_APP_PATH"] else { throw XCTSkip("supply LOON_APP_PATH") }
+        let resources = URL(filePath: path).appending(path: "Contents/Resources")
+        let root = CreditsTests.app.appending(path: "../..").standardizedFileURL
+        XCTAssertEqual(try Data(contentsOf: resources.appending(path: "LICENSE")), try Data(contentsOf: root.appending(path: "LICENSE")))
+        XCTAssertEqual(try Data(contentsOf: resources.appending(path: "Credits.html")),
+                       try Data(contentsOf: CreditsTests.app.appending(path: "Credits.html")))
+
+        let fetch = Process()
+        fetch.executableURL = root.appending(path: "scripts/fetch-cef.sh")
+        fetch.arguments = ["--print-path"]
+        let output = Pipe()
+        fetch.standardOutput = output
+        try fetch.run()
+        let printed = output.fileHandleForReading.readDataToEndOfFile()
+        fetch.waitUntilExit()
+        XCTAssertEqual(fetch.terminationStatus, 0)
+        let distribution = URL(filePath: String(decoding: printed, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines))
+        XCTAssertEqual(try Data(contentsOf: resources.appending(path: "CEF-LICENSE.txt")),
+                       try Data(contentsOf: distribution.appending(path: "LICENSE.txt")))
+        XCTAssertEqual(try Data(contentsOf: resources.appending(path: "Chromium-CREDITS.html")),
+                       try Data(contentsOf: distribution.appending(path: "CREDITS.html")))
+
+        // CEF's licence is written as // comment lines; a line holding only // separates its paragraphs.
+        let credits = CreditsTests.words(try CreditsTests.creditsText(resources.appending(path: "Credits.html")))
+        let licence = try String(contentsOf: resources.appending(path: "CEF-LICENSE.txt"), encoding: .utf8)
+            .split(separator: "\n", omittingEmptySubsequences: false)
+            .map { line in CreditsTests.words(line.hasPrefix("//") ? String(line.dropFirst(2)) : String(line)) }
+            .joined(separator: "\n")
+        let paragraphs = licence.components(separatedBy: "\n\n").map(CreditsTests.words).filter { !$0.isEmpty }
+        XCTAssertEqual(paragraphs.count, 4, "copyright, grant, conditions, warranty")
+        for paragraph in paragraphs {
+            XCTAssertTrue(credits.contains(paragraph), paragraph)
+        }
+
+        let bundle = try XCTUnwrap(Bundle(url: URL(filePath: path)))
+        XCTAssertEqual(bundle.object(forInfoDictionaryKey: "NSDownloadsFolderUsageDescription") as? String,
+                       "Loon saves the files you download here.")
+    }
+
     /// The shipped ad and tracker list, converted from EasyList and EasyPrivacy at build time, stays under WebKit's
-    /// limit of 150,000 rules per list (maxRuleCount in WebCore's ContentExtensionParser.cpp), compiles, and is
-    /// shipped with the lists' credit. Prints how long the compile took on this Mac.
+    /// limit of 150,000 rules per list (maxRuleCount in WebCore's ContentExtensionParser.cpp), compiles in an empty
+    /// store, and is shipped with the lists' credit. It ships compressed, named by the digest of its JSON, which
+    /// ContentBlocking stores the compiled list under. Prints how long the compile took on this Mac.
     func testShippedContentRulesCompileUnderWebKitsLimitWithTheirCredit() async throws {
         guard let path = ProcessInfo.processInfo.environment["LOON_APP_PATH"] else { throw XCTSkip("supply LOON_APP_PATH") }
         let resources = URL(filePath: path).appending(path: "Contents/Resources")
         let notice = try String(contentsOf: resources.appending(path: "FilterLists-NOTICE.txt"), encoding: .utf8)
         XCTAssertTrue(notice.contains("https://easylist.to/") && notice.contains("Attribution-ShareAlike 3.0"))
-        let rules = resources.appending(path: "ContentRules.json")
-        let count = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: rules)) as? [Any]).count
+        let rules = try XCTUnwrap(Bundle(url: URL(filePath: path))?.urls(forResourcesWithExtension: "xz", subdirectory: "ContentRules")?.first)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: rules.deletingLastPathComponent().path(percentEncoded: false)),
+                       [rules.lastPathComponent], "one list")
+        let json = try NSData(contentsOf: rules).decompressed(using: .lzma) as Data
+        let digest = SHA256.hash(data: json).prefix(12).map { String(format: "%02x", $0) }.joined()
+        XCTAssertEqual(rules.lastPathComponent, "\(digest).json.xz")
+        let count = try XCTUnwrap(JSONSerialization.jsonObject(with: json) as? [Any]).count
         XCTAssertGreaterThan(count, 10_000)
         XCTAssertLessThanOrEqual(count, 150_000)
         let store = FileManager.default.temporaryDirectory.appending(path: "loon-rules-\(UUID().uuidString)")
@@ -43,7 +94,20 @@ final class PackagedAppTests: XCTestCase {
         await blocking.prepare().value
         XCTAssertEqual(blocking.status, .ready)
         let duration = try XCTUnwrap(blocking.compileDuration, "compiled, not found in a fresh store")
-        print("ContentRules.json: \(count) rules compiled in \(duration) on this Mac")
+        print("\(rules.lastPathComponent): \(count) rules compiled in \(duration) on this Mac")
+    }
+
+    /// Chromium's framework carries only its English locales (the approved plan's smaller-app part): Loon sets no
+    /// CefSettings.locale, so Chromium runs in en-US and reads its strings from en.lproj whatever the system language.
+    func testPackagedChromiumFrameworkCarriesOnlyItsEnglishLocales() throws {
+        guard let path = ProcessInfo.processInfo.environment["LOON_APP_PATH"] else { throw XCTSkip("supply LOON_APP_PATH") }
+        let resources = URL(filePath: path).appending(path: "Contents/Frameworks/Chromium Embedded Framework.framework/Resources")
+        let locales = try FileManager.default.contentsOfDirectory(atPath: resources.path(percentEncoded: false))
+            .filter { $0.hasSuffix(".lproj") }
+        XCTAssertEqual(locales.filter { $0 != "en.lproj" && !$0.hasPrefix("en_") }, [])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: resources.appending(path: "en.lproj/locale.pak").path(percentEncoded: false)))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: resources.appending(path: "resources.pak").path(percentEncoded: false)),
+                      "resources that are not locales are copied")
     }
 
     /// The hardened runtime stays on and grants only the capture devices a site can ask for, plus loading the
@@ -77,9 +141,11 @@ final class PackagedAppTests: XCTestCase {
         XCTAssertEqual(Set(viewed), ["public.html", "public.xhtml"])
     }
 
-    /// The bundle is named Loon throughout, keeps the identifier its saved data is filed under
-    /// (see "Compatibility identifiers" in docs/macos.md), names its creator for the About panel,
-    /// and carries the icon built from App/AppIcon.png.
+    /// The bundle is named Loon throughout, its identifier included (plan for renaming Crescent to Loon, part 1;
+    /// see "Compatibility identifiers" in docs/macos.md), names its creator for the About panel,
+    /// and carries the icon built from App/Icons/beanie.png and the eight icons the running app chooses from. The icon
+    /// file holds no 1x 16 or 32 pt element (ic04, ic05): macOS 26 draws the sizes it takes from those shrunk inside a
+    /// gray frame, so Finder's and System Settings' small icons would not show the loon at full size.
     func testPackagedAppIsNamedLoonAndCarriesItsIcon() throws {
         guard let appPath = ProcessInfo.processInfo.environment["LOON_APP_PATH"], !appPath.isEmpty else {
             throw XCTSkip("set LOON_APP_PATH to a built Loon.app to run this check")
@@ -89,32 +155,103 @@ final class PackagedAppTests: XCTestCase {
         XCTAssertEqual(bundle.object(forInfoDictionaryKey: "CFBundleName") as? String, "Loon")
         XCTAssertEqual(bundle.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String, "Loon")
         XCTAssertEqual(bundle.executableURL?.lastPathComponent, "Loon")
-        XCTAssertEqual(bundle.bundleIdentifier, "io.github.picturesuo.crs")
+        XCTAssertEqual(bundle.bundleIdentifier, "io.github.picturesuo.loon")
         // The standard About panel shows this line under the version.
         XCTAssertEqual(bundle.object(forInfoDictionaryKey: "NSHumanReadableCopyright") as? String, "Loon by Good Company Company")
         guard let artwork = Self.iconArtwork else {
             // Built from a source copy without the artwork: the bundle names no icon and holds none.
             XCTAssertNil(bundle.object(forInfoDictionaryKey: "CFBundleIconFile"))
             XCTAssertNil(bundle.url(forResource: "AppIcon", withExtension: "icns"))
-            XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: bundle.resourcePath ?? ""), [])
+            XCTAssertNil(bundle.url(forResource: "Icons", withExtension: nil))
             return
         }
         XCTAssertEqual(bundle.object(forInfoDictionaryKey: "CFBundleIconFile") as? String, "AppIcon")
         let iconURL = try XCTUnwrap(bundle.url(forResource: "AppIcon", withExtension: "icns"))
         let icon = try XCTUnwrap(NSImage(contentsOf: iconURL))
         let sizes = Set(icon.representations.map(\.pixelsWide))
-        XCTAssertEqual(sizes, [16, 32, 64, 128, 256, 512, 1024])
+        XCTAssertEqual(sizes, [32, 64, 128, 256, 512, 1024])
+        let elements = try icnsElementTypes(iconURL)
+        XCTAssertFalse(elements.contains("ic04") || elements.contains("ic05"), "elements: \(elements)")
         XCTAssertTrue(icon.representations.allSatisfy { $0.pixelsWide == $0.pixelsHigh }, "every size stays square")
-        // The packed artwork is App/AppIcon.png, scaled without cropping or redrawing.
+        // The packed artwork is Beanie, the icon chosen for a Loon that is not running, scaled without cropping
+        // or redrawing.
         let source = try XCTUnwrap(NSImage(contentsOf: artwork))
         XCTAssertLessThanOrEqual(try XCTUnwrap(meanDifference(icon, source)), 2)
+
+        // App/Icons, as it is: the eight icons at 1024 x 1024, each one decoding, and nothing else.
+        let icons = try XCTUnwrap(bundle.resourceURL).appending(path: "Icons", directoryHint: .isDirectory)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: icons.path(percentEncoded: false)).sorted(),
+                       AppIcon.allCases.map { "\($0.id).png" }.sorted())
+        for name in AppIcon.allCases.map(\.id) {
+            let packed = try Data(contentsOf: icons.appending(path: "\(name).png"))
+            let rep = try XCTUnwrap(NSBitmapImageRep(data: packed), "\(name).png decodes")
+            XCTAssertEqual([rep.pixelsWide, rep.pixelsHigh], [1024, 1024], name)
+            XCTAssertEqual(rep.colorAt(x: 0, y: 0)?.alphaComponent, 0, "\(name)'s corner is clear")
+            XCTAssertEqual(rep.colorAt(x: 512, y: 512)?.alphaComponent, 1, "\(name)'s middle is solid")
+            XCTAssertEqual(packed, try Data(contentsOf: artwork.deletingLastPathComponent().appending(path: "\(name).png")),
+                           "\(name).png is the source's artwork, byte for byte")
+        }
     }
 
-    /// App/AppIcon.png in the source these tests were built from, or nil in a source copy without
-    /// the artwork, whose app scripts/build-macos.sh builds with the generic icon.
+    /// A hidden run given a day and a region reports the icon the rule resolves to, and that the app found
+    /// that icon's artwork in its bundle and showed it; a pinned icon ignores the day.
+    func testPackagedAppResolvesItsIconBySeasonRegionAndChoice() throws {
+        guard let appPath = ProcessInfo.processInfo.environment["LOON_APP_PATH"], !appPath.isEmpty else {
+            throw XCTSkip("set LOON_APP_PATH to a built Loon.app to run this check")
+        }
+        let work = FileManager.default.temporaryDirectory.appending(path: "loon-app-icon-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: work) }
+        func icon(_ arguments: [String]) throws -> [String: Any] {
+            let run = work.appending(path: UUID().uuidString)
+            let receiptURL = run.appending(path: "receipt.json")
+            let process = Process()
+            process.executableURL = URL(filePath: appPath).appending(path: "Contents/MacOS/Loon")
+            process.arguments = ["--background-check", receiptURL.path(percentEncoded: false),
+                                 "--data-dir", run.appending(path: "data").path(percentEncoded: false), "--discard-profile"] + arguments
+            try process.run()
+            process.waitUntilExit()
+            XCTAssertEqual(process.terminationStatus, 0, "\(arguments)")
+            let receipt = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: receiptURL)) as? [String: Any])
+            XCTAssertEqual(receipt["windowVisible"] as? Bool, false)
+            XCTAssertEqual(receipt["dockIconShown"] as? Bool, false)
+            return try XCTUnwrap(receipt["appIcon"] as? [String: Any], "\(receipt)")
+        }
+        let expected: [(arguments: [String], choice: String, icon: String, southern: Bool)] = [
+            (["--app-icon-date", "2026-04-12", "--app-icon-region", "US"], "seasonal", "spring", false),
+            (["--app-icon-date", "2026-12-10", "--app-icon-region", "US"], "seasonal", "winter", false),
+            (["--app-icon-date", "2026-12-10", "--app-icon-region", "AU"], "seasonal", "summer", true),
+            (["--app-icon-date", "2026-12-10", "--app-icon-region", "US", "--app-icon", "stargazer"], "stargazer", "stargazer", false),
+        ]
+        for row in expected {
+            let found = try icon(row.arguments)
+            XCTAssertEqual(found["choice"] as? String, row.choice, "\(row.arguments)")
+            XCTAssertEqual(found["icon"] as? String, row.icon, "\(row.arguments)")
+            XCTAssertEqual(found["southern"] as? Bool, row.southern, "\(row.arguments)")
+            XCTAssertEqual(found["applied"] as? Bool, Self.iconArtwork != nil, "the artwork is in the bundle and was shown: \(row.arguments)")
+        }
+    }
+
+    /// App/Icons/beanie.png, the bundle's icon, in the source these tests were built from, or nil in a source
+    /// copy without the artwork, whose app scripts/build-macos.sh builds with the generic icon.
     static var iconArtwork: URL? {
-        let url = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../App/AppIcon.png").standardizedFileURL
+        let url = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../App/Icons/beanie.png").standardizedFileURL
         return FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) ? url : nil
+    }
+
+    /// The four-character type of each element in an .icns file, in file order: after the 8-byte "icns" header,
+    /// each element is its type, its big-endian length counting this 8-byte prefix, and its data.
+    private func icnsElementTypes(_ url: URL) throws -> [String] {
+        let data = try Data(contentsOf: url)
+        XCTAssertEqual(String(decoding: data.prefix(4), as: UTF8.self), "icns")
+        var types: [String] = []
+        var offset = 8
+        while offset + 8 <= data.count {
+            types.append(String(decoding: data[offset..<offset + 4], as: UTF8.self))
+            let length = data[offset + 4..<offset + 8].reduce(0) { $0 << 8 | Int($1) }
+            guard length >= 8 else { break }
+            offset += length
+        }
+        return types
     }
 
     /// The mean difference per color channel (0-255) of two images drawn at 16 x 16.
@@ -238,18 +375,18 @@ final class PackagedAppTests: XCTestCase {
         }
         let normal = try run(query: "", shot: "80-packaged-command-bar")
         let all = try XCTUnwrap((normal["commandBar"] as? [String: Any])?["results"] as? [[String: Any]])
-        // With nothing typed: the recent tab that is not the one shown, then the actions a new window has.
+        // With nothing typed: the recent tab that is not the one shown, and nothing else.
         let shown = try XCTUnwrap(normal["selectedTitle"] as? String)
         let other = try XCTUnwrap(["Page alpha": "Page beta", "Page beta": "Page alpha"][shown], "a page is shown: \(shown)")
         XCTAssertEqual((normal["commandBar"] as? [String: Any])?["lines"] as? [String],
-                       ["# Recent tabs", other, "# Actions", "New Space", "Open in Split View"])
-        XCTAssertEqual(all.compactMap { $0["kind"] as? String }, ["Tab", "Command", "Command"])
+                       [other])
+        XCTAssertEqual(all.compactMap { $0["kind"] as? String }, ["Tab"])
         XCTAssertEqual((normal["commandBar"] as? [String: Any])?["selected"] as? NSNull, NSNull(),
                        "with nothing typed nothing is chosen")
         let filtered = try run(query: "beta", shot: "81-packaged-command-bar-filtered")
         let bar = try XCTUnwrap(filtered["commandBar"] as? [String: Any])
-        XCTAssertEqual((bar["results"] as? [[String: Any]])?.compactMap { $0["title"] as? String }, ["Page beta", "Search the web"],
-                       "a matching item is followed by the explicit open-or-search action")
+        XCTAssertEqual((bar["results"] as? [[String: Any]])?.compactMap { $0["title"] as? String }, ["Page beta", "Search Google"],
+                       "a matching item is followed by the explicit open-or-search action, named by a new profile's engine")
         XCTAssertEqual(filtered["windowVisible"] as? Bool, false)
         XCTAssertEqual(filtered["appActive"] as? Bool, false)
         let none = try run(query: "nothing-like-this", shot: "82-packaged-command-bar-no-match")
@@ -439,8 +576,8 @@ final class PackagedAppTests: XCTestCase {
     // MARK: Library from before the rename
 
     /// `Fixtures/pre-rename-library/crs.sqlite` was written by CRSCore before the browser was
-    /// renamed Crest (commit f5af21b) and then Loom, under the first file name. The packaged app
-    /// renames it to `loom.sqlite` and keeps the same profile, spaces, nodes, settings and archive.
+    /// renamed Crest (commit f5af21b) then Loom and then Loon, under the first file name. The packaged app
+    /// renames it to `loon.sqlite` and keeps the same profile, spaces, nodes, settings and archive.
     func testPreRenameLibraryRestoresUnderLoon() async throws {
         try await restoresUnderLoon(StorageNames.Legacy.crs, screenshot: "04-packaged-pre-rename.png")
     }
@@ -694,6 +831,47 @@ extension PackagedAppTests {
         XCTAssertTrue(node.url == nil || node.url?.absoluteString == "about:blank", "\(String(describing: node.url))")
         XCTAssertEqual(node.homeURL?.path(), "/file")
         XCTAssertNil(try library.sessionState(for: app))
+    }
+
+    /// A check that discards its profile ends with its receipt, and not on a signal, when it restores a web app left on
+    /// the neutral page, as one whose start address became a download is. With no page to wait for, the check shuts
+    /// down and releases the app before the window's staged pages come up on a later turn of the main queue, and
+    /// that turn must not reach the released app. Downloads nothing, so it runs without `DoesNotReplay`.
+    func testPackagedAppDiscardsItsProfileAfterRestoringAWebAppWithNoPage() throws {
+        guard let appPath = ProcessInfo.processInfo.environment["LOON_APP_PATH"], !appPath.isEmpty else {
+            throw XCTSkip("set LOON_APP_PATH to a built Loon.app to run this check")
+        }
+        let work = FileManager.default.temporaryDirectory.appending(path: "loon-app-webapp-no-page-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: work) }
+        let data = work.appending(path: "data", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: data, withIntermediateDirectories: true)
+
+        let store = try LoonStore(url: data.appending(path: StorageNames.database))
+        let space = store.state.selectedSpaceID
+        let app = NodeID()
+        try store.perform([
+            .addWebApp(id: app, url: URL(string: "https://statements.example/file?name=statement.pdf")!, title: "Statements",
+                       displayMode: .tab, at: Location(.kept(space), index: 0)),
+            .updatePage(app, url: BrowserTab.blank, title: "Statements"),
+            .activate(app),
+        ])
+        store.close()
+
+        let receiptURL = work.appending(path: "receipt.json")
+        let process = Process()
+        process.executableURL = URL(filePath: appPath).appending(path: "Contents/MacOS/Loon")
+        process.arguments = ["--background-check", receiptURL.path(percentEncoded: false),
+                             "--data-dir", data.path(percentEncoded: false), "--discard-profile"]
+        try process.run()
+        process.waitUntilExit()
+        XCTAssertEqual(process.terminationReason, .exit, "ended on signal \(process.terminationStatus)")
+        // The web app shows no page, so the check reports a failure.
+        XCTAssertEqual(process.terminationStatus, 1)
+
+        let receipt = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: receiptURL)) as? [String: Any])
+        XCTAssertEqual(receipt["selectedNode"] as? String, app.description, "\(receipt)")
+        XCTAssertEqual(receipt["ok"] as? Bool, false)
+        XCTAssertEqual(receipt["profileDiscarded"] as? Bool, true, "\(receipt)")
     }
 }
 

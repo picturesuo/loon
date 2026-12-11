@@ -533,7 +533,7 @@ final class SplitViewTests: ShellTestCase {
         let nsWindow = try XCTUnwrap(window.window)
         let (docs, chat) = try await openDocsAndChat()
         let needed = window.sidebarWidth + window.splitController.splitView.dividerThickness
-            + PageAreaController.minimumSplitWidth + 2 * PageAreaController.islandInset
+            + PageAreaController.minimumSplitWidth + 8 + 10
         XCTAssertEqual(nsWindow.minSize.width, max(BrowserWindowController.minimumWindowSize.width, needed), accuracy: 1)
         try performMenu("Tabs", "Close Split View")
         XCTAssertEqual(nsWindow.minSize.width, BrowserWindowController.minimumWindowSize.width,
@@ -683,7 +683,7 @@ final class SplitViewTests: ShellTestCase {
         let root = try XCTUnwrap(window.window?.contentView?.superview)
         func frame(_ view: NSView) -> NSRect { view.convert(view.bounds, to: root) }
         // Each step below is a separate action of a person, so each one ends its run-loop turn before the next begins.
-        func hideAndShowSidebar(_ label: String) async throws {
+        func hideAndShowSidebar(_ label: String, hiddenInset: CGFloat) async throws {
             finishRunLoopTurn()
             // What the window looks like before: the sidebar's column and where the pages end, as measured,
             // so the check below assumes no particular width.
@@ -695,8 +695,9 @@ final class SplitViewTests: ShellTestCase {
             window.sidebarItem.isCollapsed = true
             try await wait("sidebar hidden, \(label)") { self.window.sidebarItem.isCollapsed }
             root.layoutSubtreeIfNeeded()
-            XCTAssertEqual(frame(window.content.view).minX, PageAreaController.islandInset, accuracy: 1,
-                           "the pages take the sidebar's room inside the island, \(label)")
+            // Arc keeps a split 10 pt in from the window's edges and lets a page shown alone reach them.
+            XCTAssertEqual(frame(window.content.view).minX, hiddenInset, accuracy: 1,
+                           "the pages take the sidebar's room, \(label)")
             window.peek.show()
             XCTAssertTrue(window.peek.isShown, "the hidden sidebar peeks out, \(label)")
             finishRunLoopTurn()
@@ -729,13 +730,13 @@ final class SplitViewTests: ShellTestCase {
             browser.perform([.updateSpaceSettings(window.spaceID, settings)], in: window)
             root.layoutSubtreeIfNeeded()
             assertShowsSplit(leading: docs, trailing: chat, focused: chat)
-            try await hideAndShowSidebar("split, compact \(compact)")
+            try await hideAndShowSidebar("split, compact \(compact)", hiddenInset: 10)
             assertShowsSplit(leading: docs, trailing: chat, focused: chat)
 
             try performMenu("Tabs", "Close Split View")
             root.layoutSubtreeIfNeeded()
             XCTAssertEqual(window.pageArea.panes.count, 1)
-            try await hideAndShowSidebar("after closing the split, compact \(compact)")
+            try await hideAndShowSidebar("after closing the split, compact \(compact)", hiddenInset: 0)
 
             clickRow(of: docs)
             try performContextMenu("Open in Split View", for: chat.nodeID)

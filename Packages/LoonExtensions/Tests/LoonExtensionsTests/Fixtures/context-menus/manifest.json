@@ -1,0 +1,9 @@
+{
+  "manifest_version": 3,
+  "name": "Loon Fixture Context Menus",
+  "version": "1.0.0",
+  "description": "Synthetic test fixture: right-click items for links and for tabs that record each click.",
+  "permissions": ["contextMenus", "storage"],
+  "host_permissions": ["http://127.0.0.1/*"],
+  "background": { "service_worker": "sw.js" }
+}

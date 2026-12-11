@@ -115,12 +115,12 @@ import Testing
         let raw = try RawDatabase(dir.database)
         raw.execute("UPDATE nodes SET parent_id = NULL, position = 0 WHERE section = 'kept'")
         let hot = try TempDirectory(), reference = try TempDirectory()
-        for name in ["loom.sqlite", "loom.sqlite-wal"] {
+        for name in ["loon.sqlite", "loon.sqlite-wal"] {
             let source = dir.url.appendingPathComponent(name)
             try FileManager.default.copyItem(at: source, to: hot.url.appendingPathComponent(name))
             try FileManager.default.copyItem(at: source, to: reference.url.appendingPathComponent(name))
         }
-        #expect(try fileBytes(hot.url.appendingPathComponent("loom.sqlite-wal")).count > 0, "the broken rows are only in the log")
+        #expect(try fileBytes(hot.url.appendingPathComponent("loon.sqlite-wal")).count > 0, "the broken rows are only in the log")
         let before = try logicalDump(reference.database)
         #expect(before.contains("INSERT INTO nodes"))
 
@@ -213,6 +213,93 @@ import Testing
         try store.perform(.createSpace(profileID: store.profile, name: "Unblocked"))
         #expect(store.state.spaces.count == 2)
         store.close()
+    }
+
+    /// Saving a row that already exists rewrites every stored column of it, for each kind of row a library keeps.
+    /// The rows are updated in place, so a column missing from an update would silently keep its old value: here
+    /// one save changes every column of an existing profile, space, archive entry and easel item, and of an existing
+    /// node in two: one tab changes every column but its section, and the temporary tab moves to Favorites.
+    @Test func everyColumnOfAnExistingRowIsSaved() throws {
+        let personal = ProfileID(), work = ProfileID()
+        let home = SpaceID(), reading = SpaceID(), office = SpaceID()
+        let folder = NodeID(), tab = NodeID(), temporary = NodeID(), app = NodeID(), easel = NodeID(), otherEasel = NodeID()
+        let archived = NodeID(), note = EaselItemID(), otherNote = EaselItemID()
+        let start = Date(timeIntervalSinceReferenceDate: 700_000_000), later = start.addingTimeInterval(3600)
+        let frame = EaselFrame(x: 10, y: 20, width: 200, height: 100)
+        func node(_ id: NodeID, _ kind: NodeKind, _ container: Container, at position: Int, url: URL? = nil,
+                  homeURL: URL? = nil, displayMode: WebAppDisplayMode? = nil) -> Node {
+            Node(id: id, kind: kind, container: container, position: position, title: "\(kind)", url: url, homeURL: homeURL,
+                 displayMode: displayMode, createdAt: start, lastActiveAt: start)
+        }
+        var tabNode = node(tab, .tab, .kept(home), at: 0, url: page("tab"))
+        tabNode.parentID = folder
+        tabNode.isExpanded = false
+        let before = BrowserState(
+            profiles: [
+                personal: Profile(id: personal, name: "Personal", position: 0, lastSelectedSpaceID: home),
+                work: Profile(id: work, name: "Work", position: 1, lastSelectedSpaceID: office, engine: .chromium),
+            ],
+            spaces: [
+                home: Space(id: home, profileID: personal, name: "Home", position: 0),
+                reading: Space(id: reading, profileID: personal, name: "Reading", icon: "book", position: 1),
+                office: Space(id: office, profileID: work, name: "Office", position: 0),
+            ],
+            nodes: [
+                folder: node(folder, .folder, .kept(home), at: 0),
+                tab: tabNode,
+                temporary: node(temporary, .tab, .temporary(home), at: 0, url: page("temporary")),
+                app: node(app, .webApp, .kept(reading), at: 0, url: page("app"), homeURL: page("app"), displayMode: .tab),
+                easel: node(easel, .easel, .kept(office), at: 0),
+                otherEasel: node(otherEasel, .easel, .kept(office), at: 1),
+            ],
+            archive: [
+                archived: ArchiveEntry(id: archived, profileID: personal, spaceID: home, url: page("archived"),
+                                       title: "Archived", archivedAt: start, reason: .closed),
+            ],
+            selectedSpaceID: home,
+            easelItems: [
+                note: EaselItem(id: note, easelID: easel, kind: .note, position: 0, frame: frame, text: "Note", createdAt: start),
+                otherNote: EaselItem(id: otherNote, easelID: otherEasel, kind: .note, position: 0, frame: frame, createdAt: start),
+            ])
+        try before.validate()
+
+        var after = before
+        after.profiles[personal] = Profile(id: personal, name: "Personal 2", position: 1, lastSelectedSpaceID: reading,
+                                           engine: .chromium)
+        after.profiles[work] = Profile(id: work, name: "Work 2", position: 0, lastSelectedSpaceID: home, engine: .webkit)
+        after.spaces[reading]?.position = 0
+        after.spaces[home] = Space(
+            id: home, profileID: work, name: "Home 2", icon: "star", position: 1,
+            settings: SpaceSettings(accent: RGBAColor(red: 0.1, green: 0.2, blue: 0.3, alpha: 0.4),
+                                    tint: RGBAColor(red: 0.5, green: 0.6, blue: 0.7, alpha: 0.8), sidebarWidth: 321.5,
+                                    compactMode: true, archiveTemporaryTabsAfter: 7200),
+            selectedNodeID: temporary)
+        after.setNode(Node(id: tab, kind: .webApp, container: .kept(reading), parentID: nil, position: 1, title: "Tab 2",
+                           customTitle: "Custom", url: page("tab-2"), homeURL: page("home-2"), isExpanded: true,
+                           displayMode: .window, createdAt: later, lastActiveAt: later.addingTimeInterval(60)), for: tab)
+        after.updateNode(temporary) { $0.container = .favorites(work) }
+        after.setArchiveEntry(ArchiveEntry(id: archived, profileID: work, spaceID: office, url: page("archived-2"),
+                                           title: "Archived 2", archivedAt: later, reason: .idle), for: archived)
+        after.setEaselItem(EaselItem(id: note, easelID: otherEasel, kind: .snapshot, position: 1,
+                                     frame: EaselFrame(x: 30, y: 40, width: 300, height: 150), text: "Snapshot",
+                                     sourceURL: page("snapshot"), createdAt: later), for: note)
+        try after.validate()
+
+        let db = try Database(path: dir.database.path, busyTimeoutMilliseconds: 100)
+        try Persistence.migrate(db, migrations: Schema.migrations)
+        let schema = try StoredSchema(reading: db)
+        try Persistence.transaction(db) { () throws(CoreError) in
+            try Persistence.write(from: nil, to: before, in: db, schema: schema)
+            try db.execute("DELETE FROM profiles WHERE id NOT IN ('\(personal)', '\(work)')")
+            try db.execute("DELETE FROM spaces WHERE id NOT IN ('\(home)', '\(reading)', '\(office)')")
+        }
+        #expect(try Persistence.load(db, schema: schema) == before)
+
+        try Persistence.transaction(db) { () throws(CoreError) in
+            try Persistence.write(from: before, to: after, in: db, schema: schema)
+        }
+        #expect(try Persistence.load(db, schema: schema) == after)
+        db.close()
     }
 
     @Test func sessionStateIsStoredDiscardedWithItsTabAndOpaque() throws {

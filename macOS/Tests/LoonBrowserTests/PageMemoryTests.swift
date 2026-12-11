@@ -38,7 +38,7 @@ final class PageMemoryTests: ShellTestCase {
         // scripts/test.sh's home path can hold a double slash (TMPDIR ends in one), which NSHomeDirectory() drops.
         guard let home = environment["CFFIXED_USER_HOME"],
               URL(filePath: home).standardizedFileURL.path == URL(filePath: NSHomeDirectory()).standardizedFileURL.path,
-              Bundle.main.bundleIdentifier != "io.github.picturesuo.crs" else {
+              Bundle.main.bundleIdentifier != "io.github.picturesuo.loon" else {
             throw XCTSkip("run through scripts/test.sh, which gives the test a disposable home")
         }
         // Page processes are found through WebKit's private identifiers, which a later WebKit may drop.

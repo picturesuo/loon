@@ -8,7 +8,7 @@ import LoonCore
 import XCTest
 @testable import LoonBrowser
 
-/// Secondary text that carries information (the command bar's details, addresses and key hints, the address
+/// Secondary text that carries information (the command bar's domains, what Return does and shortcuts, the address
 /// field's suggestion details) reads at 4.5:1 on the surface it is drawn on, in Light and Dark; small controls
 /// have a full hit area and a name for VoiceOver.
 @MainActor
@@ -48,35 +48,69 @@ final class ReadableDetailsTests: ShellTestCase {
         for name in appearances {
             let appearance = try XCTUnwrap(NSAppearance(named: name))
             window.window?.appearance = appearance
-            // "e" lists the open tab, the kept tab, the favorite, the space and commands, under every heading.
+            // "e" lists the open tab, the kept tab, the favorite and commands.
             bar.setQuery("e")
             overlay.layoutSubtreeIfNeeded()
-            let footer = try XCTUnwrap(labels(in: overlay).first { $0.identifier?.rawValue == "commandbar.footer" })
-            XCTAssertGreaterThanOrEqual(contrast(footer.textColor ?? .clear, over: .windowBackgroundColor, in: appearance), 4.5,
-                                        "\(name.rawValue): the key hints")
             var checked = 0
-            for row in 0..<overlay.table.numberOfRows {
-                guard let cell = overlay.table.view(atColumn: 0, row: row, makeIfNecessary: true) else { continue }
-                // A heading's words, or a row's location and the shortcut at its right.
-                let quiet: [String]
-                switch bar.lines[row] {
-                case .heading(let title): quiet = [title]
-                case .row(let index): quiet = [bar.rows[index].detail, bar.rows[index].address ?? ""]
-                }
-                for label in labels(in: cell) where !label.isHidden && !label.stringValue.isEmpty && quiet.contains(label.stringValue) {
+            for row in 0..<overlay.table.numberOfRows where row != bar.selectedIndex {
+                guard let cell = overlay.table.view(atColumn: 0, row: row, makeIfNecessary: true) as? CommandBarCell else { continue }
+                // A page's domain after its title, and what Return does or a command's shortcut at its right; the
+                // chosen row is white on the accent.
+                for label in [cell.suffixLabel, cell.cueLabel] where !label.isHidden && !label.stringValue.isEmpty {
                     XCTAssertGreaterThanOrEqual(contrast(label.textColor ?? .clear, over: .windowBackgroundColor, in: appearance), 4.5,
                                                 "\(name.rawValue): “\(label.stringValue)”")
                     XCTAssertGreaterThanOrEqual(label.font?.pointSize ?? 0, 11)
                     checked += 1
                 }
             }
-            XCTAssertGreaterThanOrEqual(checked, 4, "details and addresses were checked")
+            XCTAssertGreaterThanOrEqual(checked, 2, "domains, cues and shortcuts were checked")
         }
         try saveViewScreenshotOfWindow("readable-command-bar")
         bar.close(restoringFocus: false)
     }
 
-    /// The line that says why the bar did not open something (here a blocked port) replaces the key hints; its
+    /// The chosen row is filled with the space's color and its words are white, as in Arc. Those words are held to
+    /// the same 4.5:1 as the rest of the bar, so a light color (the presets, or a custom yellow) is deepened just
+    /// enough for them, and no further, while a dark one (a custom navy) keeps its exact shade.
+    func testTheChosenRowsWhiteWordsReadOnEverySpaceColor() throws {
+        buildLibrary()
+        window.showCommandBar(nil)
+        let bar = try XCTUnwrap(window.commandBar)
+        let table = bar.overlay.table
+        let customYellow = RGBAColor(red: 1, green: 0.85, blue: 0.2), customNavy = RGBAColor(red: 0.12, green: 0.18, blue: 0.5)
+        for accent in Theme.accentPresets + [customYellow, customNavy] {
+            var settings = window.space.settings
+            settings.accent = accent
+            browser.perform([.updateSpaceSettings(window.spaceID, settings)], in: window)
+            bar.setQuery("")
+            bar.setQuery("design")
+            bar.overlay.layoutSubtreeIfNeeded()
+            let row = try XCTUnwrap(bar.selectedIndex)
+            let cell = try XCTUnwrap(table.view(atColumn: 0, row: row, makeIfNecessary: true) as? CommandBarCell)
+            let plate = try XCTUnwrap(table.rowView(atRow: row, makeIfNecessary: true) as? CommandBarRowView)
+            XCTAssertEqual(cell.titleLabel.stringValue, "Design review")
+            let raw = NSColor(accent)
+            if SidebarChrome.contrast(.white, raw) >= SidebarChrome.minimumContrast {
+                let (kept, given) = (try XCTUnwrap(plate.accent.usingColorSpace(.sRGB)), try XCTUnwrap(raw.usingColorSpace(.sRGB)))
+                for (k, g) in [(kept.redComponent, given.redComponent), (kept.greenComponent, given.greenComponent),
+                               (kept.blueComponent, given.blueComponent)] {
+                    XCTAssertEqual(k, g, accuracy: 0.002, "a color white already reads on is kept: \(accent)")
+                }
+            } else {
+                XCTAssertLessThan(SidebarChrome.contrast(.white, plate.accent), 4.6, "a light color deepens only just past 4.5:1: \(accent)")
+            }
+            let words = [cell.titleLabel, cell.suffixLabel, cell.cueLabel].filter { !$0.isHidden && !$0.stringValue.isEmpty }
+            XCTAssertEqual(words.count, 3, "the title, its site and what Return does")
+            for label in words {
+                let drawn = SidebarChrome.composite(label.textColor ?? .clear, over: plate.accent)
+                XCTAssertGreaterThanOrEqual(SidebarChrome.contrast(drawn, plate.accent), SidebarChrome.minimumContrast,
+                                            "“\(label.stringValue)” on \(accent)")
+            }
+        }
+        bar.close(restoringFocus: false)
+    }
+
+    /// The line that says why the bar did not open something (here a blocked port) shows under the list; its
     /// words read at 4.5:1 too, while it still looks like a warning.
     func testCommandBarNoticeIsReadable() throws {
         window.showCommandBar(nil)
@@ -89,8 +123,9 @@ final class ReadableDetailsTests: ShellTestCase {
             bar.activateSelection()
             XCTAssertEqual(overlay.noticeText, "Port 22 is blocked for web pages for security reasons.")
             overlay.layoutSubtreeIfNeeded()
-            let footer = try XCTUnwrap(labels(in: overlay).first { $0.identifier?.rawValue == "commandbar.footer" })
-            let text = footer.attributedStringValue
+            let notice = try XCTUnwrap(labels(in: overlay).first { $0.identifier?.rawValue == "commandbar.notice" })
+            XCTAssertFalse(notice.isHidden)
+            let text = notice.attributedStringValue
             XCTAssertTrue(text.string.hasSuffix("Port 22 is blocked for web pages for security reasons."))
             let ink = try XCTUnwrap(text.attribute(.foregroundColor, at: text.length - 1, effectiveRange: nil) as? NSColor)
             XCTAssertGreaterThanOrEqual(contrast(ink, over: .windowBackgroundColor, in: appearance), 4.5,

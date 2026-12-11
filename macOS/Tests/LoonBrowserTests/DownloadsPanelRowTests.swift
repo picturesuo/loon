@@ -10,7 +10,7 @@ import WebKit
 import XCTest
 @testable import LoonBrowser
 
-/// The recent files: up to six of this session's downloads and page captures, newest first, rising from the strip
+/// The recent files: up to four of this session's downloads and page captures, newest first, rising from the strip
 /// inside the sidebar while the pointer rests on the File Library button. Its rows update in place: whatever they
 /// show after a download starts, moves on, finishes, is cancelled or fails, a file goes missing, or a capture
 /// comes or goes, must be what a full reload of the list shows, with the selection kept on the same item. Hidden
@@ -104,7 +104,7 @@ final class DownloadsPanelRowTests: ShellTestCase {
         layout()
         let shown = recent.rowStates(), selected = recent.selectedItem?.id
         let newest = Array(ShelfController.items(for: window).prefix(RecentFilesController.limit))
-        XCTAssertEqual(shown.map(\.id), newest.map(\.id) as [UUID?], "\(what()): the rows are the six newest files in order",
+        XCTAssertEqual(shown.map(\.id), newest.map(\.id) as [UUID?], "\(what()): the rows are the four newest files in order",
                        file: file, line: line)
         // The reference: every row built again, with the same rows selected (reloadData alone drops them here).
         let table = recent.view.table, selection = table.selectedRowIndexes
@@ -166,7 +166,7 @@ final class DownloadsPanelRowTests: ShellTestCase {
 
     func testRandomEventsDrawWhatAFullReloadDraws() async throws {
         try await startDownloads(6)
-        let seeds = Int(ProcessInfo.processInfo.environment["LOON_SHELF_SEEDS"] ?? "") ?? 30
+        let seeds = journeySeedCount(of: 30, variable: "LOON_SHELF_SEEDS")
         for seed in 0..<seeds {
             var random = SplitMix64(seed: UInt64(seed) &* 104_729 &+ 11)
             for step in 0..<60 {
@@ -257,8 +257,8 @@ final class DownloadsPanelRowTests: ShellTestCase {
         XCTAssertGreaterThanOrEqual(Date().timeIntervalSince(entered), 0.3)
         layout()
         // Across onto the list: the button's exit keeps it, as the pointer is on the list.
-        let list = recent.view
-        pointer = list.convert(NSPoint(x: list.bounds.midX, y: list.bounds.midY), to: nil)
+        let list = recent.view, rows = list.surface
+        pointer = rows.convert(NSPoint(x: rows.bounds.midX, y: rows.bounds.midY), to: nil)
         button.onHover?(false)
         try await Task.sleep(for: .milliseconds(400))
         XCTAssertTrue(recent.isOpen, "the list stays while the pointer is on it")
@@ -288,29 +288,50 @@ final class DownloadsPanelRowTests: ShellTestCase {
         XCTAssertFalse(recent.isOpen, "no list over an open Library")
     }
 
-    /// The list sits inside the sidebar, just above the strip, over the lower tabs; it shows nothing while the
-    /// sidebar is hidden.
+    /// The plan's library hover, as Arc's: the rows reach both sidebar edges down to the pill's top, over the lower
+    /// tabs, with no heading or Show all; in the strip the View Library pill stands where the spaces were, 4 pt
+    /// after the File Library button, with ⌥⌘L's keys. Nothing shows while the sidebar is hidden.
     func testTheListRisesFromTheStripInsideTheSidebar() async throws {
         try await startDownloads(2)
-        for width in [180.0, 260, 320] {
+        for width in [180.0, 250, 320] {
             var settings = window.space.settings
             settings.sidebarWidth = width
             browser.perform([.updateSpaceSettings(window.spaceID, settings)], in: window)
             recent.show()
             layout()
-            let list = recent.view.convert(recent.view.bounds, to: nil)
+            let rows = recent.view.surface
+            let list = rows.convert(rows.bounds, to: nil)
+            let bar = window.sidebar.spaceBar
             let sidebar = window.sidebar.view.convert(window.sidebar.view.bounds, to: nil)
-            let strip = window.sidebar.spaceBar.convert(window.sidebar.spaceBar.bounds, to: nil)
-            XCTAssertEqual(list.minX, sidebar.minX + 6, accuracy: 0.5, "at \(width) pt")
-            XCTAssertEqual(list.maxX, sidebar.maxX - 6, accuracy: 0.5, "at \(width) pt")
-            XCTAssertEqual(list.minY, strip.maxY + 2, accuracy: 0.5, "just above the strip at \(width) pt")
-            XCTAssertEqual(recent.view.heading.stringValue, "Recent files")
-            XCTAssertFalse(recent.view.showAllButton.isHidden)
-            let middle = recent.view.convert(NSPoint(x: recent.view.bounds.midX, y: recent.view.bounds.midY), to: nil)
+            let strip = bar.convert(bar.bounds, to: nil)
+            XCTAssertEqual(list.minX, sidebar.minX, accuracy: 0.5, "at \(width) pt")
+            XCTAssertEqual(list.maxX, sidebar.maxX, accuracy: 0.5, "at \(width) pt")
+            let trayFrame = bar.trayButton.convert(bar.trayButton.bounds, to: nil)
+            XCTAssertEqual(list.minY, trayFrame.midY + 14, accuracy: 0.5, "down to the pill's top at \(width) pt")
+            XCTAssertLessThan(list.minY, strip.maxY, "lower than the strip's top, as Arc's at \(width) pt")
+            XCTAssertFalse(recent.view.subviews.contains { ($0 as? NSTextField)?.stringValue == "Recent files" }, "no heading")
+            let pill = recent.view.libraryPill
+            let pillFrame = pill.convert(pill.bounds, to: nil), tray = bar.trayButton.convert(bar.trayButton.bounds, to: nil)
+            XCTAssertEqual(pillFrame.minX, tray.maxX + 4, accuracy: 0.5, "the pill follows the File Library button at \(width) pt")
+            XCTAssertEqual(pillFrame.midY, tray.midY, accuracy: 0.5, "in the strip at \(width) pt")
+            XCTAssertLessThanOrEqual(pillFrame.maxX, bar.createButton.convert(bar.createButton.bounds, to: nil).minX - 4 + 0.5,
+                                     "clear of + at \(width) pt")
+            XCTAssertTrue(bar.chipStrip.isHidden, "the pill stands where the spaces were at \(width) pt")
+            XCTAssertEqual(pill.label.stringValue, "View Library")
+            if width >= 250 {
+                XCTAssertGreaterThanOrEqual(pill.label.frame.width, pill.label.intrinsicContentSize.width - 0.5,
+                                            "the whole label shows at \(width) pt")
+            }
+            if width >= 250 { XCTAssertEqual(pill.shownKeys, ["⌥", "⌘", "L"], "with room the keys show at \(width) pt") }
+            XCTAssertEqual(window.sidebar.view.frame.width, [180: 180, 250: 242, 320: 312][width], "the pill never widens the sidebar")
+            let middle = rows.convert(NSPoint(x: rows.bounds.midX, y: rows.bounds.midY), to: nil)
             let root = try XCTUnwrap(window.window?.contentView?.superview)
             // The window's frame view has no superview, so window coordinates are its hit-test coordinates.
             XCTAssertTrue(root.hitTest(middle)?.isDescendant(of: recent.view) == true, "the list is over the tabs at \(width) pt")
+            let trayMiddle = NSPoint(x: tray.midX, y: tray.midY)
+            XCTAssertTrue(root.hitTest(trayMiddle) === bar.trayButton, "the File Library button still takes clicks at \(width) pt")
             recent.hide()
+            XCTAssertFalse(bar.chipStrip.isHidden, "the spaces come back at \(width) pt")
         }
         window.sidebarItem.isCollapsed = true
         layout()
@@ -318,21 +339,32 @@ final class DownloadsPanelRowTests: ShellTestCase {
         XCTAssertFalse(recent.isOpen, "no list while the sidebar is hidden")
     }
 
-    /// Six rows at most, downloads and captures mixed, newest first; Show all opens the Library with every file.
-    func testTheSixNewestFilesShowMixedAndShowAllOpensTheLibrary() async throws {
+    /// Four rows at most, as Arc's, downloads and captures mixed, newest first; View Library opens the Library with
+    /// every file.
+    func testTheFourNewestFilesShowMixedAndViewLibraryOpensTheLibrary() async throws {
         try await startDownloads(6)
         try addCapture()
         recent.show()
         layout()
         let newest = ShelfController.items(for: window)
         XCTAssertEqual(newest.count, 7)
-        XCTAssertEqual(recent.rowStates().map(\.name), newest.prefix(6).map(\.name))
+        XCTAssertEqual(recent.rowStates().map(\.name), newest.prefix(4).map(\.name))
         XCTAssertEqual(recent.rowStates().first?.name, "Capture 1.png", "the newest file, a capture, leads")
-        XCTAssertEqual(recent.view.table.numberOfRows, 6)
-        recent.view.showAllButton.performClick(nil)
+        XCTAssertEqual(recent.view.table.numberOfRows, 4)
+        recent.view.libraryPill.performClick(nil)
         XCTAssertFalse(recent.isOpen)
         XCTAssertEqual(window.shelf?.isOpen, true)
         XCTAssertEqual(window.shelf?.items.count, 7, "the Library lists all of them")
+    }
+
+    /// The plan's age line, as Arc's: a file under a minute old says how many seconds ago it was saved.
+    func testAFileUnderAMinuteOldShowsItsAgeInSeconds() throws {
+        let file = captureFolder.appending(path: "Screenshot.png")
+        try png.write(to: file)
+        browser.captures.append(PageCapture(profileID: window.profileID, file: file, savedAt: Date().addingTimeInterval(-35)))
+        recent.show()
+        layout()
+        XCTAssertEqual(try cell(0).statusLabel.stringValue, "35 seconds ago")
     }
 
     func testAnEmptyListSaysWhatWillShowThere() {
@@ -433,15 +465,23 @@ final class DownloadsPanelRowTests: ShellTestCase {
         try XCTUnwrap(recent.view.table.rowView(atRow: row, makeIfNecessary: false) as? ShelfRowBackgroundView, "row \(row)")
     }
 
-    /// The approved design: rows are 52 pt with the picture or icon on a 40 pt tile.
-    func testRowsAre52PointsWithA40PointPicture() async throws {
+    /// The plan's rows, as Arc's: 56 pt apart, a 40 pt picture with 6 pt corners 8 pt from the sidebar's edge, and a
+    /// 14 pt title at 60 pt over a 12 pt age.
+    func testRowsAre56PointsWithA40PointPicture() async throws {
         try await startDownloads(2)
         recent.show()
         layout()
         let table = recent.view.table
-        XCTAssertEqual(table.rect(ofRow: 0).height, 52)
-        XCTAssertEqual(table.rect(ofRow: 1).height, 52)
-        XCTAssertEqual(try cell(1).tile.frame.size, NSSize(width: 40, height: 40))
+        XCTAssertEqual(table.rect(ofRow: 0).height, 56)
+        XCTAssertEqual(table.rect(ofRow: 1).height, 56)
+        let row = try cell(1)
+        XCTAssertEqual(row.tile.frame.size, NSSize(width: 40, height: 40))
+        XCTAssertEqual(row.tile.layer?.cornerRadius, 6)
+        let sidebar = window.sidebar.view
+        XCTAssertEqual(row.tile.convert(row.tile.bounds, to: sidebar).minX, 8, accuracy: 0.5)
+        XCTAssertEqual(row.nameLabel.convert(row.nameLabel.bounds, to: sidebar).minX, 60, accuracy: 2, "the label's own inset aside")
+        XCTAssertEqual(row.nameLabel.font?.pointSize, 14)
+        XCTAssertEqual(row.statusLabel.font?.pointSize, 12)
     }
 
     /// Show in Finder is a 26 pt round button shown on the selected or pointed-at row only.
@@ -466,7 +506,7 @@ final class DownloadsPanelRowTests: ShellTestCase {
     }
 
     /// A selected row is the accent at 14% (20% with the keyboard in the list) in Light and 27% (36%) in Dark,
-    /// 6 pt in from the list's sides; a failure reads red, and the row's text reads at 4.5:1 on it over the sidebar.
+    /// 4 pt in from the list's sides; a failure reads red, and the row's text reads at 4.5:1 on it over the sidebar.
     func testASelectedRowIsFilledWithTheAccentAndItsTextReadsOnIt() async throws {
         try await startDownloads(2)
         change(center.items[1]) { self.ended($0, .failed("The server went away")) }
@@ -488,7 +528,8 @@ final class DownloadsPanelRowTests: ShellTestCase {
                 try XCTUnwrap(bitmap.colorAt(x: Int(x * scale), y: y), "\(name.rawValue) x \(x)")
             }
             XCTAssertEqual(try pixel(3).alphaComponent, 0, accuracy: 0.02, "\(name.rawValue): the list's side stays clear")
-            let fill = try pixel(9)
+            // Between the selection's edge, 4 pt in, and the picture's tile, 8 pt in.
+            let fill = try pixel(6)
             let expected = rowView.isEmphasized ? focused : rest
             XCTAssertEqual(Double(fill.alphaComponent), expected, accuracy: 0.02, "\(name.rawValue): the accent's strength")
             var accent = NSColor.gray, drawnAccent = NSColor.gray, red: NSColor?, nameInk: NSColor?

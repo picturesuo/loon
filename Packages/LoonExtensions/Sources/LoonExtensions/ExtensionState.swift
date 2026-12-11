@@ -87,6 +87,12 @@ struct ExtensionRecord: Codable, Equatable {
     var hostPatterns: [String: StoredDecision]
     /// Absent in lists saved before extensions could be brought over.
     var origin: ExtensionOrigin?
+    /// In a Chromium profile, Chromium's own id for the extension once it was loaded there. Chromium derives an
+    /// unpacked extension's id from its folder's path, so it is known only after the first load.
+    var chromiumID: String?
+    /// In a Chromium profile, true when the package was replaced since Chromium last loaded it. The next turn-on
+    /// loads it again into the same folder, so Chromium keeps its id and the extension's storage.
+    var loadsNewFiles: Bool?
 }
 
 /// The per-profile install list, kept as one small JSON file written atomically.

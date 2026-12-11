@@ -66,7 +66,7 @@ import Testing
         try? FileManager.default.setAttributes([.posixPermissions: mode], ofItemAtPath: url.path)
     }
 
-    /// The UTC time a pre-upgrade copy's name carries, as the goal names it: `loom-v<old>-<UTC timestamp>.sqlite`.
+    /// The UTC time a pre-upgrade copy's name carries, as the goal names it: `loon-v<old>-<UTC timestamp>.sqlite`.
     func utcTime(_ text: some StringProtocol) -> Date? {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
@@ -88,8 +88,8 @@ import Testing
         let copies = names(backups)
         try #require(copies.count == 1)
         let name = copies[0]
-        #expect(name.hasPrefix("loom-v2-") && name.hasSuffix(".sqlite"), "\(name)")
-        let made = try #require(utcTime(name.dropFirst("loom-v2-".count).dropLast(".sqlite".count)), "\(name)")
+        #expect(name.hasPrefix("loon-v2-") && name.hasSuffix(".sqlite"), "\(name)")
+        let made = try #require(utcTime(name.dropFirst("loon-v2-".count).dropLast(".sqlite".count)), "\(name)")
         #expect(made >= start.addingTimeInterval(-1) && made <= end, "named for the second it was made")
         let copy = backups.appendingPathComponent(name)
         let raw = try RawDatabase(copy)
@@ -125,7 +125,7 @@ import Testing
             guard case .backupFailed(let path, let reason) = error else { Issue.record("unexpected \(error)"); return }
             let name = URL(fileURLWithPath: path).lastPathComponent
             #expect(path == backups.appendingPathComponent(name).path, "names the copy it could not write")
-            #expect(name.hasPrefix("loom-v2-") && name.hasSuffix(".sqlite"), "\(name)")
+            #expect(name.hasPrefix("loon-v2-") && name.hasSuffix(".sqlite"), "\(name)")
             #expect(reason == "Permission denied")
         }
         #expect(names(backups).isEmpty, "no part of a copy is left")
@@ -209,22 +209,78 @@ import Testing
             try LibraryBackup.copyBeforeUpgrade(db, from: version, at: try #require(utcTime(time)))
         }
         db.close()
-        #expect(names(backups) == ["loom-v1-20251101T090000Z.sqlite", "loom-v2-20250301T090000Z.sqlite", "loom-v2-20260201T090000Z.sqlite"])
+        #expect(names(backups) == ["loon-v1-20251101T090000Z.sqlite", "loon-v2-20250301T090000Z.sqlite", "loon-v2-20260201T090000Z.sqlite"])
         // What pruning must leave alone: a daily copy, another library's copy and a person's own file. A copy a crash
         // cut short is removed.
         let daily = LibraryBackup.Daily(library: dir.database, date: try #require(utcTime("20250105T120000Z")))
         try daily.make()
         let others = ["other-v1-20240101T000000Z.sqlite", "notes.txt"]
         for file in others { try Data("kept".utf8).write(to: backups.appendingPathComponent(file)) }
-        try Data("half a copy".utf8).write(to: backups.appendingPathComponent("loom-v1-20240301T000000Z.sqlite.partial"))
+        try Data("half a copy".utf8).write(to: backups.appendingPathComponent("loon-v1-20240301T000000Z.sqlite.partial"))
 
         try LoonStore(url: dir.database).close()
 
         let kept = names(backups)
-        let new = kept.filter { $0.hasPrefix("loom-v2-") && $0 != "loom-v2-20260201T090000Z.sqlite" }
+        let new = kept.filter { $0.hasPrefix("loon-v2-") && $0 != "loon-v2-20260201T090000Z.sqlite" }
         try #require(new.count == 1, "\(kept)")
-        #expect(kept == (["loom-daily-2025-01-05.sqlite", "loom-v1-20251101T090000Z.sqlite", "loom-v2-20260201T090000Z.sqlite"]
+        #expect(kept == (["loon-daily-2025-01-05.sqlite", "loon-v1-20251101T090000Z.sqlite", "loon-v2-20260201T090000Z.sqlite"]
                          + new + others).sorted())
+    }
+
+    /// A library that fails Loon's checks during its upgrade, here a pending removal naming a profile it still has, is
+    /// left at its earlier format, so every launch tries the upgrade again. The copy each attempt makes is removed and
+    /// nothing is pruned, so the earlier copies before an upgrade stay instead of being replaced, three launches on,
+    /// by copies of a library that cannot be opened.
+    @Test func anUpgradeThatFailsTheChecksKeepsNoCopyAndRemovesNoEarlierOne() throws {
+        let saved = try writeSchemaTwoLibrary(at: dir.database)
+        let db = try Database(path: dir.database.path, busyTimeoutMilliseconds: 100)
+        for (time, version) in [("20250301T090000Z", 2), ("20251101T090000Z", 1), ("20260201T090000Z", 2)] {
+            try LibraryBackup.copyBeforeUpgrade(db, from: version, at: try #require(utcTime(time)))
+        }
+        db.close()
+        let earlier = names(backups)
+        try #require(earlier.count == LibraryBackup.kept, "the folder is full, so one more copy kept would remove the oldest")
+        let bytes = try earlier.map { try fileBytes(backups.appendingPathComponent($0)) }
+        let profile = try #require(saved.profiles.keys.first)
+        #expect(try RawDatabase(dir.database).execute(
+            "INSERT INTO meta (key, value) VALUES ('\(Persistence.pendingRemovalKey(profile))', '0')") == SQLITE_OK)
+        let library = try logicalDump(dir.database)
+
+        for launch in 1...LibraryBackup.kept {
+            expectError(.invalidState("profile \(profile) is both present and pending removal")) { () throws(CoreError) in
+                try LoonStore(url: dir.database)
+            }
+            #expect(names(backups) == earlier, "after launch \(launch)")
+        }
+        #expect(try earlier.map { try fileBytes(backups.appendingPathComponent($0)) } == bytes)
+        #expect(try RawDatabase(dir.database).scalar("PRAGMA user_version") == 2)
+        #expect(try logicalDump(dir.database) == library)
+    }
+
+    /// The library error window offers the newest of these copies to go back to (library error recovery): exactly the
+    /// copies this type wrote, each with the schema version a copy before an upgrade is in and when it was saved.
+    @Test func theCopiesListedAreTheOnesWrittenWithTheirVersionAndTime() throws {
+        try writeSchemaTwoLibrary(at: dir.database)
+        #expect(LibraryBackup.copies(of: dir.database).isEmpty, "no Backups folder yet")
+        try LoonStore(url: dir.database).close()
+        let beforeUpgrade = try #require(names(backups).first, "the copy the upgrade made")
+        let dailyDate = try #require(utcTime("20250105T120000Z"))
+        let daily = try #require(try LibraryBackup.Daily(library: dir.database, date: dailyDate).make())
+        // Left out: another library's copy, a person's own file, and copies a crash cut short.
+        for file in ["other-v1-20240101T000000Z.sqlite", "notes.txt", "loon-v1-20240301T000000Z.sqlite.partial",
+                     "loon-daily-2025-01-06.sqlite.partial"] {
+            try Data("kept".utf8).write(to: backups.appendingPathComponent(file))
+        }
+        let savedBeforeUpgrade = try #require(utcTime("20250104T081500Z"))
+        let savedDaily = try #require(utcTime("20250105T183000Z"))
+        try FileManager.default.setAttributes([.modificationDate: savedBeforeUpgrade],
+                                              ofItemAtPath: backups.appendingPathComponent(beforeUpgrade).path)
+        try FileManager.default.setAttributes([.modificationDate: savedDaily], ofItemAtPath: daily.path)
+
+        let copies = LibraryBackup.copies(of: dir.database).sorted { $0.file.lastPathComponent < $1.file.lastPathComponent }
+        #expect(copies.map(\.file.lastPathComponent) == ["loon-daily-2025-01-05.sqlite", beforeUpgrade])
+        #expect(copies.map(\.versionBeforeUpgrade) == [nil, 2])
+        #expect(copies.map(\.saved) == [savedDaily, savedBeforeUpgrade])
     }
 
     @Test func aDailyCopyIsMadeOnceAUTCDayAndTheThreeNewestAreKept() async throws {
@@ -236,7 +292,7 @@ import Testing
 
         // 2023-03-08 20:26:40 UTC.
         let today = try #require(store.dailyBackup())
-        #expect(today.target == backups.appendingPathComponent("loom-daily-2023-03-08.sqlite"))
+        #expect(today.target == backups.appendingPathComponent("loon-daily-2023-03-08.sqlite"))
         let made = try await Task.detached { try today.make() }.value
         #expect(made == today.target)
         #expect(quickCheck(today.target) == ["ok"])
@@ -253,8 +309,8 @@ import Testing
             try store.dailyBackup()?.make()
         }
         store.close()
-        #expect(names(backups).filter { $0.hasPrefix("loom-daily-") }
-                == ["loom-daily-2023-03-09.sqlite", "loom-daily-2023-03-10.sqlite", "loom-daily-2023-03-11.sqlite"])
+        #expect(names(backups).filter { $0.hasPrefix("loon-daily-") }
+                == ["loon-daily-2023-03-09.sqlite", "loon-daily-2023-03-10.sqlite", "loon-daily-2023-03-11.sqlite"])
     }
 
     /// The choice for history in the copies: they leave out History visits and site suggestions, so Clear History,
@@ -281,7 +337,7 @@ import Testing
             #expect(raw.execute("PRAGMA user_version = 3") == SQLITE_OK)
         }
         try LoonStore(url: older.database).close()
-        let upgradeCopies = names(older.url.appendingPathComponent("Backups")).filter { $0.hasPrefix("loom-v3-") }
+        let upgradeCopies = names(older.url.appendingPathComponent("Backups")).filter { $0.hasPrefix("loon-v3-") }
         let beforeUpgrade = older.url.appendingPathComponent("Backups").appendingPathComponent(try #require(upgradeCopies.first))
 
         let library = try RawDatabase(dir.database)
@@ -309,7 +365,7 @@ import Testing
         try created.openTab("first")
         #expect(created.dailyBackup() == nil, "a library this open created, 2023-03-08 20:26 UTC")
         clock.advance(4 * 3600) // 00:26 UTC on the next day
-        #expect(created.dailyBackup()?.target == backups.appendingPathComponent("loom-daily-2023-03-09.sqlite"),
+        #expect(created.dailyBackup()?.target == backups.appendingPathComponent("loon-daily-2023-03-09.sqlite"),
                 "from the next UTC day it is copied like any other")
         created.close()
 
@@ -338,30 +394,30 @@ import Testing
     /// in a folder the person chose) leaves the first copies beside the moved library, and later launches keep them.
     @Test(arguments: [true, false])
     func copiesStayBesideALibraryMovedFromAnEarlierName(defaultFolder: Bool) throws {
-        let loom = dir.url.appendingPathComponent("Loom"), crest = dir.url.appendingPathComponent("Crest")
-        let source = (defaultFolder ? crest : loom).appendingPathComponent("crest.sqlite")
+        let loon = dir.url.appendingPathComponent("Loon"), crest = dir.url.appendingPathComponent("Crest")
+        let source = (defaultFolder ? crest : loon).appendingPathComponent("crest.sqlite")
         try FileManager.default.createDirectory(at: source.deletingLastPathComponent(), withIntermediateDirectories: true)
         let saved = try writeSchemaTwoLibrary(at: source)
         let before = try logicalDump(source)
         func launch() throws {
-            try LibraryRename.run(directory: loom, database: "loom.sqlite",
+            try LibraryRename.run(directory: loon, database: "loon.sqlite",
                                   earlier: [LibraryRename.Era(directory: defaultFolder ? crest : nil, database: "crest.sqlite")])
-            let store = try LoonStore(url: loom.appendingPathComponent("loom.sqlite"))
+            let store = try LoonStore(url: loon.appendingPathComponent("loon.sqlite"))
             #expect(store.state == saved)
             try store.dailyBackup()?.make()
             store.close()
         }
 
         try launch()
-        let folder = loom.appendingPathComponent("Backups")
+        let folder = loon.appendingPathComponent("Backups")
         let copies = names(folder)
         try #require(copies.count == 2, "\(copies)")
-        #expect(copies[0].hasPrefix("loom-daily-") && copies[1].hasPrefix("loom-v2-"), "\(copies)")
+        #expect(copies[0].hasPrefix("loon-daily-") && copies[1].hasPrefix("loon-v2-"), "\(copies)")
         #expect(try logicalDump(folder.appendingPathComponent(copies[1])) == before)
         let bytes = try copies.map { try fileBytes(folder.appendingPathComponent($0)) }
 
         try launch()
-        #expect(!exists(crest) && !exists(loom.appendingPathComponent("crest.sqlite")))
+        #expect(!exists(crest) && !exists(loon.appendingPathComponent("crest.sqlite")))
         #expect(names(folder) == copies)
         #expect(try copies.map { try fileBytes(folder.appendingPathComponent($0)) } == bytes)
     }

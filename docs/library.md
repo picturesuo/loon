@@ -9,7 +9,7 @@ profile has archived, with their count. **Back** sits at the panel's foot under 
 search field holding the keyboard. When the Library is already open on the files, they move it to
 Archived tabs. From a web app's own window, which has no sidebar, they open the Library in a browser
 window of the app's profile: one already showing that profile, or a new one on its last space. The File
-Library button and ⌥⌘L open it on Files.
+Library button, ⇧⌘J and ⌥⌘L open it on Files.
 
 Archived tabs is a view over the same LoonCore archive the rest of Loon uses. It keeps no database,
 index or copy of its own: every change shows in it at once.
@@ -24,7 +24,7 @@ Under the switch, whose chosen half names the view, are a search field and the t
 letter when Loon no longer keeps the icon (it drops a site's icon once no open or kept tab uses it,
 so most archived tabs show their letter), the tab's title, then the site and the space it was closed
 in, or "Space deleted" once that space is gone. A tab without a title is named by its site. Only the
-selected row shows **Restore**. Kept tabs, favorites and folders are not listed here; they stay in
+selected row shows **Restore**; a row's menu offers **Restore** and **Delete**. Kept tabs, favorites and folders are not listed here; they stay in
 the sidebar and the launcher.
 
 The search filters as you type, ignoring case and accents. Every word must appear in the title, the
@@ -43,10 +43,21 @@ Restoring looks the tab up again when it runs. If it was deleted, restored elsew
 another profile after the list was drawn, nothing changes: the view says the tab is no longer in
 this profile's archive and lists the archive again.
 
+## Deleting
+
+Delete or Forward Delete in the list, or **Delete** in a row's menu, deletes that archived tab with one core
+command, which also drops its saved back and forward history, and selects the next tab. It does not ask first,
+as deleting a History visit does not. Like Restore, it looks the tab up again and refuses one no longer in this
+profile's archive. **History > Clear Browsing Data…** deletes every tab archived in a time range (see
+[Clearing browsing data](#clearing-browsing-data)). A deleted tab stays in the copies of the library Loon made
+before it was deleted until newer copies replace them (see Copies of the library in
+[Using Loon](macos.md#using-loon)).
+
 ## Keyboard
 
 - The arrows move the selection from the search field or the list, past the day headings.
 - Return restores the selected tab from either.
+- Delete or Forward Delete in the list deletes the selected tab.
 - Escape in the search field clears it first, then returns to the tabs; in the list it returns at once.
 - ⌘F moves to the search field.
 - Each opening starts at the newest tab with the first day's heading in view.
@@ -73,7 +84,8 @@ scripts/background-check.sh macOS/.build/app/Loon.app out/receipt.json -- \
 
 `ArchivedTabsTests` drive the real window, menu item, launcher, search field, list and buttons hidden:
 the ways in, the switch, day groups and rows, search, keyboard paths, restoring and its restart
-durability, the deleted-space fallback, profile separation and stale rows. `ScreenGalleryTests`'
+durability, the deleted-space fallback, profile separation, stale rows, and deleting with the keys and a row's
+menu. `ScreenGalleryTests`'
 `14-library` sheet draws it with 0, 5 and 500 archived tabs, and Files beside five, in Light and Dark, and
 `FlowBenchmarkTests`' `archived_tabs` flow times opening and listing 500.
 
@@ -123,3 +135,35 @@ import.
 restart durability, the Clear History… ranges with site suggestions cleared only by all, and profile separation. `HistoryTests` in
 LoonCore check recording, the 30-minute rule, pruning, each range, profiles, the library version and a
 50,000-visit timing.
+
+## Clearing browsing data
+
+**History > Clear Browsing Data…** (⇧⌘⌫), as in Chrome, opens a sheet on the window it was chosen from and
+clears data of that window's profile only; other profiles keep theirs. Settings > Privacy offers the same sheet
+for the profile chosen there. Its time range menu offers the last hour
+(where it starts), today, today and yesterday, and all time; days start at midnight in the Mac's time zone. Under
+it are five ticks:
+
+- **History**: the visits made in the range.
+- **Cookies and site data**: what sites stored in the profile's WebKit data store in the range: cookies, local
+  storage, databases, service workers and the like. Clearing it signs you out of most sites.
+- **Cached files**: the copies of pages and pictures the profile kept in the range to load faster.
+- **Archived tabs**: the tabs archived in the range, with their saved back and forward history.
+- **Site suggestions**: the sites the address field completes whose last visit falls in the range.
+
+History, Cookies and site data, and Cached files start ticked. Archived tabs and Site suggestions, which are
+Loon's own organization rather than traces sites leave, start unticked. **Clear** is offered only while
+something is ticked, and the sidebar says when it is done. The library's parts (History, archived tabs and site
+suggestions) go first, in one transaction, so a library that cannot be written changes nothing and says why;
+cookies, site data and cached files then go from the profile's own WebKit data store. Unlike Clear History…'s
+all history, ticking History leaves site suggestions to their own tick. Open Library and History lists follow
+at once. A private window does not offer it, as it keeps nothing. In a Chromium profile the cookie and cache ticks
+are off and the sheet says why: Chromium keeps them in its own storage, which Loon cannot clear by time yet;
+deleting the profile removes them. Archived tabs cleared here stay in the copies of the library made before,
+until newer copies replace them; History and site suggestions are never in those copies.
+
+`ClearBrowsingDataTests` drive the real menu item and sheet hidden: ⇧⌘⌫, the ranges and ticks, Clear offered only
+with something ticked, a Chromium profile's sheet, cookies and cached files cleared in one profile while another
+keeps its own, and archived tabs, site suggestions and History cleared by date in one profile with the open lists
+following. `BrowsingDataClearTests` in LoonCore check the ranges from midnight with a fixed clock, archived tabs
+outside the range kept, site suggestions cleared by their last visit, and profile separation.

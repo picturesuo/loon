@@ -247,8 +247,8 @@ extension BrowserWindowController {
         #selector(newSpace(_:)), #selector(customizeSpace(_:)), #selector(customizeSpaceAction(_:)), #selector(showSidebarLook(_:)),
         #selector(selectNextSpace(_:)), #selector(selectPreviousSpace(_:)), #selector(selectSpaceByNumber(_:)),
         #selector(selectProfileAction(_:)), #selector(newProfile(_:)), #selector(renameProfileAction(_:)),
-        #selector(importFromArc(_:)), #selector(importArcFolder(_:)), #selector(showLibrary(_:)), #selector(clearSiteSuggestions(_:)),
-        #selector(showHistory(_:)), #selector(clearHistory(_:)),
+        #selector(importFromArc(_:)), #selector(importArcFolder(_:)), #selector(importBookmarks(_:)), #selector(showLibrary(_:)),
+        #selector(clearSiteSuggestions(_:)), #selector(showHistory(_:)), #selector(clearHistory(_:)), #selector(clearBrowsingData(_:)),
     ]
 
     /// `items` without what a private window does not offer, and without the separators that leaves doubled or at an end.
@@ -298,7 +298,7 @@ extension BrowserWindowController {
                 items.append(item("Add to Favorites", #selector(toggleFavoriteAction(_:)), id))
             }
             items.append(item("Rename…", #selector(renameAction(_:)), id))
-            if let tab = application.liveTabs[id], tab.webView != nil {
+            if let tab = application.liveTabs[id], tab.hasPageView {
                 items.append(item(tab.isMuted ? "Unmute Tab" : "Mute Tab", #selector(toggleMuteAction(_:)), id))
             }
             if node.isKept, node.homeURL != nil {
@@ -337,6 +337,11 @@ extension BrowserWindowController {
                     let joins = shownSplit.map { $0.members.count < SplitView.maximumPages } ?? false
                     items.append(item(joins ? "Add to Split View" : "Open in Split View", #selector(openInSplitView(_:)), id))
                 }
+            }
+            if let tab = application.liveTabs[id], let extensionTab = tab.extensionTab,
+               let extensionItems = tab.context.profile.extensions?.menuItems(for: extensionTab), !extensionItems.isEmpty {
+                items.append(.separator())
+                items += extensionItems
             }
         }
         items.append(.separator())
@@ -644,14 +649,15 @@ extension BrowserWindowController {
 
     @objc func showAbout(_ sender: Any?) { application.showAboutPanel() }
 
-    @objc func showExtensions(_ sender: Any?) {
-        // A private window's extensions are those of the profile it was opened from, opted in there.
-        if let parent = application.privateParent {
-            ExtensionsSettingsController.show(for: parent, profile: application.privateExtensionsProfile)
-            return
-        }
-        ExtensionsSettingsController.show(for: application, profile: profileID)
+    /// Loon > Settings… (⌘,) with a browser window in front: Settings with its Privacy and Extensions panes on this
+    /// window's profile. A private window's are those of the profile it was opened from, in the library that opened it.
+    @objc func showSettings(_ sender: Any?) { showSettings(pane: nil) }
+
+    func showSettings(pane: SettingsPane?) {
+        SettingsWindowController.show(for: application, pane: pane, profile: application.privateExtensionsProfile ?? profileID)
     }
+
+    @objc func showExtensions(_ sender: Any?) { showSettings(pane: .extensions) }
 }
 
 /// What a "Move to" menu item moves, and where.
@@ -689,10 +695,34 @@ extension BrowserWindowController: NSMenuItemValidation {
         sidebar.showNotice("Site suggestions cleared for this profile.", style: .info)
     }
     @objc func openLocation(_ sender: Any?) { focusAddressField(revealingSidebar: true) }
-    /// Copies the full address of the page the address field names, also while the sidebar is hidden.
-    /// While several rows are chosen, it copies their links, one per line.
+    /// Copies the address of the page the address field names without its tracking parameters (`CleanLink`),
+    /// also while the sidebar is hidden. While several rows are chosen, it copies their links, one per line.
     @objc func copyLink(_ sender: Any?) {
         if !performOnChosen(#selector(copyLink(_:)), sender) { sidebar.addressField.copyLink() }
+    }
+    /// Edit › Paste as New Tab (⌥⌘V, as in Arc): a copied web address opens as it is in a new tab, and other
+    /// copied text is searched, the way the launcher resolves typed text. Nothing copied, or a copied address
+    /// that is not a web page, opens nothing.
+    @objc func pasteAsNewTab(_ sender: Any?) {
+        guard let text = pastedText(), let destination = context.addressInput.resolve(text),
+              AddressInput.isWebAddress(destination.url) else {
+            NSSound.beep()
+            return
+        }
+        if let message = BrowserTab.blockedPortMessage(for: destination.url) {
+            sidebar.showNotice(message)
+            return
+        }
+        let typed = if case .url = destination { true } else { false }
+        guard newTab(url: destination.url, typed: typed) != nil else { return }
+        focusShownPage()
+    }
+
+    /// The text on the window's pasteboard: a copied URL first, as a link copied from a page carries one.
+    private func pastedText() -> String? {
+        let board = sidebar.addressField.pasteboard
+        let text = board.string(forType: .URL) ?? board.string(forType: .string)
+        return text.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
     }
     @objc func reloadPage(_ sender: Any?) { selectedTab?.reload() }
     @objc func stopLoading(_ sender: Any?) { selectedTab?.stopLoading() }
@@ -700,6 +730,11 @@ extension BrowserWindowController: NSMenuItemValidation {
     @objc func goForward(_ sender: Any?) { selectedTab?.goForward() }
     @objc func selectNextTab(_ sender: Any?) { selectTab(offset: 1) }
     @objc func selectPreviousTab(_ sender: Any?) { selectTab(offset: -1) }
+    /// Tabs › Recent Tabs Forward and Backward: a tap of `RecentTabsSwitcher`, showing the tab shown before. Their keys
+    /// never get here, as the window takes them first (`BrowserWindow`), so the items act only when chosen, with no ⌃
+    /// held to let go of; `NSApp.currentEvent` cannot tell, as it may be an earlier key press still.
+    @objc func showRecentTabForward(_ sender: Any?) { recentTabs.begin(step: 1, holding: false) }
+    @objc func showRecentTabBackward(_ sender: Any?) { recentTabs.begin(step: -1, holding: false) }
     @objc func moveTabUp(_ sender: Any?) { moveNodeUpAction(sender) }
     @objc func moveTabDown(_ sender: Any?) { moveNodeDownAction(sender) }
     @objc func zoomInPage(_ sender: Any?) { application.zoom(selectedTab, steps: 1) }
@@ -749,6 +784,10 @@ extension BrowserWindowController: NSMenuItemValidation {
         case #selector(goForward(_:)): return tab?.canGoForward ?? false
         case #selector(reloadPage(_:)): return tab.map { !$0.isBlank } ?? false
         case #selector(copyLink(_:)): return !sidebar.addressField.display.link.isEmpty
+        // Validation only asks whether text is there: reading it at each menu check would read the pasteboard
+        // before the person chose the command, and macOS's paste notice would show for that read.
+        case #selector(pasteAsNewTab(_:)):
+            return sidebar.addressField.pasteboard.availableType(from: [.URL, .string]) != nil
         case #selector(stopLoading(_:)): return tab?.isLoading ?? false
         case #selector(reopenClosedTab(_:)): return hasClosedTabs
         case #selector(clearTabs(_:)): return !clearableTabs.isEmpty
@@ -761,6 +800,7 @@ extension BrowserWindowController: NSMenuItemValidation {
             menuItem.state = application.linkSettings.shiftClickPeeks ? .on : .off
             return true
         case #selector(selectNextTab(_:)), #selector(selectPreviousTab(_:)): return hasLeaves(atLeast: 2, tabsOnly: true)
+        case #selector(showRecentTabForward(_:)), #selector(showRecentTabBackward(_:)): return hasLeaves(atLeast: 2, tabsOnly: true)
         case #selector(moveTabUp(_:)), #selector(moveNodeUpAction(_:)): return node.map { $0.id != siblings.first?.id } ?? false
         case #selector(moveTabDown(_:)), #selector(moveNodeDownAction(_:)): return node.map { $0.id != siblings.last?.id } ?? false
         case #selector(indentNodeAction(_:)):

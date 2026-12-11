@@ -180,16 +180,16 @@ final class FavoritesGridTests: ShellTestCase {
             .openTab(id: id, url: server.url("/page/w\(index)"), title: "Page w\(index)", at: Location(.favorites(window.profileID)))
         })
         window.select(node: ids[1])
-        // The sidebar stops at 320 pt, where a row still holds three tiles.
-        for (width, columns) in [(180.0, 3), (260, 3), (320, 3)] {
+        // Three tiles to a row at every width, as in Arc; a wider sidebar makes them wider.
+        for (width, columns) in [(180.0, 3), (250, 3), (320, 3)] {
             var settings = window.space.settings
             settings.sidebarWidth = width
             browser.perform([.updateSpaceSettings(window.spaceID, settings)], in: window)
             window.window?.contentView?.layoutSubtreeIfNeeded()
-            XCTAssertEqual(FavoritesGridView.columns(forWidth: grid.bounds.width), columns, "\(width) pt")
+            XCTAssertEqual(Set(grid.tiles.map { $0.frame.minX }).count, columns, "\(width) pt")
             let rows = Set(grid.tiles.map { $0.frame.minY }).count
             XCTAssertEqual(rows, (ids.count + columns - 1) / columns)
-            XCTAssertEqual(grid.frame.height, FavoritesGridView.height(count: ids.count, width: grid.bounds.width, compact: false), accuracy: 0.5)
+            XCTAssertEqual(grid.frame.height, FavoritesGridView.height(count: ids.count, compact: false), accuracy: 0.5)
             for appearance in [NSAppearance.Name.aqua, .darkAqua] {
                 try await saveScreenshot("favorites-\(Int(width))-\(appearance == .aqua ? "light" : "dark")", appearance: appearance)
             }

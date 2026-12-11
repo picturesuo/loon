@@ -10,35 +10,36 @@ import Foundation
 /// which `CommandBarController` asks and `CommandBarView` applies. Every rectangle is in the coordinates of
 /// the window's content, in points, with the origin at the top left and y growing downwards.
 ///
-/// The card is centered in the page area, the window less its sidebar, so it moves with the sidebar. While
-/// the window shows a split and one of its panes has the keyboard, the card sits over that pane and what it
-/// opens goes there; a pane too narrow for a card of its own gets the page area's, still aimed at the pane.
+/// The card is centered on the whole window, a little above its middle, whether the sidebar shows or not and
+/// in a split, as Arc's is; in a split what it opens goes to the pane with the keyboard. Only while a split's
+/// new empty pane waits for its page does the card sit inside that pane, so it never covers the other pages.
 public enum LauncherLayout {
-    /// The card's width where there is room for it.
-    public static let standardWidth: CGFloat = 640
-    /// The room kept clear on each side of a card centered in the page area.
-    public static let pageMargin: CGFloat = 24
-    /// The room kept clear on each side of, and below, a card over a pane.
+    /// The card's width where there is room for it, Arc's measured from its screenshots at 2 pixels a point.
+    public static let standardWidth: CGFloat = 765
+    /// The room kept clear on each side of a card centered on the window.
+    public static let windowMargin: CGFloat = 24
+    /// The room kept clear on each side of, and below, a card inside a pane.
     public static let paneMargin: CGFloat = 16
-    /// A pane whose own card would be narrower than this gets the page area's card.
-    public static let minimumWidthOverPane: CGFloat = 280
-    /// How far down its region the card's top sits: a little above the middle third, as a launcher does.
-    public static let topShare: CGFloat = 0.18
-    /// The least room above a card in the page area, so it is never under the window buttons.
+    /// How far down the window the card's top sits, Arc's measured share. The top stays there while the
+    /// list grows or shrinks; only the card's bottom moves.
+    public static let topShare: CGFloat = 0.345
+    /// How far down a waiting pane the card's top sits.
+    public static let paneTopShare: CGFloat = 0.18
+    /// The least room above a card on the window, so it is never under the window buttons.
     public static let minimumTop: CGFloat = 52
-    /// The room kept clear below a card in the page area.
+    /// The room kept clear below a card on the window.
     public static let bottomMargin: CGFloat = 24
 
     public struct Placement: Equatable, Sendable {
         /// The card's frame at its tallest: its left edge, top and width are exact, and its height is the room
         /// it has, down to the margin at the bottom of its region. A card with less to list is shorter.
         public var frame: CGRect
-        /// What the card is centered in: the target pane, or the page area.
+        /// What the card is centered in: the window, or the pane it waits in.
         public var region: CGRect
         /// The pane (an index into the pane frames) that takes what the launcher opens; nil when the window
         /// shows no split or none of its panes has the keyboard.
         public var targetPane: Int?
-        /// Whether the card sits over the target pane, not over the page area.
+        /// Whether the card sits inside the target pane, not on the window.
         public var isOverPane: Bool
 
         public init(frame: CGRect, region: CGRect, targetPane: Int?, isOverPane: Bool) {
@@ -51,31 +52,26 @@ public enum LauncherLayout {
 
     /// Where the card goes.
     /// - Parameters:
-    ///   - contentSize: the size of the window's content.
-    ///   - sidebarWidth: how much of the content's width the sidebar takes, from its left edge.
-    ///   - isSidebarCollapsed: whether the sidebar is hidden, which leaves the page area the whole width.
+    ///   - contentSize: the size of the window's content, sidebar included.
     ///   - paneFrames: the frames of the page area's panes in reading order; fewer than two is no split.
     ///   - focusedPane: the index of the pane with the keyboard, if one has it.
     ///   - staysOverPane: the card belongs inside the target pane however narrow it is (the empty pane a split
-    ///     adds before its page is chosen), so it never falls back over the other panes' pages.
-    public static func placement(contentSize: CGSize, sidebarWidth: CGFloat, isSidebarCollapsed: Bool,
-                                 paneFrames: [CGRect], focusedPane: Int?, staysOverPane: Bool = false) -> Placement {
+    ///     adds before its page is chosen), so it never covers the other panes' pages.
+    public static func placement(contentSize: CGSize, paneFrames: [CGRect], focusedPane: Int?,
+                                 staysOverPane: Bool = false) -> Placement {
         let width = max(0, contentSize.width), height = max(0, contentSize.height)
         let target = paneFrames.count >= 2 ? focusedPane.flatMap { paneFrames.indices.contains($0) ? $0 : nil } : nil
-        if let target {
+        if let target, staysOverPane {
             let pane = paneFrames[target]
             let cardWidth = max(0, min(standardWidth, pane.width - 2 * paneMargin))
-            if cardWidth >= minimumWidthOverPane || staysOverPane {
-                let top = max(paneMargin, (pane.height * topShare).rounded())
-                let frame = card(in: pane, width: cardWidth, top: top, bottom: paneMargin)
-                return Placement(frame: frame, region: pane, targetPane: target, isOverPane: true)
-            }
+            let top = max(paneMargin, (pane.height * paneTopShare).rounded())
+            let frame = card(in: pane, width: cardWidth, top: top, bottom: paneMargin)
+            return Placement(frame: frame, region: pane, targetPane: target, isOverPane: true)
         }
-        let left = isSidebarCollapsed ? 0 : min(max(0, sidebarWidth), width)
-        let page = CGRect(x: left, y: 0, width: width - left, height: height)
-        let cardWidth = min(standardWidth, page.width - 2 * pageMargin)
+        let window = CGRect(x: 0, y: 0, width: width, height: height)
+        let cardWidth = min(standardWidth, width - 2 * windowMargin)
         let top = max(minimumTop, (height * topShare).rounded())
-        return Placement(frame: card(in: page, width: cardWidth, top: top, bottom: bottomMargin), region: page,
+        return Placement(frame: card(in: window, width: cardWidth, top: top, bottom: bottomMargin), region: window,
                          targetPane: target, isOverPane: false)
     }
 

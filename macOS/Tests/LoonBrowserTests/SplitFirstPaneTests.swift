@@ -64,20 +64,19 @@ final class SplitFirstPaneTests: ShellTestCase {
         XCTAssertTrue(rowTitles.contains("Split With Open Tab"), "\(rowTitles)")
         // The selected row's menu and the Tabs menu take the same path.
         XCTAssertFalse(rowTitles.contains("Leave Split View"), "\(rowTitles)")
-        // The selected row's menu, the Tabs menu, the bottom strip's + menu and the launcher's command take the same path.
+        // The selected row's menu, the Tabs menu, the bottom strip's + panel and the launcher's command take the same path.
         for open in ["row", "menu", "plus", "launcher"] {
             XCTAssertEqual(try commits {
                 switch open {
                 case "row": try performContextMenu("Open in Split View", for: notes.nodeID)
                 case "menu": try performMenu("Tabs", "Open in Split View")
                 case "plus":
-                    // As an open menu chooses: it validates its items, then sends the item's action itself.
-                    let plus = try XCTUnwrap(window.sidebar.spaceBar.creationMenu())
-                    plus.update()
-                    let index = plus.indexOfItem(withTitle: "New Split")
-                    let item = try XCTUnwrap(index >= 0 ? plus.items[index] : nil, "\(plus.items.map(\.title))")
-                    XCTAssertTrue(item.isEnabled)
-                    plus.performActionForItem(at: index)
+                    let plusBar = window.sidebar.spaceBar
+                    plusBar.createButton.performClick(nil)
+                    let plus = try XCTUnwrap(plusBar.creationPanel)
+                    let index = try XCTUnwrap(plus.entries.firstIndex { $0.title == "New Split" }, "\(plus.entries.map(\.title))")
+                    XCTAssertTrue(plus.enabled[index])
+                    plus.pick(index)
                 default:
                     window.showCommandBar(nil)
                     let launcher = try XCTUnwrap(window.commandBar)

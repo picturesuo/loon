@@ -17,7 +17,7 @@ final class CommandBarTests: ShellTestCase {
     var state: BrowserState { browser.state }
     var bar: CommandBarController { window.commandBar! }
     var titles: [String] { bar.results.map(\.title) }
-    /// The list as it reads top to bottom: each heading marked, then its rows.
+    /// The list's rows as they read top to bottom.
     var listed: [String] { bar.summary()["lines"] as? [String] ?? [] }
     /// The commands the launcher offers this window now, as it lists them.
     var commandTitles: [String] { window.launcherCommands.map(\.title) }
@@ -109,8 +109,8 @@ final class CommandBarTests: ShellTestCase {
         let app = try XCTUnwrap(MainMenu.make().items.first?.submenu)
         XCTAssertEqual(app.title, "Loon")
         XCTAssertEqual(app.items.map(\.title).filter { !$0.isEmpty },
-                       ["About Loon", "Make Loon the Default Browser…", "Sidebar Settings…", "Extensions…", "Links", "Hide Loon",
-                        "Hide Others", "Show All", "Quit Loon"])
+                       ["About Loon", "App Icon", "Settings…", "Make Loon the Default Browser…", "Sidebar Settings…", "Extensions…",
+                        "Links", "Hide Loon", "Hide Others", "Show All", "Quit Loon"])
     }
 
     func testMenuItemAndShortcutOpenTheBarAndKeepEveryOtherShortcut() throws {
@@ -135,7 +135,7 @@ final class CommandBarTests: ShellTestCase {
         let tabs = try XCTUnwrap(menu.item(withTitle: "Tabs")?.submenu)
         XCTAssertEqual(tabs.item(withTitle: "Keep Tab")?.keyEquivalent, "d")
         XCTAssertEqual(try XCTUnwrap(menu.item(withTitle: "Spaces")?.submenu).item(withTitle: "Next Space")?.keyEquivalentModifierMask,
-                       [.command, .control])
+                       [.command, .option])
         XCTAssertEqual(try XCTUnwrap(menu.item(withTitle: "Edit")?.submenu).item(withTitle: "Select All")?.keyEquivalentModifierMask,
                        [.command])
 
@@ -174,15 +174,14 @@ final class CommandBarTests: ShellTestCase {
     func testSearchListsTheCurrentProfileOnlyWithKindAndContext() throws {
         let library = try makeLibrary()
         try open()
-        // The fixture's pages were all made at one moment, so Recent tabs lists them by title.
-        XCTAssertEqual(listed, ["# Recent tabs", "Errand", "Form", "Page alpha", "Page work",
-                                "# Spaces", "Work",
-                                "# Actions", "New Space", "Open in Split View"],
-                       "open and kept tabs of every space, the other space, then the actions that can act: nothing closed to reopen")
+        // The fixture's pages were all made at one moment, so the recent tabs are listed by title.
+        XCTAssertEqual(listed, ["Errand", "Form", "Page alpha", "Page work"],
+                       "open and kept tabs of every space and nothing else: spaces and actions are found by typing")
         XCTAssertEqual(bar.rows.prefix(4).map(\.detail), ["Work", "Home · kept", "Home", "Work · kept"])
         XCTAssertEqual(commandTitles, ["New Window", "New Space", "New Folder", "Clear Tabs", "Open in Split View",
-                                       "File Library", "Customize Space", "Extensions", "Library", "Toggle Sidebar",
-                                       "About Loon"],
+                                       "File Library", "Customize Space", "Settings", "General Settings",
+                                       "Appearance Settings", "Privacy Settings", "Extensions", "Library",
+                                       "Toggle Sidebar", "About Loon"],
                        "only commands that can act now: nothing closed to reopen, no split to close, no page to capture; "
                            + "Page alpha is a tab no window shows, so there is one to clear")
         XCTAssertNil(selectedTitle(), "with nothing typed nothing is chosen, so Return opens a blank tab")
@@ -199,8 +198,8 @@ final class CommandBarTests: ShellTestCase {
         XCTAssertEqual(try entry("Fixture App").kind, .webApp)
         XCTAssertEqual(try entry("Page alpha").detail, "Tab · Home")
         XCTAssertEqual(try entry("Page work").detail, "Kept tab · Work")
-        XCTAssertEqual(try entry("Extensions").detail, "", "a command's title says what it does")
-        XCTAssertEqual(try entry("Extensions").address, "⌘,", "with its menu shortcut beside it")
+        XCTAssertEqual(try entry("Settings").detail, "", "a command's title says what it does")
+        XCTAssertEqual(try entry("Settings").address, "⌘,", "with its menu shortcut beside it")
         bar.setQuery("page alpha")
         XCTAssertEqual(titles, ["Page alpha"], "the other profile's tab of the same name is not offered")
         bar.setQuery("elsewhere")
@@ -221,7 +220,7 @@ final class CommandBarTests: ShellTestCase {
         XCTAssertEqual(titles, ["Papers"], "folders match by name")
         bar.setQuery("work")
         XCTAssertEqual(titles, ["Work", "Page work"], "spaces match by name, titles starting with the word first")
-        XCTAssertEqual(listed, ["# Top hit", "Work", "Search the web for “work”", "# Kept and favorites", "Page work"])
+        XCTAssertEqual(listed, ["Work", "Search the web for “work”", "Page work"])
         bar.setQuery("/page/er")
         XCTAssertEqual(titles, ["Errand"], "addresses match without their scheme")
         bar.setQuery("127.0.0.1")
@@ -244,7 +243,8 @@ final class CommandBarTests: ShellTestCase {
         bar.setQuery("extens")
         XCTAssertEqual(titles, ["Extensions"])
         bar.setQuery("settings")
-        XCTAssertEqual(titles, ["Customize Space", "Extensions"])
+        XCTAssertEqual(titles, ["Settings", "General Settings", "Appearance Settings", "Privacy Settings", "Customize Space"],
+                       "the top hit, then at most four actions")
         bar.setQuery("⌘,")
         XCTAssertEqual(titles, [])
     }
@@ -261,7 +261,7 @@ final class CommandBarTests: ShellTestCase {
         return (color.redComponent + color.greenComponent + color.blueComponent) / 3
     }
 
-    /// The launcher sits in the middle of the page area over a light shade of everything under it, sidebar
+    /// The launcher is centered on the whole window over a light shade of everything under it, sidebar
     /// included, so the card stands apart; it keeps its focus, its keys and its place under nothing but itself.
     func testTheBarShadesTheWindowAndKeepsItsKeys() async throws {
         _ = try makeLibrary()
@@ -290,9 +290,7 @@ final class CommandBarTests: ShellTestCase {
             XCTAssertGreaterThan(sidebarAfter, sidebarBefore * 0.6, "\(name): lightly")
             let card = bar.overlay.card.convert(bar.overlay.card.bounds, to: nil)
             let whole = try XCTUnwrap(window.window?.contentView).bounds
-            let pageArea = window.pageArea.view.convert(window.pageArea.view.bounds, to: nil)
-            XCTAssertEqual(card.midX, pageArea.midX, accuracy: 0.5, "\(name): the card is in the middle of the page area")
-            XCTAssertGreaterThan(card.minX, pageArea.minX, "\(name): clear of the sidebar")
+            XCTAssertEqual(card.midX, whole.midX, accuracy: 0.5, "\(name): the card is centered on the whole window, as in Arc")
             XCTAssertGreaterThan(card.minY, whole.midY - card.height, "\(name): in its upper part")
             assertFocus(on: bar.overlay.field)
             XCTAssertEqual(selectedTitle(), bar.rows.first?.title, "the first result stays selected")
@@ -373,7 +371,7 @@ final class CommandBarTests: ShellTestCase {
         try arrow(down: false)
         XCTAssertEqual(selectedTitle(), "Errand", "the selection stops at the top")
         for _ in 0..<30 { try arrow(down: true) }
-        XCTAssertEqual(selectedTitle(), "Open in Split View", "and at the bottom")
+        XCTAssertEqual(selectedTitle(), "Page work", "and at the bottom, the last of the recent tabs")
         XCTAssertEqual(bar.overlay.table.selectedRow, bar.overlay.table.numberOfRows - 1)
         try await saveScreenshot("73-command-bar-selection-bottom")
         try press("\t", keyCode: 48)
@@ -387,80 +385,86 @@ final class CommandBarTests: ShellTestCase {
         assertFocus(on: address)
     }
 
-    /// Intent: group headings are 24 pt lines the arrow keys step over and a click cannot choose
-    /// (docs/command-bar.md, "How it looks").
-    func testArrowKeysStepOverGroupHeadingsAndAHeadingIsNeverChosen() throws {
+    /// Intent: as in Arc's ⌘T bar (the approved plan to match it), the list has no headings: its rows stand
+    /// every 50 pt and the arrow keys step through them one by one, stopping at either end.
+    func testArrowKeysStepThroughRowsEvery50Points() throws {
         _ = try makeLibrary()
         try open()
         let table = bar.overlay.table
-        XCTAssertEqual(listed, ["# Recent tabs", "Errand", "Form", "Page alpha", "Page work",
-                                "# Spaces", "Work",
-                                "# Actions", "New Space", "Open in Split View"])
-        XCTAssertEqual(table.numberOfRows, 10, "seven rows and three headings")
-        // The table's line under the selection after each ↓: lines 0, 5 and 7 are headings and never among them.
+        XCTAssertEqual(listed, ["Errand", "Form", "Page alpha", "Page work"])
+        XCTAssertEqual(table.numberOfRows, 4)
         var down: [Int] = []
-        for _ in 0..<7 {
+        for _ in 0..<5 {
             try arrow(down: true)
             down.append(table.selectedRow)
         }
-        XCTAssertEqual(down, [1, 2, 3, 4, 6, 8, 9], "one press crosses a heading")
-        XCTAssertEqual(selectedTitle(), "Open in Split View")
+        XCTAssertEqual(down, [0, 1, 2, 3, 3], "the last row holds the selection")
+        XCTAssertEqual(selectedTitle(), "Page work")
         var up: [Int] = []
-        for _ in 0..<6 {
+        for _ in 0..<4 {
             try arrow(down: false)
             up.append(table.selectedRow)
         }
-        XCTAssertEqual(up, [8, 6, 4, 3, 2, 1])
+        XCTAssertEqual(up, [2, 1, 0, 0])
         XCTAssertEqual(selectedTitle(), "Errand")
-
-        XCTAssertEqual(table.rect(ofRow: 5).height, 24, "a heading's line")
-        XCTAssertEqual(table.rect(ofRow: 6).height, 36, "a row's line")
-        XCTAssertFalse(bar.tableView(table, shouldSelectRow: 5), "a click cannot select a heading")
-        XCTAssertTrue(bar.tableView(table, shouldSelectRow: 6))
-        // A press that reaches the table's action on a heading's line (with no pointer, the line the table
-        // has selected) chooses and opens nothing, and the selection goes back to the chosen row.
-        let space = window.spaceID
-        table.selectRowIndexes(IndexSet(integer: 5), byExtendingSelection: false)
-        XCTAssertTrue(NSApp.sendAction(try XCTUnwrap(table.action), to: table.target, from: table))
-        XCTAssertEqual(table.selectedRow, 1)
-        XCTAssertEqual(selectedTitle(), "Errand")
-        XCTAssertTrue(bar.isOpen)
-        XCTAssertEqual(window.spaceID, space)
+        XCTAssertEqual(table.rect(ofRow: 1).height, 50)
+        XCTAssertEqual(table.rect(ofRow: 1).minY, 50)
     }
 
-    /// Intent: the selected row says what Return does, and other command rows show their shortcuts
+    /// Intent: as in Arc's ⌘T bar (the approved plan to match it), an open tab's row says Switch to Tab beside
+    /// an arrow whether chosen or not; a page that is not open shows its site's domain after its title; other
+    /// rows say what Return does only while chosen, and a command shows its shortcut until then
     /// (docs/command-bar.md, "How it looks").
-    func testTheSelectedRowShowsItsActionAndOtherCommandsTheirShortcuts() throws {
-        _ = try makeLibrary()
+    func testOpenTabsSayFromTheStartWhatReturnDoesAndOtherRowsWhenChosen() throws {
+        let library = try makeLibrary()
+        // Gives the kept Page work a live page, as if it had been shown earlier, so its row is an open tab.
+        _ = browser.liveTab(for: library.workPage, host: window)
         try open()
         let table = bar.overlay.table
-        func trailing(_ line: Int) throws -> String {
-            let cell = try XCTUnwrap(table.view(atColumn: 0, row: line, makeIfNecessary: true) as? CommandBarCell)
-            return cell.trailingLabel.isHidden ? "" : cell.trailingLabel.stringValue
+        func cell(_ row: Int) throws -> CommandBarCell {
+            try XCTUnwrap(table.view(atColumn: 0, row: row, makeIfNecessary: true) as? CommandBarCell)
         }
-        XCTAssertEqual(try trailing(1), "", "a tab that is not selected shows nothing at its right")
-        XCTAssertEqual(try trailing(8), "⌃⌘N", "New Space shows its shortcut")
-        let newSpace = try XCTUnwrap(table.view(atColumn: 0, row: 8, makeIfNecessary: true) as? CommandBarCell)
-        XCTAssertEqual(newSpace.accessibilityLabel()?.hasSuffix("⌃⌘N"), true, "and reads it out: \(newSpace.accessibilityLabel() ?? "")")
+        func right(_ row: Int) throws -> String {
+            let cell = try cell(row)
+            guard !cell.cueLabel.isHidden else { return "" }
+            return cell.cueLabel.stringValue + (cell.arrowBox.isHidden ? "" : " →")
+        }
+        let site = "127.0.0.1"
+        XCTAssertEqual(listed, ["Errand", "Form", "Page alpha", "Page work"])
+        XCTAssertEqual(try right(0), "Switch to Tab →", "an open tab, not chosen")
+        XCTAssertEqual(try right(1), "", "a kept page that is not open says nothing at its right")
+        XCTAssertEqual(try cell(1).suffixLabel.stringValue, " - \(site)", "and shows its site")
+        XCTAssertTrue(try cell(0).suffixLabel.isHidden, "an open tab shows no site")
+        XCTAssertEqual(try right(3), "Switch to Tab →", "a kept tab with a live page is an open tab too")
+        XCTAssertTrue(try cell(3).suffixLabel.isHidden, "and shows no site")
         try arrow(down: true)
-        XCTAssertEqual(try trailing(1), "Switch to Tab ↩")
         try arrow(down: true)
-        XCTAssertEqual(try trailing(1), "", "the cue leaves with the selection")
-        XCTAssertEqual(try trailing(2), "Open ↩", "a kept tab opens")
-        for _ in 0..<3 { try arrow(down: true) }
-        XCTAssertEqual(try trailing(6), "Go to Space ↩")
-        try arrow(down: true)
-        XCTAssertEqual(try trailing(8), "Run ↩", "the selected command says Run in place of its shortcut")
+        XCTAssertEqual(try right(1), "Open →", "a kept page opens")
+        XCTAssertEqual(try right(0), "Switch to Tab →")
+
+        bar.setQuery("new space")
+        XCTAssertEqual(try right(0), "Run →", "the chosen command says Run")
+        bar.setQuery("new")
+        let newSpace = try XCTUnwrap(bar.rows.firstIndex { $0.title == "New Space" })
+        XCTAssertNotEqual(bar.selectedIndex, newSpace)
+        XCTAssertEqual(try right(newSpace), "⌃⌘N", "a command not chosen shows its shortcut, with no arrow")
+        XCTAssertEqual(try cell(newSpace).accessibilityLabel()?.hasSuffix("⌃⌘N"), true, "and reads it out")
         bar.setQuery("papers")
-        XCTAssertEqual(try trailing(1), "Show Folder ↩")
+        XCTAssertEqual(try right(0), "Show Folder →")
         bar.setQuery("swift concurrency")
-        XCTAssertEqual(try trailing(0), "Search ↩")
+        XCTAssertEqual(try right(0), "Search →")
         bar.setQuery("example.com/docs")
-        XCTAssertEqual(try trailing(0), "Open ↩")
+        XCTAssertEqual(try right(0), "Open →")
+
+        try browser.tryPerform([.openTab(id: NodeID(), url: URL(fileURLWithPath: "/Users/someone/notes.html"),
+                                         title: "Local notes", at: Location(.kept(library.home)))])
+        bar.setQuery("local notes")
+        let notes = try XCTUnwrap(bar.rows.firstIndex { $0.title == "Local notes" })
+        XCTAssertTrue(try cell(notes).suffixLabel.isHidden, "a file page has no site to show, not the first folder of its path")
     }
 
-    /// Intent: a click on a group heading does nothing (docs/command-bar.md, "Keys"), so it must not move
-    /// the keyboard out of the field, and neither must a click on the card's message. AppKit gives a clicked
+    /// Intent: a click on the list must not move the keyboard out of the field (docs/command-bar.md, "Keys"),
+    /// and neither must a click on the card's message. AppKit gives a clicked
     /// view the keyboard only when it accepts it.
     func testTheListAndTheMessageRefuseTheKeyboard() throws {
         try open()
@@ -481,9 +485,9 @@ final class CommandBarTests: ShellTestCase {
         XCTAssertNotNil(bar.addingPane)
         bar.setQuery("one")
         XCTAssertEqual(bar.selectedEntry?.kind, .tab)
-        let row = try XCTUnwrap(bar.tableRow(of: 0))
-        let cell = try XCTUnwrap(bar.overlay.table.view(atColumn: 0, row: row, makeIfNecessary: true) as? CommandBarCell)
-        XCTAssertEqual(cell.trailingLabel.stringValue, "Open ↩")
+        let cell = try XCTUnwrap(bar.overlay.table.view(atColumn: 0, row: 0, makeIfNecessary: true) as? CommandBarCell)
+        XCTAssertEqual(cell.cueLabel.stringValue, "Open")
+        XCTAssertFalse(cell.cueLabel.isHidden)
         let spoken = bar.overlay.field.accessibilityValueDescription() ?? ""
         XCTAssertTrue(spoken.hasPrefix("Page one") && spoken.hasSuffix(", Open"), spoken)
     }
@@ -794,7 +798,7 @@ final class CommandBarTests: ShellTestCase {
         let library = try makeLibrary()
         try open()
         try type("work")
-        let row = try XCTUnwrap(bar.rows.firstIndex { $0.title == "Page work" }.flatMap(bar.tableRow(of:)))
+        let row = try XCTUnwrap(bar.rows.firstIndex { $0.title == "Page work" })
         bar.overlay.table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
         // A click sends the table's action; with no pointer the selected row is the one acted on.
         XCTAssertTrue(NSApp.sendAction(try XCTUnwrap(bar.overlay.table.action), to: bar.overlay.table.target, from: bar.overlay.table))
@@ -902,17 +906,16 @@ final class LauncherTests: ShellTestCase {
         try await saveScreenshot("launcher-after-commands")
     }
 
-    func testTheLauncherReadsInTheMiddleOfThePageAreaAtNarrowSizes() async throws {
+    func testTheLauncherIsCenteredOnTheWindowAtNarrowSizes() async throws {
         _ = try await openTab("/page/one", title: "Page one")
         for (width, appearance) in [(1280.0, NSAppearance.Name.aqua), (1280, .darkAqua), (760, .aqua)] {
             window.window?.setContentSize(NSSize(width: width, height: 820))
             try pressCommandT()
             window.window?.contentView?.layoutSubtreeIfNeeded()
             let card = bar.overlay.card.frame
-            let pageArea = bar.overlay.convert(window.pageArea.view.bounds, from: window.pageArea.view)
-            XCTAssertGreaterThanOrEqual(card.minX, pageArea.minX + 23, "the card keeps its margin at \(width) pt")
-            XCTAssertLessThanOrEqual(card.maxX, bar.overlay.bounds.maxX - 23)
-            XCTAssertEqual(card.midX, pageArea.midX, accuracy: 0.5, "in the middle of the page area at \(width) pt")
+            XCTAssertGreaterThanOrEqual(card.minX, bar.overlay.bounds.minX + 23.5, "the card keeps its 24 pt margin at \(width) pt")
+            XCTAssertLessThanOrEqual(card.maxX, bar.overlay.bounds.maxX - 23.5)
+            XCTAssertEqual(card.midX, bar.overlay.bounds.midX, accuracy: 0.5, "centered on the window at \(width) pt")
             try await saveScreenshot("launcher-empty-\(Int(width))-\(appearance == .aqua ? "light" : "dark")", appearance: appearance)
             bar.setQuery("page")
             try await saveScreenshot("launcher-typed-\(Int(width))-\(appearance == .aqua ? "light" : "dark")", appearance: appearance)

@@ -32,6 +32,10 @@ protocol TabHost: AnyObject {
     func tabDidBecomeDownloadOnly(_ tab: BrowserTab)
     /// A link was clicked in the page (`shift` held): true when the host showed it in a Peek instead.
     func tab(_ tab: BrowserTab, peeks url: URL, shift: Bool) -> Bool
+    /// The places a right-click on a link in the page offers, in menu order (`PageContextMenu`).
+    func linkMenuPlaces(for tab: BrowserTab) -> [PageContextMenu.Place]
+    /// Open Link in Peek, chosen from the page's right-click menu.
+    func tab(_ tab: BrowserTab, openInPeek url: URL)
 }
 
 extension TabHost {
@@ -39,6 +43,9 @@ extension TabHost {
     func tab(_ tab: BrowserTab, peeks url: URL, shift: Bool) -> Bool { false }
     /// A window without split views opens the link as a new tab.
     func tab(_ tab: BrowserTab, openInSplit url: URL) { self.tab(tab, openInNewTab: url, activate: true) }
+    /// A window without split views or Peek offers only tabs.
+    func linkMenuPlaces(for tab: BrowserTab) -> [PageContextMenu.Place] { [.newTab, .backgroundTab] }
+    func tab(_ tab: BrowserTab, openInPeek url: URL) { self.tab(tab, openInNewTab: url, activate: true) }
 }
 
 /// The live page of one core node (a tab or web app). Its page view, a `WKWebView` or a Chromium page as its
@@ -147,7 +154,8 @@ public final class BrowserTab: NSObject {
     var hasKeyInputSinceCommit = false
     /// A document of the page received text input since the main document committed, by key or not (`PageSleep`).
     var hasTextInputSinceCommit = false
-    /// What each frame of the page running `PageMedia.script` last reported, by the frame's own identifier.
+    /// What each frame of the page running `PageMedia.script` (or the Chromium helper's media script) last
+    /// reported, by the frame's identifier.
     fileprivate var mediaFrames: [String: MediaFrame] = [:]
     /// The site the page is muted on (its host), while it is muted; in memory only.
     private(set) var mutedSite: String?
@@ -192,6 +200,8 @@ public final class BrowserTab: NSObject {
     /// Set for a kept tab closed away from its home page: the restored history keeps the page it was left on,
     /// and the pending address (its home page) loads over it, so that page is one Back away.
     var loadsPendingOverRestoredHistory = false
+    /// The back or forward entry `go(to:)` asked for, read by the `.goBack` or `.goForward` effect of that same send.
+    private var historyTarget: WKBackForwardListItem?
     /// The "PageLoad" interval of the main-frame navigation under way, for measurement only.
     private var pageLoadInterval: FlowTrace.Interval?
     /// The navigation that interval measures: a superseded one's late callback must not end it.
@@ -344,6 +354,11 @@ public final class BrowserTab: NSObject {
             guard let self, let webView, webView === self.webView else { return nil }
             return self.mediaMessage(from: frame, body, info)
         }
+        webView.linkMenuPlaces = { [weak self] in
+            guard let self, let host = self.host else { return [] }
+            return host.linkMenuPlaces(for: self)
+        }
+        webView.onOpenLink = { [weak self] link, place in self?.open(link, in: place) }
         webView.navigationDelegate = self
         webView.uiDelegate = self
         webView.allowsBackForwardNavigationGestures = true
@@ -546,8 +561,9 @@ public final class BrowserTab: NSObject {
         let navigation: WKNavigation? = switch call {
         case .load(let url): webView.load(URLRequest(url: url))
         case .reload: webView.reload()
-        case .goBack: webView.goBack()
-        case .goForward: webView.goForward()
+        // A history list choice goes to its item in one step; the core already saw it as a Back or Forward.
+        case .goBack: historyTarget.map(webView.go(to:)) ?? webView.goBack()
+        case .goForward: historyTarget.map(webView.go(to:)) ?? webView.goForward()
         }
         let issued = token(for: navigation)
         if let typedURL, typedURL == typedTarget, let navigation {
@@ -640,6 +656,23 @@ public final class BrowserTab: NSObject {
         if let url = engineForwardURL { send(.goForward(to: url)) }
     }
 
+    /// The pages Back reaches, nearest first.
+    var backHistory: [WKBackForwardListItem] { webView?.backForwardList.backList.reversed() ?? [] }
+    /// The pages Forward reaches, nearest first.
+    var forwardHistory: [WKBackForwardListItem] { webView?.backForwardList.forwardList ?? [] }
+
+    /// Goes straight to `item` of this page's back or forward list, as Back or Forward pressed that many times
+    /// would, in one navigation.
+    func go(to item: WKBackForwardListItem) {
+        guard let list = webView?.backForwardList else { return }
+        let isBack = list.backList.contains(item)
+        guard isBack || list.forwardList.contains(item) else { return }
+        // The core sees an ordinary Back or Forward to the item's address; only the call WebKit gets differs.
+        historyTarget = item
+        send(isBack ? .goBack(to: item.url) : .goForward(to: item.url))
+        historyTarget = nil
+    }
+
     public func reload() {
         // Try Again on a blocked address explains it again, without creating a view to load nothing in.
         if case .failed(let url?, _) = page.overlay, let message = Self.blockedPortMessage(for: url) {
@@ -690,48 +723,85 @@ public final class BrowserTab: NSObject {
     }
 
     var topOrigin: SiteOrigin? { SiteOrigin(url: engineURL) }
+
+    // MARK: Remembered camera and microphone answers
+
+    /// What the profile's remembered answers for the shown page's site say to a camera or microphone request before
+    /// anyone is asked: false when the site blocks anything it asks for, which covers frames of other sites embedded
+    /// in it too; true when the page's own site asks and allows everything it asks for; nil to ask.
+    func rememberedMediaAnswer(top: SiteOrigin?, requester: SiteOrigin, permission: MediaPermission) -> Bool? {
+        guard let site = PageZoom.site(of: top?.url) else { return nil }
+        let answers = permission.capabilities.map { context.sitePermission($0, site) }
+        if answers.contains(.block) { return false }
+        // An Allow is for the site the person sees, never for another site's frame inside it.
+        if requester == top, answers.allSatisfy({ $0 == .allow }) { return true }
+        return nil
+    }
+
+    /// What Remember for This Site keeps, offered when the page's own site asks: the answer, for each capability asked
+    /// for that the site still asks about, so an earlier Allow or Block made for one of them stays.
+    func mediaAnswerMemory(top: SiteOrigin?, requester: SiteOrigin,
+                           permission: MediaPermission) -> ((PagePrompt.Response) -> Void)? {
+        guard requester == top, let site = PageZoom.site(of: top?.url) else { return nil }
+        return { [weak self] response in
+            guard let context = self?.context else { return }
+            for capability in permission.capabilities where context.sitePermission(capability, site) == .ask {
+                context.rememberSitePermission(response == .allow ? .allow : .block, capability, site)
+            }
+        }
+    }
 }
 
 // MARK: - Sound and video
 
 extension BrowserTab {
-    /// One frame `PageMedia.script` runs in: where to send commands, and what it last reported.
+    /// One frame `PageMedia.script` runs in: where to send commands, and what it last reported. A Chromium frame is
+    /// reached by its identifier alone.
     struct MediaFrame {
-        var info: WKFrameInfo
+        var info: WKFrameInfo?
         var report = PageMedia.Report()
     }
 
-    /// Whether the page is muted. Loon mutes the page's audio and video elements; sound made through Web Audio keeps
-    /// playing (`makesUnmutableSound`).
+    /// Whether the page is muted. On WebKit, Loon mutes the page's audio and video elements, and sound made through
+    /// Web Audio keeps playing (`makesUnmutableSound`); Chromium silences every sound of the page.
     var isMuted: Bool { mutedSite != nil }
 
     /// A media element of the page is playing, with sound or without.
     var mediaElementsPlaying: Bool { mediaFrames.values.contains { $0.report.playing } }
 
     /// The page makes sound: an element plays with its sound on, or muted by Loon, or WebKit says media plays while no
-    /// element does, which is sound from Web Audio or a player the page's script world cannot see.
+    /// element does, which is sound from Web Audio or a player the page's script world cannot see, or a Chromium
+    /// page's Web Audio runs.
     var playsSound: Bool {
         mediaFrames.values.contains { $0.report.audible } || (webKitPlaying && !mediaElementsPlaying)
+            || chromiumView?.browser?.webAudioRunning == true
     }
 
     /// Loon paused elements of the page that Play can start again.
     var canResumeMedia: Bool { mediaFrames.values.contains { $0.report.resumable } }
 
-    var cameraCaptureState: WKMediaCaptureState { captureStateOverride?.camera ?? webView?.cameraCaptureState ?? .none }
+    var cameraCaptureState: WKMediaCaptureState {
+        captureStateOverride?.camera ?? webView?.cameraCaptureState ?? chromiumView?.cameraCaptureState ?? .none
+    }
     var microphoneCaptureState: WKMediaCaptureState {
-        captureStateOverride?.microphone ?? webView?.microphoneCaptureState ?? .none
+        captureStateOverride?.microphone ?? webView?.microphoneCaptureState ?? chromiumView?.microphoneCaptureState ?? .none
     }
 
     /// Mutes or unmutes the page. A mute lasts through the page's navigations within its site, ends on a page of another
     /// site, and is kept in memory only.
     func setMuted(_ muted: Bool) {
         guard muted != isMuted else { return }
-        mutedSite = muted ? (committedURL?.host() ?? webView?.url?.host() ?? "") : nil
-        sendMedia(muted ? "mute" : "unmute")
+        mutedSite = muted ? (committedURL?.host() ?? engineURL?.host() ?? "") : nil
+        if let browser = chromiumView?.browser {
+            browser.audioMuted = muted
+        } else {
+            sendMedia(muted ? "mute" : "unmute")
+        }
         mediaChanged()
     }
 
     /// Pauses every element that plays, which Play starts again, and asks WebKit to pause the rest, Web Audio included.
+    /// (Chromium has no way to pause a page's Web Audio from outside it.)
     func pauseMedia() {
         sendMedia("pause")
         webView?.pauseAllMediaPlayback(completionHandler: nil)
@@ -743,19 +813,44 @@ extension BrowserTab {
     func resumeMedia() { sendMedia("play") }
 
     private func sendMedia(_ command: String) {
+        if let browser = chromiumView?.browser {
+            for frame in mediaFrames.keys { browser.sendMediaCommand(command, toFrame: frame) }
+            return
+        }
         guard let webView else { return }
         for frame in mediaFrames.values {
+            guard let info = frame.info else { continue }
             webView.callAsyncJavaScript("return window.__loonMedia && window.__loonMedia(command)", arguments: ["command": command],
-                                        in: frame.info, in: PageMedia.world, completionHandler: nil)
+                                        in: info, in: PageMedia.world, completionHandler: nil)
         }
     }
 
     /// A new main document: its frames greet again. A mute ends on a page of another site.
-    fileprivate func mediaDocumentCommitted(_ url: URL?) {
+    func mediaDocumentCommitted(_ url: URL?) {
         mediaFrames = [:]
         makesUnmutableSound = false
         webKitPlaying = false
         if let site = mutedSite, !site.isEmpty, !Self.host(url?.host(), isWithin: site) { mutedSite = nil }
+        chromiumView?.browser?.audioMuted = isMuted
+        mediaChanged()
+    }
+
+    /// What a frame of a Chromium page reported (`LCBrowserDelegate`).
+    func chromiumMediaReport(_ report: PageMedia.Report, from frame: String) {
+        mediaFrames[frame, default: MediaFrame()].report = report
+        mediaChanged()
+    }
+
+    func chromiumMediaFrameGone(_ frame: String) {
+        guard mediaFrames.removeValue(forKey: frame) != nil else { return }
+        mediaChanged()
+    }
+
+    func chromiumWebAudioChanged() { mediaChanged() }
+
+    /// The Chromium page's renderer ended, and every frame's media with it.
+    func chromiumMediaEnded() {
+        mediaFrames = [:]
         mediaChanged()
     }
 
@@ -825,6 +920,34 @@ extension BrowserTab: WKNavigationDelegate {
         return decision
     }
 
+    /// The mouse button a link was clicked with.
+    enum LinkButton { case left, middle, other }
+
+    /// Where a link to a web page, clicked in this page's main frame, opens when not here, as Loon decides it for
+    /// both engines: with ⌥ in a split (as in Arc, rather than downloading it as Safari does), with ⌥⌘ in a little
+    /// window, with ⌘ or the middle button in a new tab (in front with ⇧), from a web app to another site in a tab,
+    /// and in a Peek where Loon > Links says so. Returns whether it opened the link elsewhere.
+    func opensLinkElsewhere(_ url: URL, modifiers: NSEvent.ModifierFlags, button: LinkButton) -> Bool {
+        if button == .left, modifiers.intersection([.command, .shift, .option, .control]) == .option {
+            host?.tab(self, openInSplit: url)
+            return true
+        }
+        if modifiers.contains([.command, .option]) {
+            host?.tab(self, openInLittleWindow: url)
+            return true
+        }
+        if modifiers.contains(.command) || button == .middle {
+            host?.tab(self, openInNewTab: url, activate: modifiers.contains(.shift))
+            return true
+        }
+        if let scope = navigationScope, !Self.host(url.host(), isWithin: scope) {
+            // A web app window stays on its site; other links open as ordinary tabs.
+            host?.tab(self, openInNewTab: url, activate: true)
+            return true
+        }
+        return host?.tab(self, peeks: url, shift: modifiers.contains(.shift)) == true
+    }
+
     /// Whether `url` differs from the page's only by its fragment (or not at all).
     static func isSameDocument(_ url: URL, as pageURL: URL?) -> Bool {
         guard let pageURL else { return false }
@@ -844,33 +967,10 @@ extension BrowserTab: WKNavigationDelegate {
         let scheme = navigationAction.request.url?.scheme?.lowercased() ?? ""
 
         if Self.webSchemes.contains(scheme) {
-            // ⌥-click, as in Arc, opens the link in a split rather than downloading it as Safari does.
             if isMainFrame, navigationAction.navigationType == .linkActivated, let url = navigationAction.request.url,
-               navigationAction.buttonNumber <= 1,
-               navigationAction.modifierFlags.intersection([.command, .shift, .option, .control]) == .option {
-                host?.tab(self, openInSplit: url)
-                return (.cancel, preferences)
-            }
-            if isMainFrame, navigationAction.navigationType == .linkActivated,
-               let url = navigationAction.request.url,
-               navigationAction.modifierFlags.contains([.command, .option]) {
-                host?.tab(self, openInLittleWindow: url)
-                return (.cancel, preferences)
-            }
-            if isMainFrame, navigationAction.navigationType == .linkActivated,
-               let url = navigationAction.request.url,
-               navigationAction.modifierFlags.contains(.command) || navigationAction.buttonNumber == 4 {
-                host?.tab(self, openInNewTab: url, activate: navigationAction.modifierFlags.contains(.shift))
-                return (.cancel, preferences)
-            }
-            if isMainFrame, navigationAction.navigationType == .linkActivated, let scope = navigationScope,
-               let url = navigationAction.request.url, !Self.host(url.host(), isWithin: scope) {
-                // A web app window stays on its site; other links open as ordinary tabs.
-                host?.tab(self, openInNewTab: url, activate: true)
-                return (.cancel, preferences)
-            }
-            if isMainFrame, navigationAction.navigationType == .linkActivated, let url = navigationAction.request.url,
-               host?.tab(self, peeks: url, shift: navigationAction.modifierFlags.contains(.shift)) == true {
+               opensLinkElsewhere(url, modifiers: navigationAction.modifierFlags,
+                                  button: navigationAction.buttonNumber == 4 ? .middle
+                                      : navigationAction.buttonNumber <= 1 ? .left : .other) {
                 return (.cancel, preferences)
             }
             return (.allow, preferences)
@@ -1027,6 +1127,21 @@ extension BrowserTab: WKNavigationDelegate {
     }
 }
 
+// MARK: - The link menu
+
+extension BrowserTab {
+    /// Opens `link`, chosen from a right-click on it in this page, where the person asked: the window showing the page
+    /// puts it in its own space and profile.
+    func open(_ link: URL, in place: PageContextMenu.Place) {
+        switch place {
+        case .newTab: host?.tab(self, openInNewTab: link, activate: true)
+        case .backgroundTab: host?.tab(self, openInNewTab: link, activate: false)
+        case .splitView: host?.tab(self, openInSplit: link)
+        case .peek: host?.tab(self, openInPeek: link)
+        }
+    }
+}
+
 // MARK: - WKUIDelegate
 
 extension BrowserTab: WKUIDelegate {
@@ -1049,12 +1164,16 @@ extension BrowserTab: WKUIDelegate {
               let requester = SiteOrigin(frame.securityOrigin), requester.isWeb,
               let claimedTop = SiteOrigin(origin), claimedTop == top || claimedTop == requester
         else { return .deny }
+        if let remembered = rememberedMediaAnswer(top: top, requester: requester, permission: permission) {
+            return remembered ? .grant : .deny
+        }
         let key = BrowserContext.PermissionKey(top: top, requester: requester, permission: permission)
         if context.isDenied(key) { return .deny }
 
         let response: PagePrompt.Response = await withCheckedContinuation { continuation in
-            enqueue(PagePrompt(kind: .permission(permission), origin: requester, embeddingOrigin: top,
-                               message: "", completion: { continuation.resume(returning: $0) }))
+            enqueue(PagePrompt(kind: .permission(permission), origin: requester, embeddingOrigin: top, message: "",
+                               remember: mediaAnswerMemory(top: top, requester: requester, permission: permission),
+                               completion: { continuation.resume(returning: $0) }))
         }
         // The page may have navigated while the prompt was up.
         guard response == .allow, !isClosed, self.webView === webView, topOrigin == top else {

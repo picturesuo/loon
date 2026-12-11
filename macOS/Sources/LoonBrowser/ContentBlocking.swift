@@ -3,7 +3,6 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-import CryptoKit
 import Foundation
 import LoonCore
 import WebKit
@@ -11,6 +10,10 @@ import WebKit
 /// The built-in ad and tracker blocker: one WebKit content rule list, made at build time from EasyList and
 /// EasyPrivacy (`scripts/filter-lists-to-content-rules.py`), compiled once per list version and added to every
 /// browser and web app page of every profile. Nothing is fetched at run time.
+///
+/// The app ships the list's JSON compressed with LZMA (xz) as `ContentRules/<digest>.json.xz`, the digest being the
+/// first 24 hex digits of the JSON's SHA-256 (`scripts/build-macos.sh`). The compiled list is stored under that digest,
+/// so a launch that finds it compiled never reads the file, and one that does not decompresses it only to compile.
 ///
 /// Each page has its own `WKUserContentController` (`BrowserProfile.makeUserContentController`), so the list can be
 /// left off one page whose site a person allowed while it stays on every other: WebKit applies a list to every page
@@ -21,7 +24,7 @@ final class ContentBlocking {
     enum Status: Equatable {
         /// This build carries no list (a source copy built without one, or a test that gives none).
         case unavailable
-        /// The list is being read and compiled; pages opened meanwhile are not blocked.
+        /// The list is being looked up, or decompressed and compiled; pages opened meanwhile are not blocked.
         case preparing
         case ready
         case failed(String)
@@ -32,10 +35,10 @@ final class ContentBlocking {
     private(set) var isEnabled: Bool
     /// How long the last compile took; nil when the list came compiled from an earlier launch.
     private(set) var compileDuration: Duration?
-    /// The identifier the list is stored under: its content's digest, so a rebuilt list compiles once.
-    private(set) var identifier: String?
 
     private let rules: URL?
+    /// The identifier the compiled list is stored under: the prefix and the digest that names `rules`.
+    private let identifier: String?
     private let storeDirectory: URL
     private var list: WKContentRuleList?
     private var preparation: Task<Void, Never>?
@@ -47,30 +50,25 @@ final class ContentBlocking {
 
     nonisolated static let identifierPrefix = "loon-content-rules-"
 
-    /// - Parameter rules: the content rule list's JSON; nil when this build has none.
+    /// - Parameter rules: the content rule list's compressed JSON, named `<digest>.json.xz`; nil when this build has none.
     /// - Parameter storeDirectory: where WebKit keeps the compiled list.
     init(rules: URL?, storeDirectory: URL, isEnabled: Bool, isAllowed: @escaping (ProfileID, String) -> Bool) {
         self.rules = rules
+        identifier = rules.map { Self.identifierPrefix + $0.lastPathComponent.prefix { $0 != "." } }
         self.storeDirectory = storeDirectory
         self.isEnabled = isEnabled
         self.isAllowed = isAllowed
         status = rules == nil ? .unavailable : .preparing
     }
 
-    /// Reads the list and compiles it, or finds it compiled by an earlier launch, off the main thread. Pages that
+    /// Finds the list compiled by an earlier launch, or decompresses and compiles it, off the main thread. Pages that
     /// exist meanwhile get the list as soon as it is ready; their loads before then are not blocked.
     @discardableResult
     func prepare() -> Task<Void, Never> {
         if let preparation { return preparation }
         let task = Task { @MainActor [weak self] in
-            guard let self, let rules else { return }
+            guard let self, let rules, let identifier else { return }
             do {
-                let (json, identifier) = try await Task.detached(priority: .utility) { () throws -> (String, String) in
-                    let data = try Data(contentsOf: rules)
-                    let digest = SHA256.hash(data: data).prefix(12).map { String(format: "%02x", $0) }.joined()
-                    return (String(decoding: data, as: UTF8.self), Self.identifierPrefix + digest)
-                }.value
-                self.identifier = identifier
                 try FileManager.default.createDirectory(at: storeDirectory, withIntermediateDirectories: true)
                 guard let store = WKContentRuleListStore(url: storeDirectory) else {
                     throw CocoaError(.fileWriteUnknown)
@@ -79,6 +77,10 @@ final class ContentBlocking {
                     finish(found)
                 } else {
                     await beforeCompile?()
+                    let json = try await Task.detached(priority: .utility) {
+                        let data = try NSData(contentsOf: rules, options: .mappedIfSafe).decompressed(using: .lzma) as Data
+                        return String(decoding: data, as: UTF8.self)
+                    }.value
                     let started = ContinuousClock.now
                     // WebKit compiles on its own queue and answers here.
                     let compiled = try await store.compileContentRuleList(forIdentifier: identifier,

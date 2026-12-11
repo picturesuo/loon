@@ -6,14 +6,15 @@
 
 # Makes a Loon release: a signed app, a disk image, a ZIP, checksums, symbols and notes.
 #
-#   scripts/release-macos.sh [--app PATH/Loon.app] [--out DIR] [--previous RELEASE.json] [--same-notes]
+#   scripts/release-macos.sh [--app PATH/Loon.app] [--out DIR] [--previous RELEASE.json] [--same-notes] [--new-signer]
 #
 # Without --app it refuses a work tree with uncommitted or untracked changes, then builds with
 # scripts/build-macos.sh into macOS/.build/release. --app releases a Loon.app built already, with its
 # Loon.app.dSYM beside it, from a work tree in any state. The release goes to DIR, which must not exist
 # yet (default macOS/.build/releases/Loon-VERSION-BUILD): Loon.app, Loon-VERSION-BUILD.dmg (Loon.app and
 # an Applications link), Loon-VERSION-BUILD.zip, Loon-VERSION-BUILD.dSYM.zip, release-notes.md (from
-# ReleaseNotes.json), release.json (version, build, commit, notes id and SHA-256 sums) and SHA256SUMS.
+# ReleaseNotes.json), release.json (version, build, commit, notes id, signer and SHA-256 sums), loon.rb (the
+# Homebrew cask for this release) and SHA256SUMS.
 #
 # The released copy's CFBundleVersion is LOON_BUILD_NUMBER, or `git rev-list --count HEAD` when that is
 # unset (a shallow clone then is refused), and must be above the previous release's; LoonSourceCommit
@@ -21,10 +22,13 @@
 # the release.json with the highest build in the folders beside DIR. Its notes id must differ from
 # ReleaseNotes.json's unless --same-notes is given.
 #
-# Code is signed inside out, never with --deep: ad hoc, or with LOON_SIGN_IDENTITY and a secure
-# timestamp. LOON_NOTARY_PROFILE (a `notarytool store-credentials` profile) notarizes and staples
-# the disk image and the app, and needs LOON_SIGN_IDENTITY; without it the release is not notarized.
-# Needs Xcode and python3.
+# Code is signed inside out, never with --deep: ad hoc, or with LOON_SIGN_IDENTITY (a Developer ID or the
+# self-made "Loon Release Signing" certificate) and a secure timestamp. A signed release records Loon.app's
+# designated requirement, which macOS keys camera, microphone and folder permissions to; one that differs
+# from the previous release's is refused unless --new-signer is given. LOON_NOTARY_PROFILE (a
+# `notarytool store-credentials` profile) notarizes and staples the disk image and the app, and needs
+# LOON_SIGN_IDENTITY; without it the release is not notarized. loon.rb downloads the disk image from
+# LOON_RELEASE_REPOSITORY's (default picturesuo/loon) GitHub release tagged vVERSION. Needs Xcode and python3.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -33,6 +37,7 @@ app_in=""
 out=""
 previous=""
 same_notes=false
+new_signer=false
 
 say() { echo "release-macos.sh: $*" >&2; }
 die() { local status="$1"; shift; say "$*"; exit "$status"; }
@@ -44,7 +49,8 @@ while [ $# -gt 0 ]; do
       case "$1" in --app) app_in="$2" ;; --out) out="$2" ;; --previous) previous="$2" ;; esac
       shift ;;
     --same-notes) same_notes=true ;;
-    -h|--help) sed -n '7,27p' "$0"; exit 0 ;;
+    --new-signer) new_signer=true ;;
+    -h|--help) sed -n '7,31p' "$0"; exit 0 ;;
     *) die 64 "unknown argument $1" ;;
   esac
   shift
@@ -54,6 +60,12 @@ if [ -z "${DEVELOPER_DIR:-}" ] && [ -d /Applications/Xcode.app/Contents/Develope
   export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 fi
 python3 -I -c '' 2>/dev/null || die 69 "needs python3 on PATH"
+repository="${LOON_RELEASE_REPOSITORY:-picturesuo/loon}"
+case "$repository" in
+  */*/*|/*|*/|*[!A-Za-z0-9._/-]*) die 64 "LOON_RELEASE_REPOSITORY must be a GitHub OWNER/NAME, not '$repository'" ;;
+  */*) ;;
+  *) die 64 "LOON_RELEASE_REPOSITORY must be a GitHub OWNER/NAME, not '$repository'" ;;
+esac
 
 # Reads ReleaseNotes.json as the app does (id, title and body must not be blank), finds the newest
 # earlier release record, and writes release-notes.md and release.json.
@@ -81,6 +93,58 @@ def sha256(path):
             digest.update(block)
     return digest.hexdigest()
 
+# The Homebrew cask for a third-party tap. Homebrew marks every cask download as quarantined, so an app
+# that is not notarized has the mark removed after it is moved to Applications; must_succeed is false so a
+# failed removal leaves only macOS's Open Anyway question, not a failed install.
+def write_cask(folder, version, build, minimum, architectures, repository, image, image_sha256, notarized, bundle):
+    major = int(minimum.split(".")[0])
+    codenames = {15: ":sequoia", 26: ":tahoe"}
+    if major not in codenames:
+        fail(f"no Homebrew macOS name for LSMinimumSystemVersion {minimum}")
+    if image != f"Loon-{version}-{build}.dmg":
+        fail(f"the cask expects the disk image Loon-{version}-{build}.dmg, not {image}")
+    lines = [
+        'cask "loon" do',
+        f'  version "{version},{build}"',
+        f'  sha256 "{image_sha256}"',
+        "",
+        f'  url "https://github.com/{repository}/releases/download/v#{{version.csv.first}}/Loon-#{{version.csv.first}}-#{{version.csv.second}}.dmg"',
+        '  name "Loon"',
+        '  desc "Browser with spaces, a sidebar and Arc import"',
+        f'  homepage "https://github.com/{repository}"',
+        "",
+        "  livecheck do",
+        "    skip \"Updated by Loon's release script\"",
+        "  end",
+        "",
+    ]
+    if architectures == ["arm64"]:
+        lines.append("  depends_on arch: :arm64")
+    # A bare macOS name means that version or later; Homebrew deprecates the ">= :name" string form.
+    lines += [f"  depends_on macos: {codenames[major]}", "", '  app "Loon.app"', ""]
+    if not notarized:
+        lines += [
+            "  postflight_steps do",
+            '    run "/usr/bin/xattr", args: ["-d", "com.apple.quarantine", "{{appdir}}/Loon.app"], must_succeed: false',
+            "  end",
+            "",
+        ]
+    lines += [
+        f'  uninstall quit: "{bundle}"',
+        "",
+        "  zap trash: [",
+        '    "~/Library/Application Support/Loon",',
+        f'    "~/Library/Caches/{bundle}",',
+        f'    "~/Library/HTTPStorages/{bundle}",',
+        f'    "~/Library/Preferences/{bundle}.plist",',
+        f'    "~/Library/Saved Application State/{bundle}.savedState",',
+        f'    "~/Library/WebKit/{bundle}",',
+        "  ]",
+        "end",
+    ]
+    with open(os.path.join(folder, "loon.rb"), "w", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+
 command, arguments = sys.argv[1], sys.argv[2:]
 if command == "notes-id":
     print(load_notes(arguments[0])["id"])
@@ -91,14 +155,15 @@ elif command == "previous":
             with open(path, encoding="utf-8") as f:
                 record = json.load(f)
             build, notes_id = int(record["build"]), str(record["notesId"])
-        except (OSError, ValueError, KeyError, TypeError) as error:
+            signer = record.get("designatedRequirement") or ""
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
             fail(f"cannot read the earlier release record {path}: {error}")
         if newest is None or build > newest[0]:
-            newest = (build, notes_id, path)
+            newest = (build, notes_id, path, signer)
     if newest:
         print("\n".join(str(value) for value in newest))
 elif command == "write":
-    notes_path, folder, version, build, commit, minimum, archs, ad_hoc, notarized, *files = arguments
+    notes_path, folder, version, build, commit, minimum, archs, ad_hoc, notarized, signer, repository, bundle, image, *files = arguments
     notes = load_notes(notes_path)
     architectures = sorted(set(archs.split()))
     requirement = f"Requires macOS {minimum} or later"
@@ -117,11 +182,13 @@ elif command == "write":
         "architectures": architectures,
         "adHocSigned": ad_hoc == "1",
         "notarized": notarized == "1",
+        "designatedRequirement": signer or None,
         "sha256": {name: sha256(os.path.join(folder, name)) for name in files + ["release-notes.md"]},
     }
     with open(os.path.join(folder, "release.json"), "w", encoding="utf-8") as f:
         json.dump(record, f, indent=2, ensure_ascii=False)
         f.write("\n")
+    write_cask(folder, version, build, minimum, architectures, repository, image, record["sha256"][image], notarized == "1", bundle)
 else:
     fail(f"unknown helper command {command}")
 PY
@@ -183,6 +250,7 @@ if [ ${#records[@]} -gt 0 ]; then
   previous_build="$(sed -n 1p <<< "$newest")"
   previous_notes="$(sed -n 2p <<< "$newest")"
   previous_path="$(sed -n 3p <<< "$newest")"
+  previous_signer="$(sed -n 4p <<< "$newest")"
   if [ "$build" -le "$previous_build" ]; then
     die 65 "build $build is not above build $previous_build of the previous release ($previous_path); set LOON_BUILD_NUMBER"
   fi
@@ -193,6 +261,7 @@ else
   say "no earlier release.json beside $out; not comparing build or notes with a previous release"
 fi
 
+previous_signer="${previous_signer:-}"
 identity="${LOON_SIGN_IDENTITY:-}"
 if [ -n "${LOON_NOTARY_PROFILE:-}" ] && [ -z "$identity" ]; then
   die 64 "LOON_NOTARY_PROFILE is set without LOON_SIGN_IDENTITY; Apple's notary service rejects ad hoc signatures, so set both or neither"
@@ -202,6 +271,9 @@ if [ -n "$identity" ]; then
 else
   sign=(--force --sign - --timestamp=none)
   say "signing ad hoc: LOON_SIGN_IDENTITY is unset, so this release is not Developer ID signed"
+  if [ -n "$previous_signer" ] && [ "$new_signer" = false ]; then
+    die 65 "the previous release ($previous_path) was signed with a certificate and this one would be ad hoc, so macOS would ask everyone to grant camera, microphone and folder access again; set LOON_SIGN_IDENTITY to the previous release's certificate, or pass --new-signer if the change is meant"
+  fi
 fi
 
 if [ -z "$app_in" ]; then
@@ -294,6 +366,20 @@ say "signing Loon.app"
 sign_code "${sign[@]}" --options runtime --entitlements "$package/App/Loon.entitlements" "$app"
 codesign --verify --strict --deep "$app"
 
+# macOS keys camera, microphone and folder permissions to the designated requirement, which for a
+# certificate names it (a self-made one by its hash, a Developer ID by its team). An ad hoc one names this
+# build's code hash, so it changes with every build and is not compared.
+signer=""
+if [ -n "$identity" ]; then
+  signer="$(codesign --display -r- "$app" 2>&1 | sed -n 's/^designated => //p')"
+  [ -n "$signer" ] || die 65 "codesign named no designated requirement for Loon.app"
+  if [ -n "$previous_signer" ] && [ "$signer" != "$previous_signer" ] && [ "$new_signer" = false ]; then
+    die 65 "Loon.app's signer is not the previous release's ($previous_path), so macOS would ask everyone to grant camera, microphone and folder access again; sign with the previous release's certificate, or pass --new-signer if the change is meant (as when moving to a Developer ID):
+  previous: $previous_signer
+  this one: $signer"
+  fi
+fi
+
 # codesign --verify --deep seals a Mach-O outside the code folders as data and passes it unsigned, and
 # a linker's ad hoc signature passes too; neither is this release's signature, so each refuses the release.
 unsigned=""
@@ -353,7 +439,7 @@ if [ -n "${LOON_NOTARY_PROFILE:-}" ]; then
   spctl -a -vv -t exec "$app"
   notarized=1
 else
-  say "not notarized: LOON_NOTARY_PROFILE is unset, so macOS blocks a downloaded copy as from an unidentified developer"
+  say "not notarized: LOON_NOTARY_PROFILE is unset, so macOS blocks a downloaded copy until it is allowed with Open Anyway; loon.rb removes the quarantine mark for Homebrew installs"
 fi
 
 # Made after stapling, so the ZIP's app carries its ticket.
@@ -364,7 +450,7 @@ archs="$(lipo -archs "$executable")"
 ad_hoc=1
 if [ -n "$identity" ]; then ad_hoc=0; fi
 release_helper write "$notes" "$stage" "$version" "$build" "$commit" "$minimum" "$archs" "$ad_hoc" "$notarized" \
-  "$name.dmg" "$name.zip" "$name.dSYM.zip"
+  "$signer" "$repository" "$(plutil -extract CFBundleIdentifier raw -o - "$app/Contents/Info.plist")" "$name.dmg" "$name.dmg" "$name.zip" "$name.dSYM.zip"
 
 sums=()
 for file in "$stage"/*; do

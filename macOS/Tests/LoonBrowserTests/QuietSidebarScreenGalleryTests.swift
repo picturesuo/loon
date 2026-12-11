@@ -42,7 +42,7 @@ final class QuietSidebarScreenGalleryTests: ShellTestCase {
             XCTAssertLessThan(toggleRect.maxX, backRect.minX)
             let zoom = try XCTUnwrap(window.window?.standardWindowButton(.zoomButton))
             XCTAssertFalse(toggleRect.intersects(zoom.convert(zoom.bounds, to: root)))
-            XCTAssertEqual(root.bounds.maxY - web.convert(web.bounds, to: root).maxY, PageAreaController.islandInset, accuracy: 1)
+            XCTAssertEqual(root.bounds.maxY - web.convert(web.bounds, to: root).maxY, 10, accuracy: 1, "Arc's 10 pt top inset")
             XCTAssertTrue(toggle.target === window.splitController)
             XCTAssertFalse(window.sidebar.view.subviews.contains { $0.identifier?.rawValue == "profiles.menu" })
             try await snapshot("first-load-\(Int(width))")
@@ -121,9 +121,9 @@ final class QuietSidebarScreenGalleryTests: ShellTestCase {
         try await snapshot("tucked")
         let zoom = try XCTUnwrap(window.window?.standardWindowButton(.zoomButton))
         XCTAssertTrue(zoom.isHidden, "the window buttons wait on the peek")
-        XCTAssertEqual(root.bounds.maxY - web.convert(web.bounds, to: root).maxY, PageAreaController.islandInset, accuracy: 1,
+        XCTAssertEqual(root.bounds.maxY - web.convert(web.bounds, to: root).maxY, 0, accuracy: 1,
                        "nothing stays above the page")
         window.windowDidEnterFullScreen(.init(name: NSWindow.didEnterFullScreenNotification))
-        XCTAssertEqual(window.pageArea.grid.layer?.cornerRadius, PageAreaController.islandRadius)
+        XCTAssertEqual(window.pageArea.grid.layer?.cornerRadius, 0, "full screen keeps the page edge to edge")
     }
 }

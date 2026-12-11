@@ -6,12 +6,11 @@
 import Foundation
 import SQLite3
 
-/// Moves a library saved under one of Loon's earlier names (Crest, and before it CRS) to its
-/// current names before a store opens it: first its folder, then its database file. Each move is
-/// one `rename(2)` on the same volume, made while holding the single-writer locks an earlier build
-/// could be holding, so a crash leaves either the old or the new name and the next launch
-/// finishes the move. A library found under more than one name, current or earlier, is refused
-/// and nothing is moved, merged or removed.
+/// Moves a library saved under one of Loon's earlier names (Loom, before it Crest, and before that CRS) to its
+/// current names before a store opens it: first its folder, then its database file, then the copies in its `Backups`
+/// folder. Each move is one `rename(2)` on the same volume, made while holding the single-writer locks an earlier
+/// build could be holding, so a crash leaves either the old or the new name and the next launch finishes the move.
+/// A library found under more than one name, current or earlier, is refused and nothing is moved, merged or removed.
 public enum LibraryRename {
     /// Where a library was kept under one earlier name.
     public struct Era: Equatable, Sendable {
@@ -28,21 +27,25 @@ public enum LibraryRename {
     }
 
     /// A point after which a test can stop the rename, as a crash there would.
-    enum Step: Sendable { case movedFolder, leftWAL, movedDatabase, removedLegacyLock }
+    enum Step: Sendable { case movedFolder, leftWAL, movedDatabase, movedBackup, removedLegacyLock }
 
     /// - Parameters:
     ///   - directory: the library folder Loon uses now.
     ///   - database: the database file name Loon uses now.
     ///   - earlier: the library's earlier names, newest first.
-    /// - Throws: `CoreError.conflictingLibraries` when more than one of the names holds a library,
-    ///   `.storeLocked` when another copy holds an earlier library, `.notALoonDatabase` for a
+    ///   - whileLocked: run once before anything is renamed, while every lock an earlier build could hold on this
+    ///     library is held, and the current library's lock too when its folder exists; the shell moves what the
+    ///     app's earlier bundle identifier names there. What it throws stops the rename with nothing moved.
+    /// - Throws: `CoreError.conflictingLibraries` when more than one of the names holds a library or a copy,
+    ///   `.storeLocked` when another copy holds an earlier library or the current one, `.notALoonDatabase` for a
     ///   foreign file under an earlier name, and `.database` when the file system refuses a step.
     ///   Nothing has moved past the last completed step.
-    public static func run(directory: URL, database: String, earlier: [Era]) throws(CoreError) {
-        try run(directory: directory, database: database, earlier: earlier, afterStep: nil)
+    public static func run(directory: URL, database: String, earlier: [Era],
+                           whileLocked: (() throws(CoreError) -> Void)? = nil) throws(CoreError) {
+        try run(directory: directory, database: database, earlier: earlier, whileLocked: whileLocked, afterStep: nil)
     }
 
-    static func run(directory: URL, database: String, earlier: [Era],
+    static func run(directory: URL, database: String, earlier: [Era], whileLocked: (() throws(CoreError) -> Void)? = nil,
                     afterStep: ((Step) -> CoreError?)?) throws(CoreError) {
         func stop(_ step: Step) throws(CoreError) {
             if let error = afterStep?(step) { throw error }
@@ -72,7 +75,8 @@ public enum LibraryRename {
             if files.count > 1 { throw conflict(files) }
             return source
         }
-        if let source = try checkFolders() {
+        var folderSource = try checkFolders()
+        if let source = folderSource {
             do {
                 try lockEarlier(in: source, own: folders.first { $0.url == source }?.database)
             } catch .storeLocked {
@@ -82,10 +86,23 @@ public enum LibraryRename {
                 if isDirectory(source) { throw error }
             }
             // Checked again under the locks: another copy may have finished first.
-            if isDirectory(source), let source = try checkFolders() {
-                try rename(source, to: directory)
-                try stop(.movedFolder)
+            folderSource = isDirectory(source) ? try checkFolders() : nil
+        }
+        // The current library's own lock, which a running copy of this build holds, is released before the store
+        // takes it; only the step the shell runs here needs it.
+        var current: FileLock?
+        defer { current?.release() }
+        if let whileLocked {
+            if folderSource == nil, isDirectory(directory) {
+                try lockEarlier(in: directory, own: nil)
+                current = try FileLock(path: path(lockFile(directory, database)))
             }
+            try whileLocked()
+        }
+        current?.release()
+        if let source = folderSource {
+            try rename(source, to: directory)
+            try stop(.movedFolder)
         }
 
         let file = directory.appending(path: database)
@@ -108,6 +125,8 @@ public enum LibraryRename {
             }
         }
 
+        try renameBackups(in: directory, to: database, from: names, stop: stop)
+
         // An earlier lock file outlives the move; remove it once nothing can be holding it.
         for name in names where !exists(directory.appending(path: name)) && exists(lockFile(directory, name)) {
             if locks[name] == nil { locks[name] = try? FileLock(path: path(lockFile(directory, name))) }
@@ -115,6 +134,32 @@ public enum LibraryRename {
             guard unlink(path(lockFile(directory, name))) == 0 else { throw posixError("cannot remove \(name).lock") }
             try fullSync(directory)
             try stop(.removedLegacyLock)
+        }
+    }
+
+    /// Gives each copy `LibraryBackup` made under an earlier database name (`loom-daily-2026-12-09.sqlite`) the
+    /// current one (`loon-daily-2026-12-09.sqlite`), so the current library's copies keep counting them. Runs only
+    /// once no earlier database is left beside `database`. A copy whose new name is taken refuses the move, naming
+    /// both, before any copy is renamed. Other files in the folder are left alone.
+    private static func renameBackups(in directory: URL, to database: String, from names: [String],
+                                      stop: (Step) throws(CoreError) -> Void) throws(CoreError) {
+        guard names.allSatisfy({ !exists(directory.appending(path: $0)) }) else { return }
+        let folder = LibraryBackup.folder(of: directory.appending(path: database))
+        guard let files = try? FileManager.default.contentsOfDirectory(atPath: path(folder)) else { return }
+        let target = LibraryBackup.Names(directory.appending(path: database)).stem
+        var moves: [(from: URL, to: URL)] = []
+        for name in names {
+            let earlier = LibraryBackup.Names(directory.appending(path: name))
+            guard earlier.stem != target else { continue }
+            for file in files.sorted() where earlier.beforeUpgradeOrder(file) != nil || earlier.dailyOrder(file) != nil {
+                let renamed = target + String(file.dropFirst(earlier.stem.count))
+                moves.append((folder.appending(path: file), folder.appending(path: renamed)))
+            }
+        }
+        if let taken = moves.first(where: { exists($0.to) }) { throw conflict([taken.from, taken.to]) }
+        for move in moves {
+            try rename(move.from, to: move.to)
+            try stop(.movedBackup)
         }
     }
 
@@ -144,7 +189,7 @@ public enum LibraryRename {
     }
 
     /// Flushes a file or folder to the drive itself, not only to its cache (`F_FULLFSYNC`).
-    static func fullSync(_ url: URL) throws(CoreError) {
+    public static func fullSync(_ url: URL) throws(CoreError) {
         let descriptor = open(path(url), O_RDONLY | O_CLOEXEC)
         guard descriptor >= 0 else { throw posixError("cannot open \(url.lastPathComponent)") }
         defer { close(descriptor) }

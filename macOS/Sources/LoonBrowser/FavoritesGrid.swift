@@ -31,8 +31,9 @@ final class FavoritesGridView: NSView {
     private(set) var focusedIndex = 0 { didSet { updateKeyboardFocus() } }
     private var compact = false
 
-    static let gap: CGFloat = 6
-    static let horizontalInset: CGFloat = 10
+    /// Arc's pinned tiles: 8 pt apart and from the sidebar's edges, 47 pt tall.
+    static let gap: CGFloat = 8
+    static let horizontalInset = Theme.sidebarInset
     static let bottomInset: CGFloat = 8
 
     override init(frame: NSRect) {
@@ -55,18 +56,15 @@ final class FavoritesGridView: NSView {
 
     var browser: BrowserWindowController? { sidebar?.browser }
 
-    /// How many tiles fit in a row: three in a narrow sidebar, more as it widens, at most six.
-    static func columns(forWidth width: CGFloat) -> Int {
-        let available = width - 2 * horizontalInset
-        return min(6, max(3, Int((available + gap) / (88 + gap))))
-    }
+    /// Always three tiles in a row, as in Arc: a wider sidebar makes them wider.
+    static let columns = 3
 
-    static func tileHeight(compact: Bool) -> CGFloat { compact ? 38 : 46 }
+    static func tileHeight(compact: Bool) -> CGFloat { compact ? 38 : 47 }
 
-    /// The height the grid needs for `count` tiles at `width`, nothing when there are none.
-    static func height(count: Int, width: CGFloat, compact: Bool) -> CGFloat {
+    /// The height the grid needs for `count` tiles, nothing when there are none.
+    static func height(count: Int, compact: Bool) -> CGFloat {
         guard count > 0 else { return 0 }
-        let rows = (count + columns(forWidth: width) - 1) / columns(forWidth: width)
+        let rows = (count + columns - 1) / columns
         return CGFloat(rows) * tileHeight(compact: compact) + CGFloat(rows - 1) * gap + bottomInset
     }
 
@@ -154,14 +152,14 @@ final class FavoritesGridView: NSView {
     /// Places the tiles row by row and makes the grid exactly as tall as they need.
     private func layoutTiles() {
         let width = bounds.width
-        let columns = Self.columns(forWidth: width)
+        let columns = Self.columns
         let tileHeight = Self.tileHeight(compact: compact)
         let tileWidth = max(1, ((width - 2 * Self.horizontalInset - CGFloat(columns - 1) * Self.gap) / CGFloat(columns)).rounded(.down))
         for (index, tile) in tiles.enumerated() {
             tile.frame = frame(ofSlot: index, columns: columns, tileWidth: tileWidth, tileHeight: tileHeight)
         }
         placeholder.frame = frame(ofSlot: 0, columns: columns, tileWidth: tileWidth, tileHeight: tileHeight)
-        let needed = isHidden ? 0 : Self.height(count: max(tiles.count, placeholder.isHidden ? 0 : 1), width: width, compact: compact)
+        let needed = isHidden ? 0 : Self.height(count: max(tiles.count, placeholder.isHidden ? 0 : 1), compact: compact)
         if abs(height.constant - needed) > 0.5 {
             height.constant = needed
             // The new height is the sidebar's to place.
@@ -243,7 +241,7 @@ final class FavoritesGridView: NSView {
 
     override func keyDown(with event: NSEvent) {
         guard !tiles.isEmpty else { return super.keyDown(with: event) }
-        let columns = Self.columns(forWidth: bounds.width)
+        let columns = Self.columns
         switch event.specialKey {
         case .leftArrow?: moveFocus(by: -1)
         case .rightArrow?: moveFocus(by: 1)
@@ -457,11 +455,12 @@ final class FavoriteTile: NSView {
     override func mouseExited(with event: NSEvent) { hovering = false }
 
     override func draw(_ dirtyRect: NSRect) {
-        let shape = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.75, dy: 0.75), xRadius: 10, yRadius: 10)
+        let shape = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.75, dy: 0.75), xRadius: Theme.sidebarCorner,
+                                 yRadius: Theme.sidebarCorner)
         if isSelected {
             selectionStyle.draw(in: shape)
         } else {
-            Theme.controlFill.setFill()
+            Theme.sidebarFill.setFill()
             shape.fill()
             if hovering {
                 Theme.hoverFill.setFill()
@@ -533,7 +532,8 @@ final class FavoritePlaceholderTile: NSView {
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
     override func draw(_ dirtyRect: NSRect) {
-        let shape = NSBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1), xRadius: 10, yRadius: 10)
+        let shape = NSBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1), xRadius: Theme.sidebarCorner,
+                                 yRadius: Theme.sidebarCorner)
         shape.setLineDash([4, 3], count: 2, phase: 0)
         shape.lineWidth = 1.5
         NSColor.tertiaryLabelColor.setStroke()

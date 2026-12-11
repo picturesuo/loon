@@ -8,8 +8,8 @@ import LoonCore
 import XCTest
 @testable import LoonBrowser
 
-/// The sidebar's bottom strip, its + menu and the space heading, as the approved sidebar plan asked: the File
-/// Library button at the left, the spaces in the middle and + at the right, a + menu of New Tab, New Split, New
+/// The sidebar's bottom strip, its + panel and the space heading, as the approved sidebar plan asked: the File
+/// Library button at the left, the spaces in the middle and + at the right, a + panel of New Tab, New Split, New
 /// Folder, New Easel and New Space, and the space's icon and name above its kept items.
 @MainActor
 final class SpaceStripTests: ShortcutTestCase {
@@ -77,6 +77,16 @@ final class SpaceStripTests: ShortcutTestCase {
         menu.performActionForItem(at: index)
     }
 
+    /// Opens the + panel as a click on + does and picks `title`, which must be able to run.
+    func create(_ title: String) throws {
+        if bar.creationPanel == nil { bar.createButton.performClick(nil) }
+        let panel = try XCTUnwrap(bar.creationPanel, "+ opens its panel")
+        let index = try XCTUnwrap(panel.entries.firstIndex { $0.title == title }, "\(title) is in \(panel.entries.map(\.title))")
+        XCTAssertTrue(panel.enabled[index], "\(title) can run")
+        panel.pick(index)
+        XCTAssertNil(bar.creationPanel, "picking closes the panel")
+    }
+
     /// Exactly one easel was added since `before`, it is selected, and the canvas shown in the page area is its own.
     func assertShowsOneNewEasel(since before: Set<NodeID>, _ how: String) throws {
         let added = state.nodes.values.filter { !before.contains($0.id) }
@@ -127,14 +137,14 @@ final class SpaceStripTests: ShortcutTestCase {
     // MARK: Every space in view
 
     /// The approved plan's "spaces should be always seeable": at 180, 260 and 320 pt, 1, 4, 9 and 14 spaces all show
-    /// in the strip, which never scrolls; slots narrow from 26 pt to 16 pt, then every space but the current one is a
+    /// in the strip, which never scrolls; slots narrow from 34 pt to 16 pt, then every space but the current one is a
     /// dot in a slot down to 9 pt, then the dots wrap to a second row. Each case's rows and dots are typed below from
     /// the strip's width at that sidebar width.
     func testEverySpaceStaysInViewAtEveryWidthInLightAndDark() async throws {
         try makeSpaces()
         // [sidebar width: [spaces: (rows, dots)]]. The sidebar shows 180, 252 and 312 pt wide (a 180 pt setting is its
         // narrowest; wider ones lose 8 pt to the window's inset), the bar 16 pt less, and the strip the bar less 66 pt
-        // for the two 28 pt buttons, their 2 pt margins and 3 pt gaps: 98, 170 and 230 pt. Icons fit while 16 pt each
+        // for the two 32 pt buttons and their 1 pt gaps: 98, 170 and 230 pt. Icons fit while 16 pt each
         // does, dots while 9 pt each plus the current space's 16 pt does.
         let expected: [Double: [Int: (rows: Int, dots: Bool)]] = [
             180: [1: (1, false), 4: (1, false), 9: (1, true), 14: (2, true)],
@@ -159,7 +169,7 @@ final class SpaceStripTests: ShortcutTestCase {
                 let want = try XCTUnwrap(expected[width]?[count])
                 for chip in bar.chips {
                     XCTAssertTrue(bar.showsWhole(chip), "\(chip.toolTip ?? "") shows whole: \(context)")
-                    XCTAssertEqual(chip.frame.height, 28, context)
+                    XCTAssertEqual(chip.frame.height, 32, context)
                     if chip.isSelectedSpace {
                         XCTAssertFalse(chip.isDot, "the current space keeps its icon: \(context)")
                         XCTAssertNotNil(chip.image, context)
@@ -169,11 +179,11 @@ final class SpaceStripTests: ShortcutTestCase {
                         XCTAssertEqual(chip.image == nil, want.dots, "a dot shows no icon: \(context)")
                         XCTAssertGreaterThanOrEqual(chip.frame.width, want.dots ? 9 : 16, context)
                     }
-                    XCTAssertLessThanOrEqual(chip.frame.width, 26, context)
+                    XCTAssertLessThanOrEqual(chip.frame.width, 34, context)
                 }
                 let rowTops = Set(bar.chips.map { frame($0).minY.rounded() })
                 XCTAssertEqual(rowTops.count, want.rows, "rows: \(context)")
-                XCTAssertEqual(bar.frame.height, want.rows == 1 ? 32 : 62, "the bar grows by a row: \(context)")
+                XCTAssertEqual(bar.frame.height, want.rows == 1 ? 32 : 66, "the bar grows by a row: \(context)")
                 let order = bar.chips.sorted { frame($0).maxY == frame($1).maxY ? frame($0).minX < frame($1).minX : frame($0).maxY > frame($1).maxY }
                 XCTAssertEqual(order.map(\.spaceID), state.spaces(in: window.profileID).map(\.id), "in order, row by row: \(context)")
                 XCTAssertLessThanOrEqual(frame(bar.trayButton).maxX, frame(bar.chipStrip).minX, context)
@@ -233,7 +243,7 @@ final class SpaceStripTests: ShortcutTestCase {
         XCTAssertEqual(window.spaceID, home, "← goes back")
     }
 
-    /// The +, the File Library button and each space button get Arc's 28 pt rounded fill under the pointer, darker
+    /// The +, the File Library button and each space button get Arc's 34 by 32 pt rounded fill under the pointer, darker
     /// while pressed, centred on the button even over a 9 pt dot; it goes when the pointer leaves the bar.
     func testThePointerGivesEachButtonARoundedFill() async throws {
         try makeSpaces()
@@ -256,7 +266,7 @@ final class SpaceStripTests: ShortcutTestCase {
                              ("current space", try XCTUnwrap(bar.chips.first(where: \.isSelectedSpace)) as NSView)] {
             try move(to: view)
             XCTAssertFalse(bar.buttonFill.isHidden, "\(name) has a fill")
-            XCTAssertEqual(bar.buttonFill.frame.size, NSSize(width: 28, height: 28), name)
+            XCTAssertEqual(bar.buttonFill.frame.size, NSSize(width: 34, height: 32), name)
             XCTAssertEqual(bar.buttonFill.frame.midX, frame(view).midX, accuracy: 0.5, "centred on \(name)")
             XCTAssertEqual(bar.buttonFill.frame.midY, frame(view).midY, accuracy: 0.5, "centred on \(name)")
             XCTAssertNotEqual(try rendering(of: bar), resting, "the fill is drawn for \(name)")
@@ -287,55 +297,128 @@ final class SpaceStripTests: ShortcutTestCase {
         return try XCTUnwrap(rep.tiffRepresentation)
     }
 
-    // MARK: + menu
+    // MARK: + panel
 
-    /// Each + entry does what the menu bar's command does, and shows the menu bar's shortcut for it.
-    func testThePlusMenuOffersEachEntryAndEachActs() async throws {
+    /// Each + entry does what the menu bar's command does, in Arc's order from the top, and shows the menu bar's
+    /// shortcut for it.
+    func testThePlusPanelOffersEachEntryAndEachActs() async throws {
         let (home, _, _) = try makeSpaces()
         let page = try await openTab("/page/c", title: "Page c")
-        let menu = try XCTUnwrap(bar.creationMenu())
-        let titles = menu.items.map { $0.isSeparatorItem ? "-" : $0.title }
-        XCTAssertEqual(titles, ["New Tab", "New Split", "-", "New Folder", "New Easel", "-", "New Space"])
+        bar.createButton.performClick(nil)
+        let panel = try XCTUnwrap(bar.creationPanel)
+        let titles = panel.groups.map { $0.map(\.title).joined(separator: ", ") }
+        XCTAssertEqual(titles, ["New Space, New Folder", "New Easel", "New Split, New Tab"])
 
-        // The shortcuts the approved plan lists, each acting on this window.
-        let shortcuts = Dictionary(uniqueKeysWithValues: menu.items.filter { !$0.isSeparatorItem }.map {
-            ($0.title, "\($0.keyEquivalentModifierMask.intersection([.control, .option, .shift, .command]).rawValue)|\($0.keyEquivalent)")
-        })
-        func typed(_ key: String, _ modifiers: NSEvent.ModifierFlags) -> String { "\(modifiers.rawValue)|\(key)" }
-        XCTAssertEqual(shortcuts["New Tab"], typed("t", [.command]))
-        XCTAssertEqual(shortcuts["New Split"], typed("+", [.control]), "⌃⇧= on a US keyboard")
-        XCTAssertEqual(shortcuts["New Folder"], typed("n", [.command, .option, .control]), "⌥⌘N is New Little Window")
-        XCTAssertEqual(shortcuts["New Space"], typed("n", [.command, .control]))
-        XCTAssertEqual(shortcuts["New Easel"], typed("e", [.control, .shift]))
-        for item in menu.items where !item.isSeparatorItem {
-            XCTAssertTrue(item.target === window, "\(item.title) acts on this window")
+        // The shortcuts the menu bar gives the same commands, each acting on this window.
+        let shown = Dictionary(uniqueKeysWithValues: panel.rows.map { ($0.entry.title, $0.shortcutLabel.stringValue) })
+        let thin = "\u{2009}"
+        XCTAssertEqual(shown["New Tab"], ["⌘", "T"].joined(separator: thin))
+        XCTAssertEqual(shown["New Split"], ["⌃", "⇧", "="].joined(separator: thin), "⌃⇧= on a US keyboard")
+        XCTAssertEqual(shown["New Folder"], ["⌃", "⌥", "⌘", "N"].joined(separator: thin), "⌥⌘N is New Little Window")
+        XCTAssertEqual(shown["New Space"], ["⌃", "⌘", "N"].joined(separator: thin))
+        XCTAssertEqual(shown["New Easel"], ["⌃", "⇧", "E"].joined(separator: thin))
+        for entry in panel.entries {
+            XCTAssertTrue(panel.menuItem(for: entry).target === window, "\(entry.title) acts on this window")
         }
+        panel.close()
 
-        try choose("New Tab", in: menu)
+        try create("New Tab")
         XCTAssertEqual(window.commandBar?.isOpen, true, "New Tab opens the launcher")
         window.commandBar?.close(restoringFocus: false)
 
         window.select(node: page.nodeID)
-        try choose("New Split", in: try XCTUnwrap(bar.creationMenu()))
+        try create("New Split")
         XCTAssertEqual(window.commandBar?.isOpen, true, "New Split opens the launcher for the new pane")
         XCTAssertNotNil(window.commandBar?.addingPane, "the launcher is adding a split pane")
         window.commandBar?.close(restoringFocus: false)
 
         let folders = state.nodes.values.filter { $0.kind == .folder }.count
-        try choose("New Folder", in: try XCTUnwrap(bar.creationMenu()))
+        try create("New Folder")
         XCTAssertEqual(state.nodes.values.filter { $0.kind == .folder }.count, folders + 1)
         XCTAssertNotNil(window.sidebar.renamingNodeID, "the new folder is named in place")
         window.window?.makeFirstResponder(window.sidebar.outlineView)
 
         let beforeEasel = Set(state.nodes.keys)
-        try choose("New Easel", in: try XCTUnwrap(bar.creationMenu()))
+        try create("New Easel")
         try assertShowsOneNewEasel(since: beforeEasel, "+ › New Easel")
         try await saveScreenshot("easel-from-plus")
 
         let spaces = state.spaces(in: window.profileID).count
-        try choose("New Space", in: try XCTUnwrap(bar.creationMenu()))
+        try create("New Space")
         XCTAssertEqual(state.spaces(in: window.profileID).count, spaces + 1)
         XCTAssertNotEqual(window.spaceID, home, "the window shows the new space")
+    }
+
+    /// The plan's keyboard for the + panel: it opens on New Tab, the arrow keys move through the entries and stop at
+    /// either end, Return creates the chosen one, and Escape or a click elsewhere closes it. While it is open the +
+    /// is turned 45 degrees into an x, over 0.2 s, or at once with Reduce Motion on; it turns back when it closes.
+    func testThePlusPanelKeyboardAndItsTurningPlus() async throws {
+        try makeSpaces()
+        let page = try await openTab("/page/c", title: "Page c")
+        window.select(node: page.nodeID)
+        let nsWindow = try XCTUnwrap(window.window)
+        defer { ShelfController.reduceMotionOverride = nil }
+        ShelfController.reduceMotionOverride = false
+        let create = bar.createButton
+        func turn() -> CGFloat { atan2(create.glyph.transform.m12, create.glyph.transform.m11) * 180 / .pi }
+
+        create.performClick(nil)
+        var panel = try XCTUnwrap(bar.creationPanel)
+        XCTAssertTrue(nsWindow.firstResponder === panel, "the panel takes the keyboard")
+        XCTAssertEqual(panel.selectedIndex.map { panel.entries[$0].title }, "New Tab", "New Tab is chosen at first")
+        XCTAssertEqual(turn(), -45, accuracy: 0.01, "+ turns into an x")
+        XCTAssertEqual(create.glyph.animation(forKey: "transform")?.duration, 0.2, "over 0.2 s")
+        window.window?.appearance = NSAppearance(named: .darkAqua)
+        try await saveScreenshot("plus-panel-D", appearance: .darkAqua)
+
+        let up = String(Character(UnicodeScalar(NSUpArrowFunctionKey)!)), down = String(Character(UnicodeScalar(NSDownArrowFunctionKey)!))
+        var walked: [String] = []
+        for _ in 0..<5 {
+            try key(up, keyCode: 126)
+            walked.append(panel.selectedIndex.map { panel.entries[$0].title } ?? "none")
+        }
+        XCTAssertEqual(walked, ["New Split", "New Easel", "New Folder", "New Space", "New Space"], "↑ walks up and stops at the top")
+        try key(down, keyCode: 125)
+        try key(down, keyCode: 125)
+        XCTAssertEqual(panel.selectedIndex.map { panel.entries[$0].title }, "New Easel")
+        try key(down, keyCode: 125)
+        XCTAssertEqual(panel.selectedIndex.map { panel.entries[$0].title }, "New Split")
+        try key("\r", keyCode: 36)
+        XCTAssertNil(bar.creationPanel, "Return closes the panel")
+        XCTAssertNotNil(window.commandBar?.addingPane, "and creates the chosen New Split")
+        XCTAssertEqual(turn(), 0, accuracy: 0.01, "+ turns back")
+        window.commandBar?.close(restoringFocus: false)
+
+        // Escape closes it and gives the keyboard back to +.
+        XCTAssertTrue(nsWindow.makeFirstResponder(create))
+        try key(" ", keyCode: 49)
+        panel = try XCTUnwrap(bar.creationPanel, "Space on + opens the panel")
+        try key("\u{1b}", keyCode: 53)
+        XCTAssertNil(bar.creationPanel, "Escape closes it")
+        XCTAssertTrue(nsWindow.firstResponder === create, "the keyboard goes back to +")
+
+        // A click elsewhere closes it; a click on + closes it without opening it again.
+        ShelfController.reduceMotionOverride = true
+        create.performClick(nil)
+        panel = try XCTUnwrap(bar.creationPanel)
+        XCTAssertNil(create.glyph.animation(forKey: "transform"), "with Reduce Motion the + turns at once")
+        XCTAssertEqual(turn(), -45, accuracy: 0.01)
+        func click(at view: NSView) throws -> NSEvent? {
+            let point = view.convert(NSPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil)
+            return panel.clickedSomewhere(try XCTUnwrap(NSEvent.mouseEvent(
+                with: .leftMouseDown, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: nsWindow.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
+        }
+        XCTAssertNotNil(try click(at: panel.rows[0]), "a click inside goes on to the panel")
+        XCTAssertNotNil(bar.creationPanel, "and leaves it open")
+        XCTAssertNotNil(try click(at: window.sidebar.outlineView), "a click elsewhere goes on to what it is on")
+        XCTAssertNil(bar.creationPanel, "and closes the panel")
+        XCTAssertEqual(turn(), 0, accuracy: 0.01)
+        create.performClick(nil)
+        panel = try XCTUnwrap(bar.creationPanel)
+        XCTAssertNil(try click(at: create), "a click on + is used up")
+        XCTAssertNil(bar.creationPanel, "and closes the panel")
+        window.window?.appearance = nil
     }
 
     /// The menu bar's shortcuts for the + entries run those commands, pressed by key code on a US keyboard.
@@ -371,12 +454,10 @@ final class SpaceStripTests: ShortcutTestCase {
         XCTAssertNotEqual(window.spaceID, home)
     }
 
-    /// Tab reaches + after the space buttons, it shows that it has the keyboard, and Space opens its menu.
+    /// Tab reaches + after the space buttons, it shows that it has the keyboard, and Space opens its panel.
     func testTabReachesThePlusAndSpaceOpensItsMenu() async throws {
         try makeSpaces()
         let nsWindow = try XCTUnwrap(window.window)
-        var shown: [NSMenu] = []
-        bar.presentCreationMenu = { menu, _ in shown.append(menu) }
         nsWindow.contentView?.layoutSubtreeIfNeeded()
         let create = bar.createButton
         let rep = try XCTUnwrap(create.bitmapImageRepForCachingDisplay(in: create.bounds))
@@ -406,8 +487,10 @@ final class SpaceStripTests: ShortcutTestCase {
         XCTAssertNotEqual(focusedRep.tiffRepresentation, unfocused, "+ draws its focus edge")
         try await saveScreenshot("plus-focused")
         try key(" ", keyCode: 49)
-        XCTAssertEqual(shown.count, 1, "Space opens the menu")
-        XCTAssertEqual(shown.first?.items.first?.title, "New Tab")
+        let panel = try XCTUnwrap(bar.creationPanel, "Space opens the panel")
+        XCTAssertEqual(panel.selectedIndex.map { panel.entries[$0].title }, "New Tab")
+        try key("\u{1b}", keyCode: 53)
+        XCTAssertTrue(nsWindow.firstResponder === create, "Escape gives the keyboard back to +")
         try key("\u{19}", keyCode: 48, modifiers: .shift)
         XCTAssertTrue(nsWindow.firstResponder === current, "Shift-Tab goes back to the current space's button")
         try key("\u{19}", keyCode: 48, modifiers: .shift)
@@ -560,7 +643,7 @@ final class SpaceStripTests: ShortcutTestCase {
         ])
         window.select(node: inside)
         let before = Set(state.nodes.keys)
-        try choose("New Folder", in: try XCTUnwrap(bar.creationMenu()))
+        try create("New Folder")
         let nested = try XCTUnwrap(state.nodes.values.first { !before.contains($0.id) })
         XCTAssertEqual(nested.parentID, reading, "the folder is in the selected tab's folder")
         XCTAssertEqual(state.children(of: .kept(home), parent: reading).map(\.id), [inside, nested.id, after],

@@ -605,8 +605,7 @@ final class CustomizationAndAppTests: ShellTestCase {
 
     /// The sidebar look applies live (the approved Loon sidebar plan, piece 7): a new hue
     /// and strength recolor the controls already on screen in place. The same New Tab row, tab row and cell and
-    /// favorite tile take the new chrome, with no reload and the selection kept. The extension overflow button,
-    /// shown only with extensions installed, is checked in ExtensionIntegrationTests.
+    /// favorite tile take the new chrome, with no reload and the selection kept.
     func testANewSidebarTintRecolorsTheControlsOnScreenInPlace() throws {
         let sidebar = window.sidebar, outline = sidebar.outlineView, kept = NodeID()
         try browser.tryPerform([
@@ -735,10 +734,6 @@ final class CustomizationAndAppTests: ShellTestCase {
             ]
             if sidebar.addressField.display.security == .local {
                 colors.append(("search glyph", sidebar.addressField.securityIcon.contentTintColor, hint, chrome.field))
-            }
-            if sidebar.compact {
-                colors.append(("extension overflow", window.content.extensionActions.overflowButton.contentTintColor,
-                               secondary, chrome.background))
             }
             for row in 0..<outline.numberOfRows {
                 switch outline.view(atColumn: 0, row: row, makeIfNecessary: false) {

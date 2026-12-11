@@ -7,7 +7,7 @@ import AppKit
 import LoonCore
 
 /// The bottom of the sidebar: the File Library button at the leading end, one button per space between, and a
-/// + at the trailing end that opens the creation menu. Chips are drop targets: dropping a tab on one moves it into
+/// + at the trailing end that opens the creation panel (`CreationPanel`). Chips are drop targets: dropping a tab on one moves it into
 /// that space, and holding it there opens the space so it can be placed exactly.
 ///
 /// Every space stays in view at every sidebar width and the strip never scrolls (`SpaceStripLayout`): slots narrow,
@@ -20,15 +20,13 @@ final class SpaceBar: NSView {
     let chipStrip = ChipStripView()
     /// Opens the downloads panel.
     let trayButton = TrayButton()
-    /// Opens the creation menu (`creationMenu()`).
+    /// Opens and closes the creation panel.
     let createButton = CreateButton()
     /// The rounded fill behind the button under the pointer or being pressed. It is the bar's own view, behind the
     /// buttons, so over a narrow space slot it can reach past the slot as Arc's does.
     let buttonFill = BarButtonFill()
-    /// Shows the creation menu at the + button. Tests replace it: a real pop-up menu runs its own event loop.
-    var presentCreationMenu: (NSMenu, NSView) -> Void = { menu, button in
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.isFlipped ? button.bounds.maxY + 4 : -4), in: button)
-    }
+    /// The creation panel while it is open.
+    private(set) var creationPanel: CreationPanel?
     private(set) var chips: [SpaceChip] = []
     private(set) var stripLayout = SpaceStripLayout.empty
     private var height: NSLayoutConstraint!
@@ -38,8 +36,11 @@ final class SpaceBar: NSView {
 
     /// The bar's height with one row of spaces; more rows add theirs.
     static let oneRowHeight: CGFloat = 32
-    /// The edge margin before the File Library button and after +, and the gap between each and the spaces.
-    static let edgeMargin: CGFloat = 2, buttonGap: CGFloat = 3
+    /// The edge margin before the File Library button and after +, and the gap between each and the spaces. The
+    /// sidebar insets the bar 8 pt, so the two buttons' centers sit 24 pt from its edges, as Arc's do.
+    static let edgeMargin: CGFloat = 0, buttonGap: CGFloat = 1
+    /// How far the bar's center (and its icons') sits above the sidebar's bottom edge, as in Arc.
+    static let centerAboveBottom: CGFloat = 25.5
 
     init() {
         super.init(frame: .zero)
@@ -77,7 +78,8 @@ final class SpaceBar: NSView {
         let state = browser.state
         let profile = state.profiles[browser.profileID]!
         // A private window has one space and makes none: only its File Library button shows.
-        chipStrip.isHidden = browser.application.isPrivate
+        // The recent files' View Library pill stands where the spaces are while it shows.
+        chipStrip.isHidden = browser.application.isPrivate || browser.recentFiles?.isOpen == true
         createButton.isHidden = browser.application.isPrivate
         trayButton.tint = chrome?.secondary ?? .secondaryLabelColor
         createButton.contentTintColor = chrome?.secondary ?? .secondaryLabelColor
@@ -100,7 +102,7 @@ final class SpaceBar: NSView {
 
     /// The width the spaces may take: the bar's, less both buttons and their margins and gaps.
     var stripWidth: CGFloat {
-        max(0, bounds.width - 2 * (Self.edgeMargin + BarButtonFill.size + Self.buttonGap))
+        max(0, bounds.width - 2 * (Self.edgeMargin + BarButtonFill.buttonSide + Self.buttonGap))
     }
 
     override func layout() {
@@ -164,7 +166,7 @@ final class SpaceBar: NSView {
         }
     }
 
-    /// Puts the 28 pt fill behind `view`, centred on it, or takes it away.
+    /// Puts the 34 by 32 pt fill behind `view`, centred on it, or takes it away.
     func showFill(behind view: NSView?, pressed: Bool = false) {
         guard let view, view.superview != nil else {
             filled = nil
@@ -175,41 +177,52 @@ final class SpaceBar: NSView {
         filled = (view, pressed)
         let frame = view.convert(view.bounds, to: self)
         let size = BarButtonFill.size
-        buttonFill.frame = NSRect(x: (frame.midX - size / 2).rounded(), y: (frame.midY - size / 2).rounded(), width: size, height: size)
+        buttonFill.frame = NSRect(x: (frame.midX - size.width / 2).rounded(), y: (frame.midY - size.height / 2).rounded(),
+                                  width: size.width, height: size.height)
         buttonFill.isPressed = pressed
         buttonFill.isHidden = false
     }
 
     func chipClicked(_ chip: SpaceChip) { browser?.show(space: chip.spaceID) }
 
+    /// The + opens the creation panel, or closes it while it is open.
     @objc func showCreationMenu() {
-        guard let menu = creationMenu() else { return }
-        presentCreationMenu(menu, createButton)
-    }
-
-    /// The + button's menu, in groups: a tab or split, a folder or easel, a space. Each entry acts on this bar's
-    /// window whichever window is key, and shows the shortcut the menu bar gives the same command.
-    func creationMenu() -> NSMenu? {
-        guard let browser else { return nil }
-        let menu = NSMenu(title: "New")
-        func add(_ title: String, _ action: Selector, _ shortcut: Shortcut, id: String) {
-            let item = menu.addItem(withTitle: title, action: action, keyEquivalent: shortcut.key)
-            item.keyEquivalentModifierMask = shortcut.modifiers
-            item.target = browser
-            item.identifier = NSUserInterfaceItemIdentifier(id)
+        if let creationPanel {
+            creationPanel.close()
+            return
         }
-        add("New Tab", #selector(BrowserWindowController.newTab(_:)), .newTab, id: "create.tab")
-        add("New Split", #selector(BrowserWindowController.openInSplitView(_:)), .openInSplitView, id: "create.split")
-        menu.addItem(.separator())
-        add("New Folder", #selector(BrowserWindowController.newFolder(_:)), .newFolder, id: "create.folder")
-        add("New Easel", #selector(BrowserWindowController.newEasel(_:)), .newEasel, id: "create.easel")
-        menu.addItem(.separator())
-        add("New Space", #selector(BrowserWindowController.newSpace(_:)), .newSpace, id: "create.space")
-        return menu
+        guard let browser, let root = sidebar?.contentView, !createButton.isHiddenOrHasHiddenAncestor else { return }
+        let panel = CreationPanel(entries: creationEntries(), browser: browser, accent: NSColor(browser.space.settings.accent))
+        panel.onClose = { [weak self, weak panel] in
+            guard let self, self.creationPanel === panel else { return }
+            self.creationPanel = nil
+            self.createButton.setTurned(false, animated: !ShelfController.reduceMotion)
+        }
+        creationPanel = panel
+        panel.show(in: root, above: createButton)
+        createButton.setTurned(true, animated: !ShelfController.reduceMotion)
     }
 
-    /// Whether an item is a + menu entry. Like the menu bar's items it carries no represented object, so menu
-    /// validation needs this to leave its title alone where it retitles the menu bar's items.
+    /// The + panel's entries, in groups from the top: a space or folder, an easel, a split or tab. Each acts on
+    /// this bar's window whichever window is key, and shows the shortcut the menu bar gives the same command.
+    func creationEntries() -> [[CreationPanel.Entry]] {
+        typealias Entry = CreationPanel.Entry
+        return [
+            [Entry(id: "create.space", title: "New Space", symbol: "plus.square.on.square",
+                   action: #selector(BrowserWindowController.newSpace(_:)), shortcut: .newSpace),
+             Entry(id: "create.folder", title: "New Folder", symbol: "folder",
+                   action: #selector(BrowserWindowController.newFolder(_:)), shortcut: .newFolder)],
+            [Entry(id: "create.easel", title: "New Easel", symbol: "scribble",
+                   action: #selector(BrowserWindowController.newEasel(_:)), shortcut: .newEasel)],
+            [Entry(id: "create.split", title: "New Split", symbol: "rectangle.split.2x1",
+                   action: #selector(BrowserWindowController.openInSplitView(_:)), shortcut: .openInSplitView),
+             Entry(id: "create.tab", title: "New Tab", symbol: "plus.square",
+                   action: #selector(BrowserWindowController.newTab(_:)), shortcut: .newTab)],
+        ]
+    }
+
+    /// Whether an item is a + panel entry. The panel validates and sends each entry through a menu item that, like
+    /// the menu bar's, carries no represented object, so menu validation needs this to leave its title alone.
     static func isCreationEntry(_ item: NSMenuItem) -> Bool {
         item.identifier?.rawValue.hasPrefix("create.") == true
     }
@@ -225,25 +238,82 @@ final class SpaceBar: NSView {
 }
 
 /// The + at the trailing end of the space bar. Like the space buttons, Tab stops here whether or not Keyboard
-/// Navigation is on, so the creation menu has a keyboard path; Space opens it.
+/// Navigation is on, so the creation panel has a keyboard path; Space opens it. While the panel is open the +
+/// is turned 45 degrees into an x, as in Arc.
 @MainActor
 final class CreateButton: NSButton {
+    /// The + itself: two strokes on a layer of their own, so the turn is Core Animation's and AppKit's redraws of
+    /// the button never reset it.
+    let glyph = CAShapeLayer()
+    /// Each stroke's length and width, which make Arc's thin 14 pt +.
+    static let glyphSide: CGFloat = 14, glyphLineWidth: CGFloat = 1.5
+    static let turnDuration: CFTimeInterval = 0.2
+    private(set) var isTurned = false
+
     init() {
         super.init(frame: .zero)
-        image = Theme.symbol("plus", "New", pointSize: 14, weight: .medium)
         bezelStyle = .accessoryBarAction
         isBordered = false
-        imagePosition = .imageOnly
+        imagePosition = .noImage
+        title = ""
         identifier = NSUserInterfaceItemIdentifier("spaces.create")
         toolTip = "New"
         setAccessibilityLabel("New")
         setAccessibilityHelp("Choose something to create, such as a tab, a split, a folder or a space")
         translatesAutoresizingMaskIntoConstraints = false
-        widthAnchor.constraint(equalToConstant: BarButtonFill.size).isActive = true
-        heightAnchor.constraint(equalToConstant: BarButtonFill.size).isActive = true
+        widthAnchor.constraint(equalToConstant: BarButtonFill.buttonSide).isActive = true
+        heightAnchor.constraint(equalToConstant: BarButtonFill.buttonSide).isActive = true
+        wantsLayer = true
+        let path = CGMutablePath(), half = Self.glyphSide / 2
+        path.move(to: CGPoint(x: 0, y: half)); path.addLine(to: CGPoint(x: Self.glyphSide, y: half))
+        path.move(to: CGPoint(x: half, y: 0)); path.addLine(to: CGPoint(x: half, y: Self.glyphSide))
+        glyph.path = path
+        glyph.lineWidth = Self.glyphLineWidth
+        glyph.lineCap = .round
+        glyph.fillColor = nil
+        glyph.bounds = CGRect(x: 0, y: 0, width: Self.glyphSide, height: Self.glyphSide)
+        layer?.addSublayer(glyph)
+        applyTint()
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    override var contentTintColor: NSColor? { didSet { applyTint() } }
+
+    private func applyTint() {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            glyph.strokeColor = (contentTintColor ?? .secondaryLabelColor).cgColor
+        }
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        applyTint()
+    }
+
+    override func layout() {
+        super.layout()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        glyph.position = CGPoint(x: bounds.midX, y: bounds.midY)
+        glyph.contentsScale = window?.backingScaleFactor ?? 2
+        CATransaction.commit()
+    }
+
+    /// Turns the + into an x (`turned`) or back, over 0.2 s or, with Reduce Motion, at once.
+    func setTurned(_ turned: Bool, animated: Bool) {
+        isTurned = turned
+        CATransaction.begin()
+        CATransaction.setDisableActions(!animated)
+        CATransaction.setAnimationDuration(Self.turnDuration)
+        CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(name: .easeInEaseOut))
+        // A turn still under way would otherwise play on over the cut.
+        if !animated { glyph.removeAnimation(forKey: "transform") }
+        // Negative is clockwise in the layer's upward y.
+        glyph.transform = turned ? CATransform3DMakeRotation(-.pi / 4, 0, 0, 1) : CATransform3DIdentity
+        CATransaction.commit()
+        setAccessibilityExpanded(turned)
+    }
 
     /// Told when the button is held down and let go, so the bar can darken its fill.
     var pressed: ((Bool) -> Void)?
@@ -275,7 +345,8 @@ final class CreateButton: NSButton {
     override func draw(_ dirtyRect: NSRect) {
         if hasKeyboardFocus {
             (contentTintColor ?? .secondaryLabelColor).withAlphaComponent(1).setStroke()
-            let ring = NSBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1), xRadius: 7, yRadius: 7)
+            let ring = NSBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1), xRadius: BarButtonFill.cornerRadius,
+                                    yRadius: BarButtonFill.cornerRadius)
             ring.lineWidth = SelectionStyle.focusedEdgeWidth
             ring.stroke()
         }
@@ -283,8 +354,8 @@ final class CreateButton: NSButton {
     }
 }
 
-/// One space's button in the space bar: its icon, tinted with its accent when selected, or a dot when the strip is
-/// short of room (`SpaceStripLayout`). A dot keeps everything else: the name as tooltip and VoiceOver label, the
+/// One space's button in the space bar: its icon, at full strength for the current space and at 40 % for the
+/// others with no plate behind either, as in Arc, or a dot when the strip is short of room (`SpaceStripLayout`). A dot keeps everything else: the name as tooltip and VoiceOver label, the
 /// space menu, drops and the arrow keys.
 @MainActor
 final class SpaceChip: NSButton {
@@ -302,7 +373,8 @@ final class SpaceChip: NSButton {
         self.bar = bar
         super.init(frame: .zero)
         isBordered = false
-        imagePosition = .imageOnly
+        // The chip draws its icon itself, at the strength its space calls for.
+        imagePosition = .noImage
         // AppKit's ring shows only in the key window; the chip draws its own edge, as the favorites' tiles do.
         focusRingType = .none
         identifier = NSUserInterfaceItemIdentifier("space.chip")
@@ -324,10 +396,13 @@ final class SpaceChip: NSButton {
     }
     /// The space's icon, shown when the chip is not a dot.
     private var icon: NSImage?
-    /// The color of an unselected space's icon, and of its dot.
+    /// The color of a dot.
     private var quiet = NSColor.secondaryLabelColor
     /// A dot's diameter.
     static let dotDiameter: CGFloat = 6
+    /// The icon's size, which draws an emoji or symbol about 14 pt across, as Arc's, and how strongly a space other
+    /// than the current one is drawn.
+    static let iconSize: CGFloat = 12, otherSpaceStrength: CGFloat = 0.4
 
     /// A button with neither image nor title (a dot) is otherwise an unknown element to VoiceOver.
     override func accessibilityRole() -> NSAccessibility.Role? { .button }
@@ -338,7 +413,7 @@ final class SpaceChip: NSButton {
         isSelectedSpace = selected
         accent = NSColor(space.settings.accent)
         self.quiet = quiet
-        icon = Theme.spaceIcon(space.icon, name: space.name, size: 15, color: selected ? selectedIconColor : quiet)
+        icon = Theme.spaceIcon(space.icon, name: space.name, size: Self.iconSize, color: Self.iconColor)
         image = isDot ? nil : icon
         setAccessibilitySelected(selected)
         toolTip = space.name
@@ -347,68 +422,50 @@ final class SpaceChip: NSButton {
         needsDisplay = true
     }
 
-    /// The selected chip is filled like a selected row. A chip under a drag is filled and ringed in the
-    /// sidebar's accent, as the favorites' drop bar is, whichever space the chip stands for.
-    var selectionStyle: SelectionStyle {
-        let tint = dropHighlight ? (bar?.sidebar?.accent ?? accent) : accent
-        return SelectionStyle.make(accent: tint, background: bar?.chrome?.background, appearance: effectiveAppearance)
+    /// Every space's icon is drawn in the label color; the chip sets its strength.
+    static let iconColor = NSColor.labelColor
+
+    /// A chip under a drag is filled and ringed in the sidebar's accent, as the favorites' drop bar is, whichever
+    /// space the chip stands for.
+    var dropStyle: SelectionStyle {
+        SelectionStyle.make(accent: bar?.sidebar?.accent ?? accent, background: bar?.chrome?.background, appearance: effectiveAppearance)
     }
 
-    /// The selected chip's icon: its accent, darkened or lightened until it reads at 3:1 on the chip's fill.
-    var selectedIconColor: NSColor {
-        let fill = SelectionStyle.make(accent: accent, background: bar?.chrome?.background, appearance: effectiveAppearance).fill
-        var surface = NSColor.gray, ink = NSColor.black
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            let background = bar?.chrome?.background ?? NSColor.windowBackgroundColor.usingColorSpace(.sRGB) ?? .gray
-            surface = SidebarChrome.composite(fill, over: background)
-            ink = NSColor.labelColor.usingColorSpace(.sRGB)?.withAlphaComponent(1) ?? .black
-        }
-        return SelectionStyle.focusEdge(accent: accent, background: surface, ink: ink)
-    }
-
-    /// AppKit tells the sidebar of an appearance change before its chips, so the icon the sidebar's reload gave
-    /// the selected chip was worked out with the old appearance; it is worked out again here.
+    /// The icon is drawn again for a new appearance: an initial is drawn once into its image, in the appearance then.
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
-        guard isSelectedSpace, let space = bar?.browser?.state.spaces[spaceID] else { return }
-        icon = Theme.spaceIcon(space.icon, name: space.name, size: 15, color: selectedIconColor)
+        guard let space = bar?.browser?.state.spaces[spaceID] else { return }
+        icon = Theme.spaceIcon(space.icon, name: space.name, size: Self.iconSize, color: Self.iconColor)
         image = isDot ? nil : icon
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        // A slot narrower than 20 pt is filled to its edges, so the fill still holds a 15 pt icon.
+        // A slot narrower than 20 pt is filled to its edges, so the fill still holds the icon.
         let shapeRect = bounds.insetBy(dx: bounds.width < 20 ? 0 : 1, dy: 1)
-        if isSelectedSpace || dropHighlight {
-            let style = selectionStyle
-            let shape = NSBezierPath(roundedRect: shapeRect, xRadius: BarButtonFill.cornerRadius, yRadius: BarButtonFill.cornerRadius)
-            style.fill.setFill()
+        let shape = NSBezierPath(roundedRect: shapeRect, xRadius: BarButtonFill.cornerRadius, yRadius: BarButtonFill.cornerRadius)
+        if dropHighlight {
+            dropStyle.fill.setFill()
             shape.fill()
-            if isSelectedSpace {
-                selectedIconColor.setFill()
-                let y = isFlipped ? bounds.maxY - 5 : bounds.minY + 3
-                NSBezierPath(roundedRect: NSRect(x: bounds.midX - 4, y: y, width: 8, height: 2), xRadius: 1, yRadius: 1).fill()
-            }
-            if dropHighlight {
-                (bar?.sidebar?.accent ?? accent).setStroke()
-                shape.lineWidth = 2
-                shape.stroke()
-            }
+            (bar?.sidebar?.accent ?? accent).setStroke()
+            shape.lineWidth = 2
+            shape.stroke()
         }
         if hasKeyboardFocus {
-            let edge = isSelectedSpace ? selectedIconColor : SelectionStyle.focusEdge(
-                accent: accent, background: bar?.chrome?.background ?? .windowBackgroundColor,
-                ink: (bar?.chrome?.secondary ?? .secondaryLabelColor).withAlphaComponent(1))
-            edge.setStroke()
-            let ring = NSBezierPath(roundedRect: shapeRect, xRadius: BarButtonFill.cornerRadius, yRadius: BarButtonFill.cornerRadius)
-            ring.lineWidth = SelectionStyle.focusedEdgeWidth
-            ring.stroke()
+            (bar?.chrome?.secondary ?? .secondaryLabelColor).withAlphaComponent(1).setStroke()
+            shape.lineWidth = SelectionStyle.focusedEdgeWidth
+            shape.stroke()
         }
         if isDot {
             quiet.setFill()
             let d = Self.dotDiameter
             NSBezierPath(ovalIn: NSRect(x: bounds.midX - d / 2, y: bounds.midY - d / 2, width: d, height: d)).fill()
+        } else if let icon {
+            let size = icon.size
+            let rect = NSRect(x: (bounds.midX - size.width / 2).rounded(), y: (bounds.midY - size.height / 2).rounded(),
+                              width: size.width, height: size.height)
+            icon.draw(in: rect, from: .zero, operation: .sourceOver,
+                      fraction: isSelectedSpace ? 1 : Self.otherSpaceStrength, respectFlipped: true, hints: nil)
         }
-        super.draw(dirtyRect)
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -514,9 +571,11 @@ final class ChipStripView: NSView {
 /// The rounded fill behind a bar button under the pointer, darker while it is pressed, as in Arc.
 @MainActor
 final class BarButtonFill: NSView {
-    /// The fill's side, which is also the File Library and + buttons' size, and a row of spaces' height.
-    nonisolated static let size: CGFloat = 28
-    nonisolated static let cornerRadius: CGFloat = 7
+    /// The fill's size, as Arc's: a little wider than the 32 pt buttons, and a row of spaces' height.
+    nonisolated static let size = NSSize(width: 34, height: 32)
+    /// The File Library and + buttons' side.
+    nonisolated static let buttonSide: CGFloat = 32
+    nonisolated static let cornerRadius: CGFloat = 8
 
     var isPressed = false { didSet { if isPressed != oldValue { needsDisplay = true } } }
 
@@ -529,7 +588,7 @@ final class BarButtonFill: NSView {
 }
 
 /// Where each space's slot goes in the strip at one width. Every space keeps a slot and the strip never scrolls:
-/// 1. All slots are icons as wide as fits, from 26 pt down to 16 pt.
+/// 1. All slots are icons as wide as fits, from 34 pt (Arc's spacing) down to 16 pt.
 /// 2. Past that, every space but the current one is a dot in a slot as wide as fits, from 16 pt down to 9 pt; the
 ///    current space keeps its icon in a 16 pt slot. About ten spaces fit at a 180 pt sidebar.
 /// 3. Past that, the slots wrap to as few rows as hold them at 9 pt, as evenly as they can, in order.
@@ -545,8 +604,8 @@ struct SpaceStripLayout: Equatable {
     var size: NSSize
 
     static let empty = SpaceStripLayout(slots: [], rows: 0, size: .zero)
-    static let widestSlot: CGFloat = 26, narrowestIconSlot: CGFloat = 16, narrowestDotSlot: CGFloat = 9
-    static let rowHeight = BarButtonFill.size, rowGap: CGFloat = 2
+    static let widestSlot: CGFloat = 34, narrowestIconSlot: CGFloat = 16, narrowestDotSlot: CGFloat = 9
+    static let rowHeight = BarButtonFill.size.height, rowGap: CGFloat = 2
 
     static func make(count: Int, current: Int?, width: CGFloat) -> SpaceStripLayout {
         guard count > 0 else { return .empty }

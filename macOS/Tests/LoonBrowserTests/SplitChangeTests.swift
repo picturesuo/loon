@@ -148,7 +148,7 @@ final class SplitChangeTests: ShellTestCase {
         let home = window.spaceID
         let away = SpaceID()
         try browser.tryPerform([.createSpace(id: away, profileID: window.profileID, name: "Away")])
-        let seeds = Int(ProcessInfo.processInfo.environment["LOON_SPLIT_SEEDS"] ?? "") ?? 30
+        let seeds = journeySeedCount(of: 30, variable: "LOON_SPLIT_SEEDS")
         for seed in 0..<seeds {
             var random = SplitMix64(seed: UInt64(seed) &* 7919 &+ 3)
             if state.splitViews[home] != nil { window.closeSplitView() }

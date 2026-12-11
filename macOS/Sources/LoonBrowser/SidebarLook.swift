@@ -7,7 +7,8 @@ import AppKit
 import LoonCore
 
 /// The sidebar look editor: Neutral or Tinted Glass and, under Tinted, one hue and strength. It is one setting for
-/// the library, saved once (`LoonStore.sidebarTint`), and every window recolors with each choice.
+/// the library, saved once (`LoonStore.sidebarTint`), and every window recolors with each choice. It opens in a
+/// popover from Loon > Sidebar Settings… and is drawn in Settings > Appearance.
 @MainActor
 final class SidebarLookController: NSViewController, NSPopoverDelegate {
     /// The hues offered, in degrees, in the order shown; the first is the default.
@@ -17,6 +18,11 @@ final class SidebarLookController: NSViewController, NSPopoverDelegate {
     weak var browserWindow: BrowserWindowController?
     /// Closes the popover; nil where the editor is drawn without one.
     var dismiss: (() -> Void)?
+    /// Drawn in Settings > Appearance: without its own title, note and Done button, which the pane has no use for,
+    /// and with every control in the Tab loop.
+    let inSettings: Bool
+    /// Called in Settings when choosing a glass showed or hid the hue and strength, so the window fits the pane.
+    var contentSizeChanged: (() -> Void)?
 
     let neutralButton = GlassChoiceButton(title: "Neutral Glass")
     let tintedButton = GlassChoiceButton(title: "Tinted Glass")
@@ -24,7 +30,7 @@ final class SidebarLookController: NSViewController, NSPopoverDelegate {
     private(set) var hueButtons: [SwatchButton] = []
     let hueRow = NSStackView()
     let strengthLabel = NSTextField(labelWithString: "")
-    let strengthSlider = NSSlider(value: SpaceSettings.defaultTintStrength * 100,
+    let strengthSlider = SettingsSlider(value: SpaceSettings.defaultTintStrength * 100,
                                   minValue: SpaceSettings.tintStrengthRange.lowerBound * 100,
                                   maxValue: SpaceSettings.tintStrengthRange.upperBound * 100, target: nil, action: nil)
     let doneButton = NSButton(title: "Done", target: nil, action: nil)
@@ -40,16 +46,19 @@ final class SidebarLookController: NSViewController, NSPopoverDelegate {
     /// constraints and AppKit squeezes or drops one.
     static let width = CGFloat(hues.count) * hueSize + CGFloat(hues.count - 1) * hueSpacing + 2 * margin
 
-    init(application: BrowserApplication, window: BrowserWindowController?) {
+    init(application: BrowserApplication, window: BrowserWindowController?, inSettings: Bool = false) {
         self.application = application
         self.browserWindow = window
+        self.inSettings = inSettings
         super.init(nibName: nil, bundle: nil)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
     override func loadView() {
-        let root = NSView(frame: NSRect(x: 0, y: 0, width: Self.width, height: 200))
+        let margin = inSettings ? 0 : Self.margin
+        let editorWidth = Self.width - 2 * (Self.margin - margin)
+        let root = NSView(frame: NSRect(x: 0, y: 0, width: editorWidth, height: 200))
         root.identifier = NSUserInterfaceItemIdentifier("sidebarLook")
 
         let title = NSTextField(labelWithString: "Sidebar look")
@@ -62,6 +71,7 @@ final class SidebarLookController: NSViewController, NSPopoverDelegate {
             button.target = self
             button.action = #selector(chooseGlass(_:))
             button.identifier = NSUserInterfaceItemIdentifier("sidebarLook.\(id)")
+            button.takesKeyboardFocus = inSettings
         }
         let swatches = NSStackView(views: [neutralButton, tintedButton])
         swatches.distribution = .fillEqually
@@ -74,6 +84,7 @@ final class SidebarLookController: NSViewController, NSPopoverDelegate {
             button.target = self
             button.action = #selector(chooseHue(_:))
             button.identifier = NSUserInterfaceItemIdentifier("sidebarLook.hue.\(Int(hue))")
+            button.takesKeyboardFocus = inSettings
             hueButtons.append(button)
             hueRow.addArrangedSubview(button)
         }
@@ -84,6 +95,7 @@ final class SidebarLookController: NSViewController, NSPopoverDelegate {
         strengthSlider.target = self
         strengthSlider.action = #selector(strengthChanged)
         strengthSlider.identifier = NSUserInterfaceItemIdentifier("sidebarLook.strength")
+        strengthSlider.takesKeyboardFocus = inSettings
         tintedControls.orientation = .vertical
         tintedControls.alignment = .leading
         tintedControls.spacing = 6
@@ -95,6 +107,7 @@ final class SidebarLookController: NSViewController, NSPopoverDelegate {
         doneButton.target = self
         doneButton.action = #selector(done)
         doneButton.identifier = NSUserInterfaceItemIdentifier("sidebarLook.done")
+        for view in [title, note, doneButton] { view.isHidden = inSettings }
 
         let stack = content
         for view in [title, note, swatches, tintedControls, doneButton] { stack.addArrangedSubview(view) }
@@ -106,13 +119,13 @@ final class SidebarLookController: NSViewController, NSPopoverDelegate {
         stack.setCustomSpacing(14, after: tintedControls)
         stack.translatesAutoresizingMaskIntoConstraints = false
         root.addSubview(stack)
-        let width = root.widthAnchor.constraint(equalToConstant: Self.width)
+        let width = root.widthAnchor.constraint(equalToConstant: editorWidth)
         widthConstraint = width
         NSLayoutConstraint.activate([
-            stack.topAnchor.constraint(equalTo: root.topAnchor, constant: Self.margin),
-            stack.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: Self.margin),
-            stack.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -Self.margin),
-            stack.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -Self.margin),
+            stack.topAnchor.constraint(equalTo: root.topAnchor, constant: margin),
+            stack.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: margin),
+            stack.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -margin),
+            stack.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -margin),
             width,
             swatches.widthAnchor.constraint(equalTo: stack.widthAnchor),
             tintedControls.widthAnchor.constraint(equalTo: stack.widthAnchor),
@@ -155,6 +168,10 @@ final class SidebarLookController: NSViewController, NSPopoverDelegate {
         guard shownTinted != tinted else { return }
         shownTinted = tinted
         tintedControls.isHidden = !tinted
+        if inSettings {
+            contentSizeChanged?()
+            return
+        }
         // A popover holds the view at the size it last asked for, so the view's own fitting size would never
         // shrink; the content's height is measured instead. Only the popover sizes the view: one sized here first
         // sees no change in the size asked for, stays as it was and clips the view's top.
@@ -199,6 +216,8 @@ final class SidebarLookController: NSViewController, NSPopoverDelegate {
 final class GlassChoiceButton: NSButton {
     /// The swatch's color; nil draws the neutral material's gray.
     var swatch: NSColor? { didSet { needsDisplay = true } }
+    /// Whether Tab reaches the button with Keyboard Navigation off, as in Settings.
+    var takesKeyboardFocus = false
 
     init(title: String) {
         super.init(frame: NSRect(x: 0, y: 0, width: 110, height: 44))
@@ -236,6 +255,16 @@ final class GlassChoiceButton: NSButton {
         ])
         let size = text.size()
         text.draw(at: NSPoint(x: bounds.midX - size.width / 2, y: bounds.midY - size.height / 2))
+    }
+
+    override var acceptsFirstResponder: Bool { takesKeyboardFocus ? isEnabled : super.acceptsFirstResponder }
+    override var canBecomeKeyView: Bool {
+        takesKeyboardFocus ? isEnabled && !isHiddenOrHasHiddenAncestor : super.canBecomeKeyView
+    }
+    // The focus ring follows the drawn swatch, not the borderless button's title.
+    override var focusRingMaskBounds: NSRect { bounds }
+    override func drawFocusRingMask() {
+        NSBezierPath(roundedRect: bounds.insetBy(dx: 2, dy: 2), xRadius: 8, yRadius: 8).fill()
     }
 }
 

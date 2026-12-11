@@ -436,53 +436,60 @@ final class ExtensionIntegrationTests: ShellTestCase {
         } catch ExtensionHostError.windowNotOpen {}
     }
 
-    /// The toolbar lives in the sidebar under the address field, compact or not, where its buttons open their
-    /// popups; switching compact mode keeps it there and never reloads the page.
-    func testTheToolbarLivesInTheSidebarCompactOrNot() async throws {
+    /// The extension buttons live in the site controls, as Arc's do (the Arc sidebar plan's site controls part): no
+    /// row under the address field holds them, compact or not; each opens its popup from its tile, keeping its
+    /// badge, and the popup takes the panel's place under the address field.
+    func testTheExtensionButtonsLiveInTheSiteControlsNotUnderTheAddressField() async throws {
         let id = try await install("messenger", allow: ["storage", "http://127.0.0.1/*"])
         let tab = try XCTUnwrap(window.selectedTab)
         try typeAddress(server.url("/page/ext").absoluteString)
         try await waitForLoad(tab, title: "Page ext")
         try await wait("badge") { self.window.content.extensionActions.button(for: id)?.badgeText == "1" }
         let webView = try XCTUnwrap(tab.webView)
-        let row = window.sidebar.extensionActionsRow
+        let sidebar = window.sidebar.view
         window.window?.contentView?.layoutSubtreeIfNeeded()
-        XCTAssertFalse(row.isHidden, "the sidebar holds the toolbar outside compact mode too")
-        XCTAssertTrue(try XCTUnwrap(window.content.extensionActions.button(for: id)).isDescendant(of: row))
-
-        try performMenu("Spaces", "Customize Space…")
-        let panel = try XCTUnwrap(window.customization)
-        panel.compactCheckbox.performClick(nil)
-        XCTAssertEqual(browser.state.spaces[window.spaceID]?.settings.compactMode, true)
-        window.window?.contentView?.layoutSubtreeIfNeeded()
-        XCTAssertTrue(window.peek.edge.isHidden, "the sidebar shows, so nothing offers it back")
         let button = try XCTUnwrap(window.content.extensionActions.button(for: id))
-        XCTAssertTrue(button.isDescendant(of: row), "the toolbar sits in the sidebar")
-        XCTAssertFalse(button.isHiddenOrHasHiddenAncestor)
-        XCTAssertGreaterThan(button.visibleRect.width, 0)
-        XCTAssertGreaterThan(row.frame.height, 0)
+        XCTAssertFalse(button.isDescendant(of: sidebar), "no row under the address field holds the buttons")
+        XCTAssertNil(sidebar.subviews.first { $0.identifier?.rawValue == "sidebar.extensionActions" })
+        XCTAssertFalse(sidebar.subviews.contains { $0 is ExtensionActionBar }, "nor any toolbar")
+
+        window.presentSitePanel()
+        var panel = try XCTUnwrap(window.sitePanel)
+        XCTAssertTrue(button.isDescendant(of: panel.extensionsHost), "the site controls hold the button")
+        panel.view.layoutSubtreeIfNeeded()
+        XCTAssertEqual(button.frame.height, SiteControlTile.height)
+        XCTAssertEqual(button.frame.width, (panel.extensionsHost.bounds.width - 3 * SiteControlTile.gap) / 4, accuracy: 0.01)
         XCTAssertEqual(button.badgeText, "1")
-        try await saveScreenshot("75-extension-toolbar-compact")
+        XCTAssertEqual(button.accessibilityLabel(), "Loon Messenger, 1", "VoiceOver reads the badge with the name")
+        try await saveScreenshot("after-sidebar-without-extension-row")
 
         button.performClick(nil)
+        XCTAssertNil(window.sitePanel, "the panel closes for the popup")
+        XCTAssertFalse(button.isDescendant(of: panel.extensionsHost))
         let coordinator = try XCTUnwrap(browser.extensionCoordinators[window.profileID])
         try await wait("popup") { coordinator.presentedPopups.count == 1 }
         XCTAssertTrue(coordinator.presentedPopups.first?.tab === tab.extensionTab, "attributed to the shown tab")
+        XCTAssertTrue(window.content.extensionActions.anchor(for: id) === window.sidebar.addressField,
+                      "it hangs from the address field")
         coordinator.dismissPopup()
         XCTAssertTrue(tab.webView === webView)
-        XCTAssertEqual(server.count("/page/ext"), 1, "moving the toolbar does not reload the page")
+        XCTAssertEqual(server.count("/page/ext"), 1, "opening the site controls does not reload the page")
 
-        panel.compactCheckbox.performClick(nil)
+        // Compact mode changes nothing: the buttons stay in the site controls.
+        try performMenu("Spaces", "Customize Space…")
+        let customization = try XCTUnwrap(window.customization)
+        customization.compactCheckbox.performClick(nil)
         window.window?.contentView?.layoutSubtreeIfNeeded()
-        let restored = try XCTUnwrap(window.content.extensionActions.button(for: id))
-        XCTAssertTrue(restored.isDescendant(of: row), "turning compact off keeps it in the sidebar")
-        XCTAssertFalse(row.isHidden)
-        XCTAssertGreaterThan(row.frame.height, 0)
+        XCTAssertFalse(try XCTUnwrap(window.content.extensionActions.button(for: id)).isDescendant(of: sidebar))
+        window.presentSitePanel()
+        panel = try XCTUnwrap(window.sitePanel)
+        XCTAssertTrue(try XCTUnwrap(window.content.extensionActions.button(for: id)).isDescendant(of: panel.extensionsHost))
+        customization.compactCheckbox.performClick(nil)
     }
 
-    /// In a narrow compact sidebar the actions that do not fit are listed behind an overflow button,
-    /// where they still open their popups; a wider sidebar shows every button again.
-    func testCompactToolbarOverflowKeepsEveryActionReachable() async throws {
+    /// Every action gets a tile, four to a row, with Loon's extension settings last, so none is ever out of reach;
+    /// each opens its popup for the shown tab, and Tab reaches every one.
+    func testEveryExtensionGetsATileFourToARowThenTheSettingsTile() async throws {
         // Six toolbar actions: copies of the messenger fixture's popup under their own names.
         let copies = FileManager.default.temporaryDirectory
             .appending(path: "loon-toolbar-\(UUID().uuidString)", directoryHint: .isDirectory)
@@ -513,68 +520,63 @@ final class ExtensionIntegrationTests: ShellTestCase {
         let bar = window.content.extensionActions
         try await wait("six buttons") { ids.allSatisfy { bar.button(for: $0) != nil } }
 
-        // Compact mode in the narrowest sidebar, which cannot hold six buttons in one row.
-        var settingsForSpace = try XCTUnwrap(browser.state.spaces[window.spaceID]).settings
-        settingsForSpace.compactMode = true
-        settingsForSpace.sidebarWidth = SpaceSettings.sidebarWidthRange.lowerBound
-        browser.perform([.updateSpaceSettings(window.spaceID, settingsForSpace)], in: window)
-        window.window?.contentView?.layoutSubtreeIfNeeded()
-        let row = window.sidebar.extensionActionsRow
-        let shown = ids.filter { !(bar.button(for: $0)?.isHiddenOrHasHiddenAncestor ?? true) }
-        let listed = ids.filter { bar.button(for: $0)?.isHidden == true }
-        XCTAssertFalse(listed.isEmpty, "some actions do not fit")
-        XCTAssertEqual(shown + listed, ids, "the first actions keep their buttons; the rest are listed in order")
-        let slot = ExtensionActionButton.width + bar.spacing
-        XCTAssertLessThanOrEqual(CGFloat(shown.count + 1) * slot - bar.spacing, row.bounds.width,
-                                 "the shown buttons and the overflow button fit the row")
-        XCTAssertGreaterThan(CGFloat(shown.count + 2) * slot - bar.spacing, row.bounds.width, "and no further button would")
-        XCTAssertFalse(bar.overflowButton.isHiddenOrHasHiddenAncestor, "the rest sit behind the overflow button")
-        let overflowFrame = bar.overflowButton.convert(bar.overflowButton.bounds, to: row)
-        XCTAssertLessThanOrEqual(overflowFrame.maxX, row.bounds.maxX, "and nothing is cut off at the row's edge")
-        for id in shown {
-            let frame = try XCTUnwrap(bar.button(for: id)).convert(try XCTUnwrap(bar.button(for: id)).bounds, to: row)
-            XCTAssertLessThanOrEqual(frame.maxX, row.bounds.maxX)
+        window.presentSitePanel()
+        let panel = try XCTUnwrap(window.sitePanel)
+        panel.view.layoutSubtreeIfNeeded()
+        let tiles = try ids.map { try XCTUnwrap(bar.button(for: $0)) } + [bar.addButton]
+        XCTAssertEqual(bar.tiles, tiles, "the extensions in toolbar order, then the settings tile")
+        let host = panel.extensionsHost
+        let frames = tiles.map { $0.convert($0.bounds, to: host) }
+        let width = (host.bounds.width - 3 * SiteControlTile.gap) / 4
+        for (index, frame) in frames.enumerated() {
+            let column = CGFloat(index % 4), row = CGFloat(index / 4)
+            XCTAssertEqual(frame.minX, column * (width + SiteControlTile.gap), accuracy: 0.01, "tile \(index)")
+            XCTAssertEqual(frame.width, width, accuracy: 0.01)
+            XCTAssertEqual(frame.height, SiteControlTile.height)
+            XCTAssertTrue(host.bounds.contains(frame), "tile \(index) is inside the panel, not cut off")
+            XCTAssertEqual(abs(frame.minY - frames[0].minY), row * (SiteControlTile.height + SiteControlTile.gap),
+                           accuracy: 0.01, "tile \(index) is on row \(Int(row) + 1)")
         }
-        XCTAssertEqual(bar.overflowMenuItems().map { $0.representedObject as? ExtensionID }, listed)
-        XCTAssertEqual(bar.overflowMenuItems().map(\.title), listed.map { id in "Action \(ids.firstIndex(of: id)! + 1)" })
-        try await saveScreenshot("76-extension-toolbar-compact-overflow")
+        XCTAssertEqual(host.bounds.height, 2 * SiteControlTile.height + SiteControlTile.gap, "two rows")
+        XCTAssertEqual(Array(panel.keyViewLoop[4...10]), tiles, "Tab reaches every tile after the page actions")
+        XCTAssertEqual(tiles.map { $0.accessibilityLabel() ?? "" }, (1...6).map { "Action \($0)" } + ["Extension settings"])
+        try savePanelPictures(panel)
 
-        // The sidebar look applies live (the approved Loon sidebar plan, piece 7): the overflow button on screen takes
-        // each new look's control color in place.
-        let appearance = window.sidebar.view.effectiveAppearance
-        let strong = RGBAColor(sidebarHue: 24, alpha: 0.40)
-        let before = SidebarChrome.make(tint: RGBAColor(sidebarHue: 232, alpha: 0.18), appearance: appearance).secondary
-        let after = SidebarChrome.make(tint: strong, appearance: appearance).secondary
-        XCTAssertNotEqual(before, after, "the two looks need different control colors")
-        browser.setSidebarGlass(.tinted, in: window)
-        XCTAssertEqual(bar.overflowButton.contentTintColor, before)
-        let overflow = bar.overflowButton, action = try XCTUnwrap(shown.first.flatMap(bar.button(for:)))
-        XCTAssertTrue(browser.setSidebarTint(strong, in: window))
-        XCTAssertTrue(bar.overflowButton === overflow && overflow.isDescendant(of: row), "the same overflow button, still in the row")
-        XCTAssertTrue(shown.first.flatMap(bar.button(for:)) === action && action.isDescendant(of: row), "the same action button")
-        XCTAssertFalse(overflow.isHiddenOrHasHiddenAncestor)
-        XCTAssertEqual(overflow.contentTintColor, after)
-
-        // An overflowed action opens its popup for the shown tab, pointing at the overflow button.
-        let item = try XCTUnwrap(bar.overflowMenuItems().last)
-        XCTAssertTrue(NSApp.sendAction(try XCTUnwrap(item.action), to: item.target, from: item))
+        // The last action opens its popup for the shown tab, from its tile.
+        let last = try XCTUnwrap(bar.button(for: ids[5]))
+        last.performClick(nil)
         let coordinator = try XCTUnwrap(browser.extensionCoordinators[window.profileID])
         try await wait("popup") { coordinator.presentedPopups.count == 1 }
         let popup = try XCTUnwrap(coordinator.presentedPopups.first)
         XCTAssertEqual(popup.extensionID, ids[5])
         XCTAssertTrue(popup.tab === tab.extensionTab, "attributed to the shown tab")
-        XCTAssertTrue(bar.anchor(for: ids[5]) === bar.overflowButton)
         try await wait("popup ready") { popup.webView.title == "ready" }
         coordinator.dismissPopup()
 
-        // A wider sidebar shows every button again; nothing stays hidden for good.
-        settingsForSpace.sidebarWidth = 320
-        browser.perform([.updateSpaceSettings(window.spaceID, settingsForSpace)], in: window)
-        window.window?.contentView?.layoutSubtreeIfNeeded()
-        XCTAssertTrue(ids.allSatisfy { bar.button(for: $0)?.isHiddenOrHasHiddenAncestor == false })
-        XCTAssertTrue(bar.overflowButton.isHidden)
-        XCTAssertTrue(bar.overflowMenuItems().isEmpty)
+        // The settings tile opens Settings on its Extensions pane, for the window's profile.
+        SettingsWindowController.show(for: browser, pane: .general)
+        XCTAssertEqual(SettingsWindowController.shared(for: browser)?.pane, .general)
+        window.presentSitePanel()
+        try XCTUnwrap(window.sitePanel?.extensionBar).addButton.performClick(nil)
+        XCTAssertNil(window.sitePanel, "the panel closes for the settings")
+        let shown = try XCTUnwrap(SettingsWindowController.shared(for: browser))
+        XCTAssertEqual(shown.pane, .extensions)
+        XCTAssertEqual(shown.profileID, window.profileID)
         XCTAssertEqual(server.count("/page/ext"), 1, "no reloads along the way")
+    }
+
+    /// The site controls with six extensions, light and dark, over Arc's sidebar color; saved when
+    /// LOON_TEST_ARTIFACTS is set.
+    func savePanelPictures(_ panel: SitePanelController) throws {
+        guard let directory = artifactsDirectory() else { return }
+        let panelWindow = try XCTUnwrap(panel.panel)
+        for (look, appearance, backdrop) in [("light", NSAppearance.Name.aqua, NSColor(white: 0.9, alpha: 1)),
+                                            ("dark", .darkAqua, NSColor(srgbRed: 0.08, green: 0.07, blue: 0.12, alpha: 1))] {
+            panelWindow.appearance = NSAppearance(named: appearance)
+            let data = try SitePanelPicture.png(of: panel.view, backdrop: backdrop)
+            try data.write(to: directory.appending(path: "after-site-controls-extensions-\(look).png"))
+        }
+        panelWindow.appearance = nil
     }
 
     func testExtensionsAreSeparatePerProfile() async throws {

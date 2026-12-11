@@ -27,8 +27,6 @@ extension ArcImportController {
         var folder: URL
         var offers: [ExtensionOffer]
         var unreadable: [ArcExtensionsImport.Unreadable]
-        /// How many of Arc's extensions were left out because the Loon profile they would go into runs none.
-        var leftBehind = 0
     }
 
     /// The browser that records an extension as brought over from Arc.
@@ -46,15 +44,10 @@ extension ArcImportController {
         }.value
         var offers: [ExtensionOffer] = []
         var origins: [ProfileID: [ExtensionID: ExtensionOrigin]] = [:]
-        var leftBehind = 0
         for found in scan.found {
             let loon = ArcSidebarImport.loonProfileID(for: found.profile, into: profile)
-            guard let engine = application.state.profiles[loon]?.engine,
+            guard application.state.profiles[loon] != nil,
                   !application.store.pendingProfileRemovals.contains(loon) else { continue }
-            guard engine.runsExtensions else {
-                if ArcExtensionsImport.offer(found, broughtOver: nil) != nil { leftBehind += 1 }
-                continue
-            }
             // Read from the install list on disk: asking for the profile's runtime would start it, which waits for Bring Over.
             if origins[loon] == nil { origins[loon] = ExtensionHost.origins(storageDirectory: application.extensionsDirectory(loon)) }
             let earlier = earlierCopy(of: found, in: origins[loon] ?? [:])
@@ -62,7 +55,7 @@ extension ArcImportController {
             offers.append(ExtensionOffer(found: found, arcProfileName: arcProfileName(found.profile, library: library),
                                          profileID: loon, offer: offer))
         }
-        let findings = ExtensionFindings(folder: folder, offers: offers, unreadable: scan.unreadable, leftBehind: leftBehind)
+        let findings = ExtensionFindings(folder: folder, offers: offers, unreadable: scan.unreadable)
         lastExtensionFindings = findings
         return findings
     }
@@ -80,12 +73,8 @@ extension ArcImportController {
     }
 
     /// " 3 extensions found.", " 3 extensions found, including 1 update." or " 1 extension update found.", or nothing
-    /// when there is nothing to offer; then the extensions left in Arc because their Loon profile is a Chromium one.
+    /// when there is nothing to offer.
     static func extensionsSentence(_ findings: ExtensionFindings) -> String {
-        offersSentence(findings) + leftBehindSentence(findings.leftBehind)
-    }
-
-    private static func offersSentence(_ findings: ExtensionFindings) -> String {
         let count = findings.offers.count
         guard count > 0 else { return "" }
         let updates = findings.offers.filter { if case .update = $0.offer { true } else { false } }.count
@@ -93,11 +82,6 @@ extension ArcImportController {
         var text = " \(count.formatted()) \(count == 1 ? "extension" : "extensions") found"
         if updates > 0 { text += ", including \(updates.formatted()) \(updates == 1 ? "update" : "updates")" }
         return text + "."
-    }
-
-    private static func leftBehindSentence(_ count: Int) -> String {
-        guard count > 0 else { return "" }
-        return " \(count.formatted()) of Arc’s extensions \(count == 1 ? "stays" : "stay") in Arc: Chromium profiles don’t run extensions yet."
     }
 
     /// The summary's Review… button. Choosing it hides the summary, so `summary` is shown again with Undo alone for
@@ -212,10 +196,18 @@ final class ArcExtensionsReviewController: NSWindowController, NSWindowDelegate 
             switch copies[index] {
             case .success(let url):
                 rows[index].copy = url
+                // A Chromium profile gets the package as Arc ran it; only a WebKit profile reads it through WebKit.
+                let chromium = application.state.profiles[rows[index].offer.profileID]?.engine == .chromium
                 do {
-                    rows[index].report = try await ExtensionHost.capabilityReport(forPackageAt: url)
+                    let report = chromium ? try ChromiumExtensionHost.capabilityReport(forPackageAt: url)
+                        : try await ExtensionHost.capabilityReport(forPackageAt: url)
+                    rows[index].report = report
+                    if chromium, report.manifestVersion < 3 {
+                        rows[index].problem = "Chromium no longer runs Manifest V2 extensions."
+                        rows[index].ticked = false
+                    }
                 } catch {
-                    rows[index].problem = "WebKit can’t read it: \(error.localizedDescription)"
+                    rows[index].problem = "\(chromium ? "Chromium" : "WebKit") can’t read it: \(error.localizedDescription)"
                     rows[index].ticked = false
                 }
             case .failure(let error):
@@ -253,7 +245,7 @@ final class ArcExtensionsReviewController: NSWindowController, NSWindowDelegate 
                 outcome.failed[offer.found.name] = "Its Loon profile is gone."
                 continue
             }
-            guard let host = context.profile.extensions else {
+            guard let host = context.profile.extensionStore else {
                 outcome.failed[offer.found.name] = "Extensions can’t run in its Loon profile: \(context.profile.extensionError ?? "unknown error")"
                 continue
             }

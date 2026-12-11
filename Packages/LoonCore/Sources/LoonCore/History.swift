@@ -25,7 +25,21 @@ public struct HistoryVisit: Hashable, Sendable, Identifiable {
     }
 }
 
-/// The ranges History > Clear History… offers, as Arc and Chromium name them.
+/// The parts of a profile's browsing data kept in the library, which `LoonStore.clearBrowsingData` removes. Cookies,
+/// site data and cached files live in the profile's website data store instead, which the shell clears.
+public struct LibraryBrowsingData: OptionSet, Hashable, Sendable {
+    public let rawValue: Int
+    public init(rawValue: Int) { self.rawValue = rawValue }
+
+    /// History visits.
+    public static let history = LibraryBrowsingData(rawValue: 1 << 0)
+    /// The sites site completion remembers.
+    public static let siteSuggestions = LibraryBrowsingData(rawValue: 1 << 1)
+    /// Archived tabs, with their saved back and forward history.
+    public static let archivedTabs = LibraryBrowsingData(rawValue: 1 << 2)
+}
+
+/// The ranges History > Clear History… and Clear Browsing Data… offer, as Arc and Chromium name them.
 public enum HistoryClearRange: String, CaseIterable, Sendable {
     case lastHour
     case today

@@ -177,7 +177,7 @@ Every FlowTrace interval each flow's measured iterations produced: how many, how
 ## How to reproduce
 
 ```sh
-LOOM_PERF_OUT=/tmp/loom-perf BENCH_ARGS="--runs 12 --memory-runs 10" scripts/perf/run.sh report.md "Loom baseline"
+LOON_PERF_OUT=/tmp/loon-perf BENCH_ARGS="--runs 12 --memory-runs 10" scripts/perf/run.sh report.md "Loom baseline"
 ```
 
-`scripts/perf/run.sh` builds the app, runs FlowBenchmarkTests (flows.json) and `scripts/perf/bench.py` (app.json), then this report (`scripts/perf/report.py`). If the packaged half stops part way, `python3 scripts/perf/bench.py --out "$LOOM_PERF_OUT" --resume` measures only the scenarios it lacks (add `--built-from REV` when HEAD has moved past the commit the app was built from); `--only SCENARIO` picks scenarios.
+`scripts/perf/run.sh` builds the app, runs FlowBenchmarkTests (flows.json) and `scripts/perf/bench.py` (app.json), then this report (`scripts/perf/report.py`). If the packaged half stops part way, `python3 scripts/perf/bench.py --out "$LOON_PERF_OUT" --resume` measures only the scenarios it lacks (add `--built-from REV` when HEAD has moved past the commit the app was built from); `--only SCENARIO` picks scenarios.

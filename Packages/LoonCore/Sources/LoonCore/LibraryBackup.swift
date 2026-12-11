@@ -13,8 +13,9 @@ import SQLite3
 /// with the library's schema version, which the build that wrote that version opens as its own library.
 ///
 /// - Before an upgrade, `Persistence.migrate` copies the library as it stands to `<name>-v<version>-<UTC time>.sqlite`
-///   (`loom-v2-20261209T141502Z.sqlite`) before any step runs; a copy that fails stops the upgrade.
-/// - Once a day, `Daily` copies it to `<name>-daily-<UTC date>.sqlite` (`loom-daily-2026-12-09.sqlite`).
+///   (`loon-v2-20261209T141502Z.sqlite`) before any step runs; a copy that fails stops the upgrade. The copy is kept
+///   once the upgrade commits, and removed when it does not.
+/// - Once a day, `Daily` copies it to `<name>-daily-<UTC date>.sqlite` (`loon-daily-2026-12-09.sqlite`).
 ///
 /// `<name>` is the database file's name without its extension. Each kind keeps its `kept` newest copies of the library
 /// and removes older ones; no other file in the folder is read, changed or removed.
@@ -28,22 +29,73 @@ public enum LibraryBackup {
         library.deletingLastPathComponent().appending(path: folderName, directoryHint: .isDirectory)
     }
 
+    /// A whole copy of the library in its `Backups` folder, as `copies(of:)` finds it.
+    public struct Copy: Sendable, Equatable {
+        public var file: URL
+        /// When the copy was written: its file's modification time.
+        public var saved: Date
+        /// The schema version a copy made before an upgrade is in; nil for a daily copy.
+        public var versionBeforeUpgrade: Int?
+
+        public init(file: URL, saved: Date, versionBeforeUpgrade: Int?) {
+            self.file = file
+            self.saved = saved
+            self.versionBeforeUpgrade = versionBeforeUpgrade
+        }
+    }
+
+    /// The whole copies of the library at `library` in its `Backups` folder, found by the names this type gives them,
+    /// in no particular order. A copy still being written, another library's copy and any other file are left out; a
+    /// missing folder holds none.
+    public static func copies(of library: URL) -> [Copy] {
+        let names = Names(library)
+        let keys: Set<URLResourceKey> = [.contentModificationDateKey, .isRegularFileKey]
+        let files = (try? FileManager.default.contentsOfDirectory(at: folder(of: library), includingPropertiesForKeys: Array(keys))) ?? []
+        return files.compactMap { file in
+            let name = file.lastPathComponent
+            let version: Int?
+            if names.dailyOrder(name) != nil {
+                version = nil
+            } else if let before = names.beforeUpgradeVersion(name) {
+                version = before
+            } else {
+                return nil
+            }
+            guard let values = try? file.resourceValues(forKeys: keys), values.isRegularFile == true,
+                  let saved = values.contentModificationDate else { return nil }
+            return Copy(file: file, saved: saved, versionBeforeUpgrade: version)
+        }
+    }
+
     /// Whether the folder holding the library `db` holds can be written, and so can take a `Backups` folder.
     static func canWriteFolder(of db: Database) -> Bool {
         access(URL(filePath: db.path).deletingLastPathComponent().path(percentEncoded: false), W_OK) == 0
     }
 
-    /// Copies the library `db` holds, at schema `version`, before an upgrade changes it, then keeps the `kept` newest
-    /// such copies. Throws `backupFailed` naming the copy, with nothing in the library changed, when it cannot be
-    /// written; an error reading the library itself, such as a damaged file, is thrown as SQLite gave it.
+    /// Copies the library `db` holds, at schema `version`, before an upgrade changes it. Removes no earlier copy: the
+    /// caller follows with `keepBeforeUpgrade` once the upgrade commits, or `discardBeforeUpgrade` when it does not.
+    /// Throws `backupFailed` naming the copy, with nothing in the library changed, when it cannot be written; an error
+    /// reading the library itself, such as a damaged file, is thrown as SQLite gave it.
     @discardableResult
     static func copyBeforeUpgrade(_ db: Database, from version: Int, at date: Date = Date()) throws(CoreError) -> URL {
         let library = URL(filePath: db.path)
-        let names = Names(library)
-        let target = folder(of: library).appending(path: names.beforeUpgrade(version, at: date))
+        let target = folder(of: library).appending(path: Names(library).beforeUpgrade(version, at: date))
         try copy(db, to: target)
-        prune(folder(of: library), order: names.beforeUpgradeOrder)
         return target
+    }
+
+    /// Keeps the `kept` newest copies made before an upgrade of the library at `library`, once the upgrade the newest
+    /// was made for has committed.
+    static func keepBeforeUpgrade(of library: URL) {
+        prune(folder(of: library), order: Names(library).beforeUpgradeOrder)
+    }
+
+    /// Removes `copy`, made for an upgrade that did not commit. The library is unchanged and the next open copies it
+    /// again, so keeping this one would only push an earlier copy out: a library that fails the upgrade at every launch
+    /// would, `kept` launches on, have replaced every copy made before it with copies of itself.
+    static func discardBeforeUpgrade(_ copy: URL) {
+        // One that cannot be removed stays, beside the earlier copies; nothing was pruned for it.
+        try? remove(copy)
     }
 
     /// One day's copy of a library, which `make()` writes while the store keeps the library open. It reads the file
@@ -164,7 +216,7 @@ public enum LibraryBackup {
         }
     }
 
-    /// The copies' file names for one library, after its database file's name without the extension (`loom`).
+    /// The copies' file names for one library, after its database file's name without the extension (`loon`).
     struct Names {
         var stem: String
 
@@ -175,12 +227,17 @@ public enum LibraryBackup {
         func daily(at date: Date) -> String { "\(stem)-daily-\(Self.day(date)).sqlite" }
 
         /// A pre-upgrade copy's rank, by its time, or nil for any other name.
-        func beforeUpgradeOrder(_ file: String) -> String? {
+        func beforeUpgradeOrder(_ file: String) -> String? { beforeUpgradeParts(file).map { String($0.time) } }
+
+        /// The schema version a pre-upgrade copy's name gives, or nil for any other name.
+        func beforeUpgradeVersion(_ file: String) -> Int? { beforeUpgradeParts(file).flatMap { Int($0.version) } }
+
+        private func beforeUpgradeParts(_ file: String) -> (version: Substring, time: Substring)? {
             guard let middle = middle(of: file, after: "\(stem)-v") else { return nil }
             let parts = middle.split(separator: "-", maxSplits: 1, omittingEmptySubsequences: false)
             guard parts.count == 2, Self.matches(parts[0], String(repeating: "d", count: parts[0].count)), !parts[0].isEmpty,
                   Self.matches(parts[1], "ddddddddTddddddZ") else { return nil }
-            return String(parts[1])
+            return (parts[0], parts[1])
         }
 
         /// A daily copy's rank, by its day, or nil for any other name.

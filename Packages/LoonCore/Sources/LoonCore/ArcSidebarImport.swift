@@ -85,6 +85,7 @@ public enum ArcSidebarImport {
         public var spaces: [Space]
         public var items: [String: Item]
         public var favorites: [Favorites]
+
     }
 
     /// A tab Arc archived.
@@ -548,6 +549,8 @@ extension ArcSidebarImport {
         /// The space shown before the import.
         public var selectedSpaceID: SpaceID
 
+        public init(selectedSpaceID: SpaceID) { self.selectedSpaceID = selectedSpaceID }
+
         /// The commands that remove what the import added from `state`, as one batch: its folders and tabs
         /// wherever they now are (or the archive, for a tab closed since), its archive entries, its spaces and its
         /// profiles, with everything in them, then the space shown before. Site visits stay.
@@ -815,6 +818,7 @@ extension ArcSidebarImport {
         if !entries.isEmpty { plan.commands.append(.addArchiveEntries(entries)) }
         return plan
     }
+
 
     /// A UUID (RFC 9562 version 8) from the SHA-256 of length-prefixed parts under this import's own seed, so
     /// its IDs never meet those of the export-file import (`ArcImport.stableID`).

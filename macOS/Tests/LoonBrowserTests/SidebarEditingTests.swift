@@ -107,7 +107,7 @@ final class SidebarEditingTests: ShellTestCase {
         layout()
         let before = sidebar.reloadCount
         let item = sidebar.item(.node(folder))
-        // The person opens the folder from its disclosure triangle: the outline expands it, then reports it.
+        // The person opens the folder with the keyboard: the outline expands it, then reports it.
         sidebar.outlineView.expandItem(item)
         XCTAssertEqual(state.nodes[folder]?.isExpanded, true, "the report reached the store")
         XCTAssertEqual(sidebar.reloadCount, before, "the reload the store change asked for waits for the report to end")
@@ -121,9 +121,9 @@ final class SidebarEditingTests: ShellTestCase {
     func testAWidthDragIsSavedAfterAPause() async throws {
         let home = window.spaceID
         layout()
-        XCTAssertEqual(state.spaces[home]?.settings.sidebarWidth, 260)
+        XCTAssertEqual(state.spaces[home]?.settings.sidebarWidth, 250, "a new space's sidebar starts as wide as Arc's")
         dragDivider(to: 230)
-        XCTAssertEqual(state.spaces[home]?.settings.sidebarWidth, 260, "not saved while the drag may go on")
+        XCTAssertEqual(state.spaces[home]?.settings.sidebarWidth, 250, "not saved while the drag may go on")
         try await wait("the width saved", timeout: 3) { self.state.spaces[home]?.settings.sidebarWidth == 230 }
     }
 
@@ -133,7 +133,7 @@ final class SidebarEditingTests: ShellTestCase {
         let home = window.spaceID
         layout()
         dragDivider(to: 230)
-        XCTAssertEqual(state.spaces[home]?.settings.sidebarWidth, 260, "still waiting for the pause")
+        XCTAssertEqual(state.spaces[home]?.settings.sidebarWidth, SpaceSettings().sidebarWidth, "still waiting for the pause")
         // Another window, opened and closed inside the pause, with the browser quitting right after.
         browser.openWindow(space: home).window?.contentView?.layoutSubtreeIfNeeded()
         try relaunch()
@@ -319,8 +319,8 @@ final class SidebarEditingTests: ShellTestCase {
         try browser.tryPerform([.createSpace(id: other, profileID: window.profileID, name: "Other",
                                              settings: SpaceSettings(sidebarWidth: 300))])
         window.window?.contentView?.layoutSubtreeIfNeeded()
-        XCTAssertEqual(browser.state.spaces[home]?.settings.sidebarWidth, 260)
-        XCTAssertEqual(window.sidebarWidth, 260, accuracy: 1)
+        XCTAssertEqual(browser.state.spaces[home]?.settings.sidebarWidth, SpaceSettings().sidebarWidth)
+        XCTAssertEqual(window.sidebarWidth, SpaceSettings().sidebarWidth, accuracy: 1)
 
         // The person drags the divider to 220 (a drag carries the divider index), then switches space at once.
         window.splitController.splitView.setPosition(220, ofDividerAt: 0)

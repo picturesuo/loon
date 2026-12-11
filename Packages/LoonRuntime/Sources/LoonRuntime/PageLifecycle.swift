@@ -138,7 +138,7 @@ public enum PageEvent: Hashable, Sendable {
     case navigate(URL, rememberedZoom: Double?)
     case navigateBlocked(URL, PageFailure)
     case reload
-    case goBack(to: URL)        // the host reads backForwardList.backItem
+    case goBack(to: URL)        // the back item, or a page further back chosen from the Back list
     case goForward(to: URL)
     case stop
     case zoom(Double)

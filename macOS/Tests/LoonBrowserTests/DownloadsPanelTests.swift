@@ -285,8 +285,8 @@ final class DownloadsPanelTests: ShellTestCase {
         XCTAssertEqual(window.commandBar?.isOpen, false)
         let menu = MainMenu.make()
         let show = try XCTUnwrap(menu.item(withTitle: "View")?.submenu?.item(withTitle: "Show File Library"))
-        XCTAssertEqual(show.keyEquivalent, "l")
-        XCTAssertEqual(show.keyEquivalentModifierMask, [.command, .option])
+        XCTAssertEqual(show.keyEquivalent, "j")
+        XCTAssertEqual(show.keyEquivalentModifierMask, [.command, .shift])
     }
 
     /// The ask: screenshots and downloads go together in one list, with no split into Downloads and Screenshots. The
@@ -467,7 +467,7 @@ final class DownloadsPanelTests: ShellTestCase {
         let downloads = browser.downloads
         try await wait("download running") { self.server.isHolding("slow-hidden.bin") && downloads.items.first?.state == .inProgress }
         let running = try XCTUnwrap(downloads.items.first)
-        // Six captures newer than the download push it below the recent list's six.
+        // Six captures newer than the download push it below the recent list's four.
         for index in 0..<6 {
             browser.captures.append(PageCapture(profileID: window.profileID, file: dataDirectory.appending(path: "newer-\(index).png"),
                                                 savedAt: Date().addingTimeInterval(TimeInterval(60 + index))))

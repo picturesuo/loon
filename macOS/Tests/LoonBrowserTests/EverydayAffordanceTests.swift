@@ -29,7 +29,7 @@ final class EverydayAffordanceTests: ShellTestCase {
     }
 
     /// With the sidebar hidden nothing stays above the page: no strip, no window buttons' row and no page bar, so
-    /// the page fills the window inside the island inset, and the window buttons wait on the sidebar's peek (the
+    /// the page reaches every edge of the window, as in Arc (the approved plan matching Arc's hidden sidebar), and the window buttons wait on the sidebar's peek (the
     /// requested hidden state "Nothing": a hidden sidebar leaves no sidebar at all). The peek's sidebar button and the keyboard bring the
     /// sidebar back.
     func testAHiddenSidebarLeavesThePageTheWholeWindow() async throws {
@@ -44,7 +44,8 @@ final class EverydayAffordanceTests: ShellTestCase {
             try XCTUnwrap(nsWindow.standardWindowButton($0))
         }
         func frame(_ view: NSView) -> NSRect { view.convert(view.bounds, to: root) }
-        let inset = PageAreaController.islandInset
+        // Arc's page card sits 10 pt from the window's top, right and bottom while the sidebar shows.
+        let inset: CGFloat = 10
 
         for compact in [false, true] {
             setCompact(compact)
@@ -56,7 +57,8 @@ final class EverydayAffordanceTests: ShellTestCase {
             try await wait("sidebar hidden") { self.window.sidebarItem.isCollapsed }
             root.layoutSubtreeIfNeeded()
             let grid = frame(area.grid)
-            XCTAssertEqual(grid, root.bounds.insetBy(dx: inset, dy: inset), "the page fills the window inside the inset (compact \(compact))")
+            XCTAssertEqual(grid, root.bounds, "the page reaches every edge of the window (compact \(compact))")
+            XCTAssertEqual(area.grid.layer?.cornerRadius, 0, "the window's own corners round the page (compact \(compact))")
             XCTAssertNotEqual(content.paneHeader?.isHidden, false, "no page bar above a page shown alone (compact \(compact))")
             XCTAssertEqual(frame(content.webContainer), grid, "the page itself starts at the island's top")
             XCTAssertTrue(lights.allSatisfy(\.isHidden), "the window buttons hide with the sidebar (compact \(compact))")
@@ -72,7 +74,7 @@ final class EverydayAffordanceTests: ShellTestCase {
             XCTAssertEqual(nsWindow.title, "Page two")
             root.layoutSubtreeIfNeeded()
 
-            // In full screen the page keeps the same inset; its window buttons live in the full-screen title bar.
+            // In full screen the page still reaches every edge; its window buttons live in the full-screen title bar.
             window.windowDidEnterFullScreen(Notification(name: NSWindow.didEnterFullScreenNotification, object: nsWindow))
             root.layoutSubtreeIfNeeded()
             XCTAssertEqual(frame(area.grid), grid, "full screen keeps the page where it was (compact \(compact))")
@@ -94,10 +96,10 @@ final class EverydayAffordanceTests: ShellTestCase {
         }
         setCompact(false)
 
-        // The keyboard keeps working: View > Toggle Sidebar, Control-Command-S.
+        // The keyboard keeps working: View > Toggle Sidebar, Command-S as in Arc.
         let toggle = try XCTUnwrap(MainMenu.make().item(withTitle: "View")?.submenu?.item(withTitle: "Toggle Sidebar"))
         XCTAssertEqual(toggle.keyEquivalent, "s")
-        XCTAssertEqual(toggle.keyEquivalentModifierMask, [.command, .control])
+        XCTAssertEqual(toggle.keyEquivalentModifierMask, [.command])
         let toggleAction = try XCTUnwrap(toggle.action)
         for hidden in [true, false] {
             finishRunLoopTurn()

@@ -15,7 +15,9 @@ enum LauncherCommand: String, CaseIterable, Hashable {
     case downloads, capturePage
     case printPage, sharePage, copyMarkdownLink, duplicateTab
     case importFromArc
-    case customizeSpace, extensions, library, toggleSidebar, about
+    case customizeSpace
+    case settings, generalSettings, appearanceSettings, privacySettings, extensions
+    case library, toggleSidebar, about
 
     var title: String {
         switch self {
@@ -34,6 +36,10 @@ enum LauncherCommand: String, CaseIterable, Hashable {
         case .duplicateTab: "Duplicate Tab"
         case .importFromArc: "Import from Arc"
         case .customizeSpace: "Customize Space"
+        case .settings: "Settings"
+        case .generalSettings: "General Settings"
+        case .appearanceSettings: "Appearance Settings"
+        case .privacySettings: "Privacy Settings"
         case .extensions: "Extensions"
         case .library: "Library"
         case .toggleSidebar: "Toggle Sidebar"
@@ -59,6 +65,10 @@ enum LauncherCommand: String, CaseIterable, Hashable {
         case .duplicateTab: "clone again copy"
         case .importFromArc: "arc bring over import spaces tabs favorites switch move migrate"
         case .customizeSpace: "settings preferences theme color tint accent width icon compact profile name"
+        case .settings: "preferences options choices"
+        case .generalSettings: "preferences default browser links little window peek"
+        case .appearanceSettings: "preferences sidebar look glass tint hue color"
+        case .privacySettings: "preferences ads trackers blocking content clear browsing data"
         case .extensions: "extensions add-ons plugins manage permissions settings"
         case .library: "library archive archived closed tabs restore history"
         case .toggleSidebar: "sidebar hide show"
@@ -76,17 +86,18 @@ enum LauncherCommand: String, CaseIterable, Hashable {
         case .clearTabs: "⇧⌘K"
         case .openSplitView: "⌃⇧="
         case .closeSplitView: nil
-        case .downloads: "⌥⌘L"
-        case .capturePage: nil
+        case .downloads: "⇧⌘J"
+        case .capturePage: "⇧⌘2"
         case .printPage: "⌘P"
         case .sharePage: nil
         case .copyMarkdownLink: "⌥⇧⌘C"
         case .duplicateTab: nil
         case .importFromArc: nil
         case .customizeSpace: "⌃⌘,"
-        case .extensions: "⌘,"
+        case .settings: "⌘,"
+        case .generalSettings, .appearanceSettings, .privacySettings, .extensions: nil
         case .library: "⇧⌘L"
-        case .toggleSidebar: "⌃⌘S"
+        case .toggleSidebar: "⌘S"
         case .about: nil
         }
     }
@@ -108,7 +119,11 @@ enum LauncherCommand: String, CaseIterable, Hashable {
         case .duplicateTab: "square.on.square"
         case .importFromArc: "square.and.arrow.down"
         case .customizeSpace: "slider.horizontal.3"
-        case .extensions: "puzzlepiece.extension"
+        case .settings: "gearshape"
+        case .generalSettings: SettingsPane.general.symbol
+        case .appearanceSettings: SettingsPane.appearance.symbol
+        case .privacySettings: SettingsPane.privacy.symbol
+        case .extensions: SettingsPane.extensions.symbol
         case .library: "archivebox"
         case .toggleSidebar: "sidebar.left"
         case .about: "info.circle"
@@ -157,6 +172,10 @@ extension BrowserWindowController {
         case .duplicateTab: duplicateTab(nil)
         case .importFromArc: importArcFolder(nil)
         case .customizeSpace: customizeSpace(nil)
+        case .settings: showSettings(pane: nil)
+        case .generalSettings: showSettings(pane: .general)
+        case .appearanceSettings: showSettings(pane: .appearance)
+        case .privacySettings: showSettings(pane: .privacy)
         case .extensions: showExtensions(nil)
         case .library: showLibrary(nil)
         case .toggleSidebar: splitController.toggleSidebar(nil)
@@ -166,11 +185,11 @@ extension BrowserWindowController {
 }
 
 extension BrowserApplication {
-    /// The standard About panel: the app's name, version and the credits in its bundle, nothing fetched.
-    /// A hidden browser never shows a window, so it only counts the request.
+    /// The standard About panel: the app's name, version and the credits in its bundle, nothing fetched,
+    /// with the icon the app shows now. A hidden browser never shows a window, so it only counts the request.
     func showAboutPanel() {
         aboutPanelRequests += 1
         guard !isHidden else { return }
-        NSApp.orderFrontStandardAboutPanel(nil)
+        AppIconController.shared.showAboutPanel(nil)
     }
 }

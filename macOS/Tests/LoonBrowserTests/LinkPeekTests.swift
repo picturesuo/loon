@@ -186,6 +186,22 @@ final class LinkPeekTests: ShellTestCase {
         XCTAssertEqual(pasteboard.string(forType: .string), "http://localhost:\(server.port)/page/outside")
     }
 
+    /// The Peek's Copy Link leaves out tracking parameters as the window's Copy Link does: Arc's Copy Link,
+    /// which the approved plan matches, copies a shared link without them.
+    func testCopyLinkLeavesOutThePeekAddressTrackingParameters() async throws {
+        let kept = try await showKeptApp()
+        try await click(elementID: "out", in: kept)
+        let peek = try await waitForPeek(title: "Page outside")
+        peek.load(try XCTUnwrap(URL(string: "http://localhost:\(server.port)/page/outside?utm_source=news&fbclid=abc&id=2#part")))
+        try await wait("the tracked address to load") { !peek.isLoading && peek.addressDisplay.link.contains("utm_source") }
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name("loon-test-\(UUID().uuidString)"))
+        defer { pasteboard.releaseGlobally() }
+        window.linkPeek?.pasteboard = pasteboard
+        window.linkPeek?.view?.copyLinkButton.performClick(nil)
+        XCTAssertEqual(pasteboard.string(forType: .string), "http://localhost:\(server.port)/page/outside?id=2#part")
+        XCTAssertEqual(pasteboard.string(forType: .URL), "http://localhost:\(server.port)/page/outside?id=2#part")
+    }
+
     func testReopenClosedTabBringsBackTheLastPeekThenArchivedTabs() async throws {
         let kept = try await showKeptApp()
         try await click(elementID: "out", in: kept)

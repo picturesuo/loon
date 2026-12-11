@@ -587,6 +587,22 @@ public final class ExtensionHost {
         context.performAction(for: tab)
     }
 
+    // MARK: - Menus
+
+    /// The items enabled extensions made for a tab's own menu (`menus.create` or `contextMenus.create` with the `tab`
+    /// context), extension by extension in install order. In a private window only extensions opted into private
+    /// windows add theirs. Choosing one fires that extension's `onClicked` with the tab.
+    ///
+    /// These are only the tab's items: WebKit itself adds extensions' page, link, selection and media items to a web
+    /// view's right-click menu, and the shell never sees them as an extension's.
+    public func menuItems(for tab: ExtensionTab) -> [NSMenuItem] {
+        guard tab.host === self, tab.window != nil else { return [] }
+        let isPrivate = tab.window?.isPrivate == true
+        return records.compactMap { contexts[$0.id] }
+            .filter { !isPrivate || $0.hasAccessToPrivateData }
+            .flatMap { $0.menuItems(for: tab) }
+    }
+
     // MARK: - Window and tab events
 
     public func openWindow(_ window: ExtensionWindow, focus: Bool = true) throws {

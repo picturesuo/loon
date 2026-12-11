@@ -36,13 +36,13 @@ final class PaneControlsTests: ShellTestCase {
         func frame(_ view: NSView) -> NSRect { view.convert(view.bounds, to: root) }
         try await wait("cards take the sidebar's room") {
             root.layoutSubtreeIfNeeded()
-            return abs(frame(area.grid).minX - PageAreaController.islandInset) < 1
+            return abs(frame(area.grid).minX - 10) < 1
         }
         XCTAssertEqual(nsWindow.titleVisibility, .hidden)
         let first = try XCTUnwrap(window.content.paneHeader)
         _ = try XCTUnwrap(area.trailing?.paneHeader)
         // Nothing stays above the cards: they reach the island's top, each with its own bar.
-        XCTAssertEqual(frame(area.grid).maxY, root.bounds.maxY - PageAreaController.islandInset, accuracy: 1)
+        XCTAssertEqual(frame(area.grid).maxY, root.bounds.maxY - 10, accuracy: 1, "Arc's 10 pt split margin")
         XCTAssertEqual(frame(first).maxY, frame(area.grid).maxY, accuracy: 1)
         XCTAssertEqual(frame(window.content.webContainer).maxY, frame(first).minY, accuracy: 1)
         // The window buttons wait on the peek, so none covers a card's button.
@@ -196,8 +196,7 @@ final class PaneControlsTests: ShellTestCase {
         XCTAssertEqual(bar.placement?.targetPane, 1)
         XCTAssertEqual(bar.results.map(\.target), [.node(candidate.nodeID)])
         XCTAssertFalse(bar.results.contains { $0.address?.contains("secret") == true || $0.target == .node(awayTab.nodeID) })
-        bar.activateSelection()
-        XCTAssertTrue(bar.isOpen, "empty Return does nothing")
+        XCTAssertEqual(bar.selectedTarget, .node(candidate.nodeID), "the tab shown before this one is chosen")
         bar.setQuery("split")
         XCTAssertFalse(bar.rows.contains { $0.kind == .command })
         bar.overlay.cancelOperation(nil)
@@ -206,8 +205,8 @@ final class PaneControlsTests: ShellTestCase {
         XCTAssertEqual(browser.state.nodes.count, count)
         XCTAssertEqual(nsWindow.frame, frame)
 
+        // Return with nothing typed puts the tab shown before this one in the split.
         window.openSplitView()
-        bar.moveSelection(by: 1)
         bar.activateSelection()
         XCTAssertEqual(window.shownSplit?.members, [source, candidate].map(\.nodeID))
         XCTAssertEqual(browser.state.nodes.count, count)
@@ -250,6 +249,27 @@ final class PaneControlsTests: ShellTestCase {
         XCTAssertEqual(browser.state.nodes.count, count + 2, "exactly one tab for each new address/search")
         window.openSplitView()
         XCTAssertFalse(bar.isOpen, "no fifth pane")
+    }
+
+    /// Asked for: when splitting, suggest the previously opened tab so Return alone adds it to the split.
+    func testAddPaneSuggestsTheTabShownLastSoReturnJoinsIt() async throws {
+        let older = try await openTab("/page/mike", title: "Page mike")
+        let previous = try await openTab("/page/zulu", title: "Page zulu")
+        let shown = try await openTab("/page/alpha", title: "Page alpha")
+        window.focusShownPage()
+        window.openSplitView()
+        let bar = try XCTUnwrap(window.commandBar)
+        XCTAssertTrue(bar.isOpen)
+        // Most recently shown first, not A to Z, with the tab left last chosen.
+        XCTAssertEqual(bar.results.map(\.target), [previous, older].map { .node($0.nodeID) })
+        XCTAssertEqual(bar.selectedTarget, .node(previous.nodeID))
+        bar.setQuery("mike")
+        XCTAssertEqual(bar.selectedTarget, .node(older.nodeID), "typing chooses the top match")
+        bar.setQuery("")
+        XCTAssertEqual(bar.selectedTarget, .node(previous.nodeID), "clearing the field chooses the last tab again")
+        bar.activateSelection()
+        XCTAssertFalse(bar.isOpen)
+        XCTAssertEqual(window.shownSplit?.members, [shown, previous].map(\.nodeID))
     }
 
     func testImpossibleFitIsRefusedAndCancellationRestoresTheWindow() async throws {

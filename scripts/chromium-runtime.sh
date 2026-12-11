@@ -31,7 +31,17 @@ framework="$destination/$name.framework"
 rm -rf "$framework"
 mkdir -p "$framework/Versions/A"
 # -c clones the files on APFS instead of copying their bytes.
-cp -cR "$source_framework/$name" "$source_framework/Libraries" "$source_framework/Resources" "$framework/Versions/A/"
+cp -cR "$source_framework/$name" "$source_framework/Libraries" "$framework/Versions/A/"
+# Of the locales only English: Loon sets no CefSettings.locale, so Chromium runs in en-US whatever the
+# system language and reads its strings from en.lproj; the other locales, about 52 MB, are never opened.
+mkdir "$framework/Versions/A/Resources"
+for item in "$source_framework/Resources/"*; do
+  case "${item##*/}" in
+    en.lproj|en_*.lproj) ;;
+    *.lproj) continue ;;
+  esac
+  cp -cR "$item" "$framework/Versions/A/Resources/"
+done
 ln -s A "$framework/Versions/Current"
 for item in "$name" Libraries Resources; do ln -s "Versions/Current/$item" "$framework/$item"; done
 for library in "$framework/Versions/A/Libraries/"*.dylib; do
@@ -81,7 +91,7 @@ for kind in "" GPU Renderer Plugin Alerts; do
 	<key>CFBundleDevelopmentRegion</key><string>en</string>
 	<key>CFBundleDisplayName</key><string>$app_name</string>
 	<key>CFBundleExecutable</key><string>$app_name</string>
-	<key>CFBundleIdentifier</key><string>io.github.picturesuo.crs.helper$suffix</string>
+	<key>CFBundleIdentifier</key><string>io.github.picturesuo.loon.helper$suffix</string>
 	<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
 	<key>CFBundleName</key><string>$app_name</string>
 	<key>CFBundlePackageType</key><string>APPL</string>

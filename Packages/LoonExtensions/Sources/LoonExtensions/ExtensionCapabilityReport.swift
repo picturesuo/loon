@@ -186,7 +186,7 @@ enum CapabilityReportBuilder {
         )
     }
 
-    private static func rulesets(manifest: [String: Any], packageURL: URL) -> [ExtensionCapabilityReport.Ruleset] {
+    static func rulesets(manifest: [String: Any], packageURL: URL) -> [ExtensionCapabilityReport.Ruleset] {
         guard let dnr = manifest["declarative_net_request"] as? [String: Any],
               let resources = dnr["rule_resources"] as? [[String: Any]]
         else { return [] }
@@ -212,16 +212,16 @@ enum CapabilityReportBuilder {
         }
     }
 
-    private static func map(_ stored: StoredDecision?) -> ExtensionCapabilityReport.Status {
+    static func map(_ stored: StoredDecision?) -> ExtensionCapabilityReport.Status {
         guard let stored, stored.expires.map({ $0 > Date() }) ?? true else { return .notDecided }
         return stored.granted ? .granted : .denied
     }
 
-    private static func strings(_ value: Any?) -> [String] {
+    static func strings(_ value: Any?) -> [String] {
         (value as? [Any])?.compactMap { $0 as? String } ?? []
     }
 
-    private static func unique(_ values: [String]) -> [String] {
+    static func unique(_ values: [String]) -> [String] {
         var seen: Set<String> = []
         return values.filter { seen.insert($0).inserted }
     }

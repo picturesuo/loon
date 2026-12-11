@@ -4,45 +4,58 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 import AppKit
+import LoonRuntime
 
 /// The command bar's view: a lightly shaded layer over the window that sets the card apart from what is
-/// under it and closes the bar when clicked, holding a card with the search field, the results and a hint
-/// line. Where the card goes is not this view's to decide: it applies the frame it is given (`place(card:)`),
-/// which its controller gets from `LauncherLayout`.
+/// under it and closes the bar when clicked, holding a card with the search field and up to five results,
+/// drawn to the measurements of Arc's ⌘T bar (taken from its screenshots at 2 pixels a point). Where the card
+/// goes is not this view's to decide: it applies the frame it is given (`place(card:)`), which its controller
+/// gets from `LauncherLayout`.
 @MainActor
 final class CommandBarView: NSView {
-    nonisolated static let rowHeight: CGFloat = 36
-    nonisolated static let headingHeight: CGFloat = 24
-    static let fieldHeight: CGFloat = 52
-    /// The tallest the list grows before it scrolls: the fullest list with nothing typed, ten rows under three
-    /// headings.
-    static let listHeightLimit: CGFloat = 10 * rowHeight + 3 * headingHeight
-    static let cornerRadius: CGFloat = 16
-
-    /// A line of the list, by what sets its height.
-    enum ListLine {
-        case heading, row
-
-        var height: CGFloat { self == .heading ? CommandBarView.headingHeight : CommandBarView.rowHeight }
-    }
+    /// One row every 50 pt: a 46 pt plate with 2 pt above and below it.
+    nonisolated static let rowHeight: CGFloat = 50
+    nonisolated static let plateHeight: CGFloat = 46
+    /// How far the selection plate stands in from the card's sides.
+    nonisolated static let plateInset: CGFloat = 9.5
+    static let fieldHeight: CGFloat = 64
+    /// The center of the field's magnifier or site icon, and of each row's icon box, from the card's left.
+    nonisolated static let iconCenter: CGFloat = 31.5
+    /// Where the field's text and each row's title start, from the card's left.
+    nonisolated static let textStart: CGFloat = 51.5
+    /// How far the divider under the field stands in from the card's sides.
+    static let dividerInset: CGFloat = 11.5
+    /// The list starts 4 pt under the field, so the first plate is 6 pt below the divider, and ends 9.5 pt
+    /// above the card's bottom, so the last plate is 11.5 pt above it.
+    static let listTop: CGFloat = 4
+    static let listBottom: CGFloat = 9.5
+    /// The tallest the list grows before it scrolls: five rows, the most the launcher lists.
+    static let listHeightLimit: CGFloat = CGFloat(CommandBarSearch.rowLimit) * rowHeight
+    static let cornerRadius: CGFloat = 14
 
     /// Modal-like over its scrim, so its shadow is deeper than the small cards'.
     let card = CommandBarCard(shadow: Theme.cardShadow(alpha: 0.28, blur: 22, y: -8), cornerRadius: CommandBarView.cornerRadius)
     let field = NSTextField()
     let table = CommandBarTable()
-    private let searchIcon = NSImageView()
+    /// The field's magnifier, or the completed site's icon while a site completes in the field.
+    let fieldIcon = NSImageView()
     private let divider = NSView()
     private let scroll = NSScrollView()
     private let messageLabel = NSTextField(wrappingLabelWithString: "")
-    private let footer = NSTextField(labelWithString: "")
+    /// A short message under the list, such as an entry that went away; hidden while there is none.
+    private let noticeLabel = NSTextField(labelWithString: "")
     private var resultsHeight: NSLayoutConstraint!
     private var cardTop: NSLayoutConstraint!
     private var cardLeading: NSLayoutConstraint!
     private var cardWidth: NSLayoutConstraint!
+    /// The card ends under the list, under the notice while one shows, or at the field while nothing is listed.
+    private var bottomUnderList: NSLayoutConstraint!
+    private var bottomUnderNotice: NSLayoutConstraint!
+    private var bottomAtField: NSLayoutConstraint!
     /// The tallest the card may be where it was placed; a longer list scrolls inside it.
     private var roomForCard = CGFloat.greatestFiniteMagnitude
-    /// The lines the list was last given, in order.
-    private var listLines: [ListLine] = []
+    /// How many rows the list was last given.
+    private var rowCount = 0
     /// Called at the start of each layout pass, so the controller can place the card for the window as it is now.
     var onLayout: (() -> Void)?
     /// Called when an Escape the field did not take reaches this view, and for a click outside the card unless
@@ -55,16 +68,18 @@ final class CommandBarView: NSView {
     private(set) var noticeText: String?
 
     var accent = NSColor.controlAccentColor
-    /// Text colors readable on the card (WCAG 4.5:1) in the current appearance, for the hint line, the
-    /// placeholder and the results' details.
+    /// Text colors readable on the card (WCAG 4.5:1) in the current appearance, for the placeholder, the
+    /// notice and the results' quieter words.
     private(set) var ink = SidebarChrome.make(appearance: NSAppearance(named: .aqua)!)
     /// Called after the ink changed with the appearance, so the results can be drawn again in it.
     var onInkChange: (() -> Void)?
 
-    /// The empty or no-match message, nil while there are results.
+    /// The no-match message, nil while there are results or nothing is typed.
     var messageText: String? { messageLabel.isHidden ? nil : messageLabel.stringValue }
 
-    private static let hint = "↑↓ Select    ↩ Open    ⌘↩ Open as typed    esc Close"
+    /// The site icon the field shows instead of the magnifier, nil for the magnifier.
+    private(set) var siteIcon: NSImage?
+    private let magnifier = Theme.symbol("magnifyingglass", "Search", pointSize: 15, weight: .medium)
 
     init() {
         super.init(frame: .zero)
@@ -76,13 +91,15 @@ final class CommandBarView: NSView {
         card.identifier = NSUserInterfaceItemIdentifier("commandbar.card")
         card.translatesAutoresizingMaskIntoConstraints = false
 
-        searchIcon.image = Theme.symbol("magnifyingglass", "Search", pointSize: 16, weight: .medium)
-        searchIcon.translatesAutoresizingMaskIntoConstraints = false
+        fieldIcon.image = magnifier
+        fieldIcon.imageScaling = .scaleProportionallyDown
+        fieldIcon.identifier = NSUserInterfaceItemIdentifier("commandbar.fieldIcon")
+        fieldIcon.translatesAutoresizingMaskIntoConstraints = false
 
         field.isBordered = false
         field.drawsBackground = false
         field.focusRingType = .none
-        field.font = .systemFont(ofSize: 20)
+        field.font = .systemFont(ofSize: 18, weight: .medium)
         field.cell?.isScrollable = true
         field.cell?.wraps = false
         field.lineBreakMode = .byTruncatingTail
@@ -94,11 +111,13 @@ final class CommandBarView: NSView {
         divider.translatesAutoresizingMaskIntoConstraints = false
 
         let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("entry"))
+        column.resizingMask = .autoresizingMask
         table.addTableColumn(column)
         table.headerView = nil
         table.style = .plain
         table.backgroundColor = .clear
         table.intercellSpacing = NSSize(width: 0, height: 0)
+        table.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
         table.rowHeight = Self.rowHeight
         table.allowsEmptySelection = true
         table.allowsMultipleSelection = false
@@ -110,6 +129,8 @@ final class CommandBarView: NSView {
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
+        scroll.automaticallyAdjustsContentInsets = false
+        scroll.contentInsets = NSEdgeInsetsZero
         scroll.translatesAutoresizingMaskIntoConstraints = false
 
         messageLabel.font = .systemFont(ofSize: 13)
@@ -121,50 +142,56 @@ final class CommandBarView: NSView {
         messageLabel.isHidden = true
         messageLabel.translatesAutoresizingMaskIntoConstraints = false
 
-        footer.font = .systemFont(ofSize: 11)
-        footer.lineBreakMode = .byTruncatingTail
-        footer.stringValue = Self.hint
-        footer.identifier = NSUserInterfaceItemIdentifier("commandbar.footer")
-        footer.translatesAutoresizingMaskIntoConstraints = false
+        noticeLabel.font = .systemFont(ofSize: 11)
+        noticeLabel.lineBreakMode = .byTruncatingTail
+        noticeLabel.identifier = NSUserInterfaceItemIdentifier("commandbar.notice")
+        noticeLabel.isHidden = true
+        noticeLabel.translatesAutoresizingMaskIntoConstraints = false
 
         addSubview(card)
-        for view in [searchIcon, field, divider, scroll, messageLabel, footer] { card.addSubview(view) }
+        for view in [fieldIcon, field, divider, scroll, messageLabel, noticeLabel] { card.addSubview(view) }
 
         resultsHeight = scroll.heightAnchor.constraint(equalToConstant: 0)
         // The card's left edge, top and width are whatever `place(card:)` was last given.
         cardTop = card.topAnchor.constraint(equalTo: topAnchor, constant: 64)
         cardLeading = card.leftAnchor.constraint(equalTo: leftAnchor, constant: 24)
-        cardWidth = card.widthAnchor.constraint(equalToConstant: 640)
+        cardWidth = card.widthAnchor.constraint(equalToConstant: LauncherLayout.standardWidth)
+        bottomUnderList = card.bottomAnchor.constraint(equalTo: scroll.bottomAnchor, constant: Self.listBottom)
+        bottomUnderNotice = card.bottomAnchor.constraint(equalTo: noticeLabel.bottomAnchor, constant: 10)
+        bottomAtField = card.heightAnchor.constraint(equalToConstant: Self.fieldHeight)
         NSLayoutConstraint.activate([
             cardTop,
             cardLeading,
             cardWidth,
 
-            searchIcon.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 20),
-            searchIcon.centerYAnchor.constraint(equalTo: field.centerYAnchor),
-            searchIcon.widthAnchor.constraint(equalToConstant: 20),
+            fieldIcon.centerXAnchor.constraint(equalTo: card.leftAnchor, constant: Self.iconCenter),
+            fieldIcon.centerYAnchor.constraint(equalTo: card.topAnchor, constant: Self.fieldHeight / 2),
+            fieldIcon.widthAnchor.constraint(equalToConstant: 18),
+            fieldIcon.heightAnchor.constraint(equalToConstant: 18),
             field.centerYAnchor.constraint(equalTo: card.topAnchor, constant: Self.fieldHeight / 2),
-            field.leadingAnchor.constraint(equalTo: searchIcon.trailingAnchor, constant: 10),
-            field.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -20),
+            // A borderless field draws its text 2 pt inside its frame.
+            field.leftAnchor.constraint(equalTo: card.leftAnchor, constant: Self.textStart - 2),
+            field.rightAnchor.constraint(equalTo: card.rightAnchor, constant: -20),
 
-            divider.topAnchor.constraint(equalTo: card.topAnchor, constant: Self.fieldHeight),
-            divider.leadingAnchor.constraint(equalTo: card.leadingAnchor),
-            divider.trailingAnchor.constraint(equalTo: card.trailingAnchor),
-            divider.heightAnchor.constraint(equalToConstant: 1),
+            divider.topAnchor.constraint(equalTo: card.topAnchor, constant: Self.fieldHeight - 0.5),
+            divider.leftAnchor.constraint(equalTo: card.leftAnchor, constant: Self.dividerInset),
+            divider.rightAnchor.constraint(equalTo: card.rightAnchor, constant: -Self.dividerInset),
+            divider.heightAnchor.constraint(equalToConstant: 0.5),
 
-            scroll.topAnchor.constraint(equalTo: divider.bottomAnchor, constant: 4),
-            scroll.leadingAnchor.constraint(equalTo: card.leadingAnchor),
-            scroll.trailingAnchor.constraint(equalTo: card.trailingAnchor),
+            scroll.topAnchor.constraint(equalTo: card.topAnchor, constant: Self.fieldHeight + Self.listTop),
+            scroll.leftAnchor.constraint(equalTo: card.leftAnchor),
+            scroll.rightAnchor.constraint(equalTo: card.rightAnchor),
             resultsHeight,
 
             messageLabel.centerYAnchor.constraint(equalTo: scroll.centerYAnchor),
-            messageLabel.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 28),
-            messageLabel.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -28),
+            messageLabel.leftAnchor.constraint(equalTo: card.leftAnchor, constant: 28),
+            messageLabel.rightAnchor.constraint(equalTo: card.rightAnchor, constant: -28),
 
-            footer.topAnchor.constraint(equalTo: scroll.bottomAnchor, constant: 6),
-            footer.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 20),
-            footer.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -20),
-            footer.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -10),
+            noticeLabel.topAnchor.constraint(equalTo: scroll.bottomAnchor, constant: 4),
+            noticeLabel.leftAnchor.constraint(equalTo: card.leftAnchor, constant: Self.textStart - 2),
+            noticeLabel.rightAnchor.constraint(equalTo: card.rightAnchor, constant: -20),
+
+            bottomUnderList,
         ])
         applyInk()
     }
@@ -180,48 +207,56 @@ final class CommandBarView: NSView {
         applyInk()
     }
 
+    /// Shows `icon`, the completed site's, where the magnifier is; nil puts the magnifier back.
+    func setSiteIcon(_ icon: NSImage?) {
+        siteIcon = icon
+        fieldIcon.image = icon ?? magnifier
+        fieldIcon.contentTintColor = icon == nil ? ink.secondary : nil
+    }
+
     /// Works out the readable colors for the current appearance and gives them to the bar's own text.
     private func applyInk() {
         ink = SidebarChrome.make(appearance: effectiveAppearance)
-        searchIcon.contentTintColor = ink.tertiary
+        if siteIcon == nil { fieldIcon.contentTintColor = ink.secondary }
         messageLabel.textColor = ink.secondary
-        showFooter()
+        showNotice()
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineBreakMode = .byTruncatingTail
         field.placeholderAttributedString = NSAttributedString(string: prompt, attributes: [
-            .foregroundColor: ink.tertiary, .font: field.font ?? NSFont.systemFont(ofSize: 20), .paragraphStyle: paragraph,
+            .foregroundColor: ink.tertiary, .font: field.font ?? NSFont.systemFont(ofSize: 18, weight: .medium),
+            .paragraphStyle: paragraph,
         ])
         onInkChange?()
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
-    /// Sizes the list for its `lines`, its rows and group headings in order, or shows what to do when there
-    /// are no results.
-    func showResults(lines: [ListLine], query: String) {
+    /// Sizes the list for `rows` results, or says nothing matched what was typed. With nothing typed and
+    /// nothing to list the card is the field alone.
+    func showResults(rows: Int, query: String) {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        listLines = lines
-        if !lines.isEmpty {
+        rowCount = rows
+        if rows > 0 || trimmed.isEmpty {
             messageLabel.isHidden = true
         } else {
-            messageLabel.stringValue = trimmed.isEmpty
-                ? "Type an address or a search."
-                : "Nothing to show for “\(trimmed)”."
+            messageLabel.stringValue = "Nothing to show for “\(trimmed)”."
             messageLabel.isHidden = false
             messageLabel.setAccessibilityLabel(messageLabel.stringValue)
         }
         sizeResults()
-        table.isHidden = lines.isEmpty
-        scroll.isHidden = lines.isEmpty
+        table.isHidden = rows == 0
+        scroll.isHidden = rows == 0
         layoutSubtreeIfNeeded()
     }
 
-    /// The height of the empty or no-match message's area where there is room for it.
+    /// The height of the no-match message's area where there is room for it.
     static let messageHeight: CGFloat = 96
 
-    /// The card's height apart from its results: the field, the divider, the hint line and the gaps between.
+    /// The card's height apart from its list: the field, the gaps above and below the list, and the notice
+    /// while one shows.
     private var chromeHeight: CGFloat {
-        Self.fieldHeight + 1 + 4 + 6 + footer.intrinsicContentSize.height.rounded(.up) + 10
+        let notice = noticeLabel.isHidden ? Self.listBottom : 4 + noticeLabel.intrinsicContentSize.height.rounded(.up) + 10
+        return Self.fieldHeight + Self.listTop + notice
     }
 
     /// The tallest the list may be where the card was placed: `listHeightLimit` where the card has the room,
@@ -230,25 +265,26 @@ final class CommandBarView: NSView {
         min(Self.listHeightLimit, (roomForCard - chromeHeight).rounded(.down))
     }
 
-    /// The height of the lines through the last whole row that fits in `listRoom`, and never less than the
-    /// lines through the first row: the list never ends partway through a line at the hint line, or on a
-    /// heading whose rows are all below it. A longer list scrolls.
-    private var fittedListHeight: CGFloat {
-        var height: CGFloat = 0, fitted: CGFloat = 0
-        for line in listLines {
-            if fitted > 0, height + line.height > listRoom { break }
-            height += line.height
-            if line == .row { fitted = height }
-        }
-        return fitted
-    }
+    /// Whether the card shows nothing under its field.
+    private var isFieldAlone: Bool { rowCount == 0 && messageLabel.isHidden && noticeLabel.isHidden }
 
-    /// The list's height for what it holds and the room the card has.
+    /// The list's height for what it holds and the room the card has: the rows that fit whole, never fewer
+    /// than one. A longer list scrolls.
     private func sizeResults() {
-        let height = !listLines.isEmpty
-            ? fittedListHeight
-            : min(Self.messageHeight, max(Self.rowHeight, roomForCard - chromeHeight))
+        let height: CGFloat
+        if rowCount > 0 {
+            height = CGFloat(min(rowCount, max(1, Int(listRoom / Self.rowHeight)))) * Self.rowHeight
+        } else if !messageLabel.isHidden {
+            height = min(Self.messageHeight, max(Self.rowHeight, roomForCard - chromeHeight))
+        } else {
+            height = 0
+        }
         if resultsHeight.constant != height { resultsHeight.constant = height }
+        divider.isHidden = isFieldAlone
+        bottomUnderList.isActive = false
+        bottomUnderNotice.isActive = false
+        bottomAtField.isActive = false
+        (isFieldAlone ? bottomAtField : noticeLabel.isHidden ? bottomUnderList : bottomUnderNotice).isActive = true
     }
 
     /// Puts the card at `frame`, given in this view's bounds with the origin at the top left: its left edge,
@@ -263,21 +299,22 @@ final class CommandBarView: NSView {
         }
     }
 
-    /// Replaces the hint line with a short message (an entry that went away), or restores it.
+    /// Shows a short message under the list (an entry that went away), or takes it away.
     func setNotice(_ text: String?) {
         noticeText = text
-        showFooter()
-        footer.setAccessibilityLabel(text ?? Self.hint)
+        showNotice()
+        sizeResults()
     }
 
-    /// The key hints in the quiet readable color, or a notice drawn like the sidebar's: an orange warning
-    /// sign and the words in the label color, so the warning reads at full contrast.
-    private func showFooter() {
-        let font = footer.font ?? .systemFont(ofSize: 11)
+    /// A notice drawn like the sidebar's: an orange warning sign and the words in the label color, so the
+    /// warning reads at full contrast.
+    private func showNotice() {
         guard let text = noticeText else {
-            footer.attributedStringValue = NSAttributedString(string: Self.hint, attributes: [.font: font, .foregroundColor: ink.tertiary])
+            noticeLabel.isHidden = true
+            noticeLabel.stringValue = ""
             return
         }
+        let font = noticeLabel.font ?? .systemFont(ofSize: 11)
         let notice = NSMutableAttributedString()
         if let sign = Theme.symbol("exclamationmark.triangle.fill", "Notice", pointSize: 10, weight: .semibold)?
             .withSymbolConfiguration(.init(paletteColors: [.white, .systemOrange])) {
@@ -287,7 +324,9 @@ final class CommandBarView: NSView {
             notice.append(NSAttributedString(string: " ", attributes: [.font: font]))
         }
         notice.append(NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: NSColor.labelColor]))
-        footer.attributedStringValue = notice
+        noticeLabel.attributedStringValue = notice
+        noticeLabel.setAccessibilityLabel(text)
+        noticeLabel.isHidden = false
     }
 
     /// How strongly the page under the card is shaded: enough to set the card apart, not a modal dim.
@@ -364,85 +403,128 @@ final class CommandBarCard: NSView {
     override func viewDidChangeEffectiveAppearance() { needsDisplay = true }
 }
 
-/// One result on one line: an icon, the title, what it is and where it lives, and at the right the selected
-/// row's action with ↩, or a command's shortcut.
+
+/// One result on one line, as Arc's ⌘T bar draws it: an icon in a 24 pt box, the title, a site's domain after
+/// it, and at the right what Return does beside an arrow in a 24 pt box. An open tab always says Switch to Tab;
+/// other rows say what Return does only while chosen, and a command shows its shortcut until then.
 @MainActor
 final class CommandBarCell: NSTableCellView {
     static let reuseID = NSUserInterfaceItemIdentifier("CommandBarCell")
     static let iconSize: CGFloat = 16
+    static let boxSize: CGFloat = 24
+    /// The arrow box's right edge from the card's right.
+    static let arrowEnd: CGFloat = 22.5
 
+    private let iconBox = NSView()
     private let icon = NSImageView()
     let titleLabel = NSTextField(labelWithString: "")
-    let detailLabel = NSTextField(labelWithString: "")
-    let trailingLabel = NSTextField(labelWithString: "")
+    /// " - domain" after a site's title.
+    let suffixLabel = NSTextField(labelWithString: "")
+    /// What Return does, such as Switch to Tab, or a command's shortcut while it is not chosen.
+    let cueLabel = NSTextField(labelWithString: "")
+    let arrowBox = NSView()
+    private let arrow = NSImageView()
+    private var ink = SidebarChrome.make(appearance: NSAppearance(named: .aqua)!)
+    private var accent = NSColor.controlAccentColor
+    private var hasIconBox = false
+    private var tint: NSColor?
+    private var showsCueUnchosen = false
     private var cue = ""
     private var shortcut = ""
-    private var ink = SidebarChrome.make(appearance: NSAppearance(named: .aqua)!)
+    private var cueBesideArrow: NSLayoutConstraint!
+    private var cueAtEnd: NSLayoutConstraint!
     private(set) var isSelectedRow = false
 
     init() {
         super.init(frame: .zero)
         identifier = Self.reuseID
+        for box in [iconBox, arrowBox] {
+            box.wantsLayer = true
+            box.layer?.cornerRadius = 6
+            box.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(box)
+        }
         icon.translatesAutoresizingMaskIntoConstraints = false
-        titleLabel.font = .systemFont(ofSize: 13)
-        titleLabel.lineBreakMode = .byTruncatingTail
-        detailLabel.font = .systemFont(ofSize: 12)
-        detailLabel.lineBreakMode = .byTruncatingTail
-        trailingLabel.font = .systemFont(ofSize: 12)
-        trailingLabel.alignment = .right
-        for label in [titleLabel, detailLabel, trailingLabel] {
+        iconBox.addSubview(icon)
+        arrow.image = Theme.symbol("arrow.right", "Go", pointSize: 13, weight: .semibold)
+        arrow.translatesAutoresizingMaskIntoConstraints = false
+        arrowBox.addSubview(arrow)
+        titleLabel.font = .systemFont(ofSize: 13, weight: .semibold)
+        suffixLabel.font = .systemFont(ofSize: 13, weight: .medium)
+        cueLabel.font = .systemFont(ofSize: 13, weight: .medium)
+        cueLabel.alignment = .right
+        for label in [titleLabel, suffixLabel, cueLabel] {
+            label.lineBreakMode = .byTruncatingTail
             label.translatesAutoresizingMaskIntoConstraints = false
             addSubview(label)
         }
-        // Where the line is too short, the location gives way first, then the title; the action never does.
+        // Where the line is too short, the domain gives way first, then the title; what Return does never does.
         titleLabel.setContentCompressionResistancePriority(.init(260), for: .horizontal)
-        detailLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        trailingLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
+        suffixLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        cueLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
         titleLabel.setContentHuggingPriority(.init(252), for: .horizontal)
-        trailingLabel.setContentHuggingPriority(.required, for: .horizontal)
-        addSubview(icon)
+        cueLabel.setContentHuggingPriority(.required, for: .horizontal)
         NSLayoutConstraint.activate([
-            icon.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 20),
-            icon.centerYAnchor.constraint(equalTo: centerYAnchor),
+            iconBox.centerXAnchor.constraint(equalTo: leftAnchor, constant: CommandBarView.iconCenter),
+            iconBox.centerYAnchor.constraint(equalTo: centerYAnchor),
+            iconBox.widthAnchor.constraint(equalToConstant: Self.boxSize),
+            iconBox.heightAnchor.constraint(equalToConstant: Self.boxSize),
+            icon.centerXAnchor.constraint(equalTo: iconBox.centerXAnchor),
+            icon.centerYAnchor.constraint(equalTo: iconBox.centerYAnchor),
             icon.widthAnchor.constraint(equalToConstant: Self.iconSize),
             icon.heightAnchor.constraint(equalToConstant: Self.iconSize),
-            titleLabel.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 10),
+            // A label draws its text 2 pt inside its frame.
+            titleLabel.leftAnchor.constraint(equalTo: leftAnchor, constant: CommandBarView.textStart - 2),
             titleLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
-            detailLabel.leadingAnchor.constraint(equalTo: titleLabel.trailingAnchor, constant: 8),
-            detailLabel.firstBaselineAnchor.constraint(equalTo: titleLabel.firstBaselineAnchor),
-            detailLabel.trailingAnchor.constraint(lessThanOrEqualTo: trailingLabel.leadingAnchor, constant: -12),
-            titleLabel.trailingAnchor.constraint(lessThanOrEqualTo: trailingLabel.leadingAnchor, constant: -12),
-            trailingLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -20),
-            trailingLabel.firstBaselineAnchor.constraint(equalTo: titleLabel.firstBaselineAnchor),
+            suffixLabel.leftAnchor.constraint(equalTo: titleLabel.rightAnchor, constant: -4),
+            suffixLabel.firstBaselineAnchor.constraint(equalTo: titleLabel.firstBaselineAnchor),
+            suffixLabel.rightAnchor.constraint(lessThanOrEqualTo: cueLabel.leftAnchor, constant: -12),
+            titleLabel.rightAnchor.constraint(lessThanOrEqualTo: cueLabel.leftAnchor, constant: -12),
+            arrowBox.rightAnchor.constraint(equalTo: rightAnchor, constant: -Self.arrowEnd),
+            arrowBox.centerYAnchor.constraint(equalTo: centerYAnchor),
+            arrowBox.widthAnchor.constraint(equalToConstant: Self.boxSize),
+            arrowBox.heightAnchor.constraint(equalToConstant: Self.boxSize),
+            arrow.centerXAnchor.constraint(equalTo: arrowBox.centerXAnchor),
+            arrow.centerYAnchor.constraint(equalTo: arrowBox.centerYAnchor),
+            cueLabel.firstBaselineAnchor.constraint(equalTo: titleLabel.firstBaselineAnchor),
         ])
+        // A label draws its text 2 pt inside its frame, so the words end 9.5 pt before the arrow box.
+        cueBesideArrow = cueLabel.rightAnchor.constraint(equalTo: arrowBox.leftAnchor, constant: -7.5)
+        cueAtEnd = cueLabel.rightAnchor.constraint(equalTo: rightAnchor, constant: -Self.arrowEnd + 2)
+        cueBesideArrow.isActive = true
         textField = titleLabel
         imageView = icon
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
-    /// Shows an entry under `title` (its short name, or its row title), with its detail in the card's readable
-    /// colors. `cue` is what Return does on it, shown with ↩ while the row is selected; other rows show the
-    /// entry's shortcut, if it has one. The full title stays in the tooltip.
-    func configure(_ entry: CommandBarEntry, title: String, cue: String, icon image: NSImage, tint: NSColor?, ink: SidebarChrome,
-                   selected: Bool) {
+    /// Shows an entry under `title` (its short name, or its row title). `domain` follows a site's title.
+    /// `cue` is what Return does on it: an open tab (`isOpenTab`) always shows it, other rows only while chosen;
+    /// until then a command shows its shortcut.
+    /// A symbol `icon` sits on a quiet box, as Arc's commands do; a site's own icon stands alone. The full title
+    /// stays in the tooltip.
+    func configure(_ entry: CommandBarEntry, title: String, domain: String?, cue: String, isOpenTab: Bool,
+                   icon image: NSImage, tint: NSColor?, ink: SidebarChrome, accent: NSColor, selected: Bool) {
         icon.image = image
-        icon.contentTintColor = tint
+        self.tint = tint
+        hasIconBox = tint != nil
         self.ink = ink
-        self.cue = cue
-        shortcut = entry.kind == .command ? entry.address ?? "" : ""
-        detailLabel.textColor = ink.tertiary
+        self.accent = accent
+        showsCueUnchosen = isOpenTab
         titleLabel.stringValue = title
         toolTip = title == entry.rowTitle ? nil : entry.rowTitle
-        detailLabel.stringValue = entry.detail
-        detailLabel.isHidden = entry.detail.isEmpty
+        suffixLabel.stringValue = domain.map { " - \($0)" } ?? ""
+        suffixLabel.isHidden = domain == nil
+        self.cue = cue
+        shortcut = entry.kind == .command ? entry.address ?? "" : ""
         setAccessibilityLabel([title, entry.detail, entry.address]
             .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", "))
         isSelectedRow = selected
         showSelection()
     }
 
-    /// The selected row's title is medium and its right side says what Return does.
+    /// The chosen row sits on the space's accent, deepened as needed: its words turn white, and its arrow box turns
+    /// white with the arrow in the fill color.
     func setSelected(_ selected: Bool) {
         guard selected != isSelectedRow else { return }
         isSelectedRow = selected
@@ -450,48 +532,64 @@ final class CommandBarCell: NSTableCellView {
     }
 
     private func showSelection() {
-        titleLabel.font = .systemFont(ofSize: 13, weight: isSelectedRow ? .medium : .regular)
-        trailingLabel.stringValue = isSelectedRow ? "\(cue) ↩" : shortcut
-        trailingLabel.textColor = isSelectedRow ? ink.secondary : ink.tertiary
-        trailingLabel.isHidden = trailingLabel.stringValue.isEmpty
+        // AppKit can report an appearance change while the cell is still being made.
+        guard cueBesideArrow != nil else { return }
+        let chosen = isSelectedRow
+        titleLabel.textColor = chosen ? .white : .labelColor
+        suffixLabel.textColor = chosen ? .white : ink.secondary
+        let showsCue = chosen || showsCueUnchosen
+        cueLabel.stringValue = showsCue ? cue : shortcut
+        cueLabel.textColor = chosen ? .white : showsCue ? ink.secondary : ink.tertiary
+        cueLabel.isHidden = cueLabel.stringValue.isEmpty
+        arrowBox.isHidden = !showsCue || cueLabel.isHidden
+        cueBesideArrow.isActive = false
+        cueAtEnd.isActive = false
+        (arrowBox.isHidden ? cueAtEnd : cueBesideArrow).isActive = true
+        arrow.contentTintColor = chosen ? accent : ink.secondary
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            arrowBox.layer?.backgroundColor = (chosen ? NSColor.white : NSColor.labelColor.withAlphaComponent(0.1)).cgColor
+            iconBox.layer?.backgroundColor = !hasIconBox ? nil
+                : (chosen ? NSColor.white.withAlphaComponent(0.2) : NSColor.labelColor.withAlphaComponent(0.1)).cgColor
+        }
+        icon.contentTintColor = hasIconBox && chosen ? .white : tint
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        showSelection()
     }
 }
 
-/// A group's heading: not selectable, and skipped by the arrow keys.
+/// A result's line: the chosen one is filled with the space's accent (deepened only as far as its white words
+/// need 4.5:1, `SidebarChrome.readableUnderWhite`) at radius 6, 46 pt tall and 9.5 pt in
+/// from the card's sides.
 @MainActor
-final class CommandBarHeadingCell: NSTableCellView {
-    static let reuseID = NSUserInterfaceItemIdentifier("CommandBarHeadingCell")
+final class CommandBarRowView: NSTableRowView {
+    var accent = NSColor.controlAccentColor { didSet { needsDisplay = true } }
 
-    private let label = NSTextField(labelWithString: "")
+    private var cell: CommandBarCell? { subviews.compactMap { $0 as? CommandBarCell }.first }
 
-    init() {
-        super.init(frame: .zero)
-        identifier = Self.reuseID
-        label.font = .systemFont(ofSize: 11, weight: .semibold)
-        label.lineBreakMode = .byTruncatingTail
-        label.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(label)
-        NSLayoutConstraint.activate([
-            label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 20),
-            label.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -20),
-            // Nearer the rows it names than the group above.
-            label.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -4),
-        ])
-        textField = label
-        setAccessibilityRole(.staticText)
+    /// AppKit can mark a new row selected before it adds the row's cell, so a cell also learns the row's
+    /// state when it arrives.
+    override func didAddSubview(_ subview: NSView) {
+        super.didAddSubview(subview)
+        (subview as? CommandBarCell)?.setSelected(isSelected)
     }
 
-    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
-
-    func configure(_ title: String, ink: SidebarChrome) {
-        label.stringValue = title
-        label.textColor = ink.tertiary
-        setAccessibilityLabel(title)
+    override func drawSelection(in dirtyRect: NSRect) {
+        let inset = (bounds.height - CommandBarView.plateHeight) / 2
+        let plate = bounds.insetBy(dx: CommandBarView.plateInset, dy: inset)
+        accent.setFill()
+        NSBezierPath(roundedRect: plate, xRadius: 6, yRadius: 6).fill()
     }
+
+    override var interiorBackgroundStyle: NSView.BackgroundStyle { .normal }
+    override var isEmphasized: Bool { get { true } set {} }
+    override var isSelected: Bool { didSet { cell?.setSelected(isSelected) } }
 }
 
-/// The launcher's list. The field keeps the keyboard while the launcher is open, so a click that chooses
-/// nothing (on a group heading) must not move it here: typing, the arrow keys and Return would stop working.
+/// The launcher's list. The field keeps the keyboard while the launcher is open, so a click on the list must
+/// not move it here: typing, the arrow keys and Return would stop working.
 final class CommandBarTable: NSTableView {
     override var acceptsFirstResponder: Bool { false }
 }

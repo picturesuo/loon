@@ -20,9 +20,12 @@ final class BackgroundCheck: NSObject, NSApplicationDelegate {
     let options: LaunchOptions
     private(set) var exitCode: Int32 = 1
     private var browser: BrowserApplication?
+    /// The run's own app icon: the options' choice, date and region, never the person's preference.
+    private let appIcon: AppIconController
 
     init(options: LaunchOptions) {
         self.options = options
+        appIcon = AppIconController(hiddenRun: options)
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -79,9 +82,13 @@ final class BackgroundCheck: NSObject, NSApplicationDelegate {
         do {
             let browser = try BrowserApplication(dataDirectory: options.dataDirectory,
                                                  earlierLibraries: options.earlierLibraries,
+                                                 identifierMove: options.identifierMove,
                                                  downloadsDirectory: options.downloadsDirectory,
-                                                 addressInput: AddressInput(searchTemplate: options.searchTemplate),
-                                                 promptPolicy: .denyAll, hidden: true, persistsExtensionStorage: false)
+                                                 searchTemplateOverride: options.searchTemplate,
+                                                 promptPolicy: .denyAll, hidden: true,
+                                                 // A check that keeps its profile keeps what its extensions saved,
+                                                 // so a later check of the same library can read it.
+                                                 persistsExtensionStorage: !options.discardProfileAfterCheck)
             self.browser = browser
             let profile = browser.state.selectedProfile.id
             if let port = options.checkProxyPort, let proxy = Self.proxy(port: port) {
@@ -95,6 +102,11 @@ final class BackgroundCheck: NSObject, NSApplicationDelegate {
             _ = browser.requireContext(for: profile)
             await browser.extensionRestores[profile]?.value
 
+            // Settled before the window opens, so its empty page shows the run's icon from the start. A wait after
+            // the window would let an empty window's launcher, which opens on the next turn of the main loop, open
+            // before the screenshot and cover the page.
+            appIcon.start()
+            await appIcon.settle()
             let window = browser.openWindow(urls: options.startURLs, stagedRestore: true)
             var shown: [BrowserTab] = []
             if options.startURLs.isEmpty {
@@ -176,7 +188,7 @@ final class BackgroundCheck: NSObject, NSApplicationDelegate {
             receipt["windowVisible"] = window.window?.isVisible ?? false
             receipt["appActive"] = NSApp.isActive
             receipt["dockIconShown"] = NSApp.activationPolicy() == .regular
-            receipt["appIcon"] = Self.describeAppIcon()
+            receipt["appIcon"] = Self.describeAppIcon(appIcon)
             receipt["profileIdentifier"] = profile.description
             receipt["sameDataStoreForAllTabs"] = shown.allSatisfy {
                 $0.webView?.configuration.websiteDataStore === browser.requireContext(for: profile).profile.dataStore
@@ -329,11 +341,15 @@ final class BackgroundCheck: NSObject, NSApplicationDelegate {
         return entry
     }
 
-    /// The icon file the bundle names and whether the running app finds it in its bundle.
-    static func describeAppIcon() -> [String: Any] {
+    /// The icon file the bundle names and whether the running app finds it in its bundle; then the app
+    /// icon choice, the icon it resolves to, whether the region counts as the Southern Hemisphere, and
+    /// whether that icon's bundled artwork was found and shown in place of the bundle's icon.
+    static func describeAppIcon(_ appIcon: AppIconController) -> [String: Any] {
         let file = Bundle.main.object(forInfoDictionaryKey: "CFBundleIconFile") as? String
         let resource = file.flatMap { Bundle.main.url(forResource: $0, withExtension: "icns") }
-        return ["file": file ?? NSNull(), "resource": resource?.lastPathComponent ?? NSNull()]
+        return ["file": file ?? NSNull(), "resource": resource?.lastPathComponent ?? NSNull(),
+                "choice": appIcon.choice.stored, "icon": appIcon.icon.id, "southern": appIcon.isSouthern,
+                "applied": appIcon.shownIcon == appIcon.icon]
     }
 
     static func hex(_ color: RGBAColor) -> String {

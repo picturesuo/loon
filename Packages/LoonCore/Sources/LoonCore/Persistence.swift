@@ -82,12 +82,11 @@ enum Schema {
                 updated_at REAL NOT NULL
             ) STRICT;
             """)
-            try Persistence.write(from: nil, to: .initial(), in: db)
+            try Persistence.write(from: nil, to: .initial(), in: db, schema: StoredSchema(reading: db))
             // A new library starts with the accepted look saved with its first space, so a space made before a tint
             // is chosen never becomes the look. Only a new library runs this migration; an earlier one keeps
             // drawing each space's own tint until one is chosen.
-            try db.run("INSERT INTO meta (key, value) VALUES (?, ?)",
-                       [.text(Persistence.sidebarGlassKey), .text(SidebarGlass.neutral.rawValue)])
+            try Persistence.setMeta(Persistence.sidebarGlassKey, to: SidebarGlass.neutral.rawValue, in: db)
             try Persistence.writeSidebarTint(SpaceSettings.defaultSidebarTint, in: db)
         },
         // Easels: a node kind the first table's check refuses, and their items. SQLite cannot change a check, so
@@ -173,6 +172,24 @@ enum Schema {
     ]
 }
 
+/// The tables and columns a library opened as stored at an earlier schema may lack: one read-only at the schema just
+/// before site memory or later (`Persistence.migrate`) keeps lacking them until a writable open upgrades it, so they
+/// are read once when it opens.
+struct StoredSchema: Sendable {
+    /// `profiles.engine`, from `Schema.engineVersion`.
+    let profileEngines: Bool
+    /// `site_visits`, from `Schema.siteVisitsVersion`.
+    let siteVisits: Bool
+    /// `history_visits`, from `Schema.historyVersion`.
+    let history: Bool
+
+    init(reading db: Database) throws(CoreError) {
+        profileEngines = try db.hasColumn("engine", in: "profiles")
+        siteVisits = try db.hasTable("site_visits")
+        history = try db.hasTable("history_visits")
+    }
+}
+
 enum Persistence {
     // MARK: Opening
 
@@ -180,9 +197,9 @@ enum Persistence {
     /// foreign or newer databases before writing anything. An existing library that needs a step is first copied to
     /// its `Backups` folder (`LibraryBackup`), and is not upgraded when that copy fails. Every step and `open` run in
     /// one transaction, so a library that a step or `open` refuses is left at its earlier schema with its rows as they
-    /// were. A library at the schema just before site memory, history or engines that cannot be written is read at
-    /// its own version instead, unchanged, so a file the builds before could open still opens; the next writable open
-    /// upgrades it.
+    /// were, and the copy made for it is removed. A library at the schema just before site memory, history or engines
+    /// that cannot be written is read at its own version instead, unchanged, so a file the builds before could open
+    /// still opens; the next writable open upgrades it.
     static func migrate(_ db: Database, migrations: [Migration],
                         open: (Database) throws(CoreError) -> Void = { _ throws(CoreError) in }) throws(CoreError) {
         let supported = migrations.last?.version ?? 0
@@ -206,13 +223,26 @@ enum Persistence {
         let readableAsStored = version >= Schema.siteVisitsVersion - 1
         if readableAsStored, db.isReadOnly { return try checkAsStored() }
         // Before any step: a library this open creates holds nothing to copy, and no step can change a read-only file.
+        var copy: URL?
         if version > 0, !db.isReadOnly {
             do {
-                try LibraryBackup.copyBeforeUpgrade(db, from: version)
+                copy = try LibraryBackup.copyBeforeUpgrade(db, from: version)
             } catch .backupFailed where readableAsStored && !LibraryBackup.canWriteFolder(of: db) {
                 // Its own folder takes no copy, as on a locked folder or a read-only volume, so it opens as a
                 // read-only file does: as stored and never upgraded without a copy.
                 return try checkAsStored()
+            }
+        }
+        // Runs on every way out, returned or thrown, so that only an upgrade that committed keeps its copy and prunes
+        // the earlier ones (`LibraryBackup.discardBeforeUpgrade` says why).
+        var committed = false
+        defer {
+            if let copy {
+                if committed {
+                    LibraryBackup.keepBeforeUpgrade(of: URL(filePath: db.path))
+                } else {
+                    LibraryBackup.discardBeforeUpgrade(copy)
+                }
             }
         }
         // Foreign keys stay off while the steps run, so a step may rebuild a table others refer to (SQLite's own
@@ -237,6 +267,7 @@ enum Persistence {
             try? db.execute("PRAGMA foreign_keys = ON;")
             throw error
         }
+        committed = true
         try db.execute("PRAGMA foreign_keys = ON;")
     }
 
@@ -263,9 +294,9 @@ enum Persistence {
 
     // MARK: Reading
 
-    static func load(_ db: Database) throws(CoreError) -> BrowserState {
+    static func load(_ db: Database, schema: StoredSchema) throws(CoreError) -> BrowserState {
         // A library read as stored at an earlier schema has no engine column: all its profiles are WebKit's.
-        let engine = try db.hasColumn("engine", in: "profiles") ? "engine" : "'webkit'"
+        let engine = schema.profileEngines ? "engine" : "'webkit'"
         let profiles = try db.query("SELECT id, name, position, last_space_id, \(engine) FROM profiles") { s throws(CoreError) in
             Profile(id: ProfileID(try uuid(s.text(0))), name: s.text(1), position: s.int(2),
                     lastSelectedSpaceID: SpaceID(try uuid(s.text(3))), engine: try enumValue(s.text(4)))
@@ -319,8 +350,7 @@ enum Persistence {
                 text: s.text(8), sourceURL: try s.optionalText(9).map(url),
                 createdAt: Date(timeIntervalSinceReferenceDate: s.double(10)))
         }
-        guard let selected = try db.query("SELECT value FROM meta WHERE key = 'selected_space_id'", row: { s throws(CoreError) in s.text(0) }).first
-        else { throw .invalidState("selected space missing") }
+        guard let selected = try metaValue(selectedSpaceKey, in: db) else { throw .invalidState("selected space missing") }
 
         var state = BrowserState(
             profiles: try keyed(profiles), spaces: try keyed(spaces), nodes: try keyed(nodes),
@@ -341,115 +371,153 @@ enum Persistence {
     /// `old`, `new` must be the result of applying commands to it, so
     /// `new.touched` names every node and archive entry that can differ: only
     /// those are compared, not every node of the library.
-    static func write(from old: BrowserState?, to new: BrowserState, in db: Database,
+    static func write(from old: BrowserState?, to new: BrowserState, in db: Database, schema: StoredSchema,
                       afterEachWrite: (() -> CoreError?)? = nil) throws(CoreError) {
-        func run(_ sql: String, _ values: [SQLValue]) throws(CoreError) {
-            try db.run(sql, values)
+        func written() throws(CoreError) {
             if let error = afterEachWrite?() { throw error }
         }
+        /// Runs `sql` once for each row, preparing it once.
+        func run<Row>(_ sql: String, for rows: [Row], _ values: (Row) -> [SQLValue]) throws(CoreError) {
+            guard !rows.isEmpty else { return }
+            let statement = try db.prepare(sql)
+            for row in rows {
+                try statement.run(values(row))
+                try written()
+            }
+        }
+        func ids<ID: CustomStringConvertible>(_ id: ID) -> [SQLValue] { [.text(id.description)] }
 
         let profiles = diff(old?.profiles ?? [:], new.profiles)
         let spaces = diff(old?.spaces ?? [:], new.spaces)
         let nodes = old.map { diff($0.nodes, new.nodes, keys: new.touched.nodes) } ?? diff([:], new.nodes)
         let archive = old.map { diff($0.archive, new.archive, keys: new.touched.archive) } ?? diff([:], new.archive)
         let items = old.map { diff($0.easelItems, new.easelItems, keys: new.touched.easelItems) } ?? diff([:], new.easelItems)
-
-        for id in items.deleted { try run("DELETE FROM easel_items WHERE id = ?", [.text(id.description)]) }
-        // A deleted profile's sites go in the same transaction; the foreign key refuses a commit that keeps them.
-        // A library still before site memory (opened read-only, then made writable) has no sites to delete.
-        if !profiles.deleted.isEmpty, try db.hasTable("site_visits") {
-            for id in profiles.deleted { try run("DELETE FROM site_visits WHERE profile_id = ?", [.text(id.description)]) }
-        }
-        // Its history likewise; a library still before history has none.
-        if !profiles.deleted.isEmpty, try db.hasTable("history_visits") {
-            for id in profiles.deleted { try run("DELETE FROM history_visits WHERE profile_id = ?", [.text(id.description)]) }
-        }
-        for id in nodes.deleted { try run("DELETE FROM nodes WHERE id = ?", [.text(id.description)]) }
-        for id in archive.deleted { try run("DELETE FROM archive WHERE id = ?", [.text(id.description)]) }
-        for id in spaces.deleted { try run("DELETE FROM spaces WHERE id = ?", [.text(id.description)]) }
-        for id in profiles.deleted { try run("DELETE FROM profiles WHERE id = ?", [.text(id.description)]) }
-
         // A library still before the engine column (opened read-only, then made writable) cannot say a profile is
         // Chromium's; making one there is refused rather than saved as WebKit's.
-        let hasEngine = profiles.changed.isEmpty ? true : try db.hasColumn("engine", in: "profiles")
-        for p in profiles.changed {
-            if hasEngine {
-                try run("""
-                    INSERT OR REPLACE INTO profiles (id, name, position, last_space_id, engine) VALUES (?, ?, ?, ?, ?)
-                    """, [.text(p.id.description), .text(p.name), .int(Int64(p.position)), .text(p.lastSelectedSpaceID.description),
-                          .text(p.engine.rawValue)])
-            } else {
-                guard p.engine == .webkit else { throw .invalidState("this library predates profile engines") }
-                try run("""
-                    INSERT OR REPLACE INTO profiles (id, name, position, last_space_id) VALUES (?, ?, ?, ?)
-                    """, [.text(p.id.description), .text(p.name), .int(Int64(p.position)), .text(p.lastSelectedSpaceID.description)])
-            }
+        if !schema.profileEngines, profiles.changed.contains(where: { $0.engine != .webkit }) {
+            throw .invalidState("this library predates profile engines")
         }
-        for s in spaces.changed {
-            try run("""
-                INSERT OR REPLACE INTO spaces (id, profile_id, name, icon, position, accent, tint, sidebar_width,
-                                               compact_mode, archive_after, selected_node_id)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """, [
-                    .text(s.id.description), .text(s.profileID.description), .text(s.name), .text(s.icon),
-                    .int(Int64(s.position)), .text(colorText(s.settings.accent)), .text(colorText(s.settings.tint)),
-                    .double(s.settings.sidebarWidth), .bool(s.settings.compactMode),
-                    s.settings.archiveTemporaryTabsAfter.map(SQLValue.double) ?? .null,
-                    .text(s.selectedNodeID?.description),
-                ])
+
+        try run("DELETE FROM easel_items WHERE id = ?", for: items.deleted, ids)
+        // A deleted profile's sites and history go in the same transaction; the foreign key refuses a commit that
+        // keeps them. A library still before site memory or history (opened read-only, then made writable) has none.
+        if schema.siteVisits { try run("DELETE FROM site_visits WHERE profile_id = ?", for: profiles.deleted, ids) }
+        if schema.history { try run("DELETE FROM history_visits WHERE profile_id = ?", for: profiles.deleted, ids) }
+        try run("DELETE FROM nodes WHERE id = ?", for: nodes.deleted, ids)
+        try run("DELETE FROM archive WHERE id = ?", for: archive.deleted, ids)
+        try run("DELETE FROM spaces WHERE id = ?", for: spaces.deleted, ids)
+        try run("DELETE FROM profiles WHERE id = ?", for: profiles.deleted, ids)
+
+        try run(schema.profileEngines ? Rows.profiles : Rows.profilesBeforeEngines, for: profiles.changed) { p in
+            let values: [SQLValue] = [.text(p.id.description), .text(p.name), .int(Int64(p.position)),
+                                      .text(p.lastSelectedSpaceID.description)]
+            return schema.profileEngines ? values + [.text(p.engine.rawValue)] : values
         }
-        for n in nodes.changed {
+        try run(Rows.spaces, for: spaces.changed) { s in
+            [.text(s.id.description), .text(s.profileID.description), .text(s.name), .text(s.icon),
+             .int(Int64(s.position)), .text(colorText(s.settings.accent)), .text(colorText(s.settings.tint)),
+             .double(s.settings.sidebarWidth), .bool(s.settings.compactMode),
+             s.settings.archiveTemporaryTabsAfter.map(SQLValue.double) ?? .null, .text(s.selectedNodeID?.description)]
+        }
+        try run(Rows.nodes, for: nodes.changed) { n in
             let (section, owner): (String, String) = switch n.container {
             case .kept(let id): ("kept", id.description)
             case .temporary(let id): ("temporary", id.description)
             case .favorites(let id): ("favorites", id.description)
             }
-            try run("""
-                INSERT OR REPLACE INTO nodes (id, kind, section, owner_id, parent_id, position, title, custom_title, url,
-                                              home_url, is_expanded, display_mode, created_at, last_active_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """, [
-                    .text(n.id.description), .text(n.kind.rawValue), .text(section), .text(owner),
+            return [.text(n.id.description), .text(n.kind.rawValue), .text(section), .text(owner),
                     .text(n.parentID?.description), .int(Int64(n.position)), .text(n.title), .text(n.customTitle),
                     .text(n.url?.absoluteString), .text(n.homeURL?.absoluteString), .bool(n.isExpanded),
                     .text(n.displayMode?.rawValue), .double(n.createdAt.timeIntervalSinceReferenceDate),
-                    .double(n.lastActiveAt.timeIntervalSinceReferenceDate),
-                ])
+                    .double(n.lastActiveAt.timeIntervalSinceReferenceDate)]
         }
-        for a in archive.changed {
-            try run("""
-                INSERT OR REPLACE INTO archive (id, profile_id, space_id, url, title, archived_at, reason)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
-                """, [
-                    .text(a.id.description), .text(a.profileID.description), .text(a.spaceID?.description),
-                    .text(a.url?.absoluteString), .text(a.title), .double(a.archivedAt.timeIntervalSinceReferenceDate),
-                    .text(a.reason.rawValue),
-                ])
+        try run(Rows.archive, for: archive.changed) { a in
+            [.text(a.id.description), .text(a.profileID.description), .text(a.spaceID?.description),
+             .text(a.url?.absoluteString), .text(a.title), .double(a.archivedAt.timeIntervalSinceReferenceDate),
+             .text(a.reason.rawValue)]
         }
-        for i in items.changed {
-            try run("""
-                INSERT OR REPLACE INTO easel_items (id, easel_id, kind, position, x, y, width, height, text, source_url, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """, [
-                    .text(i.id.description), .text(i.easelID.description), .text(i.kind.rawValue), .int(Int64(i.position)),
-                    .double(i.frame.x), .double(i.frame.y), .double(i.frame.width), .double(i.frame.height), .text(i.text),
-                    .text(i.sourceURL?.absoluteString), .double(i.createdAt.timeIntervalSinceReferenceDate),
-                ])
+        try run(Rows.easelItems, for: items.changed) { i in
+            [.text(i.id.description), .text(i.easelID.description), .text(i.kind.rawValue), .int(Int64(i.position)),
+             .double(i.frame.x), .double(i.frame.y), .double(i.frame.width), .double(i.frame.height), .text(i.text),
+             .text(i.sourceURL?.absoluteString), .double(i.createdAt.timeIntervalSinceReferenceDate)]
         }
+
         if old?.selectedSpaceID != new.selectedSpaceID {
-            try run("INSERT OR REPLACE INTO meta (key, value) VALUES ('selected_space_id', ?)", [.text(new.selectedSpaceID.description)])
+            try setMeta(selectedSpaceKey, to: new.selectedSpaceID.description, in: db)
+            try written()
         }
         for space in (old?.splitViews ?? [:]).keys where new.splitViews[space] == nil {
-            try run("DELETE FROM meta WHERE key = ?", [.text(splitViewKey(space))])
+            try deleteMeta(splitViewKey(space), in: db)
+            try written()
         }
         for (space, split) in new.splitViews where old?.splitViews[space] != split {
-            try run("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", [.text(splitViewKey(space)), .text(splitViewText(split))])
+            try setMeta(splitViewKey(space), to: splitViewText(split), in: db)
+            try written()
         }
         if !nodes.deleted.isEmpty || !archive.deleted.isEmpty {
-            try run("""
+            try db.run("""
                 DELETE FROM tab_sessions WHERE node_id NOT IN (SELECT id FROM nodes) AND node_id NOT IN (SELECT id FROM archive)
-                """, [])
+                """)
+            try written()
         }
+    }
+
+    /// The statements that save one row of each table by its id, its values in column order with `id` first.
+    ///
+    /// A row that exists is updated in place, every column but `id`. `INSERT OR REPLACE` would delete it and
+    /// insert it again, and that delete makes SQLite check every table whose foreign key names it. Most of those
+    /// keys have no index (`spaces.profile_id`, `archive.profile_id`, `archive.space_id`, `nodes.parent_id`), so each
+    /// saved profile, space or node read a whole table, the archive included, however large the library. An update
+    /// that leaves `id` as it is checks only the keys it writes, each by its parent's primary key.
+    enum Rows {
+        static let profiles = save("profiles", ["name", "position", "last_space_id", "engine"])
+        static let profilesBeforeEngines = save("profiles", ["name", "position", "last_space_id"])
+        static let spaces = save("spaces", ["profile_id", "name", "icon", "position", "accent", "tint", "sidebar_width",
+                                            "compact_mode", "archive_after", "selected_node_id"])
+        static let nodes = save("nodes", ["kind", "section", "owner_id", "parent_id", "position", "title", "custom_title",
+                                          "url", "home_url", "is_expanded", "display_mode", "created_at", "last_active_at"])
+        static let archive = save("archive", ["profile_id", "space_id", "url", "title", "archived_at", "reason"])
+        static let easelItems = save("easel_items", ["easel_id", "kind", "position", "x", "y", "width", "height", "text",
+                                                     "source_url", "created_at"])
+
+        /// Inserts `id` and `columns`, or updates `columns` of the row with that id.
+        static func save(_ table: String, _ columns: [String]) -> String {
+            let updates = columns.map { "\($0) = excluded.\($0)" }.joined(separator: ", ")
+            return """
+                INSERT INTO \(table) (id, \(columns.joined(separator: ", "))) \
+                VALUES (?\(String(repeating: ", ?", count: columns.count))) \
+                ON CONFLICT(id) DO UPDATE SET \(updates)
+                """
+        }
+    }
+
+    // MARK: Settings rows
+
+    /// The `meta` row naming the selected space.
+    static let selectedSpaceKey = "selected_space_id"
+
+    /// The value of the `meta` row `key`, or nil when there is none.
+    static func metaValue(_ key: String, in db: Database) throws(CoreError) -> String? {
+        try db.query("SELECT value FROM meta WHERE key = ?", [.text(key)]) { s throws(CoreError) in s.text(0) }.first
+    }
+
+    static func setMeta(_ key: String, to value: String, in db: Database) throws(CoreError) {
+        try db.run("INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                   [.text(key), .text(value)])
+    }
+
+    static func deleteMeta(_ key: String, in db: Database) throws(CoreError) {
+        try db.run("DELETE FROM meta WHERE key = ?", [.text(key)])
+    }
+
+    /// The `meta` rows whose key starts with `prefix`, keys whole.
+    static func metaRows(prefix: String, in db: Database) throws(CoreError) -> [(key: String, value: String)] {
+        try db.query("SELECT key, value FROM meta WHERE substr(key, 1, ?) = ?",
+                     [.int(Int64(prefix.utf8.count)), .text(prefix)]) { s throws(CoreError) in (s.text(0), s.text(1)) }
+    }
+
+    static func deleteMetaRows(prefix: String, in db: Database) throws(CoreError) {
+        try db.run("DELETE FROM meta WHERE substr(key, 1, ?) = ?", [.int(Int64(prefix.utf8.count)), .text(prefix)])
     }
 
     // MARK: Legacy userinfo
@@ -492,13 +560,59 @@ enum Persistence {
     static let defaultBrowserOfferKey = "default_browser_offer"
 
     static func loadDefaultBrowserOfferEnded(_ db: Database) throws(CoreError) -> Bool {
-        try !db.query("SELECT value FROM meta WHERE key = ?", [.text(defaultBrowserOfferKey)]) { s throws(CoreError) in
-            s.text(0)
-        }.isEmpty
+        try metaValue(defaultBrowserOfferKey, in: db) != nil
     }
 
     static func writeDefaultBrowserOfferEnded(in db: Database) throws(CoreError) {
-        try db.run("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", [.text(defaultBrowserOfferKey), .text("ended")])
+        try setMeta(defaultBrowserOfferKey, to: "ended", in: db)
+    }
+
+    // MARK: Open windows
+
+    /// The `meta` row holding the browser windows open when the shell last recorded them, front to back, as `v1`
+    /// followed by one `<space id>,<selected node id or nothing>,<x>,<y>,<width>,<height>` per window, each after a
+    /// space, with numbers in their shortest round-trip form. No row means none were recorded, or none were open.
+    /// Like `sidebar_glass` it leaves the schema unchanged, so earlier builds of the same schema open the file and
+    /// ignore it. The leading `v1` names the value's form: one in another form, such as a later build's, reads as no
+    /// windows and is left as it is.
+    static let openWindowsKey = "open_windows"
+
+    /// The recorded windows, leaving out any entry that is not well formed. Their spaces are not checked: one deleted
+    /// since is the shell's to skip.
+    static func loadOpenWindows(_ db: Database) throws(CoreError) -> [WindowPlacement] {
+        guard let value = try metaValue(openWindowsKey, in: db) else { return [] }
+        let parts = value.split(separator: " ")
+        guard parts.first == "v1" else { return [] }
+        return parts.dropFirst().compactMap { entry in
+            let fields = entry.split(separator: ",", omittingEmptySubsequences: false)
+            guard fields.count == 6, let space = UUID(uuidString: String(fields[0])) else { return nil }
+            let selected: NodeID?
+            if fields[1].isEmpty {
+                selected = nil
+            } else if let node = UUID(uuidString: String(fields[1])) {
+                selected = NodeID(node)
+            } else {
+                return nil
+            }
+            let numbers = fields[2...].compactMap { Double($0) }
+            guard numbers.count == 4 else { return nil }
+            let placement = WindowPlacement(spaceID: SpaceID(space), selectedNodeID: selected,
+                                            x: numbers[0], y: numbers[1], width: numbers[2], height: numbers[3])
+            return placement.isValid ? placement : nil
+        }
+    }
+
+    /// Saves `windows` as the row, or deletes it when there are none.
+    static func writeOpenWindows(_ windows: [WindowPlacement], in db: Database) throws(CoreError) {
+        guard !windows.isEmpty else {
+            try deleteMeta(openWindowsKey, in: db)
+            return
+        }
+        let entries = windows.map { window in
+            [window.spaceID.description, window.selectedNodeID?.description ?? "",
+             "\(window.x)", "\(window.y)", "\(window.width)", "\(window.height)"].joined(separator: ",")
+        }
+        try setMeta(openWindowsKey, to: (["v1"] + entries).joined(separator: " "), in: db)
     }
 
     // MARK: Pending profile removals
@@ -510,18 +624,14 @@ enum Persistence {
     static func pendingRemovalKey(_ id: ProfileID) -> String { pendingRemovalPrefix + id.description }
 
     static func recordPendingProfileRemoval(_ id: ProfileID, at date: Date, in db: Database) throws(CoreError) {
-        try db.run("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)",
-                   [.text(pendingRemovalKey(id)), .text(String(date.timeIntervalSinceReferenceDate))])
+        try setMeta(pendingRemovalKey(id), to: String(date.timeIntervalSinceReferenceDate), in: db)
     }
 
     /// The recorded removals. A record naming a profile that still exists breaks the model.
     static func loadPendingProfileRemovals(_ db: Database, state: BrowserState) throws(CoreError) -> Set<ProfileID> {
-        let prefix = pendingRemovalPrefix
-        let keys = try db.query("SELECT key FROM meta WHERE substr(key, 1, ?) = ?",
-                                [.int(Int64(prefix.utf8.count)), .text(prefix)]) { s throws(CoreError) in s.text(0) }
         var ids = Set<ProfileID>()
-        for key in keys {
-            let id = ProfileID(try uuid(String(key.dropFirst(prefix.count))))
+        for (key, _) in try metaRows(prefix: pendingRemovalPrefix, in: db) {
+            let id = ProfileID(try uuid(String(key.dropFirst(pendingRemovalPrefix.count))))
             guard state.profiles[id] == nil else { throw .invalidState("profile \(id) is both present and pending removal") }
             ids.insert(id)
         }
@@ -545,12 +655,9 @@ enum Persistence {
     /// well-formed site, or whose value is not a zoom in `PageZoom.range`, is left as it is and
     /// ignored, so the page shows at actual size; it never stops the library from opening.
     static func loadPageZooms(_ db: Database, state: BrowserState) throws(CoreError) -> [ProfileID: [String: Double]] {
-        let prefix = pageZoomPrefix
-        let rows = try db.query("SELECT key, value FROM meta WHERE substr(key, 1, ?) = ?",
-                                [.int(Int64(prefix.utf8.count)), .text(prefix)]) { s throws(CoreError) in (s.text(0), s.text(1)) }
         var zooms: [ProfileID: [String: Double]] = [:]
-        for (key, value) in rows {
-            let rest = key.dropFirst(prefix.count)
+        for (key, value) in try metaRows(prefix: pageZoomPrefix, in: db) {
+            let rest = key.dropFirst(pageZoomPrefix.count)
             guard let separator = rest.firstIndex(of: ":"),
                   let uuid = UUID(uuidString: String(rest[..<separator])), state.profiles[ProfileID(uuid)] != nil,
                   case let site = String(rest[rest.index(after: separator)...]), PageZoom.site(of: URL(string: site)) == site,
@@ -562,8 +669,7 @@ enum Persistence {
     }
 
     static func deletePageZooms(of profile: ProfileID, in db: Database) throws(CoreError) {
-        let prefix = pageZoomProfilePrefix(profile)
-        try db.run("DELETE FROM meta WHERE substr(key, 1, ?) = ?", [.int(Int64(prefix.utf8.count)), .text(prefix)])
+        try deleteMetaRows(prefix: pageZoomProfilePrefix(profile), in: db)
     }
 
     // MARK: Ad and tracker blocking
@@ -575,9 +681,7 @@ enum Persistence {
 
     /// Whether the library blocks ads and trackers. Any value but `off`, such as a later build's, reads as on.
     static func loadBlocksAdsAndTrackers(_ db: Database) throws(CoreError) -> Bool {
-        try db.query("SELECT value FROM meta WHERE key = ?", [.text(contentBlockingKey)]) { s throws(CoreError) in
-            s.text(0)
-        }.first != "off"
+        try metaValue(contentBlockingKey, in: db) != "off"
     }
 
     /// `meta` rows naming a site where a person allowed ads in one profile, keyed
@@ -591,12 +695,9 @@ enum Persistence {
     /// The allowed sites of present profiles. A row that does not name a present profile and a well-formed site is
     /// left as it is and ignored, so ads stay blocked there; it never stops the library from opening.
     static func loadAdsAllowedSites(_ db: Database, state: BrowserState) throws(CoreError) -> [ProfileID: Set<String>] {
-        let prefix = adsAllowedPrefix
-        let keys = try db.query("SELECT key FROM meta WHERE substr(key, 1, ?) = ?",
-                                [.int(Int64(prefix.utf8.count)), .text(prefix)]) { s throws(CoreError) in s.text(0) }
         var sites: [ProfileID: Set<String>] = [:]
-        for key in keys {
-            let rest = key.dropFirst(prefix.count)
+        for (key, _) in try metaRows(prefix: adsAllowedPrefix, in: db) {
+            let rest = key.dropFirst(adsAllowedPrefix.count)
             guard let separator = rest.firstIndex(of: ":"),
                   let uuid = UUID(uuidString: String(rest[..<separator])), state.profiles[ProfileID(uuid)] != nil,
                   case let site = String(rest[rest.index(after: separator)...]), PageZoom.site(of: URL(string: site)) == site
@@ -607,8 +708,77 @@ enum Persistence {
     }
 
     static func deleteAdsAllowedSites(of profile: ProfileID, in db: Database) throws(CoreError) {
-        let prefix = adsAllowedProfilePrefix(profile)
-        try db.run("DELETE FROM meta WHERE substr(key, 1, ?) = ?", [.int(Int64(prefix.utf8.count)), .text(prefix)])
+        try deleteMetaRows(prefix: adsAllowedProfilePrefix(profile), in: db)
+    }
+
+    // MARK: Site permissions
+
+    /// `meta` rows holding a person's remembered answer for one capability on one site in one profile, keyed
+    /// `site_permission:<profile id>:<capability>:<site>` and valued `allow` or `block`. Ask, the default, is the
+    /// absence of the row. Like page zooms they leave the schema unchanged, so earlier builds still open the file.
+    static let sitePermissionPrefix = "site_permission:"
+
+    static func sitePermissionKey(_ capability: SiteCapability, _ site: String, in profile: ProfileID) -> String {
+        sitePermissionProfilePrefix(profile) + capability.rawValue + ":" + site
+    }
+
+    static func sitePermissionProfilePrefix(_ profile: ProfileID) -> String { sitePermissionPrefix + profile.description + ":" }
+
+    /// The remembered answers of present profiles. A row that does not name a present profile, a capability and a
+    /// well-formed site, or whose value is neither `allow` nor `block` (such as a later build's), is left as it is
+    /// and ignored, so that site asks; it never stops the library from opening.
+    static func loadSitePermissions(_ db: Database, state: BrowserState)
+        throws(CoreError) -> [ProfileID: [String: [SiteCapability: SitePermission]]] {
+        var permissions: [ProfileID: [String: [SiteCapability: SitePermission]]] = [:]
+        for (key, value) in try metaRows(prefix: sitePermissionPrefix, in: db) {
+            let rest = key.dropFirst(sitePermissionPrefix.count)
+            guard let profileEnd = rest.firstIndex(of: ":"),
+                  let uuid = UUID(uuidString: String(rest[..<profileEnd])), state.profiles[ProfileID(uuid)] != nil,
+                  case let afterProfile = rest[rest.index(after: profileEnd)...],
+                  let capabilityEnd = afterProfile.firstIndex(of: ":"),
+                  let capability = SiteCapability(rawValue: String(afterProfile[..<capabilityEnd])),
+                  case let site = String(afterProfile[afterProfile.index(after: capabilityEnd)...]),
+                  PageZoom.site(of: URL(string: site)) == site,
+                  let permission = SitePermission(rawValue: value), permission != .ask
+            else { continue }
+            permissions[ProfileID(uuid), default: [:]][site, default: [:]][capability] = permission
+        }
+        return permissions
+    }
+
+    static func deleteSitePermissions(of profile: ProfileID, in db: Database) throws(CoreError) {
+        try deleteMetaRows(prefix: sitePermissionProfilePrefix(profile), in: db)
+    }
+
+    // MARK: Search engine
+
+    /// `meta` rows holding the engine one profile chose for its typed searches, keyed `search_engine:<profile id>`
+    /// and valued by `SearchEngine.storedValue`: a named engine's id, or `custom:` and the address. Like page zooms
+    /// they leave the schema unchanged, so earlier builds of the same schema still open the file and ignore them.
+    static let searchEnginePrefix = "search_engine:"
+
+    static func searchEngineKey(_ profile: ProfileID) -> String { searchEnginePrefix + profile.description }
+
+    /// The engines of present profiles. A row that does not name a present profile, or whose value this build cannot
+    /// read, such as a later build's engine, is left as it is and ignored, so that profile searches with the
+    /// default engine; it never stops the library from opening.
+    static func loadSearchEngines(_ db: Database, state: BrowserState) throws(CoreError) -> [ProfileID: SearchEngine] {
+        var engines: [ProfileID: SearchEngine] = [:]
+        for (key, value) in try metaRows(prefix: searchEnginePrefix, in: db) {
+            guard let uuid = UUID(uuidString: String(key.dropFirst(searchEnginePrefix.count))),
+                  state.profiles[ProfileID(uuid)] != nil, let engine = SearchEngine(storedValue: value)
+            else { continue }
+            engines[ProfileID(uuid)] = engine
+        }
+        return engines
+    }
+
+    static func writeSearchEngine(_ engine: SearchEngine, of profile: ProfileID, in db: Database) throws(CoreError) {
+        try setMeta(searchEngineKey(profile), to: engine.storedValue, in: db)
+    }
+
+    static func deleteSearchEngine(of profile: ProfileID, in db: Database) throws(CoreError) {
+        try deleteMeta(searchEngineKey(profile), in: db)
     }
 
     // MARK: Sidebar glass
@@ -622,23 +792,22 @@ enum Persistence {
     /// The stored setting, or nil when the library has no row. A value this build does not know, such as a later
     /// build's, reads as Neutral Glass and is left as it is.
     static func loadSidebarGlass(_ db: Database) throws(CoreError) -> SidebarGlass? {
-        try db.query("SELECT value FROM meta WHERE key = ?", [.text(sidebarGlassKey)]) { s throws(CoreError) in
-            SidebarGlass(rawValue: s.text(0)) ?? .neutral
-        }.first
+        try metaValue(sidebarGlassKey, in: db).map { SidebarGlass(rawValue: $0) ?? .neutral }
     }
 
     /// Saves `glass` inside the caller's transaction. In a library without the row, every space whose tint has
     /// exactly `SpaceSettings.oldDefaultTintStrength` first gets strength 0 with its hue kept, in the same
     /// transaction; any other strength stays. Returns the state as the file now holds it.
-    static func writeSidebarGlass(_ glass: SidebarGlass, state: BrowserState, in db: Database) throws(CoreError) -> BrowserState {
+    static func writeSidebarGlass(_ glass: SidebarGlass, state: BrowserState, in db: Database,
+                                  schema: StoredSchema) throws(CoreError) -> BrowserState {
         var next = state
         if try loadSidebarGlass(db) == nil {
             for (id, space) in state.spaces where space.settings.tint.alpha == SpaceSettings.oldDefaultTintStrength {
                 next.spaces[id]?.settings.tint.alpha = 0
             }
-            try write(from: state, to: next, in: db)
+            try write(from: state, to: next, in: db, schema: schema)
         }
-        try db.run("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", [.text(sidebarGlassKey), .text(glass.rawValue)])
+        try setMeta(sidebarGlassKey, to: glass.rawValue, in: db)
         return next
     }
 
@@ -649,23 +818,23 @@ enum Persistence {
     static let sidebarTintKey = "sidebar_tint"
 
     static func loadSidebarTint(_ db: Database) throws(CoreError) -> RGBAColor? {
-        try db.query("SELECT value FROM meta WHERE key = ?", [.text(sidebarTintKey)]) { s throws(CoreError) in
-            try? color(s.text(0))
-        }.first.flatMap { $0 }.flatMap { $0.isValid ? $0 : nil }
+        try metaValue(sidebarTintKey, in: db).flatMap { try? color($0) }.flatMap { $0.isValid ? $0 : nil }
     }
 
     static func writeSidebarTint(_ tint: RGBAColor, in db: Database) throws(CoreError) {
-        try db.run("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", [.text(sidebarTintKey), .text(colorText(tint))])
+        try setMeta(sidebarTintKey, to: colorText(tint), in: db)
     }
 
     /// Gives a library an earlier build saved, which has no row, Neutral Glass, retiring its old default tints.
     /// Run it only on a library that loaded cleanly, so a refused library is never written. Returns the state the
     /// file now holds, or nil when the write failed (a read-only file): nothing changed, the library shows as stored
     /// under Neutral Glass, and the next writable open tries again.
-    static func adoptSidebarGlass(_ db: Database, state: BrowserState) -> BrowserState? {
+    static func adoptSidebarGlass(_ db: Database, state: BrowserState, schema: StoredSchema) -> BrowserState? {
         var adopted = state
         do {
-            try transaction(db) { () throws(CoreError) in adopted = try writeSidebarGlass(.neutral, state: state, in: db) }
+            try transaction(db) { () throws(CoreError) in
+                adopted = try writeSidebarGlass(.neutral, state: state, in: db, schema: schema)
+            }
             return adopted
         } catch {
             return nil
@@ -680,12 +849,8 @@ enum Persistence {
 
     /// The switches set in the library. A row this build does not know, or with another value, is left as it is.
     static func loadPreferenceSwitches(_ db: Database) throws(CoreError) -> [PreferenceSwitch: Bool] {
-        let rows = try db.query("SELECT key, value FROM meta WHERE substr(key, 1, ?) = ?",
-                                [.int(Int64(preferenceSwitchPrefix.utf8.count)), .text(preferenceSwitchPrefix)]) {
-            s throws(CoreError) in (s.text(0), s.text(1))
-        }
         var switches: [PreferenceSwitch: Bool] = [:]
-        for (key, value) in rows {
+        for (key, value) in try metaRows(prefix: preferenceSwitchPrefix, in: db) {
             guard let name = PreferenceSwitch(rawValue: String(key.dropFirst(preferenceSwitchPrefix.count))),
                   value == "1" || value == "0" else { continue }
             switches[name] = value == "1"
@@ -694,8 +859,7 @@ enum Persistence {
     }
 
     static func writePreferenceSwitch(_ name: PreferenceSwitch, on: Bool, in db: Database) throws(CoreError) {
-        try db.run("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)",
-                   [.text(preferenceSwitchPrefix + name.rawValue), .text(on ? "1" : "0")])
+        try setMeta(preferenceSwitchPrefix + name.rawValue, to: on ? "1" : "0", in: db)
     }
 
     // MARK: Site memory
@@ -729,6 +893,27 @@ enum Persistence {
 
     static func deleteSiteVisits(of profile: ProfileID, in db: Database) throws(CoreError) {
         try db.run("DELETE FROM site_visits WHERE profile_id = ?", [.text(profile.description)])
+    }
+
+    /// Forgets the sites `profile` last visited at or after `start`, or all of them when `start` is nil; earlier ones
+    /// stay.
+    static func deleteSiteVisits(of profile: ProfileID, since start: Date?, in db: Database) throws(CoreError) {
+        guard let start else {
+            try deleteSiteVisits(of: profile, in: db)
+            return
+        }
+        try db.run("DELETE FROM site_visits WHERE profile_id = ? AND last_visit >= ?",
+                   [.text(profile.description), .double(start.timeIntervalSinceReferenceDate)])
+    }
+
+    /// Forgets `profile`'s History from `start` on, or all of it when `start` is nil; other profiles keep theirs.
+    static func deleteHistoryVisits(of profile: ProfileID, since start: Date?, in db: Database) throws(CoreError) {
+        guard let start else {
+            try db.run("DELETE FROM history_visits WHERE profile_id = ?", [.text(profile.description)])
+            return
+        }
+        try db.run("DELETE FROM history_visits WHERE profile_id = ? AND visited_at >= ?",
+                   [.text(profile.description), .double(start.timeIntervalSinceReferenceDate)])
     }
 
     // MARK: History
@@ -816,11 +1001,8 @@ enum Persistence {
     /// Every split view row with a well-formed key (in the form this build writes) and value, without
     /// checking it against the library.
     static func splitViewRows(_ db: Database) throws(CoreError) -> [(key: String, space: SpaceID, split: SplitView)] {
-        let prefix = splitViewPrefix
-        let rows = try db.query("SELECT key, value FROM meta WHERE substr(key, 1, ?) = ?",
-                                [.int(Int64(prefix.utf8.count)), .text(prefix)]) { s throws(CoreError) in (s.text(0), s.text(1)) }
-        return rows.compactMap { key, value in
-            guard let uuid = UUID(uuidString: String(key.dropFirst(prefix.count))), splitViewKey(SpaceID(uuid)) == key,
+        try metaRows(prefix: splitViewPrefix, in: db).compactMap { key, value in
+            guard let uuid = UUID(uuidString: String(key.dropFirst(splitViewPrefix.count))), splitViewKey(SpaceID(uuid)) == key,
                   let split = splitView(fromText: value) else { return nil }
             return (key, SpaceID(uuid), split)
         }
@@ -834,19 +1016,16 @@ enum Persistence {
     /// read-only file) is rolled back and simply tried again at the next open, since the loaded state
     /// already leaves those rows out.
     static func removeIgnoredSplitViews(_ db: Database, keeping state: BrowserState) {
-        let prefix = splitViewPrefix
-        guard let rows = try? db.query("SELECT key, value FROM meta WHERE substr(key, 1, ?) = ?",
-                                       [.int(Int64(prefix.utf8.count)), .text(prefix)], row: { s throws(CoreError) in (s.text(0), s.text(1)) }),
-              let parsed = try? splitViewRows(db) else { return }
+        guard let rows = try? metaRows(prefix: splitViewPrefix, in: db), let parsed = try? splitViewRows(db) else { return }
         let loaded = Set(parsed.filter { state.splitViews[$0.space] == $0.split }.map(\.key))
         let ignored = rows.filter { key, value in
-            guard let uuid = UUID(uuidString: String(key.dropFirst(prefix.count))), splitViewKey(SpaceID(uuid)) == key,
+            guard let uuid = UUID(uuidString: String(key.dropFirst(splitViewPrefix.count))), splitViewKey(SpaceID(uuid)) == key,
                   splitViewForms.contains(where: value.hasPrefix) else { return false }
             return !loaded.contains(key)
-        }.map(\.0)
+        }.map(\.key)
         guard !ignored.isEmpty else { return }
         try? transaction(db) { () throws(CoreError) in
-            for key in ignored { try db.run("DELETE FROM meta WHERE key = ?", [.text(key)]) }
+            for key in ignored { try deleteMeta(key, in: db) }
         }
     }
 

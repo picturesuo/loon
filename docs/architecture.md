@@ -18,9 +18,10 @@ defects are in [state-machines.md](state-machines.md).
 | State | Owner | Who may read it |
 |---|---|---|
 | The durable tree and settings | `LoonStore` | everyone, through `BrowserState` and `CommandEffects` |
+| The app icon: the app-wide choice and the icon shown | `AppIconController` (the choice is in the app's defaults; the rule is the pure `AppIcon` in LoonRuntime) | the application menu's App Icon submenu, `StartView`, the About panel |
 | A page's lifecycle | `PageLifecycle` core, hosted by `BrowserTab` | panes, sidebar, address field, through `addressURL` and `surface` |
-| Page requests | `PromptQueue` core, hosted by `BrowserTab` (denial memory: `BrowserContext`) | the pane's `PromptBar` |
-| Which window shows which live tab, and archiving | `TabPresentation` core, hosted by `BrowserApplication` | `BrowserWindowController`, `WebAppWindowController`, `ContentViewController` |
+| Page requests | `BrowserTab` (`prompts`, a queue of `PagePrompt`s; denial memory: `BrowserContext`). The planned `PromptQueue` core does not exist yet | the pane's `PromptBar` |
+| Which window shows which live tab, and archiving | `BrowserApplication` (`liveTabs`, `nodesOnScreen`, which `Command.archiveIdleTabs(keeping:)` spares) and each `BrowserWindowController` (`lastShown`). The planned `TabPresentation` core does not exist yet | `BrowserWindowController`, `WebAppWindowController`, `ContentViewController` |
 | When a background page sleeps: when each live page was last on screen, and whether memory pressure lasts | `PageSleep`, hosted by `BrowserApplication` | only `PageSleep`, which calls `BrowserApplication.sleep(_:)` |
 | Whether ad and tracker blocking is on, and the sites allowed per profile | `LoonStore` (`blocksAdsAndTrackers`, `adsAllowedSites`) | `ContentBlocking`, hosted by `BrowserApplication`, which adds or leaves out the compiled list on each page's own user content controller as the page's site changes |
 | Profile runtimes | `ProfileRuntime` core, hosted by `BrowserApplication` | windows and `ExtensionsSettingsController`, through `context(for:)` |
@@ -36,14 +37,14 @@ defects are in [state-machines.md](state-machines.md).
 
 Each profile names its engine (`Profile.engine`), chosen when it is made and never changed: WebKit, the
 default, or Chromium. Everything above the page is shared by both: the sidebar, windows, split view,
-launcher, `PageLifecycle`, `PromptQueue`, `Downloads` and `PageSleep`, with the WebKit-only parts listed at the
+launcher, `PageLifecycle`, `BrowserTab`'s page-request queue (`prompts`), `Downloads` and `PageSleep`, with the WebKit-only parts listed at the
 end of this section.
 
 - `BrowserTab` drives navigation through one switch (`issue(_:typedURL:)`) and feeds each engine's callbacks
   to `PageLifecycle` as the same events: a policy decision, a provisional start, a commit, a finish or a failure.
 - `PageView` (`macOS/Sources/LoonBrowser/PageView.swift`) is what the page area, find bar, pictures, sleep and
   site icons ask of a page's view: find, a picture, a script, media state and the keyboard view. `PageWebView`
-  and `ChromiumPageView` both conform.
+  and `ChromiumPageView` both conform, and a Peek hosts either.
 - Chromium starts the first time a Chromium profile shows a page, never in a session with only WebKit pages.
   It runs on the main run loop through CEF's external message pump, and `LoonApplication` (the application
   object) adopts the protocol CEF needs for its event handling.
@@ -51,11 +52,16 @@ end of this section.
   in the data folder, removed with the profile, and swept at launch if Chromium wrote to it after the removal.
 - Loon's scripts (site name, site icons, media state) run in WebKit's own content world, which pages cannot
   see; Chromium runs them in the page's main world, so a page could observe or change their answers.
+- Both engines' clicked links go through one policy (`BrowserTab.opensLinkElsewhere`): a split for ⌥, a little
+  window for ⌥⌘, a tab for ⌘, a Peek where Loon > Links says so. Chromium would download a ⌥-clicked link and
+  open a ⌥⌘-clicked one in a background tab, so the Loon Helper's script in each frame (`LoonHelper/main.mm`)
+  hands those clicks to the shell first. The same helper reports each frame's media elements; Chromium's own
+  mute silences a page, and its DevTools Web Audio events say when a page's audio context runs.
+  `ChromiumPageView` takes over the drag types of Chromium's views, so a page or link over a drop place of the
+  page area makes a split, and hands every other drag on to Chromium.
 - Chromium profiles do not yet keep a tab's back and forward history when it sleeps or after a relaunch, run
   extensions, block ads and trackers, or play H.264, AAC or DRM media; the ready-made CEF build has no
-  proprietary codecs. Peek, ⌥-click and ⌥⌘-click on links and dropping onto the page area to split come from
-  WebKit's link policy and drag handling, and the sidebar's sound and camera controls read a WebKit view, so
-  none of them reaches a Chromium page. A private window's profile is always WebKit's.
+  proprietary codecs. A private window's profile is always WebKit's.
 
 ## Pure cores
 
@@ -92,8 +98,9 @@ events, never effects.
    work while it is closed, selection changes restate only changed rows, one commit per split change,
    downloads rows reused, restored pages created after the window shows.
 2. `PageLifecycle` (D01, D02, D03, D04, D15).
-3. `PromptQueue` (D05).
-4. `TabPresentation` (D10a, D10b).
+3. `PromptQueue` (D05). D05 is fixed in the shell; the core is not built.
+4. `TabPresentation` (D10a, D10b). Both are fixed without the core (`archiveIdleTabs(keeping:)` and each
+   window's `lastShown`); the core is not built.
 5. `ProfileRuntime` (D06).
 6. `SidebarEditing` (D07, D08, D13).
 7. `ExtensionAction` (D09, D14).

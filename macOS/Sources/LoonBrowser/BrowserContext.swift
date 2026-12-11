@@ -4,6 +4,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 import Foundation
+import LoonCore
 
 /// Services one profile's tabs share: the profile itself, the app-wide downloads and address
 /// resolution, and the profile's own site-permission memory.
@@ -23,6 +24,8 @@ public final class BrowserContext {
     var documentMayShowIcon: (BrowserTab) -> Void = { _ in }
     var documentDidFinish: (BrowserTab) -> Void = { _ in }
     public let downloads: DownloadCenter
+    /// How typed text in this profile's windows becomes a page or a search: each profile has its own, which sends
+    /// searches to the engine it chose (`BrowserApplication.addressInput(for:)`).
     public var addressInput: AddressInput
     public var promptPolicy: PromptPolicy
     /// The app's ad and tracker blocker; nil in a context made outside an application.
@@ -42,8 +45,14 @@ public final class BrowserContext {
     var retitleHistory: (URL, String) -> Void = { _, _ in }
     /// Remembers a site's zoom (nil forgets it) and applies it to that site's other pages.
     var rememberZoom: (String, Double?, BrowserTab) -> Void = { _, _, _ in }
-    /// Media requests a person refused, per (top-level origin, requesting origin, kind).
-    /// Kept for the life of the process and never shared between profiles.
+    /// What this profile does when a site (see `PageZoom.site(of:)`) asks for a capability: Ask unless a person chose.
+    var sitePermission: (SiteCapability, String) -> SitePermission = { _, _ in .ask }
+    /// Remembers a person's answer for a capability on a site in this profile, from the site panel or a prompt's
+    /// Remember for This Site.
+    var rememberSitePermission: (SitePermission, SiteCapability, String) -> Void = { _, _, _ in }
+    /// Media requests a person refused without remembering the answer, per (top-level origin, requesting origin,
+    /// kind), so a page cannot ask again and again. Kept for the life of the process and never shared between
+    /// profiles; a remembered answer is the profile's (`sitePermission`).
     private(set) var deniedPermissions: Set<PermissionKey> = []
 
     struct PermissionKey: Hashable {
@@ -59,7 +68,7 @@ public final class BrowserContext {
         favoriteIcons = icons
         // The shell's icon reads bypass request blockers, so one under way stops when blocking starts. A private
         // window borrows its opening profile's host, whose hook stays that profile's.
-        if !profile.isPrivate { profile.extensions?.onRequestBlockingStart = { [weak icons] in icons?.stopShellReads() } }
+        if !profile.isPrivate { profile.extensionStore?.onRequestBlockingStart = { [weak icons] in icons?.stopShellReads() } }
         self.profile = profile
         self.downloads = downloads
         self.addressInput = addressInput
@@ -68,4 +77,8 @@ public final class BrowserContext {
 
     func isDenied(_ key: PermissionKey) -> Bool { deniedPermissions.contains(key) }
     func rememberDenial(_ key: PermissionKey) { deniedPermissions.insert(key) }
+    /// Drops this session's refusals on pages of `site`, so a choice made in the site panel is the one that answers.
+    func forgetDenials(onSite site: String) {
+        deniedPermissions = deniedPermissions.filter { PageZoom.site(of: $0.top?.url) != site }
+    }
 }

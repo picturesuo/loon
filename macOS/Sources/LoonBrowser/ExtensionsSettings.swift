@@ -8,32 +8,35 @@ import LoonCore
 import LoonExtensions
 import UniformTypeIdentifiers
 
-/// Extension settings for one profile at a time: add a folder or ZIP the person chose, review
+/// Settings > Extensions, for one profile at a time: add a folder or ZIP the person chose, review
 /// what it asks for, grant only what they approve, enable or disable, opt into private
 /// windows, uninstall, and see load errors and what will not work in Loon.
 ///
 /// The wording is deliberately no stronger than what WebKit lets Loon observe: "loaded" does
 /// not mean the background worker runs, and declared content rules are never shown as active.
 @MainActor
-final class ExtensionsSettingsController: NSWindowController, NSTableViewDataSource, NSTableViewDelegate {
-    private static var controllers: [ObjectIdentifier: ExtensionsSettingsController] = [:]
-
+final class ExtensionsSettingsController: NSViewController, NSTableViewDataSource, NSTableViewDelegate {
+    /// The pane of an open Settings window that has shown it; nil until the Extensions pane first shows, so a
+    /// Settings window that never showed it reads no profile's extensions.
     static func shared(for application: BrowserApplication) -> ExtensionsSettingsController? {
-        controllers[ObjectIdentifier(application)]
+        SettingsWindowController.shared(for: application)?.extensionsIfShown
     }
 
-    /// Drops the settings window of a browser that is shutting down.
+    /// Drops the Settings window of a browser that is shutting down.
     static func forget(_ application: BrowserApplication) {
-        controllers.removeValue(forKey: ObjectIdentifier(application))?.close()
+        // The closed window can still lay out the pane's table after the browser is gone, and the pane holds the
+        // browser unowned, so the table stops asking it for rows first.
+        if let pane = shared(for: application) {
+            pane.table.delegate = nil
+            pane.table.dataSource = nil
+        }
+        SettingsWindowController.forget(application)
     }
 
+    /// Opens Settings on the Extensions pane, showing `profile`'s extensions (the selected profile's when nil).
     @discardableResult
     static func show(for application: BrowserApplication, profile: ProfileID?) -> ExtensionsSettingsController {
-        let controller = shared(for: application) ?? ExtensionsSettingsController(application: application)
-        controllers[ObjectIdentifier(application)] = controller
-        controller.select(profile: profile ?? application.state.selectedProfile.id)
-        if !application.isHidden { controller.showWindow(nil) }
-        return controller
+        SettingsWindowController.show(for: application, pane: .extensions, profile: profile).extensions
     }
 
     unowned let application: BrowserApplication
@@ -46,48 +49,57 @@ final class ExtensionsSettingsController: NSWindowController, NSTableViewDataSou
     private(set) var reviewChoices: Set<String> = []
     private(set) var lastError: String?
 
-    let profilePopup = NSPopUpButton()
-    let addButton = NSButton(title: "Add Extension…", target: nil, action: nil)
+    let profilePopup = SettingsPopUpButton()
+    let addButton = SettingsButton(title: "Add Extension…", target: nil, action: nil)
     let table = NSTableView()
     let detail = NSStackView()
     let emptyLabel = NSTextField(wrappingLabelWithString: "")
     private(set) var permissionControls: [String: NSSegmentedControl] = [:]
     private(set) var reviewCheckboxes: [String: NSButton] = [:]
-    let enableCheckbox = NSButton(checkboxWithTitle: "Enabled", target: nil, action: nil)
-    let privateCheckbox = NSButton(checkboxWithTitle: "Allow in private windows", target: nil, action: nil)
-    let uninstallButton = NSButton(title: "Uninstall…", target: nil, action: nil)
-    let approveButton = NSButton(title: "Allow Selected and Turn On", target: nil, action: nil)
-    let keepOffButton = NSButton(title: "Keep Turned Off", target: nil, action: nil)
+    let enableCheckbox = SettingsButton(checkboxWithTitle: "Enabled", target: nil, action: nil)
+    let privateCheckbox = SettingsButton(checkboxWithTitle: "Allow in private windows", target: nil, action: nil)
+    let uninstallButton = SettingsButton(title: "Uninstall…", target: nil, action: nil)
+    let approveButton = SettingsButton(title: "Allow Selected and Turn On", target: nil, action: nil)
+    let keepOffButton = SettingsButton(title: "Keep Turned Off", target: nil, action: nil)
+
+    /// The size the pane opens at in Settings; the person can make it larger or down to `minimumSize`.
+    static let size = NSSize(width: 760, height: 560)
+    static let minimumSize = NSSize(width: 640, height: 420)
 
     init(application: BrowserApplication) {
         self.application = application
         self.profileID = application.state.selectedProfile.id
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 760, height: 560),
-                              styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: false)
-        window.title = "Extensions"
-        window.isReleasedWhenClosed = false
-        window.minSize = NSSize(width: 640, height: 420)
-        super.init(window: window)
-        build()
-        window.center()
+        super.init(nibName: nil, bundle: nil)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
-    var host: ExtensionHost? { application.context(for: profileID)?.profile.extensions }
+    /// The Settings window the pane is in.
+    var window: NSWindow? { SettingsWindowController.shared(for: application)?.window }
+
+    override func loadView() {
+        view = NSView(frame: NSRect(origin: .zero, size: Self.size))
+        view.identifier = NSUserInterfaceItemIdentifier("settings.extensions")
+        build()
+    }
+
+    var host: (any ProfileExtensions)? { application.context(for: profileID)?.profile.extensionStore }
+    /// The engine that runs the chosen profile's extensions, as the settings name it.
+    var engineName: String { application.state.profiles[profileID]?.engine == .chromium ? "Chromium" : "WebKit" }
     var installed: [InstalledExtension] { host?.installedExtensions ?? [] }
 
     // MARK: Layout
 
     private func build() {
-        let root = NSView()
-        let intro = NSTextField(wrappingLabelWithString: "Extensions run on WebKit in this profile only. Loon adds only folders or .zip files you choose, and extensions you bring over from Arc; it does not download from extension stores, and nothing runs until you turn it on.")
+        let root = view
+        let intro = NSTextField(wrappingLabelWithString: "Extensions run in this profile only, on its engine: WebKit or Chromium. Loon adds only folders or .zip files you choose, and extensions you bring over from Arc; it does not download from extension stores, and nothing runs until you turn it on.")
         intro.font = .systemFont(ofSize: 12)
         intro.textColor = .secondaryLabelColor
         intro.translatesAutoresizingMaskIntoConstraints = false
         profilePopup.target = self
         profilePopup.action = #selector(profileChosen)
         profilePopup.identifier = NSUserInterfaceItemIdentifier("extensions.profile")
+        profilePopup.setAccessibilityLabel("Profile")
         addButton.target = self
         addButton.action = #selector(addExtension)
         addButton.identifier = NSUserInterfaceItemIdentifier("extensions.add")
@@ -102,6 +114,7 @@ final class ExtensionsSettingsController: NSWindowController, NSTableViewDataSou
         table.dataSource = self
         table.delegate = self
         table.identifier = NSUserInterfaceItemIdentifier("extensions.list")
+        table.setAccessibilityLabel("Extensions in this profile")
         let listScroll = ListContainerScrollView()
         listScroll.documentView = table
         listScroll.hasVerticalScroller = true
@@ -159,7 +172,6 @@ final class ExtensionsSettingsController: NSWindowController, NSTableViewDataSou
             detail.trailingAnchor.constraint(equalTo: flipped.trailingAnchor, constant: -4),
             detail.bottomAnchor.constraint(equalTo: flipped.bottomAnchor, constant: -4),
         ])
-        window?.contentView = root
     }
 
     // MARK: Model
@@ -202,10 +214,13 @@ final class ExtensionsSettingsController: NSWindowController, NSTableViewDataSou
     private(set) var refreshTask: Task<Void, Never>?
 
     func refreshReports() async {
-        guard let host else { return }
+        // Settings closing with its library cancels the refresh (`SettingsWindowController.forget`); a refresh that
+        // runs later must not read the library, which may be gone.
+        guard !Task.isCancelled, let host else { return }
         for item in host.installedExtensions {
             if let report = try? await host.capabilityReport(for: item.id) { reports[item.id] = report }
         }
+        guard !Task.isCancelled else { return }
         table.reloadData()
         rebuildDetail()
     }
@@ -219,7 +234,7 @@ final class ExtensionsSettingsController: NSWindowController, NSTableViewDataSou
             return nil
         }
         do {
-            let installed = try await host.install(from: url)
+            let installed = try await host.install(from: url, origin: nil, replacing: nil)
             selectedID = installed.id
             reviewingID = installed.id
             reviewChoices = []
@@ -284,7 +299,7 @@ final class ExtensionsSettingsController: NSWindowController, NSTableViewDataSou
                 try await host.enable(id)
                 coordinator?.send(.loaded(id.rawValue, problem: host.installedExtension(id)?.loadError))
             } else {
-                try host.disable(id)
+                try await host.disable(id)
                 coordinator?.send(.disabled(id.rawValue))
             }
             lastError = nil
@@ -352,6 +367,8 @@ final class ExtensionsSettingsController: NSWindowController, NSTableViewDataSou
     // MARK: Detail
 
     private func rebuildDetail() {
+        // The detail's controls are new each time, so the Tab loop is linked again.
+        defer { SettingsForm.linkKeyViews(in: view) }
         detail.arrangedSubviews.forEach { detail.removeArrangedSubview($0); $0.removeFromSuperview() }
         permissionControls.removeAll()
         reviewCheckboxes.removeAll()
@@ -368,7 +385,8 @@ final class ExtensionsSettingsController: NSWindowController, NSTableViewDataSou
         let title = NSTextField(labelWithString: "\(item.displayName)  \(item.version)")
         title.font = .systemFont(ofSize: 16, weight: .semibold)
         detail.addArrangedSubview(title)
-        detail.addArrangedSubview(Self.secondary(Self.status(of: item, report: reports[id])))
+        detail.addArrangedSubview(Self.secondary(Self.status(of: item, report: reports[id], held: application.holdsRestore,
+                                                             engine: engineName)))
         let report = reports[id]
         if reviewingID != id, !keptOff.contains(id), Self.awaitsReview(item, report: report) {
             reviewingID = id
@@ -393,8 +411,12 @@ final class ExtensionsSettingsController: NSWindowController, NSTableViewDataSou
         enableCheckbox.state = item.isEnabled ? .on : .off
         privateCheckbox.state = item.allowsPrivateBrowsing ? .on : .off
         detail.addArrangedSubview(enableCheckbox)
-        detail.addArrangedSubview(privateCheckbox)
-        detail.addArrangedSubview(Self.secondary("Loon has no private windows yet. This choice is saved for when it does; it is off unless you turn it on."))
+        if host?.offersPrivateBrowsingAccess != false {
+            detail.addArrangedSubview(privateCheckbox)
+            detail.addArrangedSubview(Self.secondary("Private windows opened from this profile run it only while this is ticked. It is off unless you turn it on."))
+        } else {
+            detail.addArrangedSubview(Self.secondary("Private windows open from this profile run on WebKit, so this extension does not run there."))
+        }
         if let loadError = item.loadError { detail.addArrangedSubview(Self.banner("Startup problem: \(loadError)")) }
         guard let report else {
             detail.addArrangedSubview(Self.secondary("Reading what this extension asks for…"))
@@ -423,18 +445,20 @@ final class ExtensionsSettingsController: NSWindowController, NSTableViewDataSou
             detail.addArrangedSubview(Self.secondary("\(Self.rulesText(rulesets)) declared, not applied: \(reason)"))
         case .permittedUnconfirmed(let rulesets):
             detail.addArrangedSubview(Self.heading("Content rules"))
-            detail.addArrangedSubview(Self.secondary("\(Self.rulesText(rulesets)) allowed. WebKit compiles them in the background and does not report when they take effect, so Loon can’t confirm filtering is active."))
+            detail.addArrangedSubview(Self.secondary(engineName == "Chromium"
+                ? "\(Self.rulesText(rulesets)) allowed. Chromium applies them while the extension is on."
+                : "\(Self.rulesText(rulesets)) allowed. WebKit compiles them in the background and does not report when they take effect, so Loon can’t confirm filtering is active."))
         }
         let problems = report.engineWarnings + report.runtimeErrors
         if !problems.isEmpty {
-            detail.addArrangedSubview(Self.heading("Reported by WebKit"))
+            detail.addArrangedSubview(Self.heading("Reported by \(engineName)"))
             for problem in problems { detail.addArrangedSubview(Self.secondary(problem)) }
         }
         detail.addArrangedSubview(uninstallButton)
     }
 
     private func addReviewBox(_ name: String, _ text: String, required: Bool) {
-        let box = NSButton(checkboxWithTitle: required ? text : "\(text) (optional)", target: self, action: #selector(reviewToggled(_:)))
+        let box = SettingsButton(checkboxWithTitle: required ? text : "\(text) (optional)", target: self, action: #selector(reviewToggled(_:)))
         box.identifier = NSUserInterfaceItemIdentifier("review.\(name)")
         box.state = reviewChoices.contains(name) ? .on : .off
         box.toolTip = name
@@ -446,10 +470,10 @@ final class ExtensionsSettingsController: NSWindowController, NSTableViewDataSou
         guard !report.unsupportedRequests.isEmpty else { return }
         detail.addArrangedSubview(Self.heading("Won’t work in Loon"))
         for permission in report.permissions where permission.support != .recognized {
-            detail.addArrangedSubview(Self.secondary("\(permission.name): \(Self.reason(permission.support))"))
+            detail.addArrangedSubview(Self.secondary("\(permission.name): \(Self.reason(permission.support, engine: engineName))"))
         }
         for access in report.hostAccess where access.support != .recognized {
-            detail.addArrangedSubview(Self.secondary("\(access.pattern): \(Self.reason(access.support))"))
+            detail.addArrangedSubview(Self.secondary("\(access.pattern): \(Self.reason(access.support, engine: engineName))"))
         }
     }
 
@@ -464,8 +488,8 @@ final class ExtensionsSettingsController: NSWindowController, NSTableViewDataSou
             detail.addArrangedSubview(row)
             return
         }
-        let control = NSSegmentedControl(labels: ["Allow", "Deny"], trackingMode: .selectOne, target: self,
-                                         action: #selector(decisionChanged(_:)))
+        let control = SettingsSegmentedControl(labels: ["Allow", "Deny"], trackingMode: .selectOne, target: self,
+                                               action: #selector(decisionChanged(_:)))
         control.identifier = NSUserInterfaceItemIdentifier("perm.\(name)")
         control.controlSize = .small
         control.selectedSegment = switch status {
@@ -481,11 +505,16 @@ final class ExtensionsSettingsController: NSWindowController, NSTableViewDataSou
 
     // MARK: Text
 
-    static func status(of item: InstalledExtension, report: ExtensionCapabilityReport?) -> String {
+    /// `held`: safe mode (`LaunchRecovery`) holds the profile's extensions back, so one turned on has not started
+    /// yet rather than failed to.
+    static func status(of item: InstalledExtension, report: ExtensionCapabilityReport?, held: Bool = false,
+                       engine: String = "WebKit") -> String {
         if !item.isEnabled { return item.loadError.map { "Off. Last start failed: \($0)" } ?? "Off" }
+        if !item.isLoaded, held { return "On, waiting for Continue Normally" }
         if !item.isLoaded { return "On, but not running: \(item.loadError ?? "it did not start")" }
         if item.loadError != nil { return "On and loaded, but its background script reported a problem" }
-        return report?.hasBackgroundContent == true ? "On and loaded (WebKit doesn’t confirm its background script runs)" : "On and loaded"
+        return report?.hasBackgroundContent == true && engine == "WebKit"
+            ? "On and loaded (WebKit doesn’t confirm its background script runs)" : "On and loaded"
     }
 
     static func describe(permission name: String) -> String {
@@ -507,10 +536,10 @@ final class ExtensionsSettingsController: NSWindowController, NSTableViewDataSou
         pattern == "<all_urls>" || pattern == "*://*/*" ? "all websites" : pattern
     }
 
-    static func reason(_ support: ExtensionCapabilityReport.Support) -> String {
+    static func reason(_ support: ExtensionCapabilityReport.Support, engine: String = "WebKit") -> String {
         switch support {
         case .recognized: "supported"
-        case .unrecognizedByEngine: "WebKit doesn’t support this; the extension runs without it."
+        case .unrecognizedByEngine: "\(engine) doesn’t support this; the extension runs without it."
         case .unavailableInHost(let reason): reason
         }
     }

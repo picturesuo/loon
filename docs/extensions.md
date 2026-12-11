@@ -15,7 +15,7 @@ swift build
 
 The Loon app ([macos.md](macos.md)) is the shell: it keeps one host per profile, gives every
 browser and web app window an `ExtensionWindow` and every page an `ExtensionTab`, and provides
-the settings window, review, toolbar actions, popups and extension-opened tabs and windows.
+the Extensions pane of Settings, review, toolbar actions, popups and extension-opened tabs and windows.
 
 ## What it does
 
@@ -30,6 +30,7 @@ the settings window, review, toolbar actions, popups and extension-opened tabs a
 | Private windows | Private windows use a non-persistent data store. Extensions see nothing in them unless the user opts that one extension in. |
 | Tabs and windows | The shell creates one `ExtensionTab` per tab and one `ExtensionWindow` per window and reports opens, activations, moves, closes and replacements through the host. The host keeps window membership, order and active tab consistent with the events it sends. URL, title and loading changes are observed automatically. |
 | Actions | Toolbar action state (label, badge, enabled, popup) is reported per extension and tab. Running an action delivers a loaded popup web view to the shell, attributed to its extension and tab. |
+| Menus | WebKit itself adds enabled extensions' page, link, selection and media items (`menus.create` or `contextMenus.create`) to a web view's right-click menu, below a separator; choosing one fires the extension's `onClicked`. `menuItems(for:)` gives the shell the items for a tab's own menu (the `tab` context), in install order; in a private window only extensions opted into private windows add theirs. |
 | Shell requests | `tabs.create`, `windows.create`, `tabs.update`, `tabs.remove` and options pages are routed to the shell, attributed to the requesting extension. Anything the shell does not implement fails as unsupported. |
 | Native messaging | Refused. `nativeMessaging` is reported as withheld by the host. |
 
@@ -156,12 +157,46 @@ package requests and the engine recognizes, loads a local page, and fails on loa
 errors. It does not check the extension's features, and no third-party package is part of
 this repository.
 
+## Chromium profiles
+
+A Chromium profile ([macos.md](macos.md)) takes Chrome Manifest V3 extensions through the same
+Loon > Extensions window, review and toolbar. `ChromiumExtensionHost` keeps the profile's list in
+the same `extensions.json`, `packages/` and `staging/` folders as `ExtensionHost`, through the same
+importer and checks; the shell talks to both through `ProfileExtensions`. Chromium runs the
+extensions itself, in the profile's own request context, so each Chromium profile's extensions and
+their storage stay in that profile.
+
+| Area | Behavior |
+|---|---|
+| Install | As above, then Manifest V2 is refused: Chromium no longer runs it. Nothing is loaded into Chromium until the extension is turned on. An update or replacement keeps the extension's folders, so Chromium keeps its id and its storage: the old copy is turned off in Chromium, and the next turn-on loads the new files in its place. |
+| Permissions | Chromium cannot withhold an API permission an extension's manifest requires, so the extension cannot be turned on until each one is allowed, and denying one later turns it off. Permissions Loon withholds (`nativeMessaging`) are left out of the copy Chromium loads instead. Optional API permissions are shown as not available: Chromium grants them only through its own `permissions.request` prompt, which Loon's pages do not show. Site access follows the decisions: Chromium's "on click" access plus each allowed pattern, or all sites when `<all_urls>` is allowed. Chromium loads an unpacked extension with the manifest's whole site access, so when Loon first loads an extension, or loads one again that Chromium lost, the extension has that access for the moment before Loon narrows it to the allowed patterns. Clicking an extension in Loon's toolbar or opening its popup never grants `activeTab`: Chromium grants it only from its own toolbar, menus and commands, which Loon's pages do not use, so an extension that relies on it can do nothing in a page until its site is allowed. |
+| Loading | CEF has no extension API and its Alloy-style pages have no extensions page, so Loon opens Chromium's own `chrome://extensions` in a hidden Chrome-style window in the profile's request context and uses the `developerPrivate` and `management` APIs that page has: developer mode, `loadUnpacked` (its folder dialog answered by Loon), enable, disable and site access. Chromium asks the person to confirm an uninstall that page requests, in a dialog a hidden window never shows, so Loon instead opens a page it writes into the loaded copy (`loon-bridge-shim/remove.html`), where the extension calls `management.uninstallSelf`, which needs no confirmation; an extension that is off is first turned on with every site withheld, since its pages open only while it is on. The window closes 20 seconds after the last change. Chromium remembers unpacked extensions in the profile and loads them at start; `restore()` corrects any difference. |
+| Ids | Chromium names an unpacked extension after its folder's real path (or the manifest's `key`), so Loon computes the id before loading and keeps it in the record (`chromiumID`). |
+| Tabs, windows and actions | Loon's pages are Alloy-style, so Chromium's own `chrome.tabs.query`, `chrome.windows` and `chrome.action` see no browser window. Each extension runs from a copy (`loaded/`) whose service worker and pages load a small shim first (`loon-bridge-shim/shim.js`, `ChromiumBridgePackage`); the worker is started by a small `loon-bridge-worker.js` beside the extension's own, so its relative addresses resolve as before, and the extension's own files are unchanged. The shim sends these calls to Loon's bridge extension, a fixed-id extension with only the `debugger` permission (used to read Chromium's tab ids), whose hidden page Loon answers from its own tabs and windows and opens again if it closes; until it is open, the shim tries a call again for up to ten seconds. The bridge opens only web addresses, `about:blank` and the asking extension's own pages, and refuses others such as `javascript:`, `file:` and `chrome:`. Without the `tabs` permission or access to its site, an extension sees no tab's address or title. A tab's id is Chromium's own once its page exists; a tab with no page, such as a blank or sleeping one, carries an id Loon makes until then, and Loon waits up to two seconds for a new tab's page before telling extensions it opened or was selected. Tab events (`onCreated`, `onActivated`, `onUpdated`, `onRemoved`), `windows.onFocusChanged` and `action.onClicked` go back the same way, each only to the extensions that listen for it, since each delivery wakes the extension's worker; an event before a newly started worker adds its listener is not sent, and a closed tab is named by the last id extensions heard for it. Content scripts, `runtime` messaging, `storage`, `tabs.get`, `tabs.sendMessage` and `declarativeNetRequest` are Chromium's own. |
+| Toolbar | `ChromiumExtensionCoordinator` keeps each extension's title, badge, icon and popup per tab; the extension bar shows them and a click opens the popup in a popover. |
+| Private windows | Not offered: private windows run on WebKit. |
+
+`ChromiumExtensionTests` (the hidden browser) prove each in a Chromium profile with the fixtures
+above: a content script answered by its service worker with storage, the badge it sets for the
+tab, the toolbar popup with `tabs.query`, `windows.getAll` and `tabs.create`, a
+`declarativeNetRequest` block, tab events reaching a worker, profile isolation, turning off and
+uninstalling. With `LOON_UBLOCK_LITE_PATH` set to an unpacked uBlock Origin Lite release, it also
+shows that blocker stopping an ad request, which the test's Chromium sends to the fixture server
+(`ChromiumEngine.hostResolverRules`). `ChromiumExtensionHostTests` cover the host with a stand-in
+engine, and `ChromiumBridgePackageTests` the shim and ids.
+
 ## Limitations
 
 - **Not Chrome parity.** WebKit on this macOS lacks `downloads`, `history`, `tabGroups`,
-  `userScripts`, `offscreen`, `sidePanel`, `bookmarks`, `notifications`, `identity`, `commands`
-  and `management`, among others. Representative real extensions have run on this engine in an
+  `userScripts`, `offscreen`, `sidePanel`, `bookmarks`, `notifications`, `identity` and
+  `management`, among others. Representative real extensions have run on this engine in an
   earlier scout; the tests here use synthetic fixtures only.
+- **Extension keyboard shortcuts (`commands`) do nothing yet.** WebKit offers them on macOS 15.4
+  (`WKWebExtensionContext.commands` and `performCommand(for:)`), but Loon does not wire them to its
+  menus or key handling.
+- **Chromium profiles run Manifest V3 only**, and only the `tabs`, `windows` and `action` calls the
+  bridge answers stand in for Chrome's browser windows; others that need one, such as `tabGroups`
+  or `sidePanel`, find none.
 - **No store and no CRX.** There is no Chrome Web Store download, update checking, or CRX
   signature verification.
 - **No native messaging**, so password-manager extensions that need a desktop app bridge will

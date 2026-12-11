@@ -10,10 +10,13 @@
 
 #include <algorithm>
 #include <climits>
+#include <string>
 
+#include "include/base/cef_logging.h"
 #include "include/cef_app.h"
 #include "include/cef_application_mac.h"
 #include "include/cef_request_context.h"
+#include "include/cef_request_context_handler.h"
 #include "include/wrapper/cef_library_loader.h"
 
 // MARK: - The application object
@@ -124,9 +127,32 @@ void ScheduleWork(int64_t delayMs) {
     }
 }
 
+/// Safe Browsing sends each download's address, name and digest to sb-ssl.google.com before Chromium keeps the
+/// file, and the rest of it needs a Google key the ready-made CEF build does not have. It is a setting of each
+/// Chromium profile, so every request context, the global one included, turns it off once that profile's settings
+/// are read.
+void TurnOffSafeBrowsing(CefRefPtr<CefRequestContext> context) {
+    if (!context) return;
+    CefRefPtr<CefValue> off = CefValue::Create();
+    off->SetBool(false);
+    CefString error;
+    if (!context->SetPreference("safebrowsing.enabled", off, error)) {
+        LOG(WARNING) << "Safe Browsing stays on in this profile: " << error.ToString();
+    }
+}
+
+class LoonRequestContextHandler : public CefRequestContextHandler {
+   public:
+    void OnRequestContextInitialized(CefRefPtr<CefRequestContext> context) override { TurnOffSafeBrowsing(context); }
+
+   private:
+    IMPLEMENT_REFCOUNTING(LoonRequestContextHandler);
+};
+
 class LoonBrowserApp : public CefApp, public CefBrowserProcessHandler {
    public:
-    explicit LoonBrowserApp(bool fakeMediaDevices) : fakeMediaDevices_(fakeMediaDevices) {}
+    LoonBrowserApp(bool fakeMediaDevices, const std::string &netLogPath, const std::string &hostResolverRules)
+        : fakeMediaDevices_(fakeMediaDevices), netLogPath_(netLogPath), hostResolverRules_(hostResolverRules) {}
 
     CefRefPtr<CefBrowserProcessHandler> GetBrowserProcessHandler() override { return this; }
 
@@ -135,12 +161,37 @@ class LoonBrowserApp : public CefApp, public CefBrowserProcessHandler {
         // Chromium would otherwise keep its cookie encryption key in the login keychain and ask for access to it;
         // WebKit keeps its cookies in the profile's folder without one, and so does this.
         commandLine->AppendSwitch("use-mock-keychain");
-        // The media router looks for cast devices on the local network, which makes macOS ask for local network
-        // access the moment a page loads.
-        commandLine->AppendSwitchWithValue("disable-features", "MediaRouter,DialMediaRouteProvider");
+        // Chromium's own services reach Google with no page asking; measured on CEF 158 with one page served on this
+        // Mac. These two switches stop component updates and Safe Browsing list updates (which Google refuses anyway:
+        // the ready-made build has no API key for them).
+        commandLine->AppendSwitch("disable-background-networking");
+        commandLine->AppendSwitch("disable-component-update");
+        // Chromium reads only the last disable-features switch, so every feature goes in this one list.
+        // - The media router looks for cast devices on the local network, which makes macOS ask for local network
+        //   access the moment a page loads.
+        // - Network time asks clients2.google.com, search's AI Mode check asks www.google.com, autofill sends the
+        //   shape of any page's forms to content-autofill.googleapis.com, and the translate ranker downloads its
+        //   model from www.gstatic.com.
+        // - Search preconnect opens a connection to the default search engine, www.google.com, at startup and
+        //   keeps reopening it in case a search follows; the two features are its older and newer switch.
+        // - DnsOverHttpsUpgrade would move lookups from the DNS servers macOS uses, which WebKit's go to, to that
+        //   provider's DNS over HTTPS address.
+        commandLine->AppendSwitchWithValue("disable-features",
+                                           "MediaRouter,DialMediaRouteProvider,"
+                                           "NetworkTimeServiceQuerying,"
+                                           "AimServerEligibilityEnabled,AimServerRequestOnStartupEnabled,"
+                                           "AimServerRequestOnIdentityChangeEnabled,"
+                                           "AutofillServerCommunication,"
+                                           "TranslateRankerQuery,TranslateRankerEnforcement,"
+                                           "PreconnectToSearch,SearchEnginePreconnect2,"
+                                           "DnsOverHttpsUpgrade");
         // Only the camera and microphone: pages still ask, and the person still answers.
         if (fakeMediaDevices_) commandLine->AppendSwitch("use-fake-device-for-media-stream");
+        if (!netLogPath_.empty()) commandLine->AppendSwitchWithValue("log-net-log", netLogPath_);
+        if (!hostResolverRules_.empty()) commandLine->AppendSwitchWithValue("host-resolver-rules", hostResolverRules_);
     }
+
+    void OnContextInitialized() override { TurnOffSafeBrowsing(CefRequestContext::GetGlobalContext()); }
 
     void OnScheduleMessagePumpWork(int64_t delayMs) override {
         CFRunLoopPerformBlock(CFRunLoopGetMain(), kCFRunLoopCommonModes, ^{
@@ -151,6 +202,8 @@ class LoonBrowserApp : public CefApp, public CefBrowserProcessHandler {
 
    private:
     bool fakeMediaDevices_;
+    std::string netLogPath_;
+    std::string hostResolverRules_;
     IMPLEMENT_REFCOUNTING(LoonBrowserApp);
 };
 
@@ -220,7 +273,10 @@ NSError *EngineError(NSString *description) {
 
     // Work CEF schedules while it initializes is run once the engine counts as running.
     gRunning = true;
-    if (!CefInitialize(mainArgs, settings, new LoonBrowserApp(configuration.usesFakeMediaDevices), nullptr)) {
+    std::string netLogPath = configuration.netLogPath.UTF8String ?: "";
+    std::string hostResolverRules = configuration.hostResolverRules.UTF8String ?: "";
+    if (!CefInitialize(mainArgs, settings,
+                       new LoonBrowserApp(configuration.usesFakeMediaDevices, netLogPath, hostResolverRules), nullptr)) {
         gRunning = false;
         gShutDown = true;
         if (error) *error = EngineError([NSString stringWithFormat:@"Chromium did not start (code %d).", CefGetExitCode()]);
@@ -271,7 +327,7 @@ static NSHashTable<LCRequestContext *> *LiveContexts() {
         CefRequestContextSettings settings;
         CefString(&settings.cache_path) = cachePath.UTF8String;
         settings.persist_session_cookies = false;
-        _context = CefRequestContext::CreateContext(settings, nullptr);
+        _context = CefRequestContext::CreateContext(settings, new LoonRequestContextHandler());
         if (!_context) return nil;
         [LiveContexts() addObject:self];
     }

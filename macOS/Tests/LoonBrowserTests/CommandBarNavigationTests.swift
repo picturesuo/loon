@@ -76,31 +76,32 @@ extension CommandBarTests {
         XCTAssertEqual(cell.accessibilityLabel(), "Search the web for “best swift concurrency talks”")
     }
 
-    /// The selected result's title is medium and the rest are regular, as in the sidebar (the approved selection
-    /// redesign); moving the selection moves the weight.
-    func testOnlyTheSelectedResultsTitleIsMedium() throws {
+    /// Intent: as in Arc's ⌘T bar (the approved plan to match it), the chosen row is filled with the space's
+    /// accent (mixed toward black only as far as white needs, which ReadableDetailsTests measures) and its title
+    /// turns white, the rest keep the label color; moving the selection moves both.
+    func testTheChosenRowIsFilledWithTheAccentAndItsTitleIsWhite() throws {
         _ = try makeLibrary()
         try open()
         try type("alpha")
         let table = bar.overlay.table
-        // One weight per result, read where the table shows it: a group heading is not a result.
-        func titleWeights() throws -> [CGFloat] {
-            try bar.rows.indices.map { index in
-                let row = try XCTUnwrap(bar.tableRow(of: index))
+        func whiteTitles() throws -> [Bool] {
+            try bar.rows.indices.map { row in
                 let cell = try XCTUnwrap(table.view(atColumn: 0, row: row, makeIfNecessary: true) as? CommandBarCell)
-                let label = try XCTUnwrap(cell.textField)
-                let traits = label.font?.fontDescriptor.object(forKey: .traits) as? [NSFontDescriptor.TraitKey: Any]
-                return traits?[.weight] as? CGFloat ?? 0
+                return cell.titleLabel.textColor == .white
             }
         }
         XCTAssertEqual(bar.rows.map(\.title), ["Page alpha", "Search the web"])
-        var weights = try titleWeights()
-        XCTAssertGreaterThan(weights[0], 0, "the selected first result is medium")
-        XCTAssertEqual(weights[1], 0)
+        XCTAssertEqual(try whiteTitles(), [true, false], "the chosen first result is white")
+        let plate = try XCTUnwrap(table.rowView(atRow: 0, makeIfNecessary: true) as? CommandBarRowView)
+        XCTAssertTrue(plate.isSelected)
+        // Mixing toward black scales every channel by the same factor, so the plate keeps the accent's hue.
+        let fill = try XCTUnwrap(plate.accent.usingColorSpace(.sRGB)), accent = try XCTUnwrap(window.sidebar.accent.usingColorSpace(.sRGB))
+        let scales = [fill.redComponent / accent.redComponent, fill.greenComponent / accent.greenComponent,
+                      fill.blueComponent / accent.blueComponent]
+        XCTAssertLessThanOrEqual(scales.max()! - scales.min()!, 0.01, "the plate is the space's accent, only darker: \(fill) from \(accent)")
+        XCTAssertLessThanOrEqual(scales.max()!, 1.001, "never lighter than the accent")
         try arrow(down: true)
-        weights = try titleWeights()
-        XCTAssertEqual(weights[0], 0)
-        XCTAssertGreaterThan(weights[1], 0, "the weight follows the selection")
+        XCTAssertEqual(try whiteTitles(), [false, true], "the white follows the selection")
     }
 
     // MARK: Opening an address and searching
@@ -192,7 +193,7 @@ extension CommandBarTests {
         try open()
         try type("alpha")
         XCTAssertEqual(bar.rows.map(\.kind.isAction), [false, true])
-        bar.overlay.table.selectRowIndexes(IndexSet(integer: try XCTUnwrap(bar.tableRow(of: 1))), byExtendingSelection: false)
+        bar.overlay.table.selectRowIndexes(IndexSet(integer: 1), byExtendingSelection: false)
         XCTAssertTrue(NSApp.sendAction(try XCTUnwrap(bar.overlay.table.action), to: bar.overlay.table.target, from: bar.overlay.table))
         XCTAssertFalse(bar.isOpen)
         try await waitForLoad(try XCTUnwrap(window.selectedTab), title: "Page search")

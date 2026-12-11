@@ -4,19 +4,25 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 import AppKit
+import LoonCore
 
 /// The menu bar. Every command has a menu item, so every pointer action has a keyboard path.
 @MainActor
 enum MainMenu {
-    static func make() -> NSMenu {
+    static func make(appIcon: AppIconController = .shared) -> NSMenu {
         let main = NSMenu()
 
+        // About shows the icon the app shows now, so the icon's owner opens it.
+        let about = item("About Loon", #selector(AppIconController.showAboutPanel(_:)))
+        about.target = appIcon
         main.addItem(submenu("Loon", [
-            item("About Loon", #selector(NSApplication.orderFrontStandardAboutPanel(_:))),
+            about,
+            appIcon.makeMenuItem(),
             .separator(),
+            item("Settings…", #selector(AppDelegate.showSettings(_:)), ","),
             item("Make Loon the Default Browser…", #selector(AppDelegate.makeDefaultBrowser(_:))),
             item("Sidebar Settings…", #selector(BrowserWindowController.showSidebarLook(_:))),
-            item("Extensions…", #selector(AppDelegate.showExtensionsSettings(_:)), ","),
+            item("Extensions…", #selector(AppDelegate.showExtensionsSettings(_:))),
             submenu("Links", [
                 item("Open Links from Other Apps in a Little Window", #selector(AppDelegate.toggleLittleWindowLinks(_:))),
                 item("Peek Other Sites from Favorites and Kept Tabs", #selector(BrowserWindowController.togglePeekOtherSites(_:))),
@@ -49,7 +55,9 @@ enum MainMenu {
             .separator(),
             item("Import from Arc", #selector(BrowserWindowController.importArcFolder(_:))),
             item("Import Arc Export File…", #selector(BrowserWindowController.importFromArc(_:))),
-            item("Capture Page…", #selector(BrowserWindowController.capturePage(_:)), "s", [.command, .shift]),
+            item("Import Bookmarks…", #selector(BrowserWindowController.importBookmarks(_:))),
+            item("Capture Page…", #selector(BrowserWindowController.capturePage(_:)), "2", [.command, .shift]),
+            hidden(item("Capture Page…", #selector(BrowserWindowController.capturePage(_:)), "s", [.command, .shift])),
             item("Share…", #selector(BrowserWindowController.sharePage(_:))),
             item("Print…", #selector(BrowserWindowController.printPage(_:)), "p"),
             .separator(),
@@ -73,6 +81,7 @@ enum MainMenu {
             item("Copy Link as Markdown", #selector(BrowserWindowController.copyLinkAsMarkdown(_:)), "c", [.command, .option, .shift]),
             item("Paste", #selector(NSText.paste(_:)), "v"),
             item("Paste and Match Style", #selector(NSTextView.pasteAsPlainText(_:)), "v", [.command, .option, .shift]),
+            item("Paste as New Tab", #selector(BrowserWindowController.pasteAsNewTab(_:)), "v", [.command, .option]),
             item("Select All", #selector(NSText.selectAll(_:)), "a"),
             .separator(),
             submenu("Find", [
@@ -94,8 +103,10 @@ enum MainMenu {
             .separator(),
             item("Block Ads and Trackers", #selector(BrowserWindowController.toggleContentBlocking(_:))),
             .separator(),
-            item("Toggle Sidebar", #selector(NSSplitViewController.toggleSidebar(_:)), "s", [.command, .control]),
-            item("Show File Library", #selector(BrowserWindowController.showDownloads(_:)), "l", [.command, .option]),
+            item("Toggle Sidebar", #selector(NSSplitViewController.toggleSidebar(_:)), "s"),
+            hidden(item("Toggle Sidebar", #selector(NSSplitViewController.toggleSidebar(_:)), "s", [.command, .control])),
+            item("Show File Library", #selector(BrowserWindowController.showDownloads(_:)), "j", [.command, .shift]),
+            hidden(item("Show File Library", #selector(BrowserWindowController.showDownloads(_:)), "l", [.command, .option])),
             item("Enter Full Screen", #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control]),
         ]))
 
@@ -107,20 +118,25 @@ enum MainMenu {
             item("Show Library", #selector(BrowserWindowController.showLibrary(_:)), "l", [.command, .shift]),
             .separator(),
             item("Clear History…", #selector(BrowserWindowController.clearHistory(_:))),
+            item("Clear Browsing Data…", #selector(BrowserWindowController.clearBrowsingData(_:)),
+                 String(Character(UnicodeScalar(NSBackspaceCharacter)!)), [.command, .shift]),
             item("Clear Site Suggestions", #selector(BrowserWindowController.clearSiteSuggestions(_:)), ""),
         ]))
 
+        // Arc's keys win where Arc and Loon differ: ⌥⌘ with an arrow walks tabs and spaces, and Loon's own
+        // moves of a sidebar item take ⌃⌥⌘ with the same arrow.
         var tabItems: [NSMenuItem] = [
-            item("Select Next Tab", #selector(BrowserWindowController.selectNextTab(_:)), "\t", [.control]),
-            item("Select Previous Tab", #selector(BrowserWindowController.selectPreviousTab(_:)), "\t", [.control, .shift]),
-            item("Move Tab Up", #selector(BrowserWindowController.moveTabUp(_:)),
-                 String(Character(UnicodeScalar(NSUpArrowFunctionKey)!)), [.command, .option]),
-            item("Move Tab Down", #selector(BrowserWindowController.moveTabDown(_:)),
-                 String(Character(UnicodeScalar(NSDownArrowFunctionKey)!)), [.command, .option]),
-            item("Move into Folder Above", #selector(BrowserWindowController.indentNodeAction(_:)),
-                 String(Character(UnicodeScalar(NSRightArrowFunctionKey)!)), [.command, .option]),
-            item("Move out of Folder", #selector(BrowserWindowController.outdentNodeAction(_:)),
-                 String(Character(UnicodeScalar(NSLeftArrowFunctionKey)!)), [.command, .option]),
+            item("Select Next Tab", #selector(BrowserWindowController.selectNextTab(_:)), down, [.command, .option]),
+            item("Select Previous Tab", #selector(BrowserWindowController.selectPreviousTab(_:)), up, [.command, .option]),
+            // As in Arc, ⌃⇥ goes back through the tabs shown most recently; the window takes these keys before the
+            // page (`BrowserWindow`), so the items act only when chosen from the menu.
+            item("Recent Tabs Forward", #selector(BrowserWindowController.showRecentTabForward(_:)), "\t", [.control]),
+            item("Recent Tabs Backward", #selector(BrowserWindowController.showRecentTabBackward(_:)), "\t", [.control, .shift]),
+            hidden(item("Recent Tabs Backward", #selector(BrowserWindowController.showRecentTabBackward(_:)), "`", [.control])),
+            item("Move Tab Up", #selector(BrowserWindowController.moveTabUp(_:)), up, [.command, .option, .control]),
+            item("Move Tab Down", #selector(BrowserWindowController.moveTabDown(_:)), down, [.command, .option, .control]),
+            item("Move into Folder Above", #selector(BrowserWindowController.indentNodeAction(_:)), right, [.command, .option, .control]),
+            item("Move out of Folder", #selector(BrowserWindowController.outdentNodeAction(_:)), left, [.command, .option, .control]),
             .separator(),
             item("Duplicate Tab", #selector(BrowserWindowController.duplicateTab(_:))),
             item("Keep Tab", #selector(BrowserWindowController.toggleKeepAction(_:)), "d"),
@@ -133,21 +149,22 @@ enum MainMenu {
             item("Open in Split View", #selector(BrowserWindowController.openInSplitView(_:)), .openInSplitView),
             windowSubmenu("Split With Open Tab", .split),
             // Arrows are the same on every layout, and Control-Option stays VoiceOver's.
-            item("Focus Left Side", #selector(BrowserWindowController.focusLeftSplitSide(_:)),
-                 String(Character(UnicodeScalar(NSLeftArrowFunctionKey)!)), [.control, .shift, .command]),
-            item("Focus Right Side", #selector(BrowserWindowController.focusRightSplitSide(_:)),
-                 String(Character(UnicodeScalar(NSRightArrowFunctionKey)!)), [.control, .shift, .command]),
-            item("Focus Pane Above", #selector(BrowserWindowController.focusSplitPaneAbove(_:)),
-                 String(Character(UnicodeScalar(NSUpArrowFunctionKey)!)), [.control, .shift, .command]),
-            item("Focus Pane Below", #selector(BrowserWindowController.focusSplitPaneBelow(_:)),
-                 String(Character(UnicodeScalar(NSDownArrowFunctionKey)!)), [.control, .shift, .command]),
+            item("Focus Left Side", #selector(BrowserWindowController.focusLeftSplitSide(_:)), left, [.control, .shift, .command]),
+            item("Focus Right Side", #selector(BrowserWindowController.focusRightSplitSide(_:)), right, [.control, .shift, .command]),
+            item("Focus Pane Above", #selector(BrowserWindowController.focusSplitPaneAbove(_:)), up, [.control, .shift, .command]),
+            item("Focus Pane Below", #selector(BrowserWindowController.focusSplitPaneBelow(_:)), down, [.control, .shift, .command]),
             item("Swap Split Sides", #selector(BrowserWindowController.swapSplitSides(_:))),
             item("Move Left in Split View", #selector(BrowserWindowController.movePaneEarlier(_:))),
             item("Move Right in Split View", #selector(BrowserWindowController.movePaneLater(_:))),
-            item("Remove from Split View", #selector(BrowserWindowController.removeFromSplitViewAction(_:))),
+            item("Remove from Split View", #selector(BrowserWindowController.removeFromSplitViewAction(_:)), "-", [.control, .shift]),
             item("Close Split View", #selector(BrowserWindowController.closeSplitView(_:))),
-            .separator(),
         ]
+        for number in 1...SplitView.maximumPages {
+            let menuItem = item("Focus Pane \(number)", #selector(BrowserWindowController.focusSplitPaneByNumber(_:)), "\(number)", [.control, .shift])
+            menuItem.tag = number
+            tabItems.append(menuItem)
+        }
+        tabItems.append(.separator())
         for number in 1...9 {
             let title = number == 9 ? "Select Last Tab" : "Select Tab \(number)"
             let menuItem = item(title, #selector(BrowserWindowController.selectTabByNumber(_:)), "\(number)")
@@ -157,10 +174,10 @@ enum MainMenu {
         main.addItem(submenu("Tabs", tabItems))
 
         var spaceItems: [NSMenuItem] = [
-            item("Next Space", #selector(BrowserWindowController.selectNextSpace(_:)),
-                 String(Character(UnicodeScalar(NSRightArrowFunctionKey)!)), [.command, .control]),
-            item("Previous Space", #selector(BrowserWindowController.selectPreviousSpace(_:)),
-                 String(Character(UnicodeScalar(NSLeftArrowFunctionKey)!)), [.command, .control]),
+            item("Next Space", #selector(BrowserWindowController.selectNextSpace(_:)), right, [.command, .option]),
+            hidden(item("Next Space", #selector(BrowserWindowController.selectNextSpace(_:)), right, [.command, .control])),
+            item("Previous Space", #selector(BrowserWindowController.selectPreviousSpace(_:)), left, [.command, .option]),
+            hidden(item("Previous Space", #selector(BrowserWindowController.selectPreviousSpace(_:)), left, [.command, .control])),
             item("Customize Space…", #selector(BrowserWindowController.customizeSpace(_:)), ",", [.command, .control]),
             .separator(),
         ]
@@ -181,13 +198,21 @@ enum MainMenu {
         NSApp.windowsMenu = window.submenu
 
         let notes = ReleaseNotes.load(Bundle.main.url(forResource: "ReleaseNotes", withExtension: "json"))
-        let help = submenu("Help", notes == nil ? [] : [
+        // The credits live in the standard About panel (the bundle's Credits.html), so this opens it as About does.
+        let acknowledgements = item("Acknowledgements", #selector(AppIconController.showAboutPanel(_:)))
+        acknowledgements.target = appIcon
+        let help = submenu("Help", (notes == nil ? [] : [
             item("What’s New in Loon", #selector(AppDelegate.showReleaseNotes(_:))),
-        ])
+        ]) + [acknowledgements])
         main.addItem(help)
         NSApp.helpMenu = help.submenu
         return main
     }
+
+    private static let up = String(Character(UnicodeScalar(NSUpArrowFunctionKey)!))
+    private static let down = String(Character(UnicodeScalar(NSDownArrowFunctionKey)!))
+    private static let left = String(Character(UnicodeScalar(NSLeftArrowFunctionKey)!))
+    private static let right = String(Character(UnicodeScalar(NSRightArrowFunctionKey)!))
 
     private static func windowSubmenu(_ title: String, _ contents: WindowMenu.Contents) -> NSMenuItem {
         let menu = WindowMenu(title: title)

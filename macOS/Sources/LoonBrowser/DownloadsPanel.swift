@@ -106,8 +106,9 @@ enum ShelfItem {
         return false
     }
 
-    /// What the second line says: progress, a failure, or when it was saved.
-    func status(now: Date = Date()) -> String {
+    /// What the second line says: progress, a failure, or when it was saved. `seconds` counts a file under a minute
+    /// old in seconds ("35 seconds ago"), as Arc's library hover does, rather than saying Just now.
+    func status(now: Date = Date(), seconds: Bool = false) -> String {
         if case .download(let item) = self {
             switch item.state {
             case .inProgress: return "\(Int(item.progress * 100))%"
@@ -117,7 +118,9 @@ enum ShelfItem {
             }
         }
         guard fileExists else { return "Moved or deleted" }
-        if now.timeIntervalSince(date) < 60 { return "Just now" }
+        let age = now.timeIntervalSince(date)
+        // Under a second the formatter says "in 0 seconds".
+        if age < (seconds ? 1 : 60) { return "Just now" }
         return ShelfItem.relative.localizedString(for: date, relativeTo: now)
     }
 
@@ -484,15 +487,16 @@ final class ShelfTableView: NSTableView {
     }
 }
 
-/// How a recent file row is drawn in the sidebar: its rounded selection and hover, and text kept readable on them.
+/// How a recent file row is drawn in the sidebar, at Arc's sizes: its rounded selection and hover, and text kept
+/// readable on them.
 @MainActor
 enum ShelfRowStyle {
-    static let rowHeight: CGFloat = 52
+    static let rowHeight: CGFloat = 56
     static let corner: CGFloat = 10
     /// How far the selection and hover sit in from each side of the list.
-    static let sideInset: CGFloat = 6
-    /// The icon tile's side, and the padding around it inside the row's body.
-    static let tileSide: CGFloat = 40
+    static let sideInset: CGFloat = 4
+    /// The picture's side and corner, and how far it and the title sit from the sidebar's leading edge.
+    static let tileSide: CGFloat = 40, tileCorner: CGFloat = 6, tileLeading: CGFloat = 8, titleLeading: CGFloat = 60
     static let tileFill = Theme.adaptive(light: NSColor.black.withAlphaComponent(0.045), dark: NSColor.white.withAlphaComponent(0.045))
 
     /// The accent's strength behind a selected row: higher in Dark, where the same strength reads fainter, and
@@ -701,10 +705,11 @@ final class ShelfProgressBar: NSView {
 /// The square behind a row's icon: a faint rounded tile that also clips a page capture's corner to its shape.
 @MainActor
 final class ShelfIconTile: NSView {
-    init() {
+    /// The File Library's tiles keep 9 pt corners; the recent files' are Arc's 6.
+    init(corner: CGFloat = 9) {
         super.init(frame: .zero)
         wantsLayer = true
-        layer?.cornerRadius = 9
+        layer?.cornerRadius = corner
         layer?.masksToBounds = true
     }
 
@@ -736,7 +741,7 @@ final class ShelfRowView: NSTableCellView {
         case thumbnail = 34
         case fill = 40
     }
-    let tile = ShelfIconTile()
+    let tile = ShelfIconTile(corner: ShelfRowStyle.tileCorner)
     let icon = NSImageView()
     let nameLabel = NSTextField(labelWithString: "")
     let statusLabel = NSTextField(labelWithString: "")
@@ -773,14 +778,14 @@ final class ShelfRowView: NSTableCellView {
         icon.translatesAutoresizingMaskIntoConstraints = false
         tile.translatesAutoresizingMaskIntoConstraints = false
         tile.addSubview(icon)
-        nameLabel.font = .systemFont(ofSize: 13, weight: .medium)
+        nameLabel.font = .systemFont(ofSize: 14)
         nameLabel.textColor = .labelColor
-        nameLabel.lineBreakMode = .byTruncatingMiddle
+        nameLabel.lineBreakMode = .byTruncatingTail
         nameLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         // On a narrow sidebar the size gives way before the status it follows.
         for (label, resistance) in [(statusLabel, NSLayoutConstraint.Priority.defaultLow), (detailsSeparator, .defaultLow),
                                     (detailsLabel, NSLayoutConstraint.Priority(NSLayoutConstraint.Priority.defaultLow.rawValue - 1))] {
-            label.font = .systemFont(ofSize: 11)
+            label.font = .systemFont(ofSize: 12)
             label.textColor = .secondaryLabelColor
             label.lineBreakMode = .byTruncatingTail
             label.setContentCompressionResistancePriority(resistance, for: .horizontal)
@@ -800,7 +805,7 @@ final class ShelfRowView: NSTableCellView {
         let text = NSStackView(views: [nameLabel, line])
         text.orientation = .vertical
         text.alignment = .leading
-        text.spacing = 1
+        text.spacing = 0
         // A stack hugs at 250, above the labels' compression resistance, so without this it squeezes the size
         // and kind to a sliver even when the row has room for them.
         for stack in [line, text] { stack.setHuggingPriority(NSLayoutConstraint.Priority(248), for: .horizontal) }
@@ -809,9 +814,8 @@ final class ShelfRowView: NSTableCellView {
         body.translatesAutoresizingMaskIntoConstraints = false
         addSubview(body)
         for view in [tile, text, progress, revealButton, cancelButton] { body.addSubview(view) }
-        // The tile and the buttons keep the same padding inside the selection as the tile has above and below.
-        let padding = (ShelfRowStyle.rowHeight - ShelfRowStyle.tileSide) / 2
-        let edge = ShelfRowStyle.sideInset + padding
+        // The buttons keep the same padding inside the selection as the picture has from the sidebar's edge.
+        let edge = ShelfRowStyle.tileLeading
         textBeforeButtons = text.trailingAnchor.constraint(lessThanOrEqualTo: revealButton.leadingAnchor, constant: -6)
         iconWidth = icon.widthAnchor.constraint(equalToConstant: iconFit.rawValue)
         iconHeight = icon.heightAnchor.constraint(equalToConstant: iconFit.rawValue)
@@ -819,14 +823,14 @@ final class ShelfRowView: NSTableCellView {
             body.heightAnchor.constraint(equalToConstant: ShelfRowStyle.rowHeight),
             body.leadingAnchor.constraint(equalTo: leadingAnchor), body.trailingAnchor.constraint(equalTo: trailingAnchor),
             body.bottomAnchor.constraint(equalTo: bottomAnchor),
-            tile.leadingAnchor.constraint(equalTo: body.leadingAnchor, constant: edge),
+            tile.leadingAnchor.constraint(equalTo: body.leadingAnchor, constant: ShelfRowStyle.tileLeading),
             tile.centerYAnchor.constraint(equalTo: body.centerYAnchor),
             tile.widthAnchor.constraint(equalToConstant: ShelfRowStyle.tileSide),
             tile.heightAnchor.constraint(equalToConstant: ShelfRowStyle.tileSide),
             icon.centerXAnchor.constraint(equalTo: tile.centerXAnchor),
             icon.centerYAnchor.constraint(equalTo: tile.centerYAnchor),
             iconWidth, iconHeight,
-            text.leadingAnchor.constraint(equalTo: tile.trailingAnchor, constant: 10),
+            text.leadingAnchor.constraint(equalTo: body.leadingAnchor, constant: ShelfRowStyle.titleLeading),
             text.centerYAnchor.constraint(equalTo: body.centerYAnchor),
             text.trailingAnchor.constraint(lessThanOrEqualTo: body.trailingAnchor, constant: -edge),
             textBeforeButtons,
@@ -873,7 +877,7 @@ final class ShelfRowView: NSTableCellView {
         let labels = (label: NSTextField(labelWithString: ""), separator: NSTextField(labelWithString: "·"))
         // In a narrow sidebar the site gives way first, so the age and a download's size stay whole.
         for label in [labels.label, labels.separator] {
-            label.font = .systemFont(ofSize: 11)
+            label.font = .systemFont(ofSize: 12)
             label.lineBreakMode = .byTruncatingTail
             label.setContentCompressionResistancePriority(NSLayoutConstraint.Priority(NSLayoutConstraint.Priority.defaultLow.rawValue - 2),
                                                           for: .horizontal)
@@ -925,7 +929,7 @@ final class ShelfRowView: NSTableCellView {
         nameLabel.stringValue = shown
         let site = item.site
         showSite(site)
-        let status = item.status()
+        let status = item.status(seconds: true)
         statusLabel.stringValue = status
         let size = item.downloadSize()
         detailsLabel.stringValue = size ?? ""
@@ -1063,8 +1067,8 @@ final class TrayButton: NSButton {
         // No tooltip: resting on the button shows the recent files, which a tooltip would cover.
         setAccessibilityHelp("Show this session’s downloads and screenshots in the File Library")
         translatesAutoresizingMaskIntoConstraints = false
-        widthAnchor.constraint(equalToConstant: BarButtonFill.size).isActive = true
-        heightAnchor.constraint(equalToConstant: BarButtonFill.size).isActive = true
+        widthAnchor.constraint(equalToConstant: BarButtonFill.buttonSide).isActive = true
+        heightAnchor.constraint(equalToConstant: BarButtonFill.buttonSide).isActive = true
         updateAccessibility()
     }
 
@@ -1121,7 +1125,7 @@ final class TrayButton: NSButton {
 // MARK: - Window
 
 extension BrowserWindowController {
-    /// View > Show File Library (⌥⌘L), a click on the strip's File Library button and the launcher: opens the
+    /// View > Show File Library (⇧⌘J or ⌥⌘L), a click on the strip's File Library button and the launcher: opens the
     /// Library, or returns to the tabs while it is open.
     @objc func showDownloads(_ sender: Any?) {
         if shelf == nil { shelf = ShelfController(browser: self) }

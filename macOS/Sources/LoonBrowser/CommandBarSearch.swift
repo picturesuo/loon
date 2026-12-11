@@ -49,16 +49,8 @@ struct CommandBarEntry: Equatable {
             }
         }
 
-        /// The typed list's group a row of this kind is listed under; nil for the rows of the typed text.
-        var group: CommandBarSearch.Group? {
-            switch self {
-            case .tab: .tabs
-            case .keptTab, .favorite, .folder, .easel, .webApp: .kept
-            case .space: .spaces
-            case .command: .actions
-            case .openAddress, .searchWeb, .visitedSite: nil
-            }
-        }
+        /// Whether a row of this kind is something of the profile, not one of the typed text's rows.
+        var isListedItem: Bool { !isAction && self != .visitedSite }
     }
 
     /// What activating the entry acts on. It is resolved against the store again when it fires.
@@ -89,14 +81,14 @@ struct CommandBarEntry: Equatable {
     var keywords = ""
     /// When a page, folder or easel was last shown or changed (`Node.lastActiveAt`); nil for everything else.
     var lastActiveAt: Date?
-    /// Listed under Recent tabs, where `location` is the tab's space alone.
+    /// One of the recent tabs listed with nothing typed, where `location` is the tab's space alone.
     var isRecent = false
 
-    /// The row's title as drawn: the typed text's rows say what they open or search.
+    /// The row's title as drawn: the typed text's rows say what they open or search, and with which engine.
     var rowTitle: String {
         switch kind {
         case .openAddress: "Open \(location)"
-        case .searchWeb: "Search the web for “\(location)”"
+        case .searchWeb: "\(title) for “\(location)”"
         default: title
         }
     }
@@ -118,15 +110,9 @@ struct CommandBarEntry: Equatable {
     }
 }
 
-/// A run of the launcher's rows under one heading; rows of the typed text with no top hit have none.
-struct CommandBarSection: Equatable {
-    var title: String?
-    var entries: [CommandBarEntry]
-}
-
 /// Which entries the bar offers, how a query narrows them and how the launcher groups them. Plain substring
-/// matching on titles and addresses, folded for case and accents; the launcher ranks a group's rows in four
-/// fixed tiers, then by how recently each was active.
+/// matching on titles and addresses, folded for case and accents; the launcher ranks its rows in four fixed
+/// tiers, then by how recently each was active, and lists at most five, as Arc's ⌘T bar does.
 enum CommandBarSearch {
     /// Everything searchable in `profile`, in the order equal matches keep: its spaces, then
     /// `commands`, then favorites, then the current space's kept tree and temporary tabs, then those of the
@@ -202,62 +188,14 @@ enum CommandBarSearch {
                                isCurrentSpace: space == currentSpace, lastActiveAt: node.lastActiveAt)
     }
 
-    // MARK: The launcher's groups
+    // MARK: The launcher's rows
 
-    /// What the launcher lists first with nothing typed.
-    enum EmptyOrder {
-        /// Recent tabs from every space, the other spaces, then three actions.
-        case recent
-        /// Every space, then every action.
-        case commands
-    }
+    /// The most rows the launcher lists, typed or not.
+    static let rowLimit = 5
 
-    /// The typed list's groups after the top hit, in the order listed.
-    enum Group: CaseIterable {
-        case tabs, kept, spaces, actions
-
-        var title: String {
-            switch self {
-            case .tabs: "Tabs"
-            case .kept: "Kept and favorites"
-            case .spaces: "Spaces"
-            case .actions: "Actions"
-            }
-        }
-    }
-
-    static let recentLimit = 5
-    static let groupLimit = 4
-    /// The actions the recent order offers, in the order listed; the rest are found by typing.
-    static let recentActions: [LauncherCommand] = [.newSpace, .reopenClosedTab, .openSplitView]
-
-    /// The launcher's list with nothing typed. `shown` is the tab the window shows, which Recent tabs leaves
-    /// out; `commands` are the ones that can act now. A group with nothing in it is left out.
-    static func emptySections(in state: BrowserState, profile: ProfileID, currentSpace: SpaceID, shown: NodeID?,
-                              commands: [LauncherCommand], order: EmptyOrder) -> [CommandBarSection] {
-        let spaces = state.spaces(in: profile).map { space in
-            CommandBarEntry(target: .space(space.id), kind: .space, title: space.name, location: "", address: nil,
-                            isCurrentSpace: space.id == currentSpace)
-        }
-        let sections: [CommandBarSection]
-        switch order {
-        case .recent:
-            sections = [
-                CommandBarSection(title: "Recent tabs", entries: recentTabs(in: state, profile: profile, currentSpace: currentSpace, shown: shown)),
-                CommandBarSection(title: Group.spaces.title, entries: spaces.filter { !$0.isCurrentSpace }),
-                CommandBarSection(title: Group.actions.title, entries: recentActions.filter(commands.contains).map(entry(for:))),
-            ]
-        case .commands:
-            sections = [
-                CommandBarSection(title: Group.spaces.title, entries: spaces),
-                CommandBarSection(title: Group.actions.title, entries: commands.map(entry(for:))),
-            ]
-        }
-        return sections.filter { !$0.entries.isEmpty }
-    }
-
-    /// The open and kept tabs of `profile`'s spaces most recently active, newest first, without `shown`, blank
-    /// tabs and favorites (which belong to no space). Tabs active at the same moment are listed by title, then
+    /// What the launcher lists with nothing typed: the open and kept tabs of `profile`'s spaces most recently
+    /// active, at most `rowLimit`, newest first, without `shown`, blank tabs and favorites (which belong to no
+    /// space). Tabs active at the same moment are listed by title, then
     /// by identifier, so the order never depends on how the library happens to be stored.
     static func recentTabs(in state: BrowserState, profile: ProfileID, currentSpace: SpaceID, shown: NodeID?) -> [CommandBarEntry] {
         func isNewer(_ a: Node, _ b: Node) -> Bool {
@@ -270,9 +208,9 @@ enum CommandBarSearch {
         for node in state.nodes.values where node.kind == .tab && node.id != shown {
             guard node.container.spaceID != nil, state.profileID(of: node.container) == profile,
                   let url = node.url, url.absoluteString != "about:blank" else { continue }
-            if newest.count == recentLimit, !isNewer(node, newest[recentLimit - 1]) { continue }
+            if newest.count == rowLimit, !isNewer(node, newest[rowLimit - 1]) { continue }
             newest.insert(node, at: newest.firstIndex { isNewer(node, $0) } ?? newest.count)
-            if newest.count > recentLimit { newest.removeLast() }
+            if newest.count > rowLimit { newest.removeLast() }
         }
         return newest.compactMap { node in
             guard let space = node.container.spaceID, let name = state.spaces[space]?.name,
@@ -286,19 +224,19 @@ enum CommandBarSearch {
     /// contains every typed word, or only the address (a command's keywords) matches.
     private enum Tier: Int { case titleStart, wordPrefix, contains, addressOnly }
 
-    /// The launcher's list for a typed `query` over `entries` (those of `entries(in:)`).
+    /// The launcher's list for a typed `query` over `entries` (those of `entries(in:)`), at most `rowLimit` rows.
     ///
     /// The top hit comes first: an open tab on the visited site completed in the field (`site` is that site's
     /// row and `isOnSite` says whether a tab's page is on it), else that site, else the best match. The site's
     /// row follows a tab that took the top, then `action`, the row that opens or searches the typed text. The
-    /// other matches follow in `Group` order, at most `groupLimit` each: titles that start with the first typed
-    /// word, then titles in which a later word starts with it, then titles that only contain the words, then
-    /// address-only matches, and within those the most recently active first.
+    /// best other matches fill the rest: titles that start with the first typed word, then titles in which a
+    /// later word starts with it, then titles that only contain the words, then address-only matches, and
+    /// within those the most recently active first.
     /// The tab the window shows (`shown`) is the most recently active by definition and the one tab nobody
     /// is looking for, so it ranks after the others of its tier and never takes the top from its site.
     /// Text with no searchable word in it, such as a bare `http://`, matches nothing.
-    static func typedSections(_ entries: [CommandBarEntry], query: String, site: CommandBarEntry?, action: CommandBarEntry?,
-                              shown: NodeID? = nil, isOnSite: (CommandBarEntry) -> Bool) -> [CommandBarSection] {
+    static func typedRows(_ entries: [CommandBarEntry], query: String, site: CommandBarEntry?, action: CommandBarEntry?,
+                          shown: NodeID? = nil, isOnSite: (CommandBarEntry) -> Bool) -> [CommandBarEntry] {
         let shownTarget = shown.map(CommandBarEntry.Target.node)
         let words = searchWords(query)
         var ranked: [(entry: CommandBarEntry, tier: Tier, index: Int)] = []
@@ -337,14 +275,8 @@ enum CommandBarSearch {
         } else if !ranked.isEmpty {
             top = [ranked.removeFirst().entry]
         }
-        var sections: [CommandBarSection] = []
         let first = top + (action.map { [$0] } ?? [])
-        if !first.isEmpty { sections.append(CommandBarSection(title: top.isEmpty ? nil : "Top hit", entries: first)) }
-        for group in Group.allCases {
-            let listed = ranked.lazy.filter { $0.entry.kind.group == group }.prefix(groupLimit).map(\.entry)
-            if !listed.isEmpty { sections.append(CommandBarSection(title: group.title, entries: Array(listed))) }
-        }
-        return sections
+        return Array((first + ranked.lazy.map(\.entry)).prefix(rowLimit))
     }
 
     /// A page address as the bar shows and searches it: without scheme or trailing slash.
@@ -362,13 +294,15 @@ enum CommandBarSearch {
 
     /// The row that opens or searches what was typed, nil while nothing but blanks is typed. The
     /// address resolver and search provider are the address field's own, so a plain word is a search
-    /// and `example.com` an address. Nothing is fetched while typing.
+    /// and `example.com` an address. A search is titled with the engine it goes to, such as "Search DuckDuckGo",
+    /// or "Search the web" for an address given at launch, which names none. Nothing is fetched while typing.
     static func action(for query: String, input: AddressInput) -> CommandBarEntry? {
         guard let destination = input.resolve(query) else { return nil }
         let isAddress = if case .url = destination { true } else { false }
+        let searchTitle = input.searchEngineName.map { "Search \($0)" } ?? CommandBarEntry.Kind.searchWeb.label
         return CommandBarEntry(target: .action(isAddress ? .openAddress : .searchWeb),
                                kind: isAddress ? .openAddress : .searchWeb,
-                               title: isAddress ? CommandBarEntry.Kind.openAddress.label : CommandBarEntry.Kind.searchWeb.label,
+                               title: isAddress ? CommandBarEntry.Kind.openAddress.label : searchTitle,
                                location: query.trimmingCharacters(in: .whitespacesAndNewlines), address: nil,
                                isCurrentSpace: false)
     }

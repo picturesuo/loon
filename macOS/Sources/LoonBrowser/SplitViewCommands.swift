@@ -54,6 +54,15 @@ struct PendingPane {
         frame = new
         growth = (0, 0, 0, 0)
     }
+
+    /// The window's `current` frame with the pane's growth taken back, or nil when it has none or `current` is not at
+    /// the size accounted for (a size the person gave it since is theirs).
+    func frameWithoutGrowth(of current: NSRect) -> NSRect? {
+        guard growth != (0, 0, 0, 0), current.size == frame.size else { return nil }
+        let size = NSSize(width: current.width - growth.width, height: current.height - growth.height)
+        let top = current.maxY - growth.top
+        return NSRect(x: current.minX - growth.left, y: top - size.height, width: size.width, height: size.height)
+    }
 }
 
 /// Split view: two to four pages of the window's space together, two or three side by side or four in two
@@ -120,6 +129,8 @@ extension BrowserWindowController {
     ///   restore creates them after the window shows).
     func showPages(staged: Bool = false) {
         guard !isShowingPages else { return }
+        // In safe mode (`LaunchRecovery`) a redraw never creates a page; a click on its row does.
+        let staged = staged || application.holdsRestore
         let showPagesInterval = FlowTrace.begin("ShowPages")
         defer { FlowTrace.end(showPagesInterval) }
         var abandoned: PendingPane?
@@ -199,7 +210,6 @@ extension BrowserWindowController {
     }
 
     private func finishShowingPages() {
-        dockExtensionActions()
         content.reloadExtensionActions()
         updateWindowMinimumSize()
         commandBar?.updatePlacement()
@@ -355,13 +365,17 @@ extension BrowserWindowController {
     /// Takes back the size the window grew by for the empty pane, keeping where the person moved it, and any size
     /// they gave it, before or after.
     private func unwindGrowth(of pending: PendingPane) {
-        let growth = pending.growth
-        guard let window, growth != (0, 0, 0, 0), window.frame.size == pending.frame.size else { return }
-        let frame = window.frame
-        let size = NSSize(width: frame.width - growth.width, height: frame.height - growth.height)
-        let top = frame.maxY - growth.top
-        window.setFrame(NSRect(x: frame.minX - growth.left, y: top - size.height, width: size.width, height: size.height),
-                        display: window.isVisible)
+        guard let window, let frame = pending.frameWithoutGrowth(of: window.frame) else { return }
+        window.setFrame(frame, display: window.isVisible)
+    }
+
+    /// The frame the next launch reopens the window at (`placement`): the windowed one while it is full screen, and
+    /// without the growth of an empty pane, which is never saved as its frame.
+    var restorableFrame: NSRect {
+        guard let window else { return .zero }
+        let frame = window.styleMask.contains(.fullScreen) ? lastWindowedFrame ?? window.frame : window.frame
+        guard let pending = pendingPane ?? growthAwaitingWindowedFrame else { return frame }
+        return pending.frameWithoutGrowth(of: frame) ?? frame
     }
 
     private func showAddPaneSizeNotice() {
@@ -694,7 +708,7 @@ extension BrowserWindowController {
             // One commit, with the full redraw: selecting `next` while the old split is still on screen would
             // take a blank page left in it for one leaving the split, and remove it.
             guard application.perform([.setSplitView(spaceID, remaining), .activate(next)] + cleanup, in: self) != nil else { return }
-            select(node: next, activate: false)
+            select(node: next, activate: false, staged: application.holdsRestore)
         } else {
             guard application.perform([.setSplitView(spaceID, remaining)] + cleanup, in: self, refresh: !cleanup.isEmpty) != nil else { return }
             if cleanup.isEmpty { showSplitChange(from: split) }
@@ -828,6 +842,12 @@ extension BrowserWindowController {
     @objc func focusRightSplitSide(_ sender: Any?) { focusSplitPane(.right) }
     @objc func focusSplitPaneAbove(_ sender: Any?) { focusSplitPane(.up) }
     @objc func focusSplitPaneBelow(_ sender: Any?) { focusSplitPane(.down) }
+    /// ⌃⇧1 to ⌃⇧4: the keyboard goes to that pane of the split on screen, counted in the order the panes are drawn.
+    @objc func focusSplitPaneByNumber(_ sender: NSMenuItem) {
+        guard let split = shownSplit, split.members.indices.contains(sender.tag - 1) else { return }
+        select(node: split.members[sender.tag - 1])
+        if !(selectedTab?.isBlank ?? true) { focusShownPage() }
+    }
     @objc func swapSplitSides(_ sender: Any?) { swapSplitSides() }
     @objc func closeSplitView(_ sender: Any?) { closeSplitView() }
 
@@ -916,6 +936,8 @@ extension BrowserWindowController {
         case #selector(focusRightSplitSide(_:)): return splitNeighbour(.right) != nil
         case #selector(focusSplitPaneAbove(_:)): return splitNeighbour(.up) != nil
         case #selector(focusSplitPaneBelow(_:)): return splitNeighbour(.down) != nil
+        case #selector(focusSplitPaneByNumber(_:)):
+            return shownSplit.map { $0.members.indices.contains(item.tag - 1) } ?? false
         case #selector(swapSplitSides(_:)):
             return (item.representedObject == nil ? shownSplit : split)?.members.count == 2
         case #selector(closeSplitView(_:)):

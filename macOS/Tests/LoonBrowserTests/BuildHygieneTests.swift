@@ -76,7 +76,7 @@ final class BuildHygieneTests: XCTestCase {
         let fm = FileManager.default
         let source = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
-        let checkout = fm.temporaryDirectory.appending(path: "loon-hygiene-\(UUID().uuidString)/crescent", directoryHint: .isDirectory)
+        let checkout = fm.temporaryDirectory.appending(path: "loon-hygiene-\(UUID().uuidString)/loon", directoryHint: .isDirectory)
         try fm.createDirectory(at: checkout, withIntermediateDirectories: true)
         for name in ["macOS", "Packages", "scripts"] {
             try copy(source.appending(path: name), to: checkout.appending(path: name))

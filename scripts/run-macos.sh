@@ -8,7 +8,7 @@
 #
 #   scripts/run-macos.sh [--debug] [-- URL ...]
 #
-# Uses your real Loon library in ~/Library/Application Support/Loom and saves downloads to
+# Uses your real Loon library in ~/Library/Application Support/Loon and saves downloads to
 # ~/Downloads. For hidden, isolated runs use scripts/background-check.sh instead, which runs the
 # app's --background-check mode from a copy with its own identifier and home (see docs/macos.md).
 set -euo pipefail

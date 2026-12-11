@@ -53,8 +53,10 @@ struct EaselStorage {
 
     /// Removes pictures the library no longer names: those of an easel gone from its profile (a crash between
     /// the commit and the deletion), and those in a present easel's folder that are not one of its items (an item
-    /// whose adding failed after its file was written). A folder left empty goes too. Run at launch.
-    func sweep(keeping state: BrowserState) {
+    /// whose adding failed after its file was written). A folder left empty goes too. Run at launch. The folders of
+    /// `setAside` profiles, which only a library set aside after it failed to open names, are left as they are, and so
+    /// are `setAsidePictures`, the pictures present when it was set aside (`<profile>/Easels/<easel>/<item>.png`).
+    func sweep(keeping state: BrowserState, setAside: Set<ProfileID> = [], setAsidePictures: Set<String> = []) {
         let manager = FileManager.default
         var wanted: [ProfileID: [NodeID: Set<String>]] = [:]
         for node in state.nodes.values where node.kind == .easel {
@@ -68,7 +70,8 @@ struct EaselStorage {
         guard Self.isRealDirectory(profilesDirectory),
               let profiles = try? manager.contentsOfDirectory(at: profilesDirectory, includingPropertiesForKeys: nil) else { return }
         for profileFolder in profiles {
-            guard let profile = UUID(uuidString: profileFolder.lastPathComponent).map(ProfileID.init) else { continue }
+            guard let profile = UUID(uuidString: profileFolder.lastPathComponent).map(ProfileID.init),
+                  !setAside.contains(profile) else { continue }
             let easelsFolder = profileFolder.appending(path: "Easels", directoryHint: .isDirectory)
             guard Self.isRealDirectory(profileFolder), Self.isRealDirectory(easelsFolder),
                   let easels = try? manager.contentsOfDirectory(at: easelsFolder, includingPropertiesForKeys: nil) else { continue }
@@ -77,7 +80,8 @@ struct EaselStorage {
                 guard let easel = UUID(uuidString: easelFolder.lastPathComponent).map(NodeID.init),
                       Self.isRealDirectory(easelFolder) else { continue }
                 let names = present[easel] ?? []
-                Self.removePictures(in: easelFolder) { !names.contains($0) }
+                let path = "\(profileFolder.lastPathComponent)/Easels/\(easelFolder.lastPathComponent)/"
+                Self.removePictures(in: easelFolder) { !names.contains($0) && !setAsidePictures.contains(path + $0) }
             }
         }
     }
@@ -111,7 +115,7 @@ struct EaselStorage {
     }
 
     /// Whether `name` is one an item's picture is saved under: its id and `.png`.
-    private static func isPictureName(_ name: String) -> Bool {
+    nonisolated static func isPictureName(_ name: String) -> Bool {
         name.hasSuffix(".png") && UUID(uuidString: String(name.dropLast(4))) != nil
     }
 

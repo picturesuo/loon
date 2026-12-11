@@ -4,6 +4,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 import Foundation
+import LoonCore
 import WebKit
 
 /// A web origin as the shell presents it in prompts: scheme, host and port.
@@ -76,6 +77,15 @@ public enum MediaPermission: Hashable, Sendable {
         }
     }
 
+    /// What the request asks to use, as the site panel and the profile's remembered answers name them.
+    var capabilities: [SiteCapability] {
+        switch self {
+        case .camera: [.camera]
+        case .microphone: [.microphone]
+        case .cameraAndMicrophone: [.camera, .microphone]
+        }
+    }
+
     /// The SF Symbol drawn beside the request in the prompt.
     var symbolName: String {
         switch self {
@@ -115,16 +125,26 @@ public final class PagePrompt: Identifiable {
     /// The text typed so far into a prompt that asks for text. It stays with the prompt, so switching
     /// tabs or moving the page to another window keeps it until the prompt is answered.
     var draftText: String?
+    /// Whether Remember for This Site is ticked. Like `draftText` it stays with the prompt until it is answered.
+    var remembersAnswer = false
     private var completion: ((Response) -> Void)?
+    /// Keeps a permission answer for the site; nil where the prompt offers no Remember for This Site.
+    private var remember: ((Response) -> Void)?
 
+    /// `remember`, given for a permission request, makes the prompt offer Remember for This Site: it is called with
+    /// Allow or Don't Allow, before `completion`, when the person answers with it ticked.
     init(kind: Kind, origin: SiteOrigin?, embeddingOrigin: SiteOrigin?, message: String,
-         completion: @escaping (Response) -> Void) {
+         remember: ((Response) -> Void)? = nil, completion: @escaping (Response) -> Void) {
         self.kind = kind
         self.origin = origin
         self.embeddingOrigin = embeddingOrigin == origin ? nil : embeddingOrigin
         self.message = message
+        self.remember = remember
         self.completion = completion
     }
+
+    /// Whether the prompt shows Remember for This Site.
+    public var offersRemember: Bool { remember != nil }
 
     public var isResolved: Bool { completion == nil }
 
@@ -147,9 +167,14 @@ public final class PagePrompt: Identifiable {
         }
     }
 
+    /// Answers the prompt. Only the person's Allow or Don't Allow is remembered, never an answer given for them when
+    /// the page navigated, crashed or closed.
     public func resolve(_ response: Response) {
         guard let completion else { return }
         self.completion = nil
+        let remember = self.remember
+        self.remember = nil
+        if remembersAnswer, response == .allow || response == .deny { remember?(response) }
         completion(response)
     }
 

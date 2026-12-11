@@ -92,7 +92,7 @@ final class NowPlayingStrip: NSView {
         let onScreen = application.nodesOnScreen
         return application.liveTabs.values
             .filter { tab in
-                tab.webView != nil && !tab.isClosed && !onScreen.contains(tab.nodeID)
+                tab.hasPageView && !tab.isClosed && !onScreen.contains(tab.nodeID)
                     && application.state.profileID(ofNode: tab.nodeID) == profile && (tab.playsSound || tab.canResumeMedia)
             }
             .sorted { ($0.soundStarted ?? .distantPast) > ($1.soundStarted ?? .distantPast) }

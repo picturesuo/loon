@@ -65,7 +65,7 @@ final class AddressSiteTests: ShortcutTestCase {
         let address = server.url("/page/one").absoluteString
         assertShowsSite("127.0.0.1:\(server.port)", link: address)
         XCTAssertEqual(field.securityIcon.accessibilityLabel(), "Local address on this Mac", "today's info glyph")
-        XCTAssertEqual(field.siteLabel.font, .systemFont(ofSize: 13, weight: .medium), "medium weight")
+        XCTAssertEqual(field.siteLabel.font, .systemFont(ofSize: 13), "13 pt regular, as in Arc")
 
         try clickField()
         try assertEditsWholeAddress(address)
@@ -106,8 +106,14 @@ final class AddressSiteTests: ShortcutTestCase {
         let address = server.url("/page/copy").absoluteString
 
         XCTAssertTrue(field.copyButton.isHidden, "no button until the pointer is over the field")
+        XCTAssertTrue(field.siteControlsButton.isHidden)
         pointer(true)
         XCTAssertFalse(field.copyButton.isHidden)
+        XCTAssertFalse(field.siteControlsButton.isHidden, "the site controls show beside Copy Link, as in Arc")
+        field.layoutSubtreeIfNeeded()
+        XCTAssertEqual(field.siteControlsButton.frame.midX - field.copyButton.frame.midX, 28, accuracy: 0.5, "28 pt apart")
+        XCTAssertEqual(field.bounds.maxX - field.siteControlsButton.frame.midX, 18, accuracy: 0.5,
+                       "the site controls' 16 pt glyph ends 10 pt from the field's end")
         var pasteboard = ownPasteboard()
         field.copyButton.performClick(nil)
         XCTAssertEqual(pasteboard.string(forType: .string), address)

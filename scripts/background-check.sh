@@ -126,7 +126,7 @@ fi
 
 run="$(mktemp -d "${TMPDIR:-/tmp}/loon-check.XXXXXX")"
 # A UUID, not the run folder's name: identifiers compare without case, and the mktemp suffix does not.
-id="io.github.picturesuo.crs.check-$(uuidgen | tr 'A-Z' 'a-z')"
+id="io.github.picturesuo.loon.check-$(uuidgen | tr 'A-Z' 'a-z')"
 real=("$HOME/Library/WebKit/$id" "$HOME/Library/HTTPStorages/$id" "$HOME/Library/Caches/$id")
 launched=false
 proxy_pid=""

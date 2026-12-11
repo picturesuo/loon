@@ -158,7 +158,7 @@ public struct SpaceSettings: Hashable, Codable, Sendable {
     public init(
         accent: RGBAColor = RGBAColor(red: 0.36, green: 0.42, blue: 0.95),
         tint: RGBAColor = RGBAColor(sidebarHue: SpaceSettings.defaultTintHue, alpha: 0),
-        sidebarWidth: Double = 260,
+        sidebarWidth: Double = 250,
         compactMode: Bool = false,
         archiveTemporaryTabsAfter: TimeInterval? = SpaceSettings.defaultArchiveAfter
     ) {
@@ -525,6 +525,33 @@ public struct EaselItem: Identifiable, Hashable, Codable, Sendable {
         self.text = text
         self.sourceURL = sourceURL
         self.createdAt = createdAt
+    }
+}
+
+/// One open browser window as the shell recorded it (`LoonStore.openWindows`), so the next launch reopens it: the
+/// space it showed, the tab, web app or easel it had selected there, and its frame.
+public struct WindowPlacement: Hashable, Codable, Sendable {
+    public var spaceID: SpaceID
+    public var selectedNodeID: NodeID?
+    /// In the shell's screen coordinates: on macOS, points from the bottom left of the screen with the menu bar.
+    public var x: Double
+    public var y: Double
+    public var width: Double
+    public var height: Double
+
+    public init(spaceID: SpaceID, selectedNodeID: NodeID? = nil, x: Double, y: Double, width: Double, height: Double) {
+        self.spaceID = spaceID
+        self.selectedNodeID = selectedNodeID
+        self.x = x
+        self.y = y
+        self.width = width
+        self.height = height
+    }
+
+    /// A frame with finite coordinates and a width and height above zero. A screen left of or below the main one
+    /// has negative coordinates, so the origin is not limited.
+    public var isValid: Bool {
+        [x, y, width, height].allSatisfy(\.isFinite) && width > 0 && height > 0
     }
 }
 

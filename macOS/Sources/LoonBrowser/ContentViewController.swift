@@ -52,6 +52,8 @@ final class ContentViewController: NSViewController {
 
     /// Called when the person clicks into this area or its page takes the keyboard, so its side gets the focus.
     var onFocusRequest: ((ContentViewController) -> Void)?
+    /// Told about a page about to leave this pane while it is still on screen, so its picture can be taken.
+    var onPageWillLeave: ((BrowserTab) -> Void)?
     private(set) var paneHeader: SplitPaneHeader?
     private var bodyTop: NSLayoutConstraint!
     /// Outlines the side that has the keyboard while a split is shown.
@@ -185,6 +187,7 @@ final class ContentViewController: NSViewController {
         view.layer?.cornerRadius = split ? PageAreaController.islandRadius : 0
         view.layer?.masksToBounds = split
         focusRing.isHidden = !split || !isFocusedPane
+        (parent as? PageAreaController)?.updateFocusGlow()
         view.setAccessibilityElement(split)
         view.setAccessibilityRole(split ? .group : nil)
         let name = position?.paneLabel ?? ""
@@ -198,6 +201,9 @@ final class ContentViewController: NSViewController {
         action(tab)
         browser.focusShownPage()
     }
+
+    /// Makes this pane the focused one before one of its header buttons moves its page.
+    func focusForNavigation() { (presenter as? BrowserWindowController)?.focus(self) }
 
     @objc func paneBack() { navigatePane { $0.goBack() } }
     @objc func paneForward() { navigatePane { $0.goForward() } }
@@ -220,7 +226,10 @@ final class ContentViewController: NSViewController {
     func show(_ tab: BrowserTab?, placeholder: Placeholder = .nothingSelected, createsPage: Bool = true) {
         // A closed page never comes back; showing it would create a new, orphaned web view.
         let tab = tab?.isClosed == true ? nil : tab
-        if tab !== shownTab { forgetFindResult() }
+        if tab !== shownTab {
+            forgetFindResult()
+            if let leaving = shownTab { onPageWillLeave?(leaving) }
+        }
         shownTab = tab
         startView.configure(tab == nil ? placeholder : nil)
         // A web app with no page yet (its address became a download) still reads as itself, and says why.
@@ -458,13 +467,16 @@ final class StartView: NSView {
     let titleLabel = NSTextField(labelWithString: "New Tab")
     let hintLabel = NSTextField(wrappingLabelWithString: "")
     let actionButton = NSButton(title: "Open", target: nil, action: nil)
+    /// The icon the app shows now: the one `AppIconController` chose, or the bundle's until then.
+    let mark = NSImageView(image: NSApp.applicationIconImage)
 
     init() {
         super.init(frame: .zero)
-        // The app icon from the bundle (App/AppIcon.png, packed into AppIcon.icns). A host without
-        // its own icon, such as the test runner, would show a generic one, so the mark is left out.
-        let mark = NSImageView(image: NSApp.applicationIconImage)
+        // A host without its own icon, such as the test runner, would show a generic one, so the mark is
+        // left out.
         mark.isHidden = Bundle.main.object(forInfoDictionaryKey: "CFBundleIconFile") == nil
+        NotificationCenter.default.addObserver(self, selector: #selector(appIconChanged(_:)),
+                                               name: AppIconController.didChangeNotification, object: nil)
         mark.imageScaling = .scaleProportionallyUpOrDown
         mark.widthAnchor.constraint(equalToConstant: 64).isActive = true
         mark.heightAnchor.constraint(equalToConstant: 64).isActive = true
@@ -495,6 +507,12 @@ final class StartView: NSView {
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    /// AppKit redraws the one image it keeps for the Dock tile in place, which a view showing it would not
+    /// notice, so the mark takes the new image from the icon's owner.
+    @objc private func appIconChanged(_ notification: Notification) {
+        mark.image = (notification.object as? AppIconController)?.image ?? NSApp.applicationIconImage
+    }
 
     /// nil shows the new-tab state.
     func configure(_ placeholder: ContentViewController.Placeholder?) {
@@ -595,6 +613,8 @@ final class PromptBar: NSView {
     /// The page's own message, for an alert, confirm or prompt.
     let bodyLabel = NSTextField(wrappingLabelWithString: "")
     let inputField = NSTextField()
+    /// Keeps a camera or microphone answer for the site, shown when the page's own site asks.
+    let rememberCheckbox = NSButton(checkboxWithTitle: "Remember for This Site", target: nil, action: nil)
     let primaryButton = NSButton(title: "", target: nil, action: nil)
     let secondaryButton = NSButton(title: "", target: nil, action: nil)
     var onAnswer: ((PagePrompt, PagePrompt.Response) -> Void)?
@@ -661,6 +681,10 @@ final class PromptBar: NSView {
         inputField.placeholderString = ""
         inputField.identifier = NSUserInterfaceItemIdentifier("prompt.input")
         inputField.delegate = self
+        rememberCheckbox.font = .systemFont(ofSize: 12)
+        rememberCheckbox.identifier = NSUserInterfaceItemIdentifier("prompt.remember")
+        rememberCheckbox.target = self
+        rememberCheckbox.action = #selector(rememberToggled)
         primaryButton.bezelStyle = .push
         primaryButton.keyEquivalent = "\r"
         primaryButton.identifier = NSUserInterfaceItemIdentifier("prompt.primary")
@@ -686,7 +710,7 @@ final class PromptBar: NSView {
         request.orientation = .horizontal
         request.alignment = .centerY
         request.spacing = 7
-        let body = NSStackView(views: [request, bodyLabel, inputField])
+        let body = NSStackView(views: [request, bodyLabel, inputField, rememberCheckbox])
         body.orientation = .vertical
         body.alignment = .leading
         body.spacing = 8
@@ -756,6 +780,8 @@ final class PromptBar: NSView {
         messageLabel.stringValue = prompt.request
         bodyLabel.stringValue = prompt.message
         inputField.isHidden = true
+        rememberCheckbox.isHidden = !prompt.offersRemember
+        rememberCheckbox.state = prompt.remembersAnswer ? .on : .off
         secondaryButton.isHidden = false
         secondaryButton.image = nil
         requestGlyph.isHidden = true
@@ -872,6 +898,10 @@ final class PromptBar: NSView {
     @objc func secondary() {
         guard let prompt else { return }
         onAnswer?(prompt, prompt.safeDefault)
+    }
+
+    @objc private func rememberToggled() {
+        prompt?.remembersAnswer = rememberCheckbox.state == .on
     }
 }
 

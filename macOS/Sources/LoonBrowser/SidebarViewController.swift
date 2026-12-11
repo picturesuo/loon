@@ -48,15 +48,14 @@ final class SidebarViewController: NSViewController {
     private var toolbarTop: NSLayoutConstraint!
     private var toggleLeading: NSLayoutConstraint!
     private var browserFullscreen = false
-    let backButton = SidebarViewController.iconButton("chevron.left", "Back", id: "nav.back")
-    let forwardButton = SidebarViewController.iconButton("chevron.right", "Forward", id: "nav.forward")
-    let reloadButton = SidebarViewController.iconButton("arrow.clockwise", "Reload", id: "nav.reload")
+    let backButton = HistoryButton(.back, id: "nav.back", arrows: true)
+    let forwardButton = HistoryButton(.forward, id: "nav.forward", arrows: true)
+    let reloadButton = SidebarViewController.iconButton("arrow.clockwise", "Reload", id: "nav.reload", pointSize: 15)
     let addressField = AddressField()
     private(set) lazy var suggestions = AddressSuggestionsController(sidebar: self)
-    /// The window’s extension actions sit below the address field and take no space while empty.
-    let extensionActionsRow = ExtensionActionsRow()
-    private var extensionActionsRowHeight: NSLayoutConstraint!
     let noticeView = NoticeView()
+    /// Why Loon opened in safe mode, above the other notices, for as long as it lasts.
+    let safeModeNotice = SafeModeNoticeView()
     /// The New Tab row's button, under the line between kept items and tabs. It opens the launcher.
     let newTabButton = NSButton()
     /// Clear, at the line's right end while the pointer is over the New Tab row.
@@ -104,7 +103,7 @@ final class SidebarViewController: NSViewController {
     private(set) var accent = NSColor.controlAccentColor
     /// Chrome colors that stay readable over the current space's tint.
     private(set) var chrome = SidebarChrome(background: .windowBackgroundColor, secondary: .secondaryLabelColor,
-                                            tertiary: .tertiaryLabelColor, field: Theme.controlFill,
+                                            tertiary: .tertiaryLabelColor, field: Theme.sidebarFill,
                                             fieldHint: .tertiaryLabelColor)
     /// Whether the sidebar is drawn as its solid estimate rather than the space's tint over the material: with
     /// Reduce Transparency, Increase Contrast or a high-contrast appearance. The File Library follows it.
@@ -139,8 +138,9 @@ final class SidebarViewController: NSViewController {
         SidebarWidth.shown(stored, inWindowOfWidth: Double(windowWidth))
     }
 
-    static func iconButton(_ symbol: String, _ label: String, id: String, size: CGFloat = 28) -> NSButton {
-        let button = NSButton(image: Theme.symbol(symbol, label, pointSize: 14, weight: .medium)!,
+    static func iconButton(_ symbol: String, _ label: String, id: String, size: CGFloat = 28,
+                           pointSize: CGFloat = 14) -> NSButton {
+        let button = NSButton(image: Theme.symbol(symbol, label, pointSize: pointSize, weight: .medium)!,
                               target: nil, action: nil)
         button.bezelStyle = .accessoryBarAction
         button.isBordered = false
@@ -199,19 +199,22 @@ final class SidebarViewController: NSViewController {
 
         backButton.target = self; backButton.action = #selector(goBack)
         forwardButton.target = self; forwardButton.action = #selector(goForward)
+        for button in [backButton, forwardButton] { button.tab = { [weak self] in self?.browser?.selectedTab } }
         reloadButton.target = self; reloadButton.action = #selector(reloadOrStop)
 
         toggleButton.target = browser?.splitController
         toggleButton.action = #selector(NSSplitViewController.toggleSidebar(_:))
-        toggleButton.toolTip = "Hide Sidebar  ⌃⌘S"
+        toggleButton.toolTip = "Hide Sidebar  ⌘S"
         root.onLayoutWidth = { [weak self] in self?.arrangeToolbar(width: $0) }
         let navRow = NSStackView(views: [backButton, forwardButton, reloadButton])
-        navRow.spacing = 2
+        // Arc's arrows and reload sit 34 pt apart, center to center.
+        navRow.spacing = Self.toolbarButtonPitch - Self.toolbarButtonSize
         navRow.translatesAutoresizingMaskIntoConstraints = false
 
         addressField.target = self
         addressField.action = #selector(addressCommitted)
         addressField.onFinishEditing = { [weak self] in self?.browser?.focusShownPage() }
+        addressField.onSiteButton = { [weak self] anchor in self?.browser?.presentSitePanel(from: anchor) }
         addressField.translatesAutoresizingMaskIntoConstraints = false
         addressField.onTextChange = { [weak self] in self?.suggestions.update() }
         addressField.siteCompletion.profile = { [weak self] in self?.browser?.profileID }
@@ -231,11 +234,8 @@ final class SidebarViewController: NSViewController {
         }
         let suggestionsView = suggestions.view
         suggestionsView.translatesAutoresizingMaskIntoConstraints = false
-        extensionActionsRow.identifier = NSUserInterfaceItemIdentifier("sidebar.extensionActions")
-        extensionActionsRow.clipsToBounds = true
-        extensionActionsRow.isHidden = true
-        extensionActionsRow.translatesAutoresizingMaskIntoConstraints = false
         noticeView.translatesAutoresizingMaskIntoConstraints = false
+        safeModeNotice.translatesAutoresizingMaskIntoConstraints = false
 
         newTabButton.title = "New Tab"
         newTabButton.image = Theme.symbol("plus", "New Tab", pointSize: 12, weight: .medium)
@@ -309,14 +309,14 @@ final class SidebarViewController: NSViewController {
         spaceBar.sidebar = self
         spaceBar.translatesAutoresizingMaskIntoConstraints = false
 
-        for view in [toggleButton, navRow, addressField, suggestionsView, extensionActionsRow, noticeView, favoritesGrid, spaceHeading, scroll,
-                     nowPlaying, defaultBrowserRow, newsRow, spaceBar] {
+        for view in [toggleButton, navRow, addressField, suggestionsView, safeModeNotice, noticeView, favoritesGrid,
+                     spaceHeading, scroll, nowPlaying, defaultBrowserRow, newsRow, spaceBar] {
             root.addSubview(view)
         }
-        toolbarTop = navRow.topAnchor.constraint(equalTo: root.topAnchor, constant: 6)
+        toolbarTop = navRow.topAnchor.constraint(equalTo: root.topAnchor, constant: Self.toolbarTop)
         toggleLeading = toggleButton.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 78)
-        extensionActionsRowHeight = extensionActionsRow.heightAnchor.constraint(equalToConstant: 0)
         newsTop = newsRow.topAnchor.constraint(equalTo: nowPlaying.bottomAnchor)
+        safeModeNotice.spacingBelow = noticeView.topAnchor.constraint(equalTo: safeModeNotice.bottomAnchor)
         NSLayoutConstraint.activate([
             background.topAnchor.constraint(equalTo: root.topAnchor),
             background.leadingAnchor.constraint(equalTo: root.leadingAnchor),
@@ -325,33 +325,37 @@ final class SidebarViewController: NSViewController {
 
             toolbarTop, toggleLeading,
             toggleButton.centerYAnchor.constraint(equalTo: navRow.centerYAnchor),
-            navRow.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -10),
-            navRow.heightAnchor.constraint(equalToConstant: 28),
+            navRow.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -Theme.sidebarInset),
+            navRow.heightAnchor.constraint(equalToConstant: Self.toolbarButtonSize),
 
-            addressField.topAnchor.constraint(equalTo: navRow.bottomAnchor, constant: 10),
-            addressField.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 10),
-            addressField.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -10),
+            // Arc's address field starts 46 pt below the window's top.
+            addressField.topAnchor.constraint(equalTo: navRow.bottomAnchor,
+                                              constant: 46 - Self.toolbarTop - Self.toolbarButtonSize),
+            addressField.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: Theme.sidebarInset),
+            addressField.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -Theme.sidebarInset),
 
             suggestionsView.topAnchor.constraint(equalTo: addressField.bottomAnchor),
-            suggestionsView.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 10),
-            suggestionsView.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -10),
+            suggestionsView.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: Theme.sidebarInset),
+            suggestionsView.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -Theme.sidebarInset),
 
-            extensionActionsRow.topAnchor.constraint(equalTo: suggestionsView.bottomAnchor),
-            extensionActionsRow.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 10),
-            extensionActionsRow.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -10),
-            extensionActionsRowHeight,
+            // Arc's tiles start 9 pt under the address field; the safe mode notice and other notices show in that room.
+            safeModeNotice.topAnchor.constraint(equalTo: suggestionsView.bottomAnchor, constant: 4),
+            safeModeNotice.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: Theme.sidebarInset),
+            safeModeNotice.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -Theme.sidebarInset),
+            safeModeNotice.spacingBelow!,
 
-            noticeView.topAnchor.constraint(equalTo: extensionActionsRow.bottomAnchor, constant: 8),
-            noticeView.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 10),
-            noticeView.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -10),
+            noticeView.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: Theme.sidebarInset),
+            noticeView.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -Theme.sidebarInset),
 
-            favoritesGrid.topAnchor.constraint(equalTo: noticeView.bottomAnchor, constant: 6),
+            favoritesGrid.topAnchor.constraint(equalTo: noticeView.bottomAnchor, constant: 5),
             favoritesGrid.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             favoritesGrid.trailingAnchor.constraint(equalTo: root.trailingAnchor),
 
-            spaceHeading.topAnchor.constraint(equalTo: favoritesGrid.bottomAnchor, constant: 2),
-            spaceHeading.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 10),
-            spaceHeading.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -10),
+            // The heading's center 26 pt below the tiles, whose grid ends `bottomInset` below them.
+            spaceHeading.topAnchor.constraint(equalTo: favoritesGrid.bottomAnchor,
+                                              constant: 26 - FavoritesGridView.bottomInset - SpaceHeadingView.height / 2),
+            spaceHeading.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            spaceHeading.trailingAnchor.constraint(equalTo: root.trailingAnchor),
 
             scroll.topAnchor.constraint(equalTo: spaceHeading.bottomAnchor),
             scroll.leadingAnchor.constraint(equalTo: root.leadingAnchor),
@@ -371,7 +375,8 @@ final class SidebarViewController: NSViewController {
             footerGap,
             spaceBar.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 8),
             spaceBar.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -8),
-            spaceBar.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -8),
+            // A second row of spaces grows the bar upward; the first row stays centered where Arc's strip is.
+            spaceBar.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -(SpaceBar.centerAboveBottom - SpaceBar.oneRowHeight / 2)),
         ])
         if isPrivate {
             // Dark whatever the Mac's appearance; only the sidebar, so pages keep the color scheme they are asked for.
@@ -391,7 +396,7 @@ final class SidebarViewController: NSViewController {
     func setPeeking(_ peeking: Bool) {
         let label = peeking ? "Show Sidebar" : "Hide Sidebar"
         toggleButton.setAccessibilityLabel(label)
-        toggleButton.toolTip = label + "  ⌃⌘S"
+        toggleButton.toolTip = label + "  ⌘S"
     }
 
     func setBrowserFullscreen(_ fullscreen: Bool) {
@@ -406,13 +411,17 @@ final class SidebarViewController: NSViewController {
 
     private func arrangeToolbar(width: CGFloat) {
         // Narrow windows put the four actions together BELOW the native buttons, not over the page.
-        var top: CGFloat = 6, left: CGFloat = 10
+        // In full screen the toggle stands 15 pt in, as Arc's does; under the window buttons, the sidebar's inset.
+        var top = Self.toolbarTop, left: CGFloat = browserFullscreen ? 15 : Theme.sidebarInset
         if !browserFullscreen, let zoom = contentView.window?.standardWindowButton(.zoomButton), !zoom.isHidden {
             let lights = zoom.convert(zoom.bounds, to: contentView)
             let lightsBottom = contentView.isFlipped ? lights.maxY : contentView.bounds.maxY - lights.minY
             if lightsBottom + 4 > top {
                 let clearance = max(10, lights.maxX + 8)
-                if width < clearance + 138 { top = max(top, lightsBottom + 4) } else { left = clearance }
+                // The toggle, the three buttons, the right inset and 12 pt between the toggle and Back.
+                let toolbar = 4 * Self.toolbarButtonSize + 2 * (Self.toolbarButtonPitch - Self.toolbarButtonSize)
+                    + Theme.sidebarInset + 12
+                if width < clearance + toolbar { top = max(top, lightsBottom + 4) } else { left = clearance }
             }
         }
         if toolbarTop.constant != top { toolbarTop.constant = top }
@@ -425,6 +434,12 @@ final class SidebarViewController: NSViewController {
         let title = (long as NSString).size(withAttributes: [.font: font]).width <= room ? long : Self.defaultBrowserTitles.short
         if defaultBrowserButton.title != title { defaultBrowserButton.title = title }
     }
+
+    /// Arc's toolbar: 28 pt buttons centered 23.5 pt below the top, reload's center 22 pt from the right edge and the
+    /// arrows 34 pt apart to its left.
+    static let toolbarButtonSize: CGFloat = 28
+    static let toolbarTop: CGFloat = 23.5 - 14
+    static let toolbarButtonPitch: CGFloat = 34
 
     static let defaultBrowserTitles = (long: "Make Loon Your Default Browser", short: "Make Loon Default")
     static let footerRowHeight: CGFloat = 28
@@ -556,7 +571,6 @@ final class SidebarViewController: NSViewController {
     private func appearanceChanged() {
         guard tint != nil else { return }
         applyChrome()
-        updateExtensionActionsRow()
         for row in 0..<outlineView.numberOfRows {
             (outlineView.rowView(atRow: row, makeIfNecessary: false) as? TabRowView)?.chrome = chrome
             switch outlineView.view(atColumn: 0, row: row, makeIfNecessary: false) {
@@ -570,27 +584,6 @@ final class SidebarViewController: NSViewController {
             }
         }
         favoritesGrid.reload()
-    }
-
-    /// Takes the window's extension toolbar into the row under the address field (compact mode).
-    func hostExtensionActions(_ bar: ExtensionActionBar) {
-        guard bar.superview !== extensionActionsRow else { return }
-        bar.removeFromSuperview()
-        extensionActionsRow.addSubview(bar)
-        NSLayoutConstraint.activate([
-            bar.leadingAnchor.constraint(equalTo: extensionActionsRow.leadingAnchor),
-            bar.bottomAnchor.constraint(equalTo: extensionActionsRow.bottomAnchor),
-        ])
-    }
-
-    /// Shows the extension row only while it holds the toolbar and the toolbar has buttons.
-    func updateExtensionActionsRow() {
-        guard isViewLoaded else { return }
-        let bar = extensionActionsRow.subviews.first as? ExtensionActionBar
-        bar?.overflowButton.contentTintColor = chrome.secondary
-        let empty = bar?.buttons.isEmpty ?? true
-        extensionActionsRow.isHidden = empty
-        extensionActionsRowHeight.constant = empty ? 0 : 30
     }
 
     // MARK: Sync from the store
@@ -1057,7 +1050,9 @@ final class SidebarViewController: NSViewController {
                                           pointSize: 14, weight: .medium)
         reloadButton.setAccessibilityLabel(loading ? "Stop" : "Reload")
         reloadButton.toolTip = loading ? "Stop" : "Reload"
+        addressField.offersSitePanel = PageZoom.site(of: tab?.committedURL) != nil
         addressField.show(tab?.addressDisplay ?? AddressDisplay(text: "", security: .local))
+        browser?.sitePanel?.refresh()
     }
 
     /// A short message under the address field: an error, why a drop is not possible, or where moved
@@ -1258,10 +1253,6 @@ final class SidebarViewController: NSViewController {
         browser.closeNode(id)
     }
 
-    /// A click on a folder row opens or closes it. A click on a tab or web app row that is
-    /// already selected but whose page this window does not show, because it is closed or live in
-    /// another window, shows it here: AppKit sends no selection change for that row, so this is
-    /// the only signal.
     /// ⌥-click on a page's row or a half of the split row, as in Arc: the page opens in a split beside the one on
     /// screen and the row keeps its place. Folders and the sections take the click as usual.
     func optionClicked(row: Int, at point: NSPoint) -> Bool {
@@ -1272,6 +1263,10 @@ final class SidebarViewController: NSViewController {
         return true
     }
 
+    /// A click on a folder row opens or closes it. A click on a tab or web app row that is
+    /// already selected but whose page this window does not show, because it is closed, live in
+    /// another window or held back by safe mode, shows it here: AppKit sends no selection change for
+    /// that row, so this is the only signal.
     @objc func outlineClicked() {
         let row = outlineView.clickedRow
         guard row >= 0, let item = outlineView.item(atRow: row) as? SidebarItem else { return }
@@ -1283,12 +1278,14 @@ final class SidebarViewController: NSViewController {
         if let splitRow, splitRow.lead == id {
             // A click on a half shows the split with that half's page taking the keyboard.
             let member = splitMember(chosenIn: splitRow, at: outlineView.clickedPoint)
-            if member != browser.selectedNodeID || browser.selectedTab == nil { browser.select(node: member) }
+            if member != browser.selectedNodeID || browser.selectedTab == nil || browser.holdsSelectedPage {
+                browser.select(node: member)
+            }
             return
         }
         if node.kind == .folder {
             browser.setFolder(id, expanded: !node.isExpanded)
-        } else if id == browser.selectedNodeID, browser.selectedTab == nil {
+        } else if id == browser.selectedNodeID, browser.selectedTab == nil || browser.holdsSelectedPage {
             browser.select(node: id)
         }
     }
@@ -1496,6 +1493,8 @@ extension SidebarViewController: NSOutlineViewDataSource, NSOutlineViewDelegate 
         let row = TabRowView()
         row.accent = accent
         row.chrome = chrome
+        row.plateCorner = Theme.sidebarCorner
+        row.plateHeight = Theme.rowPlateHeight
         return row
     }
 
@@ -1855,10 +1854,10 @@ final class SidebarOutlineView: NSOutlineView {
         super.noteHeightOfRows(withIndexesChanged: indexSet)
     }
 
-    /// Points per level: 14 from the width a 260 pt sidebar gives its outline, easing to 6 at the narrowest,
-    /// so titles deep in a tree (an Arc import is often five levels deep) keep room in a narrow sidebar.
+    /// Points per level: 14 from the width a 250 pt sidebar (a new space's) gives its outline, easing to 6 at the
+    /// narrowest, so titles deep in a tree (an Arc import is often five levels deep) keep room in a narrow sidebar.
     static func indentation(forWidth width: CGFloat) -> CGFloat {
-        let narrowest: CGFloat = 160, full: CGFloat = 252
+        let narrowest: CGFloat = 160, full: CGFloat = 242
         let fraction = min(max((width - narrowest) / (full - narrowest), 0), 1)
         return (6 + 8 * fraction).rounded()
     }
@@ -1905,16 +1904,17 @@ final class SidebarOutlineView: NSOutlineView {
         super.mouseDown(with: event)
     }
 
-    /// Sections have no disclosure triangle; they always stay open.
-    /// Other rows' triangles sit just before their icon at every depth.
-    override func frameOfOutlineCell(atRow row: Int) -> NSRect {
-        let frame = super.frameOfOutlineCell(atRow: row)
-        guard level(forRow: row) > 0 else { return .zero }
-        guard !frame.isEmpty else { return frame }
-        // The chevron's glyph ends about 9.5 pt into its frame and the folder's glyph starts about 5.5 pt into the
-        // cell (measured in the gallery at 2x: 6 to 6.5 pt between them, open or closed), so the frame starts
-        // 10 pt before the cell: 10 - 9.5 + 5.5 = 6 pt of clear space.
-        return NSRect(x: frameOfCell(atColumn: 0, row: row).minX - 10, y: frame.minY, width: frame.width, height: frame.height)
+    /// No row has a disclosure triangle: a folder's own glyph, in the icon column, shows whether it is open, and a click
+    /// on its row opens or closes it, as in Arc.
+    override func frameOfOutlineCell(atRow row: Int) -> NSRect { .zero }
+
+    /// Where a row's cell starts: top-level rows put their icon `Theme.rowIconX` from the sidebar's edge (a node cell's
+    /// icon starts `NodeCellView.iconInset` into it) and each folder level moves it `indentationPerLevel` further in.
+    /// The sections' rows start where the top-level ones do. AppKit would otherwise leave room for the triangle.
+    override func frameOfCell(atColumn column: Int, row: Int) -> NSRect {
+        let frame = super.frameOfCell(atColumn: column, row: row)
+        let x = Theme.rowIconX - NodeCellView.iconInset + CGFloat(max(level(forRow: row) - 1, 0)) * indentationPerLevel
+        return NSRect(x: x, y: frame.minY, width: max(0, frame.maxX - x), height: frame.height)
     }
 }
 
@@ -1949,15 +1949,5 @@ final class SidebarRootView: NSView {
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
         onAppearanceChange?()
-    }
-}
-
-/// The sidebar row that holds the extension toolbar in compact mode. It gives the toolbar its
-/// width, so buttons that do not fit move behind the toolbar's overflow button.
-@MainActor
-final class ExtensionActionsRow: NSView {
-    override func layout() {
-        super.layout()
-        (subviews.first as? ExtensionActionBar)?.availableWidth = bounds.width
     }
 }

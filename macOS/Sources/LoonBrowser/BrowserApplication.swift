@@ -27,16 +27,23 @@ public final class BrowserApplication: NSObject {
             if let privateParent { return privateParent.linkSettings = linkSettings }
             privateBrowsers.forEach { $0.linkSettings = linkSettings }
             do { try linkSettings.save(to: dataDirectory) } catch { report(error, in: frontWindow) }
+            settingsDidChange()
         }
     }
     /// Arc's own folder, which File > Import from Arc reads; nil for a library that is not the person's own, so
     /// tests and checks never reach Arc's data (`LaunchOptions.arcDirectory`).
     public let arcDirectory: URL?
+    /// Where File > Import from Arc asks for Arc's cookie password: the login Keychain, which shows macOS's own
+    /// prompt. Nil for a hidden run (tests, background checks), so none ever reaches the person's Keychain; a test
+    /// sets its own stand-in.
+    var arcSafeStorage: ArcSafeStorage?
+    /// Imports in a hidden run that wanted Arc's cookie password with no stand-in set; the base test fails on any.
+    var refusedKeychainReads = 0
     let news: BuildNews
     public let downloads: DownloadCenter
-    public var addressInput: AddressInput {
-        didSet { contexts.values.forEach { $0.addressInput = addressInput } }
-    }
+    /// The search address `--search-template` gave, which every profile's typed searches go to instead of the
+    /// engine it chose (`addressInput(for:)`); nil without the flag. A private window's browser keeps its opener's.
+    public let searchTemplateOverride: String?
     public let promptPolicy: BrowserContext.PromptPolicy
     /// Background checks and hidden UI tests never show, order or focus windows.
     public let isHidden: Bool
@@ -63,8 +70,12 @@ public final class BrowserApplication: NSObject {
     public private(set) var liveTabs: [NodeID: BrowserTab] = [:]
     private var contexts: [ProfileID: BrowserContext] = [:]
     private(set) var extensionCoordinators: [ProfileID: ExtensionCoordinator] = [:]
+    /// Each Chromium profile's, for the profiles whose runtime exists.
+    private(set) var chromiumExtensionCoordinators: [ProfileID: ChromiumExtensionCoordinator] = [:]
     /// Restores each profile's enabled extensions in the background; launch never waits for it.
     private(set) var extensionRestores: [ProfileID: Task<Void, Never>] = [:]
+    /// The launch's count of unsettled launches and whether it is in safe mode; nil for runs that open no launch window.
+    var launchRecovery: LaunchRecovery?
     /// Typed addresses of nodes about to be created, handed to their live tab (`BrowserTab.typedTarget`).
     private(set) var typedLoads: [NodeID: URL] = [:]
     /// The one History window (History > Show History), once opened.
@@ -105,6 +116,10 @@ public final class BrowserApplication: NSObject {
     private var requestedURLs: [NodeID: URL] = [:]
     private var pendingSessionSaves: Set<NodeID> = []
     private var sessionSaveTimer: Timer?
+    /// Records the browser windows once a burst of changes to them (a drag, a resize) is over (`windowsDidChange`).
+    private var windowsSaveTimer: Timer?
+    /// Set once `shutDown` recorded the windows: closing them for the quit is not the person closing them.
+    private var isShuttingDown = false
     private var archiveTimer: Timer?
     /// Whether this launch keeps daily copies of the library (`startDailyBackups()`).
     private var keepsDailyBackups = false
@@ -142,16 +157,19 @@ public final class BrowserApplication: NSObject {
     /// A library saved under an earlier name, in one of `earlierLibraries`' folders (the default
     /// folder's earlier names) or as an earlier file name in `dataDirectory` (all that nil looks
     /// for), is first moved to the current names; libraries found under more than one name are
-    /// refused, not merged.
-    public init(dataDirectory: URL, earlierLibraries: [LibraryRename.Era]? = nil, downloadsDirectory: URL,
-                addressInput: AddressInput = AddressInput(), promptPolicy: BrowserContext.PromptPolicy = .ask,
-                hidden: Bool, persistsExtensionStorage: Bool = true,
-                releaseNotes: URL? = Bundle.main.url(forResource: "ReleaseNotes", withExtension: "json"),
-                contentRules: URL? = Bundle.main.url(forResource: "ContentRules", withExtension: "json"),
-                arcDirectory: URL? = nil) throws {
+    /// refused, not merged. `identifierMove` first moves what the app's earlier bundle identifier names (website
+    /// data, preferences), under the library's locks, before this launch makes any WebKit object.
+    init(dataDirectory: URL, earlierLibraries: [LibraryRename.Era]? = nil, identifierMove: IdentifierMove? = nil, downloadsDirectory: URL,
+         searchTemplateOverride: String? = nil, promptPolicy: BrowserContext.PromptPolicy = .ask,
+         hidden: Bool, persistsExtensionStorage: Bool = true,
+         releaseNotes: URL? = Bundle.main.url(forResource: "ReleaseNotes", withExtension: "json"),
+         contentRules: URL? = Bundle.main.urls(forResourcesWithExtension: "xz", subdirectory: "ContentRules")?.first,
+         arcDirectory: URL? = nil) throws {
         let (openedStore, isNewLibrary) = try FlowTrace.interval("LibraryOpen") { () throws -> (LoonStore, Bool) in
+            if let identifierMove, !identifierMove.waitForEarlierApp() { throw CoreError.earlierAppRunning(identifierMove.earlier) }
             try LibraryRename.run(directory: dataDirectory, database: StorageNames.database,
-                                  earlier: earlierLibraries ?? StorageNames.Legacy.libraries(home: nil))
+                                  earlier: earlierLibraries ?? StorageNames.Legacy.libraries(home: nil),
+                                  whileLocked: identifierMove.map { move in { () throws(CoreError) in try move.run() } })
             try FileManager.default.createDirectory(at: dataDirectory, withIntermediateDirectories: true)
             let databaseURL = dataDirectory.appending(path: StorageNames.database)
             let isNewLibrary = !FileManager.default.fileExists(atPath: databaseURL.path(percentEncoded: false))
@@ -168,12 +186,14 @@ public final class BrowserApplication: NSObject {
         linkSettings = LinkSettings.load(from: dataDirectory)
         self.arcDirectory = arcDirectory
         ChromiumEngine.useDataDirectory(dataDirectory)
-        ChromiumEngine.removeLeftoverCacheFolders(keeping: Set(openedStore.state.profiles.keys)
-                                                    .union(openedStore.pendingProfileRemovals))
+        let known = Set(openedStore.state.profiles.keys).union(openedStore.pendingProfileRemovals)
+        let setAside = LibraryRecovery.setAsideProfiles(in: dataDirectory, besides: known)
+        ChromiumEngine.removeLeftoverCacheFolders(keeping: known.union(setAside))
         downloads = DownloadCenter(directory: downloadsDirectory)
-        self.addressInput = addressInput
+        self.searchTemplateOverride = searchTemplateOverride
         self.promptPolicy = promptPolicy
         isHidden = hidden
+        arcSafeStorage = hidden ? nil : .keychain
         keepsHiddenPagesRunning = hidden
         self.persistsExtensionStorage = persistsExtensionStorage
         defaultBrowser = DefaultBrowser(bundle: .main, handlers: hidden ? NoWebLinkHandlers() : SystemWebLinkHandlers())
@@ -193,7 +213,9 @@ public final class BrowserApplication: NSObject {
         // At launch no window shows anything yet.
         _ = try? store.perform(.archiveIdleTabs(keeping: []))
         // Pictures whose deletion a quit or crash cut short, or whose item was never saved, go now.
-        easelStorage.sweep(keeping: state)
+        easelStorage.sweep(keeping: state, setAside: setAside,
+                           setAsidePictures: LibraryRecovery.setAsidePictures(in: dataDirectory,
+                                                                              profilesDirectory: easelStorage.profilesDirectory))
         archiveTimer = Timer.scheduledTimer(withTimeInterval: 600, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.archiveIdleTabs()
@@ -225,7 +247,7 @@ public final class BrowserApplication: NSObject {
         downloads = parent.downloads
         // Ads stay blocked as in the profile's windows; the list is the app's one compiled copy.
         contentBlocking = parent.contentBlocking
-        addressInput = parent.addressInput
+        searchTemplateOverride = parent.searchTemplateOverride
         promptPolicy = parent.promptPolicy
         isHidden = parent.isHidden
         keepsHiddenPagesRunning = parent.keepsHiddenPagesRunning
@@ -375,13 +397,20 @@ public final class BrowserApplication: NSObject {
             : BrowserProfile(id: id, engine: state.profiles[id]?.engine ?? .webkit, extensionsDirectory: extensionsDirectory,
                              persistsExtensionStorage: persistsExtensionStorage,
                              keepsHiddenPagesRunning: keepsHiddenPagesRunning)
-        let context = BrowserContext(profile: profile, downloads: downloads, addressInput: addressInput,
+        let context = BrowserContext(profile: profile, downloads: downloads, addressInput: addressInput(for: id),
                                      promptPolicy: promptPolicy)
         if !isPrivate { context.rememberedZoom = { [weak self] site in self?.store.pageZoom(forSite: site, in: id) } }
         context.contentBlocking = contentBlocking
         // The shared blocker reads the opening library; a private window's allowed sites are in its own store.
         if isPrivate {
             context.adsAllowed = { [weak self] site in self?.store.adsAllowed(onSite: site, in: id) ?? false }
+        }
+        // A private window's library is its own, in memory, so what it remembers lasts until the window closes.
+        context.sitePermission = { [weak self] capability, site in
+            self?.store.sitePermission(capability, onSite: site, in: id) ?? .ask
+        }
+        context.rememberSitePermission = { [weak self] permission, capability, site in
+            self?.setSitePermission(permission, for: capability, onSite: site, in: id)
         }
         context.documentMayShowIcon = { [weak self] tab in self?.discoverFavoriteIcon(of: tab) }
         context.documentDidFinish = { [weak self] tab in self?.readSiteName(of: tab) }
@@ -413,16 +442,57 @@ public final class BrowserApplication: NSObject {
             let coordinator = ExtensionCoordinator(application: self, profileID: id, host: host)
             extensionCoordinators[id] = coordinator
             host.delegate = coordinator
-            extensionRestores[id] = Task { @MainActor [weak self, weak coordinator] in
-                let enabled = host.installedExtensions.filter { $0.isEnabled && !$0.isLoaded }.map(\.id)
-                // restore() begins every load, in install order, before its first await; the coordinator then
-                // joins each one and rebuilds the toolbars as it is loaded (D09).
-                let restoring = Task { @MainActor in await host.restore() }
-                await coordinator?.followRestore(of: enabled)
-                _ = await restoring.value
-                self?.sendProfile(.restoreFinished(id))
-                self?.extensionsDidChange(in: id)
+            // Safe mode leaves them unloaded, their enabled flags as they are, until Continue Normally.
+            if !holdsRestore { restoreExtensions(of: id) }
+        }
+        if let host = profile.chromiumExtensions, let manager = profile.chromiumExtensionManager {
+            let coordinator = ChromiumExtensionCoordinator(application: self, profileID: id, host: host, manager: manager)
+            chromiumExtensionCoordinators[id] = coordinator
+            profile.chromiumExtensionCoordinator = coordinator
+            if !holdsRestore {
+                restoreChromiumExtensions(of: id)
+            } else {
+                // Chromium starts the extensions on its own list with the engine; safe mode turns them off there,
+                // leaving Loon's list as it is, until Continue Normally.
+                // The profile's pages wait for that, so none loads with an extension running.
+                profile.onChromiumContextMade = { [weak coordinator, weak profile] in
+                    guard let holding = coordinator?.holdBack() else { return }
+                    profile?.chromiumLoadsWait = holding
+                    Task { @MainActor in
+                        await holding.value
+                        profile?.chromiumLoadsWait = nil
+                    }
+                }
             }
+        }
+    }
+
+    /// Loads the profile's enabled extensions in the background, once per runtime.
+    func restoreExtensions(of id: ProfileID) {
+        guard extensionRestores[id] == nil, let host = contexts[id]?.profile.extensions,
+              let coordinator = extensionCoordinators[id] else { return }
+        extensionRestores[id] = Task { @MainActor [weak self, weak coordinator] in
+            let enabled = host.installedExtensions.filter { $0.isEnabled && !$0.isLoaded }.map(\.id)
+            // restore() begins every load, in install order, before its first await; the coordinator then
+            // joins each one and rebuilds the toolbars as it is loaded (D09).
+            let restoring = Task { @MainActor in await host.restore() }
+            await coordinator?.followRestore(of: enabled)
+            _ = await restoring.value
+            self?.sendProfile(.restoreFinished(id))
+            self?.extensionsDidChange(in: id)
+        }
+    }
+
+    /// Brings a Chromium profile's extensions in line with Loon's list and opens its bridge page, once per runtime.
+    /// Chromium runs an extension turned on here from its own list as soon as the engine starts; this only corrects
+    /// that list, so it starts Chromium only for a profile with one turned on.
+    func restoreChromiumExtensions(of id: ProfileID) {
+        guard extensionRestores[id] == nil, let coordinator = chromiumExtensionCoordinators[id] else { return }
+        contexts[id]?.profile.onChromiumContextMade = nil
+        extensionRestores[id] = Task { @MainActor [weak self, weak coordinator] in
+            await coordinator?.restore()
+            self?.sendProfile(.restoreFinished(id))
+            self?.extensionsDidChange(in: id)
         }
     }
 
@@ -461,14 +531,14 @@ public final class BrowserApplication: NSObject {
         case .notice(let reason):
             report(ProfileDataRemovalPending(reason: reason), in: nil)
         case .settingsLeave(let id):
-            ExtensionsSettingsController.shared(for: self)?.profileWasDeleted(id)
+            SettingsWindowController.shared(for: self)?.profileWasDeleted(id)
         }
     }
 
     func existingContext(for id: ProfileID) -> BrowserContext? { contexts[id] }
 
     func profileDirectory(_ id: ProfileID) -> URL {
-        dataDirectory.appending(path: "Profiles/\(id.rawValue.uuidString)", directoryHint: .isDirectory)
+        dataDirectory.appending(path: "\(StorageNames.profiles)/\(id.rawValue.uuidString)", directoryHint: .isDirectory)
     }
 
     /// The folder a profile's extension host keeps its packages and install list in.
@@ -478,7 +548,7 @@ public final class BrowserApplication: NSObject {
 
     /// Where easels keep their pictures: inside each profile's folder, so they go when the profile does.
     var easelStorage: EaselStorage {
-        EaselStorage(profilesDirectory: dataDirectory.appending(path: "Profiles", directoryHint: .isDirectory))
+        EaselStorage(profilesDirectory: dataDirectory.appending(path: StorageNames.profiles, directoryHint: .isDirectory))
     }
 
     func extensionsDidChange(in profile: ProfileID) {
@@ -608,6 +678,7 @@ public final class BrowserApplication: NSObject {
     enum ErrorContext { case edit, open }
 
     static func describe(_ error: Error, context: ErrorContext = .edit) -> String {
+        if context == .open { return LibraryOpenProblem(error).summary }
         guard let error = error as? CoreError else { return error.localizedDescription }
         switch error {
         case .wouldCreateCycle: return "A folder can’t go inside itself."
@@ -623,8 +694,6 @@ public final class BrowserApplication: NSObject {
         case .invalidOperation(let detail): return "That can’t be done: \(detail)."
         case .notFound: return "That item no longer exists."
         case .duplicateID: return "That item already exists."
-        case .database(_, let message) where context == .open:
-            return "Loon couldn’t read the library file (\(message))."
         case .database(_, let message):
             return "Loon couldn’t save that change (\(message)). Nothing was changed; try again."
         case .closed: return "The library is closed."
@@ -639,6 +708,11 @@ public final class BrowserApplication: NSObject {
         case .conflictingLibraries(let paths):
             return "There are libraries under more than one of Loon’s names, at \(ListFormatter.localizedString(byJoining: paths)). "
                 + "Loon won’t choose between them or merge them. Move the ones you don’t want out of the way, then try again."
+        case .conflictingAppData(let paths):
+            return "Loon found website data under both its earlier and its current name, at \(ListFormatter.localizedString(byJoining: paths)). "
+                + "Loon won’t choose between them or merge them. Move the one you don’t want out of the way, then try again."
+        case .earlierAppRunning:
+            return "An earlier Loon is still open. Quit it, then try again, so Loon can bring its sign-ins and settings over."
         case .invalidState(let detail): return "The library is damaged: \(detail)"
         case .wouldDiscardKeptItems, .crossProfileMoveNeedsConfirmation: return "That needs your confirmation."
         }
@@ -694,6 +768,7 @@ public final class BrowserApplication: NSObject {
         if let extensionTab = tab.extensionTab, let host = tab.context.profile.extensions, extensionTab.window != nil {
             try? host.closeTab(extensionTab)
         }
+        tab.context.profile.chromiumExtensionCoordinator?.tabClosed(tab, in: tab.host as? BrowserWindowController)
         tab.close()
     }
 
@@ -708,6 +783,7 @@ public final class BrowserApplication: NSObject {
         guard let context = contexts.removeValue(forKey: id) else { return }
         extensionRestores.removeValue(forKey: id)?.cancel()
         extensionCoordinators[id] = nil
+        chromiumExtensionCoordinators.removeValue(forKey: id)?.close()
         context.profile.extensions?.unloadAll()
     }
 
@@ -773,7 +849,7 @@ public final class BrowserApplication: NSObject {
             return node.kind != .webApp || FavoriteIcons.origin(node.homeURL ?? node.url) == origin
         }
         guard current(), tab.iconAttemptedForDocument != document else { return }
-        let icons = tab.context.favoriteIcons, extensions = tab.context.profile.extensions
+        let icons = tab.context.favoriteIcons, extensions = tab.context.profile.extensionStore
         // A shell read would skip the profile's request blockers, so while one may apply only the page's own
         // WebKit fetches look for the icon. Asked at each request, since a blocker can arrive mid-look.
         let shellAllowed: @Sendable @MainActor () -> Bool = { extensions?.mayBlockRequests != true }
@@ -856,7 +932,7 @@ public final class BrowserApplication: NSObject {
         // store while the pass keeps the context or its extension host, which holds the same store.
         let allowed: @Sendable @MainActor () -> Bool = { [weak self, weak context] in
             guard let context else { return false }
-            return context.profile.extensions?.mayBlockRequests != true && self?.contexts[id] === context
+            return context.profile.extensionStore?.mayBlockRequests != true && self?.contexts[id] === context
         }
         guard allowed() else { return nil }
         var sites: [(origin: String, home: URL)] = []
@@ -1129,12 +1205,44 @@ public final class BrowserApplication: NSObject {
         }
     }
 
+    // MARK: Search engine
+
+    /// Where a profile's typed searches go: the address `--search-template` gave, or else the profile's engine.
+    func addressInput(for profile: ProfileID) -> AddressInput {
+        searchTemplateOverride.map { AddressInput(searchTemplate: $0) } ?? AddressInput(engine: searchEngine(of: profile))
+    }
+
+    /// The engine a profile chose, as Settings › General shows it. A private window's profile has none of its own:
+    /// it searches with the engine of the profile the window was opened from.
+    func searchEngine(of profile: ProfileID) -> SearchEngine {
+        if let privateParent { return privateExtensionsProfile.map { privateParent.searchEngine(of: $0) } ?? .default }
+        return store.searchEngine(for: profile)
+    }
+
+    /// Settings › General › Search engine: sends a profile's typed searches to `engine` from its windows' next search
+    /// on, and from the private windows opened from them. Settings belongs to a library's own browser, never to a
+    /// private window's.
+    func setSearchEngine(_ engine: SearchEngine, for profile: ProfileID) {
+        defer { settingsDidChange() }
+        do {
+            try store.setSearchEngine(engine, for: profile)
+        } catch {
+            report(error, in: nil)
+            return
+        }
+        contexts[profile]?.addressInput = addressInput(for: profile)
+        for browser in privateBrowsers where browser.privateExtensionsProfile == profile {
+            for (id, context) in browser.contexts { context.addressInput = browser.addressInput(for: id) }
+        }
+    }
+
     // MARK: Ad and tracker blocking
 
     /// View > Block Ads and Trackers: turns the blocker on or off for every profile, from each page's next load on.
     func setBlocksAdsAndTrackers(_ blocks: Bool) {
         // The switch is app-wide, and a private window's own library forgets it.
         if let privateParent { return privateParent.setBlocksAdsAndTrackers(blocks) }
+        defer { settingsDidChange() }
         do {
             try store.setBlocksAdsAndTrackers(blocks)
         } catch {
@@ -1170,6 +1278,24 @@ public final class BrowserApplication: NSObject {
         tab.reload()
     }
 
+    /// Whether the site panel's Allow Ads switch, like the address field's Allow Ads on This Site, can be changed now.
+    var canAllowAds: Bool { blocksAdsAndTrackers && contentBlocking.status != .unavailable }
+
+    // MARK: Site permissions
+
+    /// Remembers what a profile does when a site asks for a capability, from the site panel or a prompt's Remember
+    /// for This Site. The choice also replaces any refusal kept for the site this session, so it is what answers.
+    func setSitePermission(_ permission: SitePermission, for capability: SiteCapability, onSite site: String,
+                           in profile: ProfileID) {
+        do {
+            try store.setSitePermission(permission, for: capability, onSite: site, in: profile)
+        } catch {
+            report(error, in: nil)
+            return
+        }
+        existingContext(for: profile)?.forgetDenials(onSite: site)
+    }
+
     /// The View menu item's state and title, shared by browser and web app windows.
     func validateBlockingItem(_ item: NSMenuItem) -> Bool {
         item.state = blocksAdsAndTrackers ? .on : .off
@@ -1197,7 +1323,7 @@ public final class BrowserApplication: NSObject {
             return false
         }
         item.state = store.adsAllowed(onSite: site, in: tab.context.profile.id) ? .on : .off
-        return blocksAdsAndTrackers && contentBlocking.status != .unavailable
+        return canAllowAds
     }
 
     // MARK: Sidebar glass
@@ -1215,6 +1341,7 @@ public final class BrowserApplication: NSObject {
             return
         }
         refreshWindows()
+        settingsDidChange()
     }
 
     /// The look the sidebar look editor shows for Tinted Glass: the library's shared tint, or, in a library where
@@ -1255,6 +1382,7 @@ public final class BrowserApplication: NSObject {
         for window in windows { window.applyTheme() }
         for window in appWindows.values { window.applyTint() }
         for window in littleWindows.values { window.applyTint() }
+        settingsDidChange()
         return true
     }
 
@@ -1322,6 +1450,7 @@ public final class BrowserApplication: NSObject {
         let staged = stagedRestore && urls.isEmpty
         if urls.isEmpty { controller.restoreSelection(staged: staged) }
         ArcImportController.offerIfNeeded(in: controller)
+        showSafeModeNotice(in: controller)
         if !isHidden {
             // A private window remembers no frame; it opens offset from the window in front.
             if isPrivate {
@@ -1335,14 +1464,115 @@ public final class BrowserApplication: NSObject {
         }
         if staged {
             FlowTrace.event("WindowShown")
-            controller.createStagedPages()
+            // In safe mode the restored pages wait for a click, or Continue Normally.
+            if !holdsRestore { controller.createStagedPages() }
         }
+        windowsDidChange()
         return controller
+    }
+
+    /// Reopens the browser windows the library recorded (`LoonStore.openWindows`), for a launch: each on its space,
+    /// at its frame (moved onto the main screen when no screen shows any of it now) and with the tab it showed,
+    /// leaving out one whose space is gone. With none recorded or left, one window opens as `openWindow` would.
+    /// `urls` open as tabs of the front window. Every window restores staged: once they show, the front one's
+    /// selected page is created on the next turn of the main queue, then its other panes' and each window's behind
+    /// it, front to back, one per turn. In safe mode (`holdsRestore`) every window shows the notice and creates no
+    /// page until a click or Continue Normally. Returns the front window, which ends in front and key.
+    @discardableResult
+    public func restoreWindows(urls: [URL] = []) -> BrowserWindowController {
+        let placements = isPrivate ? [] : store.openWindows.filter { state.spaces[$0.spaceID] != nil }
+        guard !placements.isEmpty else { return openWindow(urls: urls, stagedRestore: true) }
+        let screens = NSScreen.screens.map(\.visibleFrame)
+        let mainScreen = (NSScreen.main ?? NSScreen.screens.first)?.visibleFrame
+        var restored: [BrowserWindowController] = []
+        // Front to back: a window behind one on the same space falls back to its space's remembered tab, which the
+        // window in front may show and must claim first.
+        for (index, placement) in placements.enumerated() {
+            let windowOpen = FlowTrace.begin("WindowOpen")
+            defer { FlowTrace.end(windowOpen) }
+            let controller = BrowserWindowController(application: self, spaceID: placement.spaceID)
+            windows.append(controller)
+            if let window = controller.window {
+                if !isHidden { nameFrame(of: window) }
+                // Before the panes show: a split fits the window at the size it reopens at.
+                let frame = NSRect(x: placement.x, y: placement.y, width: placement.width, height: placement.height)
+                window.setFrame(Self.reachableFrame(frame, screens: screens, main: mainScreen), display: false)
+            }
+            let opening = index == 0 ? urls : []
+            for (index, url) in opening.enumerated() {
+                controller.newTab(url: url, activate: index == 0, index: index)
+            }
+            if opening.isEmpty { controller.restoreSelection(staged: true, preferring: placement.selectedNodeID) }
+            restored.append(controller)
+        }
+        // `windows` runs back to front, as windows opened one after another do (`frontWindow`).
+        windows.removeAll { window in restored.contains { $0 === window } }
+        windows.append(contentsOf: restored.reversed())
+        ArcImportController.offerIfNeeded(in: restored[0])
+        for controller in restored { showSafeModeNotice(in: controller) }
+        if !isHidden {
+            for controller in restored.dropFirst().reversed() { controller.window?.orderFront(nil) }
+            restored[0].showWindow(nil)
+        }
+        FlowTrace.event("WindowShown")
+        if !holdsRestore { createStagedPages(of: restored) }
+        windowsDidChange()
+        return restored[0]
+    }
+
+    /// Creates the staged pages of `restored`, front to back: each window's once the one before it has created
+    /// its own.
+    func createStagedPages(of restored: [BrowserWindowController], from index: Int = 0) {
+        guard index < restored.count else { return }
+        restored[index].createStagedPages { [weak self] in self?.createStagedPages(of: restored, from: index + 1) }
+    }
+
+    /// `frame` as it is while it overlaps a screen's visible area (`screens`). Otherwise the screen it was on is
+    /// gone, such as a display unplugged since: it moves onto `main`, centered and no larger than it. With no
+    /// screen at all it stays.
+    static func reachableFrame(_ frame: NSRect, screens: [NSRect], main: NSRect?) -> NSRect {
+        guard let main, !screens.contains(where: { $0.intersects(frame) }) else { return frame }
+        let width = min(frame.width, main.width), height = min(frame.height, main.height)
+        return NSRect(x: (main.midX - width / 2).rounded(), y: (main.midY - height / 2).rounded(), width: width, height: height)
+    }
+
+    /// The browser windows from front to back: those on screen or in the Dock in their stacking order, then the others
+    /// (a hidden run's), newest first, as `frontWindow` counts the newest as in front. AppKit's stacking order also
+    /// lists windows never put on screen, in an order that says nothing about which is in front, so it ranks only
+    /// windows that are.
+    var windowsFrontToBack: [BrowserWindowController] {
+        let stacked = NSApp.orderedWindows.filter { $0.isVisible || $0.isMiniaturized }
+        func rank(_ controller: BrowserWindowController) -> Int {
+            controller.window.flatMap { window in stacked.firstIndex { $0 === window } } ?? stacked.count
+        }
+        return windows.reversed().enumerated()
+            .sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }
+            .map(\.element)
+    }
+
+    /// The browser windows opened, closed, moved, resized, changed what they show or which is in front: records them
+    /// for the next launch a second later, so a drag or a run of changes writes once.
+    func windowsDidChange() {
+        guard !isPrivate, !isShuttingDown, windowsSaveTimer == nil else { return }
+        windowsSaveTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.saveWindowsNow() }
+        }
+    }
+
+    /// Records the browser windows open now, front to back, for `restoreWindows` at the next launch. Private, little
+    /// and web app windows are never among them. A failed write keeps the earlier record, which the next change or
+    /// the quit replaces; a crash before then reopens the windows as that record has them.
+    func saveWindowsNow() {
+        windowsSaveTimer?.invalidate()
+        windowsSaveTimer = nil
+        guard !isPrivate, !isShuttingDown else { return }
+        try? store.setOpenWindows(windowsFrontToBack.map(\.placement))
     }
 
     func windowDidClose(_ controller: BrowserWindowController) {
         windows.removeAll { $0 === controller }
         screenDidChange()
+        windowsDidChange()
         if isPrivate, windows.isEmpty { privateParent?.privateBrowserDidClose(self) }
     }
 
@@ -1410,6 +1640,12 @@ public final class BrowserApplication: NSObject {
         } catch {
             report(error, in: nil)
         }
+        settingsDidChange()
+    }
+
+    /// A choice Settings shows changed, from a menu or from Settings itself: Settings redraws from the stored choices.
+    func settingsDidChange() {
+        SettingsWindowController.shared(for: privateParent ?? self)?.reload()
     }
 
     /// Links another app handed over: each in a little window when the Links setting says so, else as new tabs in
@@ -1482,13 +1718,18 @@ public final class BrowserApplication: NSObject {
 
     /// Saves every live page's session state and releases windows and views.
     public func shutDown() {
+        // While every window is still open: the next launch reopens them.
+        saveWindowsNow()
+        isShuttingDown = true
         // Quitting discards every private window first, while the hosts their pages borrow are still loaded.
         // Removed first: each one's closing window reports back through privateBrowserDidClose, which then has nothing
         // left to shut down twice.
         let browsers = privateBrowsers
         privateBrowsers.removeAll()
         browsers.forEach { $0.shutDown() }
-        ExtensionsSettingsController.forget(self)
+        // A clean quit: the next launch restores as usual.
+        launchRecovery?.settle()
+        SettingsWindowController.forget(self)
         historyWindow?.shutDown()
         historyWindow = nil
         if !isPrivate { for id in liveTabs.keys { saveSessionNow(id) } }
@@ -1503,6 +1744,8 @@ public final class BrowserApplication: NSObject {
         // Release each profile's data store and extension controller.
         extensionRestores.removeAll()
         extensionCoordinators.removeAll()
+        chromiumExtensionCoordinators.values.forEach { $0.close() }
+        chromiumExtensionCoordinators.removeAll()
         contexts.removeAll()
         archiveTimer?.invalidate()
         sessionSaveTimer?.invalidate()
@@ -1627,8 +1870,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let options: LaunchOptions
     var browser: BrowserApplication?
     private(set) var errorWindow: NSWindow?
-    /// Tests turn this off to build the error window without ordering it on screen.
-    var ordersErrorWindowFront = true
+    /// A hidden run (tests) opens the library hidden and never orders the error window on screen.
+    var hidden = false
+    /// How many times the error window was put in front (a hidden run counts it instead of showing it).
+    private(set) var errorWindowShowings = 0
+    /// Links other apps handed over while the library was not open, oldest first; they open once it does.
+    private(set) var heldLinks: [URL] = []
+    /// Why the library did not open, while the error window says so.
+    private(set) var libraryProblem: LibraryOpenProblem?
+    /// The copy of the library the error window offers, if any.
+    private var offeredBackup: LibraryBackup.Copy?
+    /// The copies in the Backups folder when this launch first tried to open the library. A copy saved after this is of
+    /// the very library that did not open, such as one LoonCore made before an upgrade that failed and could not then
+    /// remove, and is never offered.
+    private var copiesBeforeLaunch: [LibraryBackup.Copy]?
+    /// Test seam: stands in for opening the library, to give errors a scratch folder cannot, such as a full disk.
+    var openBrowserOverride: (() throws -> BrowserApplication)?
+    /// Finds another running copy of Loon for Switch to Loon. Tests stand one in.
+    var findRunningCopy: () -> RunningCopy? = { NSRunningApplication.otherCopyOfThisApp() }
+    /// Ends the app; tests record it instead.
+    var quit: () -> Void = { NSApp.terminate(nil) }
+    /// The date a file set aside is named after; tests fix it.
+    var now: () -> Date = Date.init
 
     init(options: LaunchOptions) {
         self.options = options
@@ -1640,47 +1903,109 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         openLibrary()
-        NSApp.activate()
+        NSRunningApplication.comeForwardAtLaunch()
+        // After the window: the Dock shows the bundle's icon for that moment either way.
+        AppIconController.shared.start()
     }
 
     func openLibrary() {
+        if copiesBeforeLaunch == nil { copiesBeforeLaunch = LibraryBackup.copies(of: database) }
         do {
-            let browser = try BrowserApplication(dataDirectory: options.dataDirectory,
-                                                 earlierLibraries: options.earlierLibraries,
-                                                 downloadsDirectory: options.downloadsDirectory,
-                                                 addressInput: AddressInput(searchTemplate: options.searchTemplate),
-                                                 hidden: false, arcDirectory: options.arcDirectory)
+            let browser = try openBrowserOverride?() ?? BrowserApplication(
+                dataDirectory: options.dataDirectory, earlierLibraries: options.earlierLibraries,
+                identifierMove: options.identifierMove,
+                downloadsDirectory: options.downloadsDirectory, searchTemplateOverride: options.searchTemplate,
+                hidden: hidden, arcDirectory: options.arcDirectory)
             self.browser = browser
-            browser.openWindow(urls: options.startURLs, stagedRestore: true)
-            browser.startDefaultBrowserOffer()
-            browser.startFetchingMissingIcons()
-            browser.watchScreenshots(in: nil)
-            browser.startDailyBackups()
+            browser.openLaunchWindow(urls: options.startURLs,
+                                     recovery: LaunchRecovery(directory: options.dataDirectory,
+                                                              shiftHeld: NSEvent.modifierFlags.contains(.shift)))
+            if !hidden {
+                browser.startDefaultBrowserOffer()
+                browser.startFetchingMissingIcons()
+                browser.watchScreenshots(in: nil)
+                browser.startDailyBackups()
+            }
             errorWindow?.close()
             errorWindow = nil
+            libraryProblem = nil
+            offeredBackup = nil
+            let links = heldLinks
+            heldLinks = []
+            openFromOtherApp(links, in: browser)
         } catch {
             showLibraryError(error)
         }
     }
 
-    /// The library could not be opened. Say why and offer a retry; never delete or replace it.
+    private var database: URL { options.dataDirectory.appending(path: StorageNames.database) }
+
+    /// The folders where profiles keep files in a folder named by their id: the library's own, and Chromium's, which a
+    /// launch that failed may not have set yet.
+    private var profileFolders: [URL] {
+        [options.dataDirectory.appending(path: StorageNames.profiles, directoryHint: .isDirectory),
+         ChromiumEngine.rootFolder ?? ChromiumEngine.rootFolder(in: options.dataDirectory)]
+    }
+
+    /// The library could not be opened. Say why and offer what can put it right; the file that did not open is only
+    /// ever renamed beside it, never deleted, repaired or changed.
     private func showLibraryError(_ error: Error) {
-        let view = LibraryErrorView(message: BrowserApplication.describe(error, context: .open),
-                                    location: options.dataDirectory.path(percentEncoded: false))
-        view.onRetry = { [weak self] in self?.openLibrary() }
-        view.onShowInFinder = { [options] in
-            NSWorkspace.shared.activateFileViewerSelecting([options.dataDirectory.appending(path: StorageNames.database)])
-        }
-        let window = errorWindow ?? NSWindow(contentRect: NSRect(x: 0, y: 0, width: 520, height: 300),
-                                             styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        let problem = LibraryOpenProblem(error)
+        let earlier = LibraryBackup.copies(of: database).filter { (copiesBeforeLaunch ?? []).contains($0) }
+        let backup = problem.backupToOffer(in: earlier)
+        let runningCopy = problem == .inUse && findRunningCopy() != nil
+        libraryProblem = problem
+        offeredBackup = backup
+        let view = LibraryErrorView(message: problem.message(backup: backup, runningCopy: runningCopy),
+                                    location: options.dataDirectory.path(percentEncoded: false),
+                                    actions: problem.actions(backup: backup, runningCopy: runningCopy))
+        view.onAction = { [weak self] action in self?.perform(action) }
+        let window = errorWindow ?? NSWindow(contentRect: view.frame, styleMask: [.titled, .closable], backing: .buffered, defer: false)
         window.title = "Loon"
         window.isReleasedWhenClosed = false
         window.contentView = view
-        if ordersErrorWindowFront {
-            window.center()
-            window.makeKeyAndOrderFront(nil)
-        }
+        window.setContentSize(view.fittingSize)
         errorWindow = window
+        showErrorWindow()
+    }
+
+    private func showErrorWindow() {
+        guard let errorWindow else { return }
+        errorWindowShowings += 1
+        guard !hidden else { return }
+        errorWindow.center()
+        errorWindow.makeKeyAndOrderFront(nil)
+    }
+
+    private func perform(_ action: LibraryErrorView.Action) {
+        switch action {
+        case .quit: quit()
+        case .showInFinder: NSWorkspace.shared.activateFileViewerSelecting([database])
+        case .tryAgain: openLibrary()
+        case .startNew:
+            recover { try LibraryRecovery.setAside(database, as: .damaged, on: now(), keepingProfilesIn: profileFolders) }
+        case .openBackup:
+            guard let backup = offeredBackup else { return openLibrary() }
+            let kind: LibraryRecovery.SetAside = if case .tooNew = libraryProblem { .newer } else { .damaged }
+            recover {
+                try LibraryRecovery.restore(backup, to: database, settingAsideAs: kind, on: now(), keepingProfilesIn: profileFolders)
+            }
+        case .switchToRunningCopy:
+            // A copy that has quit since the window showed leaves the library free to open here.
+            guard let copy = findRunningCopy(), copy.bringForward() else { return openLibrary() }
+            // Links held here would be lost with this copy, so it stays until they can open.
+            if heldLinks.isEmpty { quit() }
+        }
+    }
+
+    /// Changes the library's files as `change` does, then opens the library; says why when the change fails.
+    private func recover(_ change: () throws -> Void) {
+        do {
+            try change()
+        } catch {
+            return showLibraryError(error)
+        }
+        openLibrary()
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
@@ -1693,12 +2018,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
-        if !hasVisibleWindows { browser?.openWindow() }
+        if let browser {
+            if !hasVisibleWindows { browser.openWindow() }
+        } else {
+            showErrorWindow()
+        }
         return true
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
-        guard let browser else { return }
+        guard let browser else { return heldLinks.append(contentsOf: urls) }
+        openFromOtherApp(urls, in: browser)
+    }
+
+    private func openFromOtherApp(_ urls: [URL], in browser: BrowserApplication) {
         browser.openFromOtherApp(urls)
         // Loon claims HTML documents so macOS lists it as a browser, and macOS can then hand it a file it cannot show.
         if let refused = urls.first(where: { !AddressInput.isWebAddress($0) }) {
@@ -1714,7 +2047,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool { true }
 
-    @objc func newWindow(_ sender: Any?) { browser?.openWindow(space: browser?.frontWindow?.spaceID) }
+    @objc func newWindow(_ sender: Any?) {
+        guard let browser else { return showErrorWindow() }
+        browser.openWindow(space: browser.frontWindow?.spaceID)
+    }
     /// ⌥⌘N, from any Loon window: an empty little window, its address field ready for typing.
     @objc func newLittleWindow(_ sender: Any?) { browser?.openLittleWindow(url: nil) }
 
@@ -1726,6 +2062,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func newPrivateWindow(_ sender: Any?) { browser?.openPrivateWindow() }
     @objc func showReleaseNotes(_ sender: Any?) { browser?.presentNews(in: browser?.frontWindow?.window) }
 
+    /// Loon > Settings… (⌘,) with no browser window in front, on the profile of the browser window last in front.
+    @objc func showSettings(_ sender: Any?) {
+        guard let browser else { return }
+        SettingsWindowController.show(for: browser, profile: browser.frontWindow?.profileID)
+    }
+
+    /// Loon > Extensions…: Settings on its Extensions pane.
     @objc func showExtensionsSettings(_ sender: Any?) {
         guard let browser else { return }
         ExtensionsSettingsController.show(for: browser, profile: browser.frontWindow?.profileID)
@@ -1755,12 +2098,31 @@ extension AppDelegate: NSMenuItemValidation {
 /// Shown instead of a browser window when the library cannot be opened.
 @MainActor
 final class LibraryErrorView: NSView {
-    var onRetry: (() -> Void)?
-    var onShowInFinder: (() -> Void)?
-    let messageLabel = NSTextField(wrappingLabelWithString: "")
+    enum Action: Equatable {
+        case quit, showInFinder, tryAgain, startNew, openBackup, switchToRunningCopy
 
-    init(message: String, location: String) {
-        super.init(frame: NSRect(x: 0, y: 0, width: 520, height: 300))
+        var title: String {
+            switch self {
+            case .quit: "Quit"
+            case .showInFinder: "Show in Finder"
+            case .tryAgain: "Try Again"
+            case .startNew: "Start with a New Library"
+            case .openBackup: "Open Last Backup"
+            case .switchToRunningCopy: "Switch to Loon"
+            }
+        }
+    }
+
+    var onAction: ((Action) -> Void)?
+    let messageLabel = NSTextField(wrappingLabelWithString: "")
+    /// The buttons, left to right.
+    private(set) var buttons: [NSButton] = []
+    private let actions: [Action]
+
+    /// `actions` left to right; the last is the default (Return) unless it is Quit or Show in Finder.
+    init(message: String, location: String, actions: [Action]) {
+        self.actions = actions
+        super.init(frame: NSRect(x: 0, y: 0, width: 600, height: 320))
         let icon = NSImageView(image: Theme.symbol("externaldrive.badge.exclamationmark", "Library problem",
                                                    pointSize: 36, weight: .light) ?? NSImage())
         icon.contentTintColor = .secondaryLabelColor
@@ -1768,15 +2130,17 @@ final class LibraryErrorView: NSView {
         title.font = .systemFont(ofSize: 17, weight: .semibold)
         messageLabel.stringValue = "\(message)\n\nYour spaces and tabs are stored in \(location). Loon has not repaired, changed or removed them."
         messageLabel.alignment = .center
-        messageLabel.preferredMaxLayoutWidth = 440
+        messageLabel.preferredMaxLayoutWidth = 500
         messageLabel.textColor = .secondaryLabelColor
         messageLabel.isSelectable = true
-        let retry = NSButton(title: "Try Again", target: self, action: #selector(retry))
-        retry.keyEquivalent = "\r"
-        let finder = NSButton(title: "Show in Finder", target: self, action: #selector(showInFinder))
-        let quit = NSButton(title: "Quit", target: NSApp, action: #selector(NSApplication.terminate(_:)))
-        let buttons = NSStackView(views: [quit, finder, retry])
-        let stack = NSStackView(views: [icon, title, messageLabel, buttons])
+        buttons = actions.enumerated().map { index, action in
+            let button = NSButton(title: action.title, target: self, action: #selector(press(_:)))
+            button.tag = index
+            return button
+        }
+        if let last = actions.last, last != .quit, last != .showInFinder { buttons.last?.keyEquivalent = "\r" }
+        let row = NSStackView(views: buttons)
+        let stack = NSStackView(views: [icon, title, messageLabel, row])
         stack.orientation = .vertical
         stack.spacing = 12
         stack.translatesAutoresizingMaskIntoConstraints = false
@@ -1785,13 +2149,17 @@ final class LibraryErrorView: NSView {
             stack.centerXAnchor.constraint(equalTo: centerXAnchor),
             stack.centerYAnchor.constraint(equalTo: centerYAnchor),
             stack.widthAnchor.constraint(lessThanOrEqualTo: widthAnchor, constant: -40),
+            stack.topAnchor.constraint(greaterThanOrEqualTo: topAnchor, constant: 28),
+            widthAnchor.constraint(greaterThanOrEqualToConstant: 600),
         ])
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
-    @objc private func retry() { onRetry?() }
-    @objc private func showInFinder() { onShowInFinder?() }
+    /// The button for `action`, if the window offers it.
+    func button(_ action: Action) -> NSButton? { actions.firstIndex(of: action).map { buttons[$0] } }
+
+    @objc private func press(_ sender: NSButton) { onAction?(actions[sender.tag]) }
 }
 
 /// Entry point used by the `Loon` executable.
@@ -1819,6 +2187,9 @@ public enum LoonMain {
             let check = BackgroundCheck(options: options)
             app.delegate = check
             app.run()
+            // As at quit, Chromium writes its profiles' cookies to disk as it stops. Only just before exit: work still
+            // queued on the main thread can release Chromium objects, which crashes once the engine has stopped.
+            ChromiumEngine.shutDown()
             exit(check.exitCode)
         }
         // The bundle starts as a UI element (no Dock icon) so a background check is never

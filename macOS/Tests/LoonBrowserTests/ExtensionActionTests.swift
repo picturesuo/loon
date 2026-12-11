@@ -99,6 +99,7 @@ final class ExtensionActionTests: ShellTestCase {
         XCTAssertEqual(host.installedExtension(id)?.isLoaded, true)
         let coordinator = try XCTUnwrap(browser.extensionCoordinators[profile])
         browser.confirmationHandler = { $0.kind == .deleteProfile }
+        browser.profileRemovalDelays = [.milliseconds(20), .milliseconds(20), .milliseconds(20)]
         window.deleteProfile(profile)
         XCTAssertNil(browser.extensionCoordinators[profile], "the deletion releases the coordinator")
         XCTAssertEqual(host.installedExtension(id)?.isEnabled, true, "the extension is still listed as enabled")

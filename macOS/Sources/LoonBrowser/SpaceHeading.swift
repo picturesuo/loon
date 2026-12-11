@@ -45,15 +45,16 @@ final class SpaceHeadingView: NSView, NSTextFieldDelegate {
         addSubview(nameField)
         NSLayoutConstraint.activate([
             heightAnchor.constraint(equalToConstant: Self.height),
-            iconView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
+            // The heading spans the sidebar; its icon and name line up with the rows' icons and titles.
+            iconView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Theme.rowIconX),
             iconView.centerYAnchor.constraint(equalTo: centerYAnchor),
             iconView.widthAnchor.constraint(equalToConstant: 16),
             iconView.heightAnchor.constraint(equalToConstant: 16),
-            nameField.leadingAnchor.constraint(equalTo: iconView.trailingAnchor, constant: 6),
-            nameField.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -8),
+            nameField.leadingAnchor.constraint(equalTo: iconView.trailingAnchor, constant: Theme.rowIconGap),
+            nameField.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -Theme.rowIconX),
             nameField.centerYAnchor.constraint(equalTo: centerYAnchor),
         ])
-        editorWidth = nameField.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8)
+        editorWidth = nameField.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Theme.rowIconX)
         setAccessibilityElement(true)
         setAccessibilityRole(.button)
         setAccessibilityHelp("Edit the sidebar’s look. Double-click to rename the space.")

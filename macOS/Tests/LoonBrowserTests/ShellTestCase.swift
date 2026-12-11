@@ -47,10 +47,14 @@ class ShellTestCase: XCTestCase {
         if startsWithBlankTab { window.newTab() }
     }
 
+    /// The address searches go to, as `--search-template` gives it: the fixture server's search page, so no test search
+    /// leaves this Mac. Nil sends each profile's searches to the engine it chose.
+    var searchTemplate: String? { server.base.absoluteString + "/page/search?q=%s" }
+
     /// Opens the browser on this test's library, as a launch would.
     func openBrowser(persistsExtensionStorage: Bool = false) throws {
         browser = try BrowserApplication(dataDirectory: dataDirectory, downloadsDirectory: downloadsDirectory,
-                                         addressInput: AddressInput(searchTemplate: server.base.absoluteString + "/page/search?q=%s"),
+                                         searchTemplateOverride: searchTemplate,
                                          hidden: true, persistsExtensionStorage: persistsExtensionStorage,
                                          contentRules: contentRules, arcDirectory: arcDirectory)
         browser.downloads.quarantineWriteOverride = { [weak self] file, properties in
@@ -84,6 +88,8 @@ class ShellTestCase: XCTestCase {
         let visible = (browser?.windows ?? []).contains { $0.window?.isVisible == true }
             || (browser?.appWindows.values ?? [:].values).contains { $0.window?.isVisible == true }
         checkFinishedDownloadsWereRecorded()
+        // A hidden browser never reads the real Keychain; this counts imports that would have, had it not refused.
+        XCTAssertEqual(browser?.refusedKeychainReads ?? 0, 0, "a test reached for the real Keychain instead of a stand-in")
         await closeFixturePages()
         server.stop()
         // Only WebKit's successful removal counts, including for profiles the test already closed.
@@ -501,6 +507,16 @@ struct QuarantineCall {
                                 classes classArray: [AnyClass], searchOptions: [NSPasteboard.ReadingOptionKey: Any] = [:],
                                 using block: (NSDraggingItem, Int, UnsafeMutablePointer<ObjCBool>) -> Void) {}
     func resetSpringLoading() {}
+}
+
+/// How many seeds a random-journey test runs. The journeys take most of a full run's time, so a routine run
+/// takes the first fifth of `all` (rounded up), the same seeds every time; `LOON_ALL_SEEDS=1` runs all of them,
+/// a check before every release (docs/release.md). A whole number in `variable` sets the count instead, to
+/// replay or widen one test's journeys.
+func journeySeedCount(of all: Int, variable: String? = nil,
+                      environment: [String: String] = ProcessInfo.processInfo.environment) -> Int {
+    if let variable, let count = environment[variable].flatMap(Int.init) { return count }
+    return environment["LOON_ALL_SEEDS"] == "1" ? all : (all + 4) / 5
 }
 
 /// A small seeded generator, so a failing journey can be replayed from its seed.
