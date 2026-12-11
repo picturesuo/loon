@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Loon: a calmer way to browse on your Mac</title>
+<meta name="description" content="Loon is a free, open source Mac browser with spaces, folders and favorites in a vertical sidebar, built on the Mac's own WebKit.">
+<meta property="og:title" content="Loon: a calmer way to browse on your Mac">
+<meta property="og:description" content="Spaces, folders and favorites in a vertical sidebar, built on the Mac's own WebKit. Free and open source.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#fbf4ea">
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="nav">
+  <a class="brand" href="./"><img src="icon.png" alt="" width="24" height="24"><span>Loon</span></a>
+  <nav aria-label="Main">
+    <a href="#features">Features</a>
+    <a href="#install">Install</a>
+    <a href="https://github.com/picturesuo/loon">GitHub</a>
+  </nav>
+</header>
+
+<main>
+  <section class="hero" id="install">
+    <img class="icon" src="icon.png" alt="Loon icon: a navy loon diving on a cream square" width="128" height="128">
+    <h1>A calmer way to browse on your Mac.</h1>
+    <p class="tag">Spaces, folders and favorites in a vertical sidebar, built on the Mac's own WebKit. Free, for everyone leaving Arc.</p>
+
+    <!-- site/build.sh shows the data-when="release" parts once picturesuo/loon has a published release,
+         and the data-when="cask" part once the Homebrew tap has a loon cask. -->
+    <div class="cta">
+      <a class="dl" data-when="release" hidden href="https://github.com/picturesuo/loon/releases/latest">
+        <svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16"><path d="M8 1.5v9m0 0-3.5-3.5M8 10.5l3.5-3.5M2.5 14h11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        Download for Mac
+      </a>
+      <span class="dl soon" data-when="no-release">Coming soon</span>
+      <p class="meta">Free · macOS 15.4 or later</p>
+      <div class="brew" data-when="cask" hidden>
+        <code id="brew-cmd">brew install --cask picturesuo/tap/loon</code>
+        <button type="button" id="copy" aria-describedby="brew-cmd">Copy</button>
+      </div>
+      <p class="sr-status" role="status" id="copy-status"></p>
+    </div>
+
+    <figure class="shot" aria-label="Illustration of Loon's window: a sidebar of favorites, tabs and folders beside the page">
+      <div class="window" aria-hidden="true">
+        <div class="sidebar">
+          <div class="lights"><i></i><i></i><i></i></div>
+          <div class="favs"><span></span><span></span><span></span><span></span></div>
+          <div class="row on">Inbox</div>
+          <div class="row">Calendar</div>
+          <div class="row folder">Research</div>
+          <div class="row nested">Reading list</div>
+          <div class="row nested">Field notes</div>
+          <div class="row">Docs</div>
+          <div class="space"><b></b><b class="on"></b><b></b></div>
+        </div>
+        <div class="page">
+          <span class="bar"></span>
+          <span style="width:62%"></span>
+          <span></span>
+          <span style="width:86%"></span>
+          <span style="width:70%"></span>
+          <span class="block"></span>
+        </div>
+      </div>
+    </figure>
+  </section>
+
+  <section class="features" id="features" aria-labelledby="features-title">
+    <h2 id="features-title" class="sr-only">Features</h2>
+    <div class="card">
+      <h3>Import from Arc</h3>
+      <p>Spaces, pins and folders come over with one click.</p>
+    </div>
+    <div class="card">
+      <h3>Blocks ads and trackers</h3>
+      <p>EasyList and EasyPrivacy, on from the start.</p>
+    </div>
+    <div class="card">
+      <h3>Web apps, own windows</h3>
+      <p>Mail or music, apart from your tabs.</p>
+    </div>
+  </section>
+
+  <section class="steps" aria-labelledby="steps-title">
+    <h2 id="steps-title">Opening the download the first time</h2>
+    <p>Open Loon and click Done, then go to System Settings › Privacy &amp; Security and click Open Anyway. Installing with Homebrew skips this.</p>
+  </section>
+</main>
+
+<footer>
+  <span>Free and open source · <a href="https://github.com/picturesuo/loon/blob/main/LICENSE">MPL 2.0</a></span>
+  <a href="https://github.com/picturesuo/loon">Source on GitHub</a>
+  <a href="https://github.com/picturesuo/loon/blob/main/docs/privacy.md">Privacy</a>
+  <span>Not affiliated with The Browser Company</span>
+</footer>
+
+<script>
+document.getElementById('copy').addEventListener('click', function () {
+  var button = this, status = document.getElementById('copy-status');
+  navigator.clipboard.writeText(document.getElementById('brew-cmd').textContent).then(function () {
+    button.textContent = 'Copied';
+    status.textContent = 'Copied the Homebrew command';
+    setTimeout(function () { button.textContent = 'Copy'; status.textContent = ''; }, 2000);
+  });
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,47 @@
+name: Site
+
+# Publishes site/ with GitHub Pages. It deploys only from the public picturesuo/loon, which serves
+# the page; anywhere else the job is skipped, so it uses no Actions minutes there.
+on:
+  push:
+    branches: [main]
+    paths: [site/**, .github/workflows/pages.yml]
+  release:
+    types: [published, deleted]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.repository == 'picturesuo/loon'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        # The Download button and the Homebrew line appear only once what they point to exists.
+        run: |
+          flags=""
+          if gh api "repos/${{ github.repository }}/releases/latest" --silent 2>/dev/null; then flags="$flags --release"; fi
+          if gh api repos/picturesuo/homebrew-tap/contents/Casks/loon.rb --silent 2>/dev/null; then flags="$flags --cask"; fi
+          site/build.sh _site $flags
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4
