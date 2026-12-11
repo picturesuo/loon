@@ -159,6 +159,26 @@ footer {
 footer a { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line); }
 footer a:hover { color: var(--ink); }
 
+/* Arc backup guide: a long-form article page. */
+.guide { max-width: 760px; margin: 0 auto; padding: 56px 24px 24px; }
+.guide h1 { max-width: none; margin: 0 0 24px; font-size: clamp(30px, 4.6vw, 44px); line-height: 1.1; }
+.guide h2 { margin: 44px 0 12px; font-size: 24px; font-weight: 700; letter-spacing: -.01em; }
+.guide p, .guide li { margin: 0 0 12px; }
+.guide ol, .guide ul { padding-left: 24px; margin: 0 0 16px; }
+.guide li { padding-left: 4px; }
+.guide .note { color: var(--mut); }
+.guide code { font: .88em var(--mono); padding: 1px 5px; border-radius: 5px; background: var(--bg2); overflow-wrap: anywhere; }
+.guide a { text-underline-offset: 3px; }
+.table { overflow-x: auto; margin: 0 0 16px; border: 1px solid var(--line); border-radius: 12px; }
+.guide table { width: 100%; border-collapse: collapse; font-size: 15px; }
+.guide th, .guide td { padding: 10px 14px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
+.guide tbody tr:last-child > * { border-bottom: 0; }
+.guide thead th { background: var(--bg2); font-size: 13px; font-weight: 600; color: var(--mut); }
+.guide tbody th { font-weight: 600; min-width: 140px; }
+.guide .th-note { display: block; font-weight: 400; color: var(--mut); font-size: 13px; }
+.arc-note { margin: -14px auto 28px; font-size: 15px; color: var(--mut); }
+.arc-note a { color: var(--ink); font-weight: 600; text-underline-offset: 3px; }
+
 @media (max-width: 720px) {
   .nav { padding: 14px 18px; }
   .nav nav { gap: 16px; }
@@ -174,6 +194,8 @@ footer a:hover { color: var(--ink); }
   .lights { margin-bottom: 10px; }
   .page { padding: 18px; }
   .brew code { font-size: 13px; white-space: normal; text-align: left; }
+  .guide { padding: 36px 18px 16px; }
+  .guide th, .guide td { padding: 8px 10px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

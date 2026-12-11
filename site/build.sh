@@ -24,7 +24,7 @@ for arg in "$@"; do
 done
 rm -rf "$out"
 mkdir -p "$out"
-cp "$here"/index.html "$here"/style.css "$here"/*.png "$out"/
+cp "$here"/*.html "$here"/style.css "$here"/*.png "$out"/
 page="$out/index.html"
 if [ "$release" = 1 ]; then
   sed -i.bak -e 's/data-when="release" hidden/data-when="release"/' \

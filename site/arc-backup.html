@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Back up Arc before December 22: what exports, what doesn't, and what to do today</title>
+<meta name="description" content="Arc stops working on December 22, 2026. What Arc's own export keeps, what it can't export, and seven steps any Arc user can take today without installing anything.">
+<meta property="og:title" content="Back up Arc before December 22">
+<meta property="og:description" content="What Arc exports, what it doesn't, and what any Arc user can do today, from Arc's own help pages.">
+<meta property="og:type" content="article">
+<meta name="theme-color" content="#fbf4ea">
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="nav">
+  <a class="brand" href="./"><img src="icon.png" alt="" width="24" height="24"><span>Loon</span></a>
+  <nav aria-label="Main">
+    <a href="arc-backup.html" aria-current="page">Back up Arc</a>
+    <a href="https://github.com/picturesuo/loon">GitHub</a>
+  </nav>
+</header>
+
+<!-- The text below is the guide word for word. It has no scripts, analytics or cookies; keep it that way. -->
+<main class="guide">
+  <h1>Back up Arc before December 22: what exports, what doesn't, and what to do today</h1>
+
+  <p>Arc for macOS and Windows stops working on <strong>December 22, 2026</strong>. After that you can't open Arc to
+  reach your Spaces, tabs or anything else it keeps on your computer, and The Browser Company deletes
+  account data within 30 days. This guide is for every Arc user, whatever browser you move to, or
+  if you haven't picked one yet. Everything below comes from Arc's own help pages, linked at the end.</p>
+
+  <p class="note"><em>I make Loon, a Mac browser that imports from Arc. Loon is named once, in its own section at the
+  end; every step before it works without installing anything.</em></p>
+
+  <h2 id="dates">The two dates</h2>
+  <div class="table">
+  <table>
+    <thead><tr><th scope="col">Date</th><th scope="col">What happens</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Tuesday, December 15</th><td>Last day to ask The Browser Company for a copy of your Arc account data, or to delete it.</td></tr>
+      <tr><th scope="row">Tuesday, December 22</th><td>Arc stops working. You can't sign in or open it. Accounts are deactivated and their data is deleted within 30 days. Easels can't be recovered.</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <p>The December 15 data request is <strong>not</strong> a backup of your browser. Arc says it holds your account
+  details (name, email, when you joined) and a record of how you used Arc. It does not hold your
+  history or passwords, which live only on your computer.</p>
+
+  <h2 id="exports">What Arc can export</h2>
+  <div class="table">
+  <table>
+    <thead><tr><th scope="col">What</th><th scope="col">How</th><th scope="col">What you get</th></tr></thead>
+    <tbody>
+      <tr>
+        <th scope="row">Spaces, Favorites, pinned tabs, folders and sidebar tabs</th>
+        <td>Mac: <strong>Arc &gt; Settings &gt; Advanced &gt; Export Data</strong>. Windows: <strong>Settings</strong> (Ctrl + ,) <strong>&gt; Advanced &gt; Export Spaces and tabs &gt; Export Data</strong>.</td>
+        <td>One file, <code>Arc Data Export.md</code>: a section for each Space, listing its links. Arc calls it "a list of links rather than a bookmarks file".</td>
+      </tr>
+      <tr>
+        <th scope="row">One folder's links</th>
+        <td>Right-click the folder <strong>&gt; Copy All Links</strong>. On a Mac, hold <strong>Option</strong> with the menu open for <strong>Copy All Links as Markdown</strong>, which keeps titles.</td>
+        <td>The links on your clipboard. Paste them into a note.</td>
+      </tr>
+      <tr>
+        <th scope="row">Easels <span class="th-note">(Mac only, Arc 1.171.0 or later)</span></th>
+        <td><strong>Window &gt; View Library</strong> (⇧⌘L) <strong>&gt; Easels &gt; Export All Easels</strong>. One Easel: its <strong>Share</strong> button <strong>&gt; Export as Web Page…</strong> or <strong>Export as Image</strong>.</td>
+        <td>A ZIP of web pages; open <code>index.html</code> to browse. Only Easels you created are included.</td>
+      </tr>
+      <tr>
+        <th scope="row">Arc Search on iPhone</th>
+        <td>Tab Switcher (bottom left) <strong>&gt; Settings &gt; Export Open Tabs…</strong></td>
+        <td>Your open tabs as a list to share or copy.</td>
+      </tr>
+      <tr>
+        <th scope="row">Arc Search on Android</th>
+        <td><strong>Settings &gt; Storage &gt; Export data</strong></td>
+        <td>Your open tabs as a list.</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h2 id="cant-export">What Arc can't export</h2>
+  <div class="table">
+  <table>
+    <thead><tr><th scope="col">What</th><th scope="col">Arc's answer</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Boosts</th><td>"Boosts can't be exported from Arc". They don't move to Dia either.</td></tr>
+      <tr><th scope="row">Passwords</th><td>Not in Export Data and not in the data request. Arc publishes no steps to export them.</td></tr>
+      <tr><th scope="row">History and website sign-ins</th><td>Not in Export Data and not in the data request.</td></tr>
+      <tr><th scope="row">Open-tab state, split views, archived tabs</th><td>Not in Export Data, which lists sidebar links only.</td></tr>
+      <tr><th scope="row">Easels after December 22</th><td>Gone: they are stored with your Arc account.</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <p>The only way Arc documents to carry passwords, history and sign-ins forward is a browser that
+  imports them straight from Arc's files <strong>while Arc still opens</strong>.</p>
+
+  <h2 id="today">What you can do today, without installing anything</h2>
+  <p>Do these in order. The whole list takes about ten minutes.</p>
+  <ol>
+    <li><strong>Export Data.</strong> Save <code>Arc Data Export.md</code> somewhere that is backed up, such as iCloud Drive
+    or a synced folder. It is plain text: any editor opens it, now and in ten years.</li>
+    <li><strong>Export All Easels</strong> if you made any. Unzip the file once to check it opens.</li>
+    <li><strong>Write down your Boosts.</strong> Open each one and note what it changed, so you can rebuild it with
+    a userscript or a browser's own settings.</li>
+    <li><strong>Move your passwords into a password manager.</strong> If you already use one (Apple Passwords,
+    1Password, Bitwarden), check that your Arc logins are in it. If Arc's password settings offer an
+    export, import that file into your manager straight away and delete the file: it holds every
+    password in plain text.</li>
+    <li><strong>Copy your phone's tabs</strong> with Export Open Tabs (iPhone) or Export data (Android).</li>
+    <li><strong>Keep a copy of Arc's folder</strong> (Mac). Quit Arc, then in Finder choose <strong>Go &gt; Go to Folder</strong> and
+    enter <code>~/Library/Application Support/Arc</code>. Copy that folder to a backup drive, or check that Time
+    Machine has it. Arc's pages say you won't be able to <em>open</em> Arc after December 22; they don't say
+    this folder is deleted. Tools that read it, as some browsers' importers do, may still work later,
+    but nobody has shown that, so import before the 22nd if you can. Keep the copy private: it holds
+    your browsing data.</li>
+    <li><strong>Only if you want your account data</strong>, request it from Arc's help chat by <strong>December 15</strong>.</li>
+  </ol>
+
+  <h2 id="where">Where the export can go</h2>
+  <ul>
+    <li><strong>Any browser:</strong> open <code>Arc Data Export.md</code> in a text editor and open or bookmark the links you
+    want. That is what Arc suggests.</li>
+    <li><strong>Dia</strong> (from Arc's makers, Mac and Windows) imports straight from Arc: Spaces become Profiles,
+    Favorites become pinned tabs, folders become tab groups, plus bookmarks, history, passwords,
+    cookies, extensions and open tabs. Arc's page notes nested folders become separate tab groups,
+    because Dia's tab groups don't nest.</li>
+    <li><strong>Check before you pick:</strong> whichever browser you choose, see whether it can export your setup
+    again, in a format other browsers read. That is what makes the next move ten minutes instead of
+    a weekend.</li>
+  </ul>
+
+  <h2 id="loon">Loon (Mac), from the person writing this</h2>
+  <p>Loon is a free Mac browser with Arc's sidebar. It can read Arc's files two ways:</p>
+  <ul>
+    <li><strong>File &gt; Import from Arc</strong> reads Arc's folder on your Mac in one click: profiles, Spaces with
+    their emoji and color, Favorites, pinned tabs and folders nested to any depth, Today tabs, split
+    views, your 2,000 newest archived tabs, each profile's 500 most-visited sites for address
+    completion, and, after one macOS Keychain prompt you can refuse, website sign-ins. <strong>Undo</strong>
+    removes it all for 30 seconds.</li>
+    <li><strong>File &gt; Import Arc Export File…</strong> reads <code>Arc Data Export.md</code> on a Mac without Arc's folder,
+    after showing what it will add.</li>
+  </ul>
+  <p>What Loon does <strong>not</strong> bring: saved passwords (never read), Google and YouTube sign-ins (Google
+  signs you out when two browsers share one; sign in again once), Easels, Boosts and notes.
+  Extensions come over turned off until you allow each one.</p>
+
+  <p><a href="./">Loon's page</a></p>
+
+  <h2 id="sources">Sources</h2>
+  <ul>
+    <li><a href="https://resources.arc.net/hc/en-us/articles/44412972248471-Arc-Sunset-Key-Dates-and-What-to-Expect">Arc Sunset: Key Dates and What to Expect</a>, Arc Help Center</li>
+    <li><a href="https://resources.arc.net/hc/en-us/articles/25583851606039">How Do I Export My Data from Arc?</a>, Arc Help Center</li>
+    <li><a href="https://resources.arc.net/hc/en-us/articles/44413129117591">Move from Arc to Dia</a>, Arc Help Center</li>
+  </ul>
+</main>
+
+<footer>
+  <span>Free and open source · <a href="https://github.com/picturesuo/loon/blob/main/LICENSE">MPL 2.0</a></span>
+  <a href="https://github.com/picturesuo/loon">Source on GitHub</a>
+  <a href="https://github.com/picturesuo/loon/blob/main/docs/privacy.md">Privacy</a>
+  <span>Not affiliated with The Browser Company</span>
+</footer>
+</body>
+</html>
