@@ -186,7 +186,8 @@ app. An ad hoc release is "rejected" by `spctl` too; its checksum still verifies
 
 The launch page lives in `site/`: one static HTML page and its stylesheet, with no build tools.
 `.github/workflows/pages.yml` publishes it with GitHub Pages from the public repository on each push to
-`main` that changes `site/` and each time a release is published or deleted. Its Download button reads
+`main` that changes `site/` and each time a release is published or deleted. Pages deploys only from
+`main`, so a release's run starts a fresh run on `main`, which deploys. Its Download button reads
 Coming soon until the repository has a published release, and its Homebrew line stays hidden until
 `picturesuo/homebrew-tap` has a `loon` cask; the workflow checks both when it builds. To see the page
 locally, build it and serve the folder:

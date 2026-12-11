@@ -18,8 +18,19 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # The github-pages environment deploys only from main, so a run started by a release, whose ref is
+  # the release's tag, is refused. That run starts a fresh run on main instead, which then deploys.
+  redeploy:
+    if: github.repository == 'picturesuo/loon' && github.event_name == 'release'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run pages.yml --repo "${{ github.repository }}" --ref main
   deploy:
-    if: github.repository == 'picturesuo/loon'
+    if: github.repository == 'picturesuo/loon' && github.event_name != 'release'
     runs-on: ubuntu-latest
     permissions:
       contents: read
