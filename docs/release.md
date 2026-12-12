@@ -184,16 +184,29 @@ app. An ad hoc release is "rejected" by `spctl` too; its checksum still verifies
 
 ## The website
 
-The launch page lives in `site/`: one static HTML page and its stylesheet, with no build tools.
+The launch page lives in `site/`: the home page and the Arc backup guide, their stylesheet, a small script
+and the demo clips (MP4 with a JPEG poster each), with no build tools. The pages share picturesuo.com's book
+face and paper, red on black at night. The home page opens on a title page whose contents slide into a rail
+beside the chosen section on a wide screen; on a phone, or without JavaScript, it is one scrolling page. The
+script runs that slide, plays each clip only while it is on screen and remembers the Dark mode choice.
 `.github/workflows/pages.yml` publishes it with GitHub Pages from the public repository on each push to
-`main` that changes `site/` and each time a release is published or deleted. Pages deploys only from
-`main`, so a release's run starts a fresh run on `main`, which deploys. Its Download button reads
-Coming soon until the repository has a published release, and its Homebrew line stays hidden until
-`picturesuo/homebrew-tap` has a `loon` cask; the workflow checks both when it builds. To see the page
-locally, build it and serve the folder:
+`main` that changes `site/` or `.github/FUNDING.yml` and each time a release is published or deleted. Pages
+deploys only from `main`, so a release's run starts a fresh run on `main`, which deploys. Its Download button
+reads Coming soon until the repository has a published release, its Homebrew line stays hidden until
+`picturesuo/homebrew-tap` has a `loon` cask, and its Sponsor on GitHub button stays hidden until the
+repository has `.github/FUNDING.yml`, which is added once the GitHub Sponsors profile exists; the workflow
+checks all three when it builds.
+
+The page's address is `loonbrowser.github.io`. That site is the `loonbrowser/loonbrowser.github.io` repository,
+whose own workflow checks out this repository's `main` and builds `site/` the same way, each hour and on demand,
+so the page is edited only here. Once `loonbrowser.github.io` answers, this repository's own Pages site at
+`picturesuo.github.io/loon` builds with `--forward-to https://loonbrowser.github.io`: each page then only sends
+visitors to the same page there. A daily run notices the switch. The page's icon files are the winter loon in a hat for the season;
+`site/plain/` keeps the plain loon's, unpublished, to copy back. To see the page locally, build it and serve
+the folder:
 
 ```sh
-site/build.sh --release --cask
+site/build.sh --release --cask --sponsors
 python3 -m http.server --directory site/_site
 ```
 
