@@ -3,7 +3,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-// Clips play only while on screen, so a phone downloads the ones a visitor scrolls to. With reduced motion
+// Clips play only while on screen: in the window that is the open tab's, and in the scrolling page the ones a
+// visitor scrolls to, so a phone downloads only those. With reduced motion
 // asked for they never start on their own: each shows its first frame and its player controls instead.
 (function () {
   var clips = document.querySelectorAll('video.clip');
@@ -48,73 +49,97 @@
   });
 })();
 
-// The slide: on a wide screen a contents row (or keys 1 to 6) moves the contents into the rail and opens that section
-// beside it; Esc or the name goes back to the title page. Each section keeps its #address, so links from elsewhere
-// and the browser's Back button land on the same place. Narrow screens keep the scrolling page and plain anchors.
+// The window: a tab (or keys 1 to 6) opens its section alone in the card, and Esc or the Loon tab goes back to the
+// start tab. Each section keeps its #address, shown in the address pill, so links from elsewhere and the browser's
+// own Back and Forward land on the same tab. The page's earlier addresses (#tour, #more, #cost, #install and
+// #support) open the tab their part moved into. The sidebar's Back and Forward step through the browser's history
+// of this page; each entry carries its place in that history so they know when there is nowhere to go.
 (function () {
-  var lp = document.getElementById('lp');
-  if (!lp) return;
+  var win = document.getElementById('win');
+  if (!win) return;
+  var tabs = win.querySelectorAll('[data-go]');
+  var panes = win.querySelectorAll('.pane');
+  var order = Array.prototype.map.call(win.querySelectorAll('.tablist ol .tab'), function (t) { return t.dataset.go; });
+  var card = document.getElementById('card');
   var wide = window.matchMedia('(min-width: 900px)');
-  var rows = lp.querySelectorAll('.row');
-  var panes = lp.querySelectorAll('.pane');
-  var order = Array.prototype.map.call(rows, function (r) { return r.dataset.go; });
-  var stage = lp.querySelector('.stage');
-  var here = document.getElementById('trail-here');
   var status = document.getElementById('open-status');
+  var back = document.getElementById('back');
+  var fwd = document.getElementById('fwd');
+  var site = document.getElementById('addr-site');
+  var hash = document.getElementById('addr-hash');
+  var open = null;
+  var title = document.title;
+  // The newest history entry this visit made, kept for a reload, which keeps history but not this script's state.
+  var KEY = 'loon-win-top';
+  function top() { var n = 0; try { n = parseInt(sessionStorage.getItem(KEY), 10) || 0; } catch (e) {} return n; }
+  function setTop(n) { try { sessionStorage.setItem(KEY, String(n)); } catch (e) {} }
+  function at() { return history.state && typeof history.state.at === 'number' ? history.state.at : 0; }
+
+  if (location.host) site.textContent = location.host + location.pathname.replace(/index\.html$/, '');
+  if (!history.state) { history.replaceState({ at: 0 }, ''); setTop(0); }
 
   function show(id) {
-    lp.dataset.mode = id ? 'open' : 'main';
+    open = id;
     panes.forEach(function (p) { p.classList.toggle('on', p.dataset.pane === id); });
-    rows.forEach(function (r) {
-      if (r.dataset.go === id) r.setAttribute('aria-current', 'true');
-      else r.removeAttribute('aria-current');
+    tabs.forEach(function (t) {
+      if (t.dataset.go === id && !t.classList.contains('fav')) t.setAttribute('aria-current', 'page');
+      else t.removeAttribute('aria-current');
     });
-    var row = id && lp.querySelector('.row[data-go="' + id + '"] .row-title');
-    here.textContent = row ? row.textContent : '';
-    status.textContent = row ? row.textContent + ' is open. Escape goes back to the contents.' : '';
-    stage.scrollTop = 0;
-  }
-  function go(id) {
-    if (id === (lp.dataset.mode === 'open' ? lp.querySelector('.pane.on').dataset.pane : null)) return;
-    show(id);
-    history.pushState(null, '', id ? '#' + id : location.pathname + location.search);
-    if (id) {
-      var h = lp.querySelector('.pane.on h2');
-      h.tabIndex = -1;
-      h.focus({ preventScroll: true });
+    hash.textContent = location.hash;
+    back.disabled = at() <= 0;
+    fwd.disabled = at() >= top();
+    var name = win.querySelector('.tab[data-go="' + id + '"] .tab-name').textContent;
+    status.textContent = id ? name + ' is open. Escape goes back to the Loon tab.' : '';
+    document.title = id ? name + ' · Loon' : title;
+    card.scrollTop = 0;
+    if (!wide.matches) {
+      window.scrollTo(0, 0);
+      // On a phone the strip scrolls sideways; bring the open tab into it.
+      var strip = win.querySelector('.tablist');
+      var on = strip.querySelector('[aria-current]');
+      strip.scrollLeft = on.offsetLeft - (strip.clientWidth - on.offsetWidth) / 2;
     }
   }
+  function go(id) {
+    if (id === open) return;
+    var n = at() + 1;
+    history.pushState({ at: n }, '', id ? '#' + id : location.pathname + location.search);
+    setTop(n);
+    show(id);
+    var h = win.querySelector('.pane.on h1, .pane.on h2');
+    h.tabIndex = -1;
+    h.focus({ preventScroll: true });
+  }
   function fromAddress() {
-    var id = location.hash.slice(1);
-    show(order.indexOf(id) >= 0 ? id : null);
+    var id = decodeURIComponent(location.hash.slice(1));
+    var el = id && document.getElementById(id);
+    var pane = el && el.closest('.pane');
+    show(pane ? pane.dataset.pane : '');
+    // An address further down its section, such as #support, scrolls there; show() has just put the card at the top.
+    if (pane && el !== pane && !el.classList.contains('was')) el.scrollIntoView();
   }
 
-  if (wide.matches) fromAddress();
-  // The first paint takes its place without easing, so an address that opens a section lands there at once.
-  requestAnimationFrame(function () { requestAnimationFrame(function () { lp.dataset.ready = ''; }); });
-  window.addEventListener('popstate', function () { if (wide.matches) fromAddress(); });
-
-  rows.forEach(function (r) {
-    r.addEventListener('click', function (e) {
-      if (!wide.matches) return;
+  // The browser jumps to a #address's element as the page loads; the window opens that tab at its top instead.
+  if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+  fromAddress();
+  window.addEventListener('load', function () { if (location.hash) fromAddress(); });
+  window.addEventListener('popstate', fromAddress);
+  back.addEventListener('click', function () { history.back(); });
+  fwd.addEventListener('click', function () { history.forward(); });
+  tabs.forEach(function (t) {
+    t.addEventListener('click', function (e) {
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
       e.preventDefault();
-      go(r.dataset.go);
-    });
-  });
-  lp.querySelectorAll('[data-home]').forEach(function (a) {
-    a.addEventListener('click', function (e) {
-      if (!wide.matches) return;
-      e.preventDefault();
-      go(null);
+      go(t.dataset.go);
     });
   });
   document.addEventListener('keydown', function (e) {
-    if (!wide.matches || e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return;
+    if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return;
     var t = e.target;
     if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
     var n = parseInt(e.key, 10);
     if (n >= 1 && n <= order.length) { e.preventDefault(); go(order[n - 1]); }
-    else if (e.key === 'Escape' && lp.dataset.mode === 'open') { e.preventDefault(); go(null); }
+    else if (e.key === 'Escape' && open) { e.preventDefault(); go(''); }
   });
 })();
 

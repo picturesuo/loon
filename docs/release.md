@@ -186,13 +186,19 @@ app. An ad hoc release is "rejected" by `spctl` too; its checksum still verifies
 
 The launch page lives in `site/`: the home page and the Arc backup guide, their stylesheet, a small script
 and the demo clips (MP4 with a JPEG poster each), with no build tools. The pages share picturesuo.com's book
-face and paper, red on black at night. The home page opens on a title page whose contents slide into a rail
-beside the chosen section on a wide screen; on a phone, or without JavaScript, it is one scrolling page. The
-script runs that slide, plays each clip only while it is on screen and remembers the Dark mode choice.
+face and paper, red on black at night. The home page is drawn as Loon's own window: a sidebar with Back and
+Forward, an address pill, four favourites (Download, the source, the Arc guide and the support address), the
+Loon start tab and numbered tabs 1 to 6, one per section, which open in a raised card beside it (keys 1 to 6,
+Esc for the start tab). The start tab shows what Loon does, the Download button with the release's version and a
+clip of Loon's window. On a phone the tabs become a strip of numbered keys above the card; without JavaScript
+it is one scrolling page. Each tab keeps its `#address`, and the page's earlier addresses (`#tour`, `#more`,
+`#cost`, `#install`, `#support`) still open the tab their part moved into. The script switches the tabs, plays
+each clip only while its tab is open and remembers the Dark mode choice.
 `.github/workflows/pages.yml` publishes it with GitHub Pages from the public repository on each push to
 `main` that changes `site/` or `.github/FUNDING.yml` and each time a release is published or deleted. Pages
 deploys only from `main`, so a release's run starts a fresh run on `main`, which deploys. Its Download button
-reads Coming soon until the repository has a published release, its Homebrew line stays hidden until
+reads Coming soon until the repository has a published release (`build.sh` then reads the release's version
+with `gh`, or takes `--version`), its Homebrew line stays hidden until
 `picturesuo/homebrew-tap` has a `loon` cask, and its Sponsor on GitHub button stays hidden until the
 repository has `.github/FUNDING.yml`, which is added once the GitHub Sponsors profile exists; the workflow
 checks all three when it builds.
