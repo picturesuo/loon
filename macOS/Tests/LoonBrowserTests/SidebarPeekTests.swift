@@ -20,6 +20,8 @@ final class SidebarPeekTests: ShellTestCase {
 
     override func setUp() async throws {
         try await super.setUp()
+        // The machine's own setting must not decide what moves: hosted runners have Reduce Motion on.
+        SidebarPeek.reduceMotionOverride = false
         // The real pointer and its buttons belong to whoever is at the Mac; only the drag test presses one.
         window.peek.pressedMouseButtons = { 0 }
         window.peek.pointerLocation = { NSPoint(x: 640, y: 420) }
@@ -441,7 +443,7 @@ final class SidebarPeekTests: ShellTestCase {
         XCTAssertTrue(lights.allSatisfy { $0.layer?.opacity == 1 && $0.layer?.animationKeys() == nil }, "a cut with Reduce Motion")
         corner.mouseExited(with: try cornerEvent(.mouseExited))
         XCTAssertTrue(lights.allSatisfy { $0.layer?.opacity == 0 && $0.layer?.animationKeys() == nil })
-        SidebarPeek.reduceMotionOverride = nil
+        SidebarPeek.reduceMotionOverride = false
 
         // The peek carries them, still out of sight until the pointer reaches their corner.
         try await hideSidebar()
