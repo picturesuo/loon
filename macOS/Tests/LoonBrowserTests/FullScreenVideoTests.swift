@@ -24,20 +24,13 @@ final class FullScreenVideoTests: ShellTestCase {
     private var peek: SidebarPeek { window.peek }
     private var area: NSView { window.content.webContainer }
 
-    /// A player with a silent moving picture and its own full screen button.
-    private static let page = """
+    /// A player with a silent film and its own full screen button, `film` being the file's address.
+    private static func page(film: String) -> String { """
         <!doctype html><title>Video</title><meta charset=utf-8>
         <style>body{margin:0}#player,#player video{width:100%;height:80vh;background:#000}#player:fullscreen video{height:100%}</style>
-        <canvas id=film width=640 height=360 hidden></canvas>
-        <div id=player><video id=video muted autoplay playsinline></video></div>
+        <div id=player><video id=video src="\(film)" muted autoplay loop playsinline></video></div>
         <button id=full onclick="player.requestFullscreen()">Full screen</button>
-        <script>
-        const pen = film.getContext('2d'); let t = 0;
-        setInterval(() => { t += 1; pen.fillStyle = '#123'; pen.fillRect(0, 0, 640, 360);
-            pen.fillStyle = '#fc6'; pen.beginPath(); pen.arc(320 + 200 * Math.cos(t / 20), 180, 60, 0, 7); pen.fill() }, 40);
-        video.srcObject = film.captureStream(25);
-        </script>
-        """
+        """ }
 
     override func setUp() async throws {
         try await super.setUp()
@@ -62,7 +55,9 @@ final class FullScreenVideoTests: ShellTestCase {
         nsWindow.ignoresMouseEvents = true
         nsWindow.orderBack(nil)
         XCTAssertFalse(NSScreen.screens.contains { $0.frame.intersects(nsWindow.frame) }, "the window stays off every display")
-        let page = Self.page
+        // Inside the page, so that playing it does not hang on range requests, which `FixtureServer` answers whole.
+        let film = try Data(contentsOf: XCTUnwrap(Bundle.module.url(forResource: "Fixtures/film.mp4", withExtension: nil)))
+        let page = Self.page(film: "data:video/mp4;base64,\(film.base64EncodedString())")
         site = try FixtureServer(routes: { path in
             path == "/video" ? .init(body: Data(page.utf8)) : path == "/other" ? .init(body: Data("<title>Other</title>".utf8)) : nil
         })
