@@ -335,6 +335,7 @@ final class SpaceStripTests: ShortcutTestCase {
     /// either end, Return creates the chosen one, and Escape or a click elsewhere closes it. While it is open the +
     /// is turned 45 degrees into an x, over 0.2 s, or at once with Reduce Motion on; it turns back when it closes.
     func testThePlusPanelKeyboardAndItsTurningPlus() async throws {
+        try answerTabAndSpaceAsTheActiveApp()
         try makeSpaces()
         let page = try await openTab("/page/c", title: "Page c")
         window.select(node: page.nodeID)
@@ -431,6 +432,7 @@ final class SpaceStripTests: ShortcutTestCase {
 
     /// Tab reaches + after the space buttons, it shows that it has the keyboard, and Space opens its panel.
     func testTabReachesThePlusAndSpaceOpensItsMenu() async throws {
+        try answerTabAndSpaceAsTheActiveApp()
         try makeSpaces()
         let nsWindow = try XCTUnwrap(window.window)
         nsWindow.contentView?.layoutSubtreeIfNeeded()

@@ -413,6 +413,7 @@ final class SitePanelTests: ShellTestCase {
     // MARK: Keyboard and VoiceOver
 
     func testEveryControlIsReachedByTabAndNamedForVoiceOver() async throws {
+        try answerTabAndSpaceAsTheActiveApp()
         await browser.contentBlocking.prepare().value
         _ = try await openTab("/page/one", title: "Page one")
         let nsWindow = try XCTUnwrap(window.window)

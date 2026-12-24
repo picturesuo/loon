@@ -403,6 +403,7 @@ final class ArchivedTabsTests: ShellTestCase {
     // MARK: Keyboard
 
     func testKeyboardPathsMoveRestoreAndGoRoundTheLibrary() throws {
+        try answerTabAndSpaceAsTheActiveApp()
         let ids = try seed()
         window.showLibrary(nil)
         let first = try XCTUnwrap(archive.selectedTab)

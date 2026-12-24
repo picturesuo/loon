@@ -398,6 +398,7 @@ final class SettingsWindowTests: ShellTestCase {
     /// Most people have one profile, so a menu offering only it would be a choice with nothing to choose: Privacy's
     /// profile menu shows only once there is a second profile, and General's one search tile is then a tile for each.
     func testProfilesAreNamedOnlyOnceThereIsASecondProfile() async throws {
+        try answerTabAndSpaceAsTheActiveApp()
         await browser.contentBlocking.prepare().value
         let settings = SettingsWindowController.show(for: browser, pane: .general, profile: window.profileID)
         let nsWindow = try XCTUnwrap(settings.window)
@@ -547,6 +548,7 @@ final class SettingsWindowTests: ShellTestCase {
     /// one Tab reached, and VoiceOver has a name to read for each.
     /// Of the sidebar's rows it stops only at the one shown, as at a group of radio buttons; the arrow keys reach the others.
     func testTabReachesEveryControlOfEveryPaneAndEachHasAName() async throws {
+        try answerTabAndSpaceAsTheActiveApp()
         _ = try useStandInDefaultBrowser()
         browser.setSidebarGlass(.tinted, in: window)
         await browser.contentBlocking.prepare().value

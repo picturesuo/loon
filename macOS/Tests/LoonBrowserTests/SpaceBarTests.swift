@@ -129,6 +129,7 @@ final class SpaceBarTests: ShellTestCase {
     /// Review of the space-button landing: the list ended the sidebar's Tab order, so the keyboard never reached
     /// the space buttons, and nothing showed which button had it.
     func testTabFromTheListReachesTheCurrentSpaceButtonWhichShowsFocus() async throws {
+        try answerTabAndSpaceAsTheActiveApp()
         let nsWindow = try XCTUnwrap(window.window)
         let home = window.spaceID
         let research = try XCTUnwrap(window.createSpace(in: window.profileID, name: "Research"))

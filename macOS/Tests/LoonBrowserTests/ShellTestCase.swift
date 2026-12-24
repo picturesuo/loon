@@ -183,6 +183,30 @@ class ShellTestCase: XCTestCase {
                       "macOS has turned the speaker off (dark wake), so WebKit plays no clip")
     }
 
+    /// Answers Tab and Space as the active app's window does, until the test ends. On macOS 27 `NSWindow.keyDown` acts on
+    /// them only there, and no test may take the keyboard from whoever is at the Mac. A key still goes through every
+    /// view that may use it first; only AppKit's last step is a stand-in: Tab moves along the key view loop, and Space
+    /// presses the button or switch with the keyboard. macOS 26 takes that step in any window.
+    func answerTabAndSpaceAsTheActiveApp() throws {
+        guard #available(macOS 27, *) else { return }
+        let selector = #selector(NSResponder.keyDown(with:))
+        let method = try XCTUnwrap(class_getInstanceMethod(NSWindow.self, selector))
+        let original = method_getImplementation(method)
+        typealias KeyDown = @convention(c) (NSWindow, Selector, NSEvent) -> Void
+        let answer: @convention(block) (NSWindow, NSEvent) -> Void = { window, event in
+            let modifiers = event.modifierFlags.intersection([.command, .control, .option, .shift])
+            let focused = window.firstResponder as? NSControl
+            switch (event.keyCode, modifiers) {
+            case (48, []): window.selectNextKeyView(nil)
+            case (48, .shift): window.selectPreviousKeyView(nil)
+            case (49, []) where focused is NSButton || focused is NSSwitch: focused?.performClick(nil)
+            default: unsafeBitCast(original, to: KeyDown.self)(window, selector, event)
+            }
+        }
+        method_setImplementation(method, imp_implementationWithBlock(answer))
+        addTeardownBlock { @MainActor in method_setImplementation(method, original) }
+    }
+
     /// Lets the current run-loop turn finish (committing the window's pending layout and animation
     /// setup) without waiting any time, as the end of an event does before the next one is handled.
     func finishRunLoopTurn() {

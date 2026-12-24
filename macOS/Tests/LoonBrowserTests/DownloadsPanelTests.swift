@@ -175,6 +175,7 @@ final class DownloadsPanelTests: ShellTestCase {
     /// Every control of the Library is in reach of the keyboard: Tab goes round the search, date filter, grid, Back and
     /// Capture Page; Command-F searches; the arrows move through the grid; Return opens; Escape returns.
     func testTheKeyboardReachesEveryPartOfTheLibrary() throws {
+        try answerTabAndSpaceAsTheActiveApp()
         let nsWindow = try XCTUnwrap(window.window)
         for (index, name) in ["one.png", "two.png", "three.png"].enumerated() {
             // Only a file that is there opens.
