@@ -1479,9 +1479,10 @@ there is nothing to move.
 
 Full suites run on GitHub (`.github/workflows/ci.yml`) for pull requests, pushes to main and manual
 dispatch. The workflow skips `PackagedAppTests`, which add real download quarantine records and are
-meant for a disposable Mac, and eleven tests bound to a real display or to timing that the hosted
+meant for a disposable Mac, and thirteen tests bound to a real display or to timing that the hosted
 runner cannot give them: its small virtual display clamps windows to 760 points wide, and these grow
-a 760-point window. They stay in the local run:
+a 760-point window. `SidebarLightSelectTests` scrolls a list to half a point, which only a Retina
+display has. They stay in the local run:
 
 - `PaneControlsTests/testImpossibleFitIsRefusedAndCancellationRestoresTheWindow`
 - `SplitFirstPaneTests/testTheEmptyPanesCloseButtonRestoresTheWindowItGrewAndTheSplitsShares`
@@ -1492,6 +1493,8 @@ a 760-point window. They stay in the local run:
 - `SplitFirstPaneTests/testLostRoomLeavesTheKeyboardWithAControlFocusedWhileThePaneWaited`
 - `SplitFirstPaneTests/testGrowthAPaneMadeBeforeAZoomIsTakenBackWithGrowthTheZoomsReturnGaveIt`
 - `SplitViewTests/testANarrowWindowShowsTheFocusedPageAloneAndSaysWhy`
+- `MultiWindowRestoreTests/testGrowthForAWaitingPaneIsNotRecorded`
+- `SidebarLightSelectTests/testATabAtTheListsEndDrawsWhatAFullReloadDrawsWithTheFirstRowJustOutOfSight`
 - `PageLifecycleShellTests/testTheShellFollowsTheCoreThroughRandomSteps`
 - `ProfileDeletionTests/testQuitRightAfterDeletingAProfileFinishesOnTheNextLaunch`
 

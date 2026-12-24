@@ -58,6 +58,7 @@ jobs:
           path: ~/Library/Caches/loon-build/cef
           key: cef-${{ runner.os }}-${{ runner.arch }}-${{ env.DEVELOPER_DIR }}-${{ hashFiles('scripts/fetch-cef.sh') }}
       - name: Test
+        # docs/macos.md, "Tests", says why each of these cannot run on a hosted runner.
         run: >
           scripts/test.sh --package-path macOS
           --skip PackagedAppTests
@@ -70,6 +71,8 @@ jobs:
           --skip SplitFirstPaneTests/testLostRoomLeavesTheKeyboardWithAControlFocusedWhileThePaneWaited
           --skip SplitFirstPaneTests/testGrowthAPaneMadeBeforeAZoomIsTakenBackWithGrowthTheZoomsReturnGaveIt
           --skip SplitViewTests/testANarrowWindowShowsTheFocusedPageAloneAndSaysWhy
+          --skip MultiWindowRestoreTests/testGrowthForAWaitingPaneIsNotRecorded
+          --skip SidebarLightSelectTests/testATabAtTheListsEndDrawsWhatAFullReloadDrawsWithTheFirstRowJustOutOfSight
           --skip PageLifecycleShellTests/testTheShellFollowsTheCoreThroughRandomSteps
           --skip ProfileDeletionTests/testQuitRightAfterDeletingAProfileFinishesOnTheNextLaunch
 
