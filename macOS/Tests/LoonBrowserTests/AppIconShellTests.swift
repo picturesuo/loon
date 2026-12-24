@@ -341,7 +341,10 @@ final class AppIconShellTests: XCTestCase {
         let sailor = try XCTUnwrap(controller.image)
         XCTAssertTrue(before.mark.image === sailor, "a view made before the change follows it")
         let after = StartView()
-        XCTAssertEqual(bitmapWidths(after.mark.image), [512], "a view made now shows the artwork")
+        // NSApp hands back a copy drawn at the display's scale: 256 pixels wide on a 1x display, 512 on a Retina one.
+        let widths = try XCTUnwrap(bitmapWidths(after.mark.image))
+        XCTAssertEqual(widths.count, 1, "a view made now shows the artwork")
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap(widths[0]), 128, "sharp at the mark's 64 pt on a Retina display")
 
         controller.choose(.pinned(.beanie))
         await controller.settle()

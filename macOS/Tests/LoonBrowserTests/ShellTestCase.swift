@@ -30,6 +30,10 @@ class ShellTestCase: XCTestCase {
     /// layouts at once, and AppKit chose one. XCTest records issues on the test's own thread, the main thread here.
     nonisolated(unsafe) private var brokenConstraints: [String] = []
 
+    /// How near a laid-out length must be to a design value where half a point counts. A 1x display, such as a hosted
+    /// runner's, has no half points to lay out on.
+    var halfPointAccuracy: CGFloat { (window.window?.backingScaleFactor ?? 2) < 2 ? 0.5 : 0.01 }
+
     var downloadsDirectory: URL { dataDirectory.appending(path: "Downloads", directoryHint: .isDirectory) }
 
     var startsWithBlankTab: Bool { true }

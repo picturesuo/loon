@@ -108,7 +108,7 @@ final class SidebarAlignmentTests: ShellTestCase {
         let keptCell = try XCTUnwrap(cell(of: kept))
         keptCell.layoutSubtreeIfNeeded()
         let keptIcon = frame(keptCell.icon).midY
-        XCTAssertEqual(keptIcon - frame(heading.iconView).midY, 41, accuracy: 0.01, "the first row's icon one row below the heading's")
+        XCTAssertEqual(keptIcon - frame(heading.iconView).midY, 41, accuracy: halfPointAccuracy, "the first row's icon one row below the heading's")
 
         let newTab = try newTabRow()
         newTab.layoutSubtreeIfNeeded()
@@ -117,8 +117,8 @@ final class SidebarAlignmentTests: ShellTestCase {
         XCTAssertEqual(lineFrame.minX, 18, accuracy: 0.5)
         XCTAssertEqual(width - lineFrame.maxX, 18, accuracy: 0.5)
         XCTAssertEqual(lineFrame.height, 1)
-        XCTAssertEqual(lineFrame.minY - keptIcon, 28.5, accuracy: 0.01, "the line 28.5 pt below the last kept row's center")
-        XCTAssertEqual(frame(newTab.plus).midY - keptIcon, 58, accuracy: 0.01, "New Tab's plus 58 pt below it")
+        XCTAssertEqual(lineFrame.minY - keptIcon, 28.5, accuracy: halfPointAccuracy, "the line 28.5 pt below the last kept row's center")
+        XCTAssertEqual(frame(newTab.plus).midY - keptIcon, 58, accuracy: halfPointAccuracy, "New Tab's plus 58 pt below it")
     }
 
     /// The New Tab row's hover pill starts left of its cell, where its button does not reach; a click there opens the

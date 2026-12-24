@@ -164,8 +164,8 @@ final class LauncherPlacementTests: ShellTestCase {
         }
         XCTAssertEqual(Set(tops), [(content.height * 0.345).rounded()], "one top for every list: \(tops)")
         // Field 64 pt, 4 pt, five rows every 50 pt, 9.5 pt: Arc's card with five rows is 327.5 pt tall.
-        XCTAssertEqual(heights[0], 327.5, accuracy: 0.01, "nothing typed: five recent tabs")
-        XCTAssertEqual(heights[3], 64 + 4 + 2 * 50 + 9.5, accuracy: 0.01, "“page three”: the tab and the search row")
+        XCTAssertEqual(heights[0], 327.5, accuracy: halfPointAccuracy, "nothing typed: five recent tabs")
+        XCTAssertEqual(heights[3], 64 + 4 + 2 * 50 + 9.5, accuracy: halfPointAccuracy, "“page three”: the tab and the search row")
         XCTAssertEqual(heights[5], heights[0], accuracy: 0.01)
     }
 
