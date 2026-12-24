@@ -451,7 +451,10 @@ final class ArcFolderImportTests: ShellTestCase {
         let workCookies = try await cookies(in: work)
         XCTAssertEqual(workCookies.map { "\($0.domain) \($0.name)=\($0.value)" }, [".work.test sid=w"])
         XCTAssertTrue(try XCTUnwrap(workCookies.first).isSecure)
-        XCTAssertNil(try XCTUnwrap(workCookies.first).sameSitePolicy, "SameSite=None goes without the attribute")
+        // `own` was saved without the attribute, and WebKit reads that back as nil on macOS 26 and as "none" on macOS 27.
+        XCTAssertEqual(try XCTUnwrap(workCookies.first).sameSitePolicy,
+                       try XCTUnwrap(homeCookies.first { $0.name == "pref" }).sameSitePolicy,
+                       "SameSite=None goes without the attribute")
 
         XCTAssertEqual(window.sidebar.noticeView.text,
                        "Brought over 1 profile, 3 spaces, 2 favorites, 4 tabs and 1 folder, and 1 archived tab from Arc. "
