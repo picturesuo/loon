@@ -85,6 +85,13 @@ final class AppIconShellTests: XCTestCase {
         XCTAssertTrue(NSApp.sendAction(try XCTUnwrap(item.action), to: item.target, from: item), file: file, line: line)
     }
 
+    /// The widths of the bitmaps `image` draws from. A representation's own `pixelsWide` is its size in points times
+    /// the display's scale: 256 for a 512-pixel bitmap on a hosted runner's 1x display, and 512 for a blurry
+    /// 256-pixel one on a Retina display.
+    private func bitmapWidths(_ image: NSImage?) -> [Int?]? {
+        image?.representations.map { $0.cgImage(forProposedRect: nil, context: nil, hints: nil)?.width }
+    }
+
     private func checked(_ menu: NSMenu) -> [String] { menu.items.filter { $0.state != .off }.map(\.title) }
 
     // MARK: The menu
@@ -132,7 +139,7 @@ final class AppIconShellTests: XCTestCase {
         for icon in AppIcon.allCases {
             let image = try XCTUnwrap(menu.item(withTitle: icon.displayName)?.image, icon.displayName)
             XCTAssertEqual(image.size, NSSize(width: 16, height: 16), icon.displayName)
-            XCTAssertEqual(image.representations.map(\.pixelsWide), [32], "drawn for a Retina menu")
+            XCTAssertEqual(bitmapWidths(image), [32], "drawn for a Retina menu")
         }
         let pictures = try AppIcon.allCases.map { try XCTUnwrap(menu.item(withTitle: $0.displayName)?.image?.tiffRepresentation) }
         XCTAssertEqual(Set(pictures).count, 8, "each item's picture is its own icon's")
@@ -230,7 +237,7 @@ final class AppIconShellTests: XCTestCase {
         XCTAssertEqual(changes, 1)
         // 256 pt at 2x: sharp at every size the Dock and the app switcher draw, and cheap to hand over.
         XCTAssertEqual(controller.image?.size, NSSize(width: 256, height: 256))
-        XCTAssertEqual(controller.image?.representations.map(\.pixelsWide), [512])
+        XCTAssertEqual(bitmapWidths(controller.image), [512])
 
         // The day changes with no season change: nothing is applied again.
         today = Self.date(2026, 11, 30)
@@ -334,7 +341,7 @@ final class AppIconShellTests: XCTestCase {
         let sailor = try XCTUnwrap(controller.image)
         XCTAssertTrue(before.mark.image === sailor, "a view made before the change follows it")
         let after = StartView()
-        XCTAssertEqual(after.mark.image?.representations.map(\.pixelsWide), [512], "a view made now shows the artwork")
+        XCTAssertEqual(bitmapWidths(after.mark.image), [512], "a view made now shows the artwork")
 
         controller.choose(.pinned(.beanie))
         await controller.settle()
