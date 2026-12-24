@@ -1,8 +1,16 @@
 # Releasing Loon
 
 `scripts/release-macos.sh` makes everything a release needs in one command: a signed copy of Loon.app, a
-disk image, a ZIP, the symbols, a checksum file, release notes and the Homebrew cask. It uploads and publishes
+disk image, a ZIP, a signed update feed, the symbols, a checksum file, release notes and the Homebrew cask. It uploads and publishes
 nothing.
+
+SwiftPM verifies the pinned Sparkle download by checksum. The release script uses `generate_keys` and
+`sign_update` from that same download, so build in this checkout first when using `--app`.
+Keep the dedicated `loon-release` Ed25519 key in the release Keychain and its
+encrypted backup off the release Mac. This is separate from the code signing certificate. To move to a new
+Mac, restore the same key with `generate_keys --account loon-release -f` and the decrypted key file, then
+remove the plaintext. Never generate a replacement for an existing release line. The script compares the
+public key with `SUPublicEDKey` before signing. Ad hoc packages do not start Sparkle or generate a feed.
 
 ```sh
 LOON_SIGN_IDENTITY="Loon Release Signing" scripts/release-macos.sh
@@ -60,7 +68,7 @@ LOON_APP_PATH=/tmp/loon-app/Loon.app scripts/test.sh --package-path macOS --filt
    folder, so the everyday build in `macOS/.build/app` stays as it is. `--app` skips the build.
 3. **Numbers the release copy.** The copy of Loon.app in the release folder gets `CFBundleVersion` set to the
    build number and a `LoonSourceCommit` key naming the commit. The committed `macOS/App/Info.plist` keeps
-   `0.1.0` build `1`, so two builds of the same source stay identical (`BuildHygieneTests`). The version,
+   `0.1.1` build `1`, so two builds of the same source stay identical (`BuildHygieneTests`). The version,
    `CFBundleShortVersionString`, comes from that file; change it there for a new version.
 4. **Keeps the symbols.** `Loon.app.dSYM` is zipped into the release at once, because the next
    `scripts/build-macos.sh` run deletes it, and the ZIP's UUIDs must match `dwarfdump --uuid` of the shipped
@@ -91,7 +99,9 @@ LOON_APP_PATH=/tmp/loon-app/Loon.app scripts/test.sh --package-path macOS --filt
    the app. A submission Apple does not accept fails the release and prints the `notarytool log` command that
    says why. Without the profile it says the release is not notarized and skips these steps.
 9. **Zips the app** with `ditto -c -k --keepParent` after stapling, as `Loon-VERSION-BUILD.zip`.
-10. **Writes the notes and records**: `release-notes.md` from `ReleaseNotes.json`, `release.json`, `loon.rb`,
+10. **Signs and verifies the ZIP and feed** with Sparkle’s `sign_update` for releases with a signing identity.
+    The feed names the build, minimum system version, release notes and version-specific ZIP URL.
+11. **Writes the notes and records**: `release-notes.md` from `ReleaseNotes.json`, `release.json`, `loon.rb`,
     and `SHA256SUMS` over every file in the release folder, which it then checks with `shasum -a 256 -c`.
 
 ## The release folder
@@ -100,6 +110,7 @@ LOON_APP_PATH=/tmp/loon-app/Loon.app scripts/test.sh --package-path macOS --filt
 |---|---|---|
 | `Loon-VERSION-BUILD.dmg` | The disk image people download. | Yes |
 | `Loon-VERSION-BUILD.zip` | Loon.app zipped, for an updater or a direct download. | Yes |
+| `appcast.xml` | Signed Sparkle update feed for this build. Do not edit after signing. | Yes |
 | `SHA256SUMS` | SHA-256 of every file in the folder. | Yes |
 | `release-notes.md` | The notes' title and body under the version and build, and the macOS and Mac it needs, for a download page or feed. | Yes |
 | `release.json` | Version, build, commit, notes id, minimum macOS, architectures, whether it was signed ad hoc and notarized, Loon.app's designated requirement (`null` when ad hoc), and the SHA-256 of the image, ZIP, symbols and notes. The next release reads it. | Yes |
@@ -107,15 +118,20 @@ LOON_APP_PATH=/tmp/loon-app/Loon.app scripts/test.sh --package-path macOS --filt
 | `Loon-VERSION-BUILD.dSYM.zip` | The symbols of this build, to symbolicate its crash reports with `atos -o Loon.app.dSYM`. | No: it holds build machine paths. Keep it with the release. |
 | `Loon.app` | The signed (and stapled) app the image and ZIP hold. | Through the image or ZIP |
 
+Homebrew’s `depends_on macos:` checks only the major release. The cask also checks the full macOS version
+against `LSMinimumSystemVersion` before copying the app, so macOS 15.0 through 15.3 cannot install it.
+
 ## Publishing a release
 
 1. Make the release with `LOON_SIGN_IDENTITY="Loon Release Signing" scripts/release-macos.sh` on the Mac that
-   holds the certificate.
-2. On GitHub, make a release of `picturesuo/loon` tagged `vVERSION` (such as `v0.1.0`) from the commit
-   `release.json` names, with `release-notes.md` as its text, and attach the disk image, the ZIP, `SHA256SUMS`
-   and `release.json`. Each published release needs a new version, since the tag is the version.
+   holds both keys. Check `shasum -a 256 -c SHA256SUMS` in the release folder.
+2. On GitHub, make a release of `picturesuo/loon` tagged `vVERSION` (such as `v0.1.1`) from the commit
+   `release.json` names, with `release-notes.md` as its text, and attach the disk image, the ZIP, `appcast.xml`, `SHA256SUMS`
+   and `release.json` before marking it latest. Verify the feed at the fixed address
+   `https://github.com/picturesuo/loon/releases/latest/download/appcast.xml` matches the signed file
+   and the ZIP it names matches the checksum. Publishing as latest makes the update available to installed copies. Each published release needs a new version, since the tag is the version.
 3. Copy `loon.rb` to `Casks/loon.rb` in [picturesuo/homebrew-tap](https://github.com/picturesuo/homebrew-tap)
-   and commit it. `brew upgrade --cask loon` then finds the new release.
+   and commit it. The cask declares `auto_updates true`; use `brew upgrade --cask --greedy loon` to force a manual check.
 
 ## Signing without a Developer ID
 
@@ -185,12 +201,14 @@ app. An ad hoc release is "rejected" by `spctl` too; its checksum still verifies
 ## The website
 
 The launch page lives in `site/`: the home page and the Arc backup guide, their stylesheet, a small script
-and the demo clips (MP4 with a JPEG poster each), with no build tools. The pages share picturesuo.com's book
-face and paper, red on black at night. The home page is drawn as Loon's own window: a sidebar with Back and
+the demo clips (MP4 with a JPEG poster each) and one typeface, with no build tools. The look is a lake by a pine
+wood: Nunito (`site/fonts/`, under the SIL Open Font License beside it), round white cards and frames, and a
+sky-and-water wash behind the window whose colours change with the open tab, lake after dark at night, with
+rings spreading like ripples around the start tab's clip. The home page is drawn as Loon's own window: a sidebar with Back and
 Forward, an address pill, four favourites (Download, the source, the Arc guide and the support address), the
 Loon start tab and numbered tabs 1 to 6, one per section, which open in a raised card beside it (keys 1 to 6,
-Esc for the start tab). The start tab shows what Loon does, the Download button with the release's version and a
-clip of Loon's window. On a phone the tabs become a strip of numbered keys above the card; without JavaScript
+Esc for the start tab). A seventh, Sign up, stays hidden for now ([below](#the-sign-up-tab)). The start tab
+shows what Loon does, the Download button with the release's version and a clip of Loon's window. On a phone the tabs become a strip of numbered keys above the card; without JavaScript
 it is one scrolling page. Each tab keeps its `#address`, and the page's earlier addresses (`#tour`, `#more`,
 `#cost`, `#install`, `#support`) still open the tab their part moved into. The script switches the tabs, plays
 each clip only while its tab is open and remembers the Dark mode choice.
@@ -203,11 +221,13 @@ with `gh`, or takes `--version`), its Homebrew line stays hidden until
 repository has `.github/FUNDING.yml`, which is added once the GitHub Sponsors profile exists; the workflow
 checks all three when it builds.
 
-The page's address is `loonbrowser.github.io`. That site is the `loonbrowser/loonbrowser.github.io` repository,
-whose own workflow checks out this repository's `main` and builds `site/` the same way, each hour and on demand,
-so the page is edited only here. Once `loonbrowser.github.io` answers, this repository's own Pages site at
-`picturesuo.github.io/loon` builds with `--forward-to https://loonbrowser.github.io`: each page then only sends
-visitors to the same page there. A daily run notices the switch. The page's icon files are the winter loon in a hat for the season;
+The page's address is `loonbrowser.com`. It is served by the `loonbrowser/loonbrowser.github.io` repository's
+GitHub Pages site with `loonbrowser.com` as its custom domain, so GitHub sends `loonbrowser.github.io` there
+with a permanent redirect and serves it over HTTPS. That repository's own workflow checks out this repository's
+`main` and builds `site/` the same way, each hour and on demand, so the page is edited only here. The domain's
+DNS answers from Cloudflare: the apex holds GitHub Pages' four A and four AAAA addresses and `www` is a CNAME to
+`loonbrowser.github.io`, all unproxied so GitHub can issue the certificate. This repository's own Pages site
+builds with `--forward-to https://loonbrowser.com`: each page then only sends visitors to the same page there. A daily run notices the switch. The page's icon files are the winter loon in a hat for the season;
 `site/plain/` keeps the plain loon's, unpublished, to copy back. To see the page locally, build it and serve
 the folder:
 
@@ -215,6 +235,24 @@ the folder:
 site/build.sh --release --cask --sponsors
 python3 -m http.server --directory site/_site
 ```
+
+### The Sign up tab
+
+Tab 7, `#join`, takes an email address for a message when a new Loon is out. It makes no account. The tab, the link
+to it on the start tab and the words on tab 5 that go with it carry `data-when="sign-up"`; the words they replace
+carry `data-when="no-sign-up"`. `build.sh --sign-up` swaps them. No workflow passes it yet, because the service the
+form posts to does not exist, and until then `#join` opens the start tab.
+
+The page needs this of `https://join.loonbrowser.com`:
+
+- `POST /join` adds an address and `POST /leave` deletes it. Undo and Leave any time both use `/leave`.
+- Each post is an ordinary form with `email` and `website`. `website` is a trap that people never see, so a post
+  that fills it is not a person's.
+- The page's script reads only whether the status is a success, so the answer needs an `Access-Control-Allow-Origin`
+  for the site. Any other status, or none in 15 seconds, shows "Try again."
+- Without JavaScript the browser goes to the answer itself, so it should be a page a person can read.
+
+`SitePageTests` build the page both ways and use it in WebKit against a stand-in for the service.
 
 ## Tests
 

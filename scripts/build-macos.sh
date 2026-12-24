@@ -46,7 +46,8 @@ fi
 # compiler writes; the debug map is stripped below. The checkout itself and macOS/.build keep their
 # real paths: they locate the Clang modules the objects reference, which dsymutil (SwiftPM's own
 # and the one below) must open to put their types in the dSYM.
-build_args=(--package-path "$package" -c "$configuration")
+# Sparkle's public artifact needs no credentials. SwiftPM otherwise queries the login Keychain on a cold build.
+build_args=(--disable-keychain --disable-netrc --package-path "$package" -c "$configuration")
 if [ -n "${LOON_BUILD_JOBS:-}" ]; then build_args+=(-j "$LOON_BUILD_JOBS"); fi
 if [ "$configuration" = release ]; then
   physical="$(cd "$root" && pwd -P)"
@@ -81,6 +82,8 @@ cp "$package/App/Lucide-NOTICE.txt" "$app/Contents/Resources/"
 # Loon's licence and the credits the standard About panel shows on its own when the bundle has a Credits.html.
 cp "$root/LICENSE" "$package/App/Credits.html" "$app/Contents/Resources/"
 if [ -f "$package/App/ReleaseNotes.json" ]; then cp "$package/App/ReleaseNotes.json" "$app/Contents/Resources/"; fi
+# The ready-made Boosts, each a .loonboost file in the shared format, which Settings and site controls offer.
+cp -R "$package/App/Boosts" "$app/Contents/Resources/Boosts"
 # The ad and tracker blocker's rules, converted from the filter lists kept in App/FilterLists
 # (scripts/update-filter-lists.sh replaces them). A source copy without the lists builds an app
 # without the blocker. The app carries the rules' JSON compressed with LZMA (xz), named by the first 24
@@ -148,6 +151,8 @@ if [ "$configuration" = release ]; then
   strip -S -x "$helper"
 fi
 "$root/scripts/chromium-runtime.sh" "$helper" "$app/Contents/Frameworks"
+ditto "$bin_path/Sparkle.framework" "$app/Contents/Frameworks/Sparkle.framework"
+cp "$package/.build/checkouts/Sparkle/LICENSE" "$app/Contents/Resources/Sparkle-LICENSE.txt"
 # CEF's licence and the notices of Chromium and everything it includes, from the same pinned distribution.
 cef="$("$root/scripts/fetch-cef.sh" --print-path)"
 cp "$cef/LICENSE.txt" "$app/Contents/Resources/CEF-LICENSE.txt"

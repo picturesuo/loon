@@ -84,7 +84,7 @@ final class ClearBrowsingDataTests: ShellTestCase {
 
     // MARK: The sheet
 
-    /// The History menu offers Clear Browsing Data… on ⇧⌘⌫ beside Clear History… (`ArcKeysTests` checks no other item
+    /// The History menu offers Clear Browsing Data… on ⇧⌘⌫ (`ArcKeysTests` checks no other item
     /// takes the key). Its sheet offers the four ranges, starting at the last hour, and the five ticks; Clear is offered
     /// only while something is ticked.
     func testHistoryMenuOpensTheSheetWithItsRangesAndTicks() throws {
@@ -93,7 +93,6 @@ final class ClearBrowsingDataTests: ShellTestCase {
         let item = try XCTUnwrap(history.item(withTitle: "Clear Browsing Data…"))
         XCTAssertEqual(item.keyEquivalent, "\u{8}")
         XCTAssertEqual(item.keyEquivalentModifierMask, [.command, .shift])
-        XCTAssertNotNil(history.item(withTitle: "Clear History…"))
 
         let prompt = try openPrompt()
         XCTAssertEqual(prompt.alert.messageText, "Clear Browsing Data")
@@ -219,5 +218,28 @@ final class ClearBrowsingDataTests: ShellTestCase {
         XCTAssertNil(browser.state.archive[recent])
         XCTAssertNotNil(browser.state.archive[older])
         XCTAssertEqual(browser.store.siteVisits[profile].map { Set($0.keys) }, ["https://older.example"])
+    }
+
+    /// Approved: closed sites' icons stay on this Mac until their suggestions are cleared. The icon of the page a
+    /// site's address opened goes with it.
+    func testClearedSiteSuggestionsTakeTheirIconsWithThem() async throws {
+        func site(_ name: String) throws -> URL { try XCTUnwrap(URL(string: "https://\(name).example")) }
+        let older = try site("older"), recent = try site("recent"), redirecting = try site("redirecting")
+        try browser.store.performArcImport([], siteVisits: [
+            profile: [SiteVisit(site: older.absoluteString, visitCount: 1, typedCount: 0, lastVisit: Date().addingTimeInterval(-3 * 86_400))]
+                + [recent, redirecting].map { SiteVisit(site: $0.absoluteString, visitCount: 1, typedCount: 0, lastVisit: Date()) },
+        ])
+        let icons = window.context.favoriteIcons, art = try XCTUnwrap(FavoriteIcons.thumbnail(favoriteIconArtwork()))
+        for url in [older, recent] { icons.store(art, origin: url.absoluteString, persistent: true) }
+        XCTAssertTrue(icons.storeLanding(recent, for: redirecting.absoluteString))
+        func kept(_ url: URL) -> Bool { FavoriteIcons(directory: icons.directory).artwork(for: url) != nil }
+        XCTAssertTrue(kept(older) && kept(recent) && kept(redirecting))
+
+        try await clear(["Site suggestions"], in: openPrompt())
+
+        XCTAssertTrue(kept(older), "last visited before the range")
+        XCTAssertFalse(kept(recent))
+        XCTAssertFalse(kept(redirecting))
+        XCTAssertNil(icons.artwork(for: redirecting), "nor is it still in memory")
     }
 }

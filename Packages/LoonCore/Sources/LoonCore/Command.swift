@@ -51,9 +51,14 @@ public enum CrossProfileConsent: Hashable, Sendable {
 /// Every durable state change. The store applies one command, or a batch of
 /// commands, as one atomic transaction.
 public enum Command: Hashable, Sendable {
+    case addBoost(Boost)
+    case changeBoost(Boost)
+    case switchBoost(UUID, enabled: Bool)
+    case deleteBoost(UUID)
+
     // Profiles
     /// `engine` is fixed for the profile's life.
-    case createProfile(id: ProfileID = ProfileID(), name: String, firstSpaceID: SpaceID = SpaceID(), firstSpaceName: String = "Home",
+    case createProfile(id: ProfileID = ProfileID(), name: String, firstSpaceID: SpaceID = SpaceID(), firstSpaceName: String = Space.homeName,
                        engine: BrowserEngine = .webkit)
     case renameProfile(ProfileID, name: String)
     /// Moves a profile to `index` in the resulting order.
@@ -71,6 +76,8 @@ public enum Command: Hashable, Sendable {
     /// Moves a space to `index` in its profile's resulting order.
     case moveSpace(SpaceID, toIndex: Int)
     case updateSpaceSettings(SpaceID, SpaceSettings)
+    /// Hides (true) or shows the space's kept items in the sidebar (`Space.keptCollapsed`).
+    case setKeptCollapsed(SpaceID, Bool)
     /// Temporary tabs are archived. Refuses with `wouldDiscardKeptItems` when the
     /// space holds kept tabs or apps unless `discardKeptItems` is true. A
     /// profile's last space cannot be deleted.

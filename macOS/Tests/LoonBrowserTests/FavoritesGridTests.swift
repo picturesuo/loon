@@ -41,7 +41,7 @@ final class FavoritesGridTests: ShellTestCase {
         XCTAssertTrue(formTile.isSelected, "the shown favorite's tile is filled")
         XCTAssertEqual(formTile.accessibilityRole(), .button)
         XCTAssertEqual(formTile.accessibilityLabel(), "Form, favorite")
-        XCTAssertEqual(formTile.toolTip, "Form\n\(server.url("/form").absoluteString)")
+        XCTAssertEqual(formTile.accessibilityHelp(), "Form\n\(server.url("/form").absoluteString)")
         XCTAssertEqual(grid.accessibilityLabel(), "Favorites")
 
         let other = try await openTab("/page/other", title: "Page other")
@@ -64,6 +64,82 @@ final class FavoritesGridTests: ShellTestCase {
         grid.activate(try tile(form.nodeID))
         XCTAssertEqual(window.selectedNodeID, form.nodeID)
         XCTAssertNotNil(browser.liveTabs[form.nodeID])
+        _ = other
+    }
+
+    /// Arc badges mail and chat favorites with their unread counts; a tile shows the count its open page puts in its
+    /// title, says it to VoiceOver, and drops it when the count goes or the page closes.
+    func testATileBadgesTheUnreadCountItsPageTitleGives() async throws {
+        let mail = try await openTab("/page/mail", title: "Page mail")
+        try performMenu("Tabs", "Add to Favorites")
+        _ = try await openTab("/page/other", title: "Page other")
+        func state() throws -> FavoritesGridView.TileState { try XCTUnwrap(grid.tileStates().first { $0.id == mail.nodeID }) }
+        XCTAssertNil(try state().badge)
+
+        try await js("document.title = 'Inbox (3) - someone@example.com - Gmail'", in: mail)
+        try await wait("the badge shows the count") { (try? state().badge) == "3" }
+        XCTAssertEqual(try state().accessibilityLabel, "Inbox (3) - someone@example.com - Gmail, favorite, 3 unread")
+        let badge = try tile(mail.nodeID).unreadBadge
+        window.window?.contentView?.layoutSubtreeIfNeeded()
+        let icon = try tile(mail.nodeID).icon.frame
+        XCTAssertTrue(badge.frame.intersects(icon) && badge.frame.midX > icon.maxX && badge.frame.midY > icon.maxY,
+                      "on the icon's top right corner")
+        XCTAssertTrue(try tile(mail.nodeID).bounds.contains(badge.frame), "inside the tile")
+        try await saveScreenshot("favorites-unread-badge")
+
+        try await js("document.title = '(140) Home / X'", in: mail)
+        try await wait("a large count") { (try? state().badge) == "99+" }
+
+        try await js("document.title = 'Inbox - someone@example.com - Gmail'", in: mail)
+        try await wait("the badge goes with the count") { (try? state().badge) == nil }
+
+        try await js("document.title = '(2) WhatsApp'", in: mail)
+        try await wait("a count again") { (try? state().badge) == "2" }
+        window.closeNode(mail.nodeID)
+        XCTAssertNil(browser.liveTabs[mail.nodeID])
+        XCTAssertNil(try state().badge, "a closed favorite has no page to count")
+    }
+
+    /// Arc sends a favorite that navigated away back to its address (its pinned tabs reset on a click of their icon); a
+    /// click on the tile of a shown favorite away from its home page takes it back there, with the page it left one
+    /// Back away. A click on it while another page is shown only shows it, where it was left. The tile looks the same
+    /// away as at home (the request to remove the sidebar's little arrows); only VoiceOver says it is away.
+    func testAClickOnTheShownFavoriteAwayFromHomeTakesItBack() async throws {
+        let mail = try await openTab("/page/home", title: "Page home")
+        try performMenu("Tabs", "Add to Favorites")
+        func state() throws -> FavoritesGridView.TileState { try XCTUnwrap(grid.tileStates().first { $0.id == mail.nodeID }) }
+        func pictures() throws -> Set<NSView> {
+            Set(try tile(mail.nodeID).subviews.filter { !$0.isHidden && ($0 as? NSImageView)?.image != nil })
+        }
+        XCTAssertFalse(try state().isAway)
+
+        try await js("location.href = '/page/next'", in: mail)
+        try await waitForLoad(mail, title: "Page next")
+        try await wait("it is away") { (try? state().isAway) == true }
+        XCTAssertEqual(try pictures(), [try tile(mail.nodeID).icon], "the site's icon and nothing else")
+        XCTAssertEqual(try state().accessibilityLabel, "Page next, favorite, away from its home page")
+        let home = server.url("/page/home").absoluteString
+        XCTAssertEqual(try tile(mail.nodeID).accessibilityHelp(), "Page next\n\(server.url("/page/next").absoluteString)\n"
+                       + "Away from its home page, \(home): click it while shown to go back")
+        XCTAssertTrue(window.contextMenuItems(for: mail.nodeID).contains { $0.title == "Go to Home Page" })
+
+        // Shown elsewhere first: the click only shows it, still away.
+        let other = try await openTab("/page/other", title: "Page other")
+        try await saveScreenshot("favorite-away-from-home")
+        grid.activate(try tile(mail.nodeID))
+        XCTAssertTrue(window.selectedTab === mail)
+        XCTAssertEqual(mail.url, server.url("/page/next"), "a click on a favorite not shown keeps its place")
+
+        // Shown: the click takes it home.
+        grid.activate(try tile(mail.nodeID))
+        try await waitForLoad(mail, title: "Page home")
+        XCTAssertEqual(mail.url, server.url("/page/home"))
+        try await wait("it is home") { (try? state().isAway) == false }
+        XCTAssertEqual(mail.webView?.backForwardList.backItem?.url, server.url("/page/next"), "the page it left is one Back away")
+
+        // At home a click on the shown tile does nothing more.
+        grid.activate(try tile(mail.nodeID))
+        XCTAssertFalse(mail.isLoading)
         _ = other
     }
 
@@ -119,6 +195,41 @@ final class FavoritesGridTests: ShellTestCase {
         try await saveScreenshot("favorites-tiles-after-moves")
     }
 
+    /// A bug fix: dragging a tab from the list onto the favorites crashed Loon 0.1.1 (504) as the drag ended, with an
+    /// unrecognized selector raised from the list's draggingEnded:. The destination messages go through the
+    /// Objective-C runtime, as AppKit's drag manager sends them, so they reach the same entry points. The test is
+    /// synchronous so that XCTest records an exception raised there as this test's failure, with its reason.
+    func testATabDraggedFromTheListToTheFavoritesEndsTheDragWithoutCrashing() throws {
+        let id = NodeID()
+        try browser.tryPerform([
+            .openTab(id: id, url: server.url("/page/one"), title: "Page one", at: Location(.temporary(window.spaceID))),
+        ])
+        let outline = window.sidebar.outlineView
+        window.sidebar.sidebarDragDidBegin()
+        window.window?.contentView?.layoutSubtreeIfNeeded()
+        let row = outline.rect(ofRow: window.sidebar.row(of: id))
+        let gridCenter = NSPoint(x: grid.bounds.midX, y: grid.bounds.midY)
+        let pasteboard = try dragPasteboard(for: [id]).draggingPasteboard
+        let overList = FakeDrag(pasteboard: pasteboard, source: outline,
+                                location: outline.convert(NSPoint(x: row.midX, y: row.midY), to: nil))
+        let overGrid = FakeDrag(pasteboard: pasteboard, source: outline, location: grid.convert(gridCenter, to: nil))
+
+        _ = outline.perform(#selector(NSDraggingDestination.draggingEntered(_:)), with: overList)
+        _ = outline.perform(#selector(NSDraggingDestination.draggingExited(_:)), with: overGrid)
+        XCTAssertEqual(grid.draggingEntered(overGrid), .move)
+        XCTAssertTrue(grid.performDragOperation(overGrid))
+        // At the end of a drag AppKit sends draggingEnded: to each destination it entered that answers to it.
+        for destination in [outline, grid] as [NSView]
+        where destination.responds(to: #selector(NSDraggingDestination.draggingEnded(_:))) {
+            _ = destination.perform(#selector(NSDraggingDestination.draggingEnded(_:)), with: overGrid)
+        }
+        window.sidebar.sidebarDragDidEnd()
+
+        XCTAssertEqual(favorites, [id])
+        XCTAssertEqual(grid.tiles.map(\.nodeID), [id])
+        XCTAssertTrue(outline.dropMark.isHidden)
+    }
+
     func testAnEmptyGridTakesNoRoomButOffersAPlaceDuringADrag() async throws {
         let tab = try await openTab("/page/one", title: "Page one")
         XCTAssertTrue(grid.isHidden)
@@ -155,7 +266,7 @@ final class FavoritesGridTests: ShellTestCase {
                                                        characters: String(Character(UnicodeScalar(special.rawValue)!)),
                                                        charactersIgnoringModifiers: String(Character(UnicodeScalar(special.rawValue)!)),
                                                        isARepeat: false, keyCode: code))
-            grid.keyDown(with: event)
+            nsWindow.firstResponder?.keyDown(with: event)
         }
         XCTAssertEqual(grid.focusedIndex, 0)
         XCTAssertTrue(grid.tiles[0].hasKeyboardFocus)
@@ -164,7 +275,11 @@ final class FavoritesGridTests: ShellTestCase {
         try key(.downArrow, code: 125)
         XCTAssertEqual(grid.focusedIndex, 4, "down moves a whole row of three")
         try key(.downArrow, code: 125)
-        XCTAssertEqual(grid.focusedIndex, 4, "and stops at the last tile")
+        // Focus Sidebar: continue into the list, then back to the last tile.
+        XCTAssertTrue(nsWindow.firstResponder === window.sidebar.outlineView)
+        try key(.upArrow, code: 126)
+        XCTAssertTrue(nsWindow.firstResponder === grid)
+        XCTAssertEqual(grid.focusedIndex, 4)
         try key(.carriageReturn, code: 36)
         XCTAssertEqual(window.selectedNodeID, ids[4], "Return shows the page")
         try await saveScreenshot("favorites-keyboard-focus")
@@ -172,6 +287,10 @@ final class FavoritesGridTests: ShellTestCase {
         let menu = try XCTUnwrap(grid.menu(for: grid.tiles[2]))
         XCTAssertEqual(menu.items.map(\.title), window.contextMenuItems(for: ids[2]).map(\.title))
         XCTAssertTrue(menu.items.contains { $0.title == "Remove from Favorites" })
+        // A bug fix: a favorite's menu also offered Unkeep Tab, a second way out of the favorites (to the space's
+        // tabs) beside Remove from Favorites (to its kept tabs), with a name the tiles never use.
+        XCTAssertEqual(menu.items.first?.title, "Remove from Favorites")
+        XCTAssertFalse(menu.items.contains { $0.title == "Unkeep Tab" || $0.title == "Keep Tab" })
     }
 
     func testTilesFollowTheSidebarWidthAndAppearance() async throws {

@@ -12,7 +12,7 @@ import UniformTypeIdentifiers
 /// The window's sidebar Library: the sidebar widened to 420 pt over the page, with a switch at its top between
 /// Files and Archived tabs. Files lists this session's downloads and page captures of the window's profile and the
 /// screenshots macOS saved, all together in one grid of pictures grouped by day, newest first, under Search files
-/// and the date filter, with Capture Page… at the foot; Archived tabs is `ArchivedTabsView`, the profile's archived
+/// and the date filter, with Capture Page at the foot; Archived tabs is `ArchivedTabsView`, the profile's archived
 /// tabs. Back sits at the foot of both. It opens on Files from the strip's File Library button, View > Show File
 /// Library (⇧⌘J) or the launcher's File Library, and on Archived tabs from History > Show Library (⇧⌘L) or the
 /// launcher's Library; Escape, Back or a click outside it returns to the tabs. The page under it is never resized: the Library is a
@@ -74,6 +74,7 @@ final class ShelfController: NSObject {
         let panelShow = FlowTrace.begin("DownloadsPanelShow")
         defer { FlowTrace.end(panelShow) }
         guard !isOpen, let window = browser.window, let host = window.contentView else { return }
+        guard browser.fullScreenPage == nil else { return browser.afterFullScreen { [weak self] _ in self?.show(start) } }
         browser.closeOverlays(except: overlay)
         browser.recentFiles?.hide()
         let responder = window.firstResponder
@@ -189,8 +190,8 @@ final class ShelfController: NSObject {
     func sidebarChromeChanged() {
         guard isOpen else { return }
         applySurface()
-        for case let header as LibrarySectionHeader in overlay.grid.visibleSupplementaryViews(ofKind: NSCollectionView.elementKindSectionHeader) {
-            header.label.textColor = overlay.chrome?.secondary ?? .secondaryLabelColor
+        for case let header as DayHeadingView in overlay.grid.visibleSupplementaryViews(ofKind: NSCollectionView.elementKindSectionHeader) {
+            header.apply(overlay.chrome)
         }
         overlay.archive.restyle()
         reload()
@@ -209,12 +210,32 @@ final class ShelfController: NSObject {
         Task { @MainActor [weak self] in self?.reload() }
     }
 
+    /// `items`, newest first, under their days' headings (`dayHeading`), in order.
+    nonisolated static func byDay<Item>(_ items: [Item], date: (Item) -> Date, calendar: Calendar,
+                                        now: Date) -> [(title: String, items: [Item])] {
+        let today = calendar.startOfDay(for: now)
+        var days: [(title: String, items: [Item])] = []
+        // Newest first, so an item belongs to the current day until one is older than that day's start; the
+        // calendar is asked once per day rather than once per item.
+        var dayStart = Date.distantFuture
+        for item in items {
+            let date = date(item)
+            if date < dayStart {
+                dayStart = calendar.startOfDay(for: date)
+                days.append((dayHeading(dayStart, calendar: calendar, today: today), []))
+            }
+            days[days.count - 1].items.append(item)
+        }
+        return days
+    }
+
     /// The day heading for `date`: Today, Yesterday or the date written out.
     nonisolated static func dayHeading(_ day: Date, calendar: Calendar, today: Date) -> String {
         // Yesterday counts from `today`, not the clock, so a list drawn for another day heads its days alike.
         if day == today { return "Today" }
         if day == calendar.date(byAdding: .day, value: -1, to: today) { return "Yesterday" }
-        return day.formatted(date: .long, time: .omitted)
+        // `day` starts a day of `calendar`; written in any other time zone it could name the day before or after.
+        return day.formatted(Date.FormatStyle(date: .long, time: .omitted, calendar: calendar, timeZone: calendar.timeZone))
     }
 
     func reload() {
@@ -233,7 +254,7 @@ final class ShelfController: NSObject {
         let all = Self.items(for: browser)
         known = Set(all.map(\.id))
         let query = overlay.search.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        let calendar = Calendar.autoupdatingCurrent, today = calendar.startOfDay(for: Date())
+        let calendar = Calendar.autoupdatingCurrent, now = Date(), today = calendar.startOfDay(for: now)
         let since: Date? = switch overlay.dateFilter.indexOfSelectedItem {
         case 1: today
         case 2: calendar.date(byAdding: .day, value: -6, to: today)
@@ -243,17 +264,7 @@ final class ShelfController: NSObject {
             (query.isEmpty || item.name.localizedStandardContains(query)) && (since.map { item.date >= $0 } ?? true)
         }
         let shape = sections.map { ($0.title, $0.items.map(\.id)) }
-        sections.removeAll(keepingCapacity: true)
-        // Newest first, so a file belongs to the current day until one is older than that day's start; the
-        // calendar is asked once per day rather than once per file.
-        var dayStart = Date.distantFuture
-        for item in items {
-            if item.date < dayStart {
-                dayStart = calendar.startOfDay(for: item.date)
-                sections.append((Self.dayHeading(dayStart, calendar: calendar, today: today), []))
-            }
-            sections[sections.count - 1].items.append(item)
-        }
+        sections = Self.byDay(items, date: { $0.date }, calendar: calendar, now: now)
         // The same files under the same headings restate the tiles in view, keeping them, their pictures and the
         // scroll position; anything else lays the grid out again.
         if shape.elementsEqual(sections.map { ($0.title, $0.items.map(\.id)) }, by: { $0.0 == $1.0 && $0.1 == $1.1 }) {
@@ -378,7 +389,10 @@ final class ShelfController: NSObject {
 
     /// What the Library lists, for receipts and tests.
     func summary() -> [[String: Any]] {
-        items.map { ["name": $0.name, "status": $0.status(), "fileExists": $0.fileExists, "kind": $0.kind] }
+        items.map { item in
+            let exists = item.fileExists
+            return ["name": item.name, "status": item.status(exists: exists), "fileExists": exists, "kind": item.kind]
+        }
     }
 }
 
@@ -405,10 +419,9 @@ extension ShelfController: NSCollectionViewDataSource, NSCollectionViewDelegateF
 
     func collectionView(_ collectionView: NSCollectionView, viewForSupplementaryElementOfKind kind: NSCollectionView.SupplementaryElementKind,
                         at indexPath: IndexPath) -> NSView {
-        let view = collectionView.makeSupplementaryView(ofKind: kind, withIdentifier: LibrarySectionHeader.reuseID, for: indexPath)
-        if let header = view as? LibrarySectionHeader, sections.indices.contains(indexPath.section) {
-            header.label.stringValue = sections[indexPath.section].title
-            header.label.textColor = overlay.chrome?.secondary ?? .secondaryLabelColor
+        let view = collectionView.makeSupplementaryView(ofKind: kind, withIdentifier: DayHeadingView.reuseID, for: indexPath)
+        if let header = view as? DayHeadingView, sections.indices.contains(indexPath.section) {
+            header.show(sections[indexPath.section].title, chrome: overlay.chrome)
         }
         return view
     }
@@ -424,7 +437,7 @@ extension ShelfController: NSCollectionViewDataSource, NSCollectionViewDelegateF
 
 /// The Library's view: a transparent layer over the window that returns to the tabs when clicked outside the
 /// panel, and the panel itself, the sidebar widened over the page: the switch at its top, then the files or the
-/// archived tabs, then Back (and, for the files, Capture Page…) at its foot.
+/// archived tabs, then Back (and, for the files, Capture Page) at its foot.
 @MainActor
 final class ShelfOverlayView: NSView, NSSearchFieldDelegate {
     static let panelWidth: CGFloat = 420
@@ -441,12 +454,8 @@ final class ShelfOverlayView: NSView, NSSearchFieldDelegate {
     let grid = ShelfGridView()
     let scroll = ShelfGridScrollView()
     let backButton = ShelfFooterButton(title: "Back", symbol: "arrow.left", label: "Back to Tabs", id: "shelf.back")
-    let captureButton = ShelfFooterButton(title: "Capture Page…", symbol: "camera", label: "Capture Page", id: "shelf.capture")
-    private let emptyGlyph = NSImageView()
-    private var emptyGlyphName = ""
-    private let emptyHeadline = NSTextField(labelWithString: "")
-    private let emptyHintLabel = NSTextField(wrappingLabelWithString: "")
-    private let emptyState = NSStackView()
+    let captureButton = ShelfFooterButton(title: "Capture Page", symbol: "camera", label: "Capture Page", id: "shelf.capture")
+    private let emptyState = EmptyStateView()
     private var leading: NSLayoutConstraint!
     private var width: NSLayoutConstraint!
     var chrome: SidebarChrome? { didSet { if chrome != oldValue { needsDisplay = true } } }
@@ -490,12 +499,12 @@ final class ShelfOverlayView: NSView, NSSearchFieldDelegate {
         layout.minimumInteritemSpacing = Self.gridGap
         layout.minimumLineSpacing = 14
         layout.sectionInset = NSEdgeInsets(top: 2, left: Self.gridInset, bottom: 14, right: Self.gridInset)
-        layout.headerReferenceSize = NSSize(width: 0, height: LibrarySectionHeader.height)
+        layout.headerReferenceSize = NSSize(width: 0, height: DayHeadingView.height)
         layout.itemSize = Self.tileSize(forContentWidth: Self.panelWidth)
         grid.collectionViewLayout = layout
         grid.register(LibraryTile.self, forItemWithIdentifier: LibraryTile.reuseID)
-        grid.register(LibrarySectionHeader.self, forSupplementaryViewOfKind: NSCollectionView.elementKindSectionHeader,
-                      withIdentifier: LibrarySectionHeader.reuseID)
+        grid.register(DayHeadingView.self, forSupplementaryViewOfKind: NSCollectionView.elementKindSectionHeader,
+                      withIdentifier: DayHeadingView.reuseID)
         grid.isSelectable = true
         grid.allowsMultipleSelection = false
         grid.backgroundColors = [.clear]
@@ -510,20 +519,6 @@ final class ShelfOverlayView: NSView, NSSearchFieldDelegate {
         scroll.autohidesScrollers = true
         scroll.scrollerStyle = .overlay
         scroll.translatesAutoresizingMaskIntoConstraints = false
-
-        // The glyph only repeats the headline, so VoiceOver reads the two lines alone.
-        emptyGlyph.setAccessibilityElement(false)
-        emptyHeadline.font = .systemFont(ofSize: 13, weight: .semibold)
-        emptyHeadline.alignment = .center
-        emptyHintLabel.font = .systemFont(ofSize: 11.5)
-        emptyHintLabel.alignment = .center
-        emptyHintLabel.maximumNumberOfLines = 3
-        for view in [emptyGlyph, emptyHeadline, emptyHintLabel] { emptyState.addArrangedSubview(view) }
-        emptyState.orientation = .vertical
-        emptyState.alignment = .centerX
-        emptyState.spacing = 3
-        emptyState.setCustomSpacing(8, after: emptyGlyph)
-        emptyState.translatesAutoresizingMaskIntoConstraints = false
 
         librarySwitch.translatesAutoresizingMaskIntoConstraints = false
         archive.translatesAutoresizingMaskIntoConstraints = false
@@ -662,25 +657,18 @@ final class ShelfOverlayView: NSView, NSSearchFieldDelegate {
         let filtering = !search.stringValue.isEmpty || dateFilter.indexOfSelectedItem > 0
         let (glyph, headline, hint) = filtering ? ("magnifyingglass", "No matching files", "Try another name or date.")
                                                 : ("tray", "No files this session", "Downloads and screenshots show up here.")
-        if glyph != emptyGlyphName {
-            emptyGlyphName = glyph
-            emptyGlyph.image = Theme.symbol(glyph, "", pointSize: 22)
-        }
-        emptyHeadline.stringValue = headline
-        emptyHintLabel.stringValue = hint
+        emptyState.show(glyph: glyph, headline: headline, hint: hint)
         emptyState.isHidden = !isEmpty
         needsDisplay = true
     }
 
     /// The empty grid's headline and hint, or nil while the grid has tiles.
-    var emptyText: String? { emptyState.isHidden ? nil : emptyHeadline.stringValue }
-    var emptyHint: String? { emptyState.isHidden ? nil : emptyHintLabel.stringValue }
+    var emptyText: String? { emptyState.shownHeadline }
+    var emptyHint: String? { emptyState.shownHint }
 
     override func updateLayer() {
         let chrome = chrome ?? SidebarChrome.make(appearance: effectiveAppearance)
-        emptyGlyph.contentTintColor = chrome.secondary
-        emptyHeadline.textColor = .labelColor
-        emptyHintLabel.textColor = chrome.secondary
+        emptyState.apply(chrome)
     }
 
     override var wantsUpdateLayer: Bool { true }
@@ -782,7 +770,7 @@ final class LibrarySwitch: NSView {
 
 /// One half of the Library's switch: its name and, for Archived tabs, the count, on a raised plate while chosen.
 @MainActor
-final class LibrarySwitchButton: NSButton {
+final class LibrarySwitchButton: PillButton {
     let category: ShelfCategory
     var isChosen = false {
         didSet {
@@ -800,36 +788,27 @@ final class LibrarySwitchButton: NSButton {
         }
     }
     var chrome: SidebarChrome? { didSet { needsDisplay = true } }
-    private var hovering = false { didSet { if hovering != oldValue { needsDisplay = true } } }
-    private var hoverArea: NSTrackingArea?
 
+    /// Its height is the switch's.
     init(_ category: ShelfCategory) {
         self.category = category
-        super.init(frame: .zero)
+        super.init(height: nil)
         title = ""
-        isBordered = false
         setButtonType(.momentaryChange)
         focusRingType = .default
         identifier = NSUserInterfaceItemIdentifier(category.isFiles ? "shelf.switch.files" : "shelf.switch.archived")
-        translatesAutoresizingMaskIntoConstraints = false
         setAccessibilityRole(.radioButton)
         updateAccessibility()
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
-    // In the Library's Tab loop even with Keyboard Navigation off, as Back and Capture Page are.
-    override var canBecomeKeyView: Bool { !isHiddenOrHasHiddenAncestor }
-
     private func updateAccessibility() {
         setAccessibilityLabel(count.map { "\(category.rawValue), \($0)" } ?? category.rawValue)
         setAccessibilityValue(isChosen ? 1 : 0)
     }
 
-    private var plate: NSBezierPath {
-        NSBezierPath(roundedRect: bounds, xRadius: bounds.height / 2, yRadius: bounds.height / 2)
-    }
-
+    /// The chosen half sits on a raised plate; the other darkens under the pointer and while pressed.
     override func draw(_ dirtyRect: NSRect) {
         if isChosen {
             NSGraphicsContext.saveGraphicsState()
@@ -839,11 +818,11 @@ final class LibrarySwitchButton: NSButton {
             shadow.shadowOffset = NSSize(width: 0, height: -0.5)
             shadow.set()
             Theme.focusedHalfFill.setFill()
-            plate.fill()
+            capsule.fill()
             NSGraphicsContext.restoreGraphicsState()
         } else if hovering || isHighlighted {
             Theme.hoverFill.setFill()
-            plate.fill()
+            capsule.fill()
         }
         let secondary = chrome?.secondary ?? .secondaryLabelColor
         let text = NSMutableAttributedString(string: category.rawValue, attributes: [
@@ -857,25 +836,6 @@ final class LibrarySwitchButton: NSButton {
         }
         let size = text.size()
         text.draw(at: NSPoint(x: ((bounds.width - size.width) / 2).rounded(), y: ((bounds.height - size.height) / 2).rounded()))
-    }
-
-    override var focusRingMaskBounds: NSRect { bounds }
-    override func drawFocusRingMask() { plate.fill() }
-
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if hoverArea == nil {
-            let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect], owner: self)
-            addTrackingArea(area)
-            hoverArea = area
-        }
-    }
-
-    override func mouseEntered(with event: NSEvent) { hovering = true }
-    override func mouseExited(with event: NSEvent) { hovering = false }
-    override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        hovering = false
     }
 }
 
@@ -915,7 +875,14 @@ final class SidebarSurfaceView: NSView {
     /// The color drawn on top, for tests: the tint over the material, or the solid estimate.
     var washColor: NSColor { wash.tint }
 
-    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    /// The surface and its material take no clicks themselves; the view that holds the surface answers for them.
+    /// Views placed on the surface, such as the recent files' rows, take their own clicks and drags.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        guard let hit = super.hitTest(point), hit !== self, !hit.isDescendant(of: material), !hit.isDescendant(of: wash) else {
+            return nil
+        }
+        return hit
+    }
 }
 
 /// The grid's scroll view. A scroll bar that comes or goes changes the grid's width without the flow layout
@@ -984,27 +951,6 @@ final class ShelfGridView: NSCollectionView {
     }
 }
 
-/// A day's heading above its tiles: Today, Yesterday or the date.
-@MainActor
-final class LibrarySectionHeader: NSView, NSCollectionViewElement {
-    static let reuseID = NSUserInterfaceItemIdentifier("LibrarySectionHeader")
-    static let height: CGFloat = 26
-    let label = NSTextField(labelWithString: "")
-
-    override init(frame: NSRect) {
-        super.init(frame: frame)
-        label.font = .systemFont(ofSize: 11, weight: .semibold)
-        label.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(label)
-        NSLayoutConstraint.activate([
-            label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: ShelfOverlayView.gridInset + 2),
-            label.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -6),
-        ])
-    }
-
-    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
-}
-
 /// One file in the Library's grid.
 @MainActor
 final class LibraryTile: NSCollectionViewItem {
@@ -1064,6 +1010,7 @@ final class LibraryTileView: NSView {
 
     override init(frame: NSRect) {
         super.init(frame: frame)
+        trackPointer([.mouseEnteredAndExited, .activeAlways])
         wantsLayer = true
         picture.translatesAutoresizingMaskIntoConstraints = false
         picture.layer?.cornerRadius = 10
@@ -1152,9 +1099,10 @@ final class LibraryTileView: NSView {
         let changed = pictureKey != item.rowKey
         self.item = item
         // The short name, or the file name while it is worked out; the file name stays in the tooltip and in search.
-        let shown = owner.flatMap { item.shortName(from: $0.browser.context.displayNames, exists: item.fileExists) } ?? item.name
+        let exists = item.fileExists
+        let shown = owner.flatMap { item.shortName(from: $0.browser.context.displayNames, exists: exists) } ?? item.name
         if nameLabel.stringValue != shown { nameLabel.stringValue = shown }
-        let status = item.status()
+        let status = item.status(exists: exists)
         statusLabel.stringValue = status
         if case .download(let download) = item, download.state == .inProgress {
             progress.isHidden = false
@@ -1164,29 +1112,31 @@ final class LibraryTileView: NSView {
             progress.isHidden = true
         }
         cancelButton.isHidden = !item.isInProgress
-        toolTip = item.fileExists ? "\(item.name)\nDouble-click to open" : item.name
+        toolTip = exists ? "\(item.name)\nDouble-click to open" : item.name
         if changed || image.image == nil {
             pictureKey = item.rowKey
-            showPicture(for: item)
+            showPicture(for: item, exists: exists)
         }
     }
 
     // Worked out when VoiceOver asks rather than on every configure: the file's size and kind are read from disk.
     override func accessibilityLabel() -> String? {
         guard let item else { return nil }
-        return ([nameLabel.stringValue, item.kind, item.site, item.status()].compactMap { $0 } + item.fileFacts()).joined(separator: ", ")
+        return ([nameLabel.stringValue, item.kind, item.site, item.status(exists: item.fileExists)].compactMap { $0 } + item.fileFacts()).joined(separator: ", ")
     }
 
     /// The file type's icon at once, then a picture of the file itself: the top of a page capture, or what Quick
     /// Look makes of any other file. Pictures of images and captures fill the box; others sit framed in it.
-    private func showPicture(for item: ShelfItem) {
+    private func showPicture(for item: ShelfItem, exists: Bool) {
         if let request = thumbnailRequest { QLThumbnailGenerator.shared.cancel(request) }
         thumbnailRequest = nil
         let type = UTType(filenameExtension: (item.name as NSString).pathExtension) ?? .data
         setPictureFill(false)
-        image.image = item.fileExists ? NSWorkspace.shared.icon(forFile: item.file!.path(percentEncoded: false))
-                                      : NSWorkspace.shared.icon(for: type)
-        guard item.fileExists, let file = item.file else { return }
+        guard exists, let file = item.file else {
+            image.image = NSWorkspace.shared.icon(for: type)
+            return
+        }
+        image.image = NSWorkspace.shared.icon(forFile: file.path(percentEncoded: false))
         let scale = window?.backingScaleFactor ?? 2
         let box = ShelfOverlayView.tileSize(forContentWidth: ShelfOverlayView.panelWidth)
         let pixels = CGSize(width: box.width * scale, height: (box.width * 3 / 4) * scale)
@@ -1252,12 +1202,6 @@ final class LibraryTileView: NSView {
         context.draw(picture, in: CGRect(x: (pixels.width - drawn.width) / 2, y: pixels.height - drawn.height,
                                          width: drawn.width, height: drawn.height))
         return context.makeImage()
-    }
-
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        for area in trackingAreas where area.owner === self { removeTrackingArea(area) }
-        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
     }
 
     override func mouseEntered(with event: NSEvent) { hovering = true }

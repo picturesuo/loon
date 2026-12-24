@@ -28,6 +28,19 @@ import Testing
         #expect(SearchEngine.builtIn.allSatisfy { !$0.isCustom })
     }
 
+    /// Intent: the launcher shows each engine's own suggestions, as Arc's bar shows Google's, and the typed words go
+    /// only over https (docs/privacy.md, Searches). Each address was checked to answer in the OpenSearch format.
+    @Test func whereEachNamedEngineSuggestsSearchesFrom() throws {
+        #expect(SearchEngine.builtIn.map(\.suggestionTemplate) == [
+            "https://www.google.com/complete/search?client=firefox&ie=utf-8&oe=utf-8&q=%s",
+            "https://duckduckgo.com/ac/?q=%s&type=list", "https://api.bing.com/osjson.aspx?query=%s",
+            "https://search.brave.com/api/suggest?q=%s", "https://ac.ecosia.org/autocomplete?q=%s&type=list",
+            "https://kagi.com/api/autosuggest?q=%s", "https://www.startpage.com/osuggestions?q=%s", nil,
+        ])
+        #expect(try SearchEngine.custom("https://search.example/?q=%s").suggestionTemplate == nil,
+                "a custom address names no place to ask")
+    }
+
     @Test func aProfileSearchesWithGoogleUntilItsEngineIsChosen() throws {
         let store = try LoonStore(url: dir.database)
         let first = store.profile

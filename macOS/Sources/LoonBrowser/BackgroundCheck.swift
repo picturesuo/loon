@@ -22,6 +22,10 @@ final class BackgroundCheck: NSObject, NSApplicationDelegate {
     private var browser: BrowserApplication?
     /// The run's own app icon: the options' choice, date and region, never the person's preference.
     private let appIcon: AppIconController
+    /// What a held check acts on when signalled: its window and the tabs it opened, in order.
+    private var window: BrowserWindowController?
+    private var opened: [NodeID] = []
+    private var signalSources: [DispatchSourceSignal] = []
 
     init(options: LaunchOptions) {
         self.options = options
@@ -34,6 +38,7 @@ final class BackgroundCheck: NSObject, NSApplicationDelegate {
             if options.holdAfterCheck {
                 // Stay up, still hidden, until the caller kills the process (crash-durability checks).
                 FileHandle.standardError.write(Data("Loon: holding after background check\n".utf8))
+                listenForHeldCommands()
                 return
             }
             NSApp.stop(nil)
@@ -42,6 +47,68 @@ final class BackgroundCheck: NSObject, NSApplicationDelegate {
                                                timestamp: 0, windowNumber: 0, context: nil, subtype: 0,
                                                data1: 0, data2: 0)!, atStart: false)
         }
+    }
+
+    /// While held, SIGUSR1 shows each opened tab after the first once in order and then the first again, and SIGUSR2 closes every
+    /// opened tab but the first, so a benchmark can time tab switches and see what closing gives back. Each ends with a
+    /// FlowTrace event (CheckSwitchedAll, CheckClosedToOne), which is how the caller knows it is done.
+    private func listenForHeldCommands() {
+        for number in [SIGUSR1, SIGUSR2] {
+            // The default action of both signals ends the process; the source needs it ignored to see them.
+            signal(number, SIG_IGN)
+            let source = DispatchSource.makeSignalSource(signal: number, queue: .main)
+            source.setEventHandler { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self, let window = self.window else { return }
+                    Task { @MainActor in
+                        if number == SIGUSR1 {
+                            await self.switchThroughTabs(in: window)
+                        } else {
+                            await self.closeAllButFirst(in: window)
+                        }
+                    }
+                }
+            }
+            source.resume()
+            signalSources.append(source)
+        }
+    }
+
+    private func switchThroughTabs(in window: BrowserWindowController) async {
+        let open = opened.filter { browser?.state.nodes[$0] != nil }
+        // The first is already shown, so each step is a real switch.
+        for id in open.dropFirst() + open.prefix(1) {
+            window.select(node: id)
+            // A turn of the run loop between switches lets WebKit and the layout catch up, as between clicks.
+            try? await Task.sleep(for: .milliseconds(300))
+        }
+        FlowTrace.event("CheckSwitchedAll")
+    }
+
+    private func closeAllButFirst(in window: BrowserWindowController) async {
+        guard let first = opened.first else { return }
+        window.select(node: first)
+        for id in opened.dropFirst() where browser?.state.nodes[id] != nil { window.closeNode(id) }
+        opened = [first]
+        FlowTrace.event("CheckClosedToOne")
+    }
+
+    /// Waits, up to 15 minutes, for every shown page to match `selector` with text, and returns that text (nil where
+    /// it never did). Long enough for a full Speedometer run on a busy Mac.
+    private static func awaitElement(_ selector: String, in tabs: [BrowserTab]) async -> [String?] {
+        let deadline = Date().addingTimeInterval(15 * 60)
+        var texts = [String?](repeating: nil, count: tabs.count)
+        while Date() < deadline {
+            for (index, tab) in tabs.enumerated() where texts[index] == nil {
+                let text = try? await tab.webView?.callAsyncJavaScript(
+                    "const e = document.querySelector(selector); return e ? e.textContent.trim() : ''",
+                    arguments: ["selector": selector], contentWorld: .page) as? String
+                if let text, !text.isEmpty { texts[index] = text }
+            }
+            if !texts.contains(nil) { break }
+            try? await Task.sleep(for: .seconds(1))
+        }
+        return texts
     }
 
     /// The `--check-proxy` route: an HTTP CONNECT proxy on this Mac's loopback port.
@@ -108,6 +175,7 @@ final class BackgroundCheck: NSObject, NSApplicationDelegate {
             appIcon.start()
             await appIcon.settle()
             let window = browser.openWindow(urls: options.startURLs, stagedRestore: true)
+            self.window = window
             var shown: [BrowserTab] = []
             if options.startURLs.isEmpty {
                 // A restored split view shows both of its pages.
@@ -115,6 +183,7 @@ final class BackgroundCheck: NSObject, NSApplicationDelegate {
                 if shown.isEmpty, let tab = window.selectedTab { shown = [tab] }
             } else {
                 let opened = browser.state.children(of: .temporary(window.spaceID)).prefix(options.startURLs.count).map(\.id)
+                self.opened = opened
                 // One at a time, in order, so a page can rely on what an earlier one stored.
                 for id in opened {
                     window.select(node: id)
@@ -155,6 +224,9 @@ final class BackgroundCheck: NSObject, NSApplicationDelegate {
             if options.checkExtension != nil { try? await Task.sleep(for: .seconds(1)) }
             browser.flushSessionSaves()
 
+            if let selector = options.awaitElement {
+                receipt["awaited"] = await Self.awaitElement(selector, in: shown).map { $0 ?? NSNull() as Any }
+            }
             var tabs: [[String: Any]] = []
             for tab in shown { tabs.append(await Self.describe(tab)) }
             receipt["tabs"] = tabs
@@ -226,8 +298,7 @@ final class BackgroundCheck: NSObject, NSApplicationDelegate {
             let healthy = shown.allSatisfy {
                 $0.pageError == nil && !$0.isCrashed && $0.committedNavigationCount > 0 && !$0.isLoading
             }
-            // A restored easel shows its canvas, not a page, so it is healthy with no page shown.
-            let expectsPage = !options.startURLs.isEmpty || (window.selectedNodeID != nil && window.selectedEaselID == nil)
+            let expectsPage = !options.startURLs.isEmpty || window.selectedNodeID != nil
             receipt["ok"] = healthy && (!shown.isEmpty || !expectsPage) && receipt["windowVisible"] as? Bool == false
                 && receipt["libraryVisible"] as? Bool == false
             exitCode = receipt["ok"] as? Bool == true ? 0 : 1

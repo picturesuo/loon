@@ -61,7 +61,7 @@ extension BrowserApplication {
     func printPage(_ tab: BrowserTab, in window: NSWindow?) {
         if tab.engine == .chromium {
             // Chromium shows its own print panel, as a window of its own.
-            if !isHidden { tab.chromiumView?.browser?.print() }
+            if !isHidden { tab.chromiumView?.browser?.showPrintPanel() }
             return
         }
         guard let webView = tab.webView, let window else { return }
@@ -70,15 +70,12 @@ extension BrowserApplication {
         operation.jobTitle = tab.displayTitle
         // WebKit hands over its printing view with an empty frame; the page's size is the one to lay out and preview.
         operation.view?.frame = webView.bounds
-        // WebKit draws printed pages only off the main thread: printed on it, the PDF grows without end.
+        // WebKit draws printed pages only off the main thread: printed on it, the PDF grows without end. The page's
+        // view stays out of that thread's way (`PageWebView.displayIfNeeded`).
         operation.canSpawnSeparateThread = true
         operation.showsPrintPanel = true
         operation.showsProgressPanel = true
         if let printPanelAnswer { printPanelAnswer(operation) } else if isHidden { return }
-        // On that thread WebKit first draws the web view if the window draws by itself, and Swift's main-thread checks
-        // in Loon's views stop that with a crash. The panel's preview turns it off too; WebKit turns it back on once
-        // the job ends, printed or not. The property is deprecated, so it is set by name.
-        window.setValue(false, forKey: "autodisplay")
         operation.runModal(for: window, delegate: nil, didRun: nil, contextInfo: nil)
     }
 

@@ -6,6 +6,7 @@
 import AppKit
 import LoonCore
 import LoonRuntime
+import ObjectiveC
 import WebKit
 import XCTest
 @testable import LoonBrowser
@@ -288,9 +289,9 @@ final class DownloadsPanelRowTests: ShellTestCase {
         XCTAssertFalse(recent.isOpen, "no list over an open Library")
     }
 
-    /// The plan's library hover, as Arc's: the rows reach both sidebar edges down to the pill's top, over the lower
-    /// tabs, with no heading or Show all; in the strip the View Library pill stands where the spaces were, 4 pt
-    /// after the File Library button, with ⌥⌘L's keys. Nothing shows while the sidebar is hidden.
+    /// The plan's library hover, as Arc's: the rows reach both sidebar edges down to the top of the strip's buttons,
+    /// over the lower tabs, with no heading or Show all. The strip keeps its spaces, uncovered, with no View Library
+    /// pill (requested: "remove view library here"). Nothing shows while the sidebar is hidden.
     func testTheListRisesFromTheStripInsideTheSidebar() async throws {
         try await startDownloads(2)
         for width in [180.0, 250, 320] {
@@ -299,39 +300,28 @@ final class DownloadsPanelRowTests: ShellTestCase {
             browser.perform([.updateSpaceSettings(window.spaceID, settings)], in: window)
             recent.show()
             layout()
+            if width == 320 { try await saveScreenshot("recent-files-over-the-strip") }
             let rows = recent.view.surface
             let list = rows.convert(rows.bounds, to: nil)
             let bar = window.sidebar.spaceBar
             let sidebar = window.sidebar.view.convert(window.sidebar.view.bounds, to: nil)
-            let strip = bar.convert(bar.bounds, to: nil)
             XCTAssertEqual(list.minX, sidebar.minX, accuracy: 0.5, "at \(width) pt")
             XCTAssertEqual(list.maxX, sidebar.maxX, accuracy: 0.5, "at \(width) pt")
             let trayFrame = bar.trayButton.convert(bar.trayButton.bounds, to: nil)
-            XCTAssertEqual(list.minY, trayFrame.midY + 14, accuracy: 0.5, "down to the pill's top at \(width) pt")
-            XCTAssertLessThan(list.minY, strip.maxY, "lower than the strip's top, as Arc's at \(width) pt")
+            XCTAssertEqual(list.minY, trayFrame.maxY, accuracy: 0.5, "down to the File Library button's top at \(width) pt")
             XCTAssertFalse(recent.view.subviews.contains { ($0 as? NSTextField)?.stringValue == "Recent files" }, "no heading")
-            let pill = recent.view.libraryPill
-            let pillFrame = pill.convert(pill.bounds, to: nil), tray = bar.trayButton.convert(bar.trayButton.bounds, to: nil)
-            XCTAssertEqual(pillFrame.minX, tray.maxX + 4, accuracy: 0.5, "the pill follows the File Library button at \(width) pt")
-            XCTAssertEqual(pillFrame.midY, tray.midY, accuracy: 0.5, "in the strip at \(width) pt")
-            XCTAssertLessThanOrEqual(pillFrame.maxX, bar.createButton.convert(bar.createButton.bounds, to: nil).minX - 4 + 0.5,
-                                     "clear of + at \(width) pt")
-            XCTAssertTrue(bar.chipStrip.isHidden, "the pill stands where the spaces were at \(width) pt")
-            XCTAssertEqual(pill.label.stringValue, "View Library")
-            if width >= 250 {
-                XCTAssertGreaterThanOrEqual(pill.label.frame.width, pill.label.intrinsicContentSize.width - 0.5,
-                                            "the whole label shows at \(width) pt")
-            }
-            if width >= 250 { XCTAssertEqual(pill.shownKeys, ["⌥", "⌘", "L"], "with room the keys show at \(width) pt") }
-            XCTAssertEqual(window.sidebar.view.frame.width, [180: 180, 250: 242, 320: 312][width], "the pill never widens the sidebar")
+            XCTAssertFalse([recent.view, bar].contains { holdsView(labelled: "View Library", in: $0) }, "no View Library pill at \(width) pt")
+            XCTAssertFalse(bar.chipStrip.isHidden, "the spaces stay in the strip at \(width) pt")
+            let chipTop = try XCTUnwrap(bar.chips.map { $0.convert($0.bounds, to: nil).maxY }.max())
+            XCTAssertLessThanOrEqual(chipTop, list.minY + 0.5, "the list leaves the spaces uncovered at \(width) pt")
+            XCTAssertEqual(window.sidebar.view.frame.width, width, "the list never widens the sidebar")
             let middle = rows.convert(NSPoint(x: rows.bounds.midX, y: rows.bounds.midY), to: nil)
             let root = try XCTUnwrap(window.window?.contentView?.superview)
             // The window's frame view has no superview, so window coordinates are its hit-test coordinates.
             XCTAssertTrue(root.hitTest(middle)?.isDescendant(of: recent.view) == true, "the list is over the tabs at \(width) pt")
-            let trayMiddle = NSPoint(x: tray.midX, y: tray.midY)
+            let trayMiddle = NSPoint(x: trayFrame.midX, y: trayFrame.midY)
             XCTAssertTrue(root.hitTest(trayMiddle) === bar.trayButton, "the File Library button still takes clicks at \(width) pt")
             recent.hide()
-            XCTAssertFalse(bar.chipStrip.isHidden, "the spaces come back at \(width) pt")
         }
         window.sidebarItem.isCollapsed = true
         layout()
@@ -339,9 +329,8 @@ final class DownloadsPanelRowTests: ShellTestCase {
         XCTAssertFalse(recent.isOpen, "no list while the sidebar is hidden")
     }
 
-    /// Four rows at most, as Arc's, downloads and captures mixed, newest first; View Library opens the Library with
-    /// every file.
-    func testTheFourNewestFilesShowMixedAndViewLibraryOpensTheLibrary() async throws {
+    /// Four rows at most, as Arc's, downloads and captures mixed, newest first; the Library lists every file.
+    func testTheFourNewestFilesShowMixedAndTheLibraryListsThemAll() async throws {
         try await startDownloads(6)
         try addCapture()
         recent.show()
@@ -351,7 +340,7 @@ final class DownloadsPanelRowTests: ShellTestCase {
         XCTAssertEqual(recent.rowStates().map(\.name), newest.prefix(4).map(\.name))
         XCTAssertEqual(recent.rowStates().first?.name, "Capture 1.png", "the newest file, a capture, leads")
         XCTAssertEqual(recent.view.table.numberOfRows, 4)
-        recent.view.libraryPill.performClick(nil)
+        window.sidebar.spaceBar.trayButton.performClick(nil)
         XCTAssertFalse(recent.isOpen)
         XCTAssertEqual(window.shelf?.isOpen, true)
         XCTAssertEqual(window.shelf?.items.count, 7, "the Library lists all of them")
@@ -375,8 +364,8 @@ final class DownloadsPanelRowTests: ShellTestCase {
         XCTAssertEqual(recent.view.table.numberOfRows, 0)
     }
 
-    /// Return and a double-click open the chosen file, a drag carries it, and Escape puts the list away.
-    func testARowOpensDragsAndEscapePutsTheListAway() async throws {
+    /// Return and a double-click open the chosen file, and Escape puts the list away.
+    func testARowOpensAndEscapePutsTheListAway() async throws {
         try await startDownloads(2)
         recent.show()
         layout()
@@ -396,12 +385,69 @@ final class DownloadsPanelRowTests: ShellTestCase {
         XCTAssertEqual(opened, [second], "Return opens the chosen row's file")
         recent.openClicked()
         XCTAssertEqual(opened, [second, second], "a double-click opens it too")
-        let writer = try XCTUnwrap(recent.tableView(table, pasteboardWriterForRow: 0) as? NSURL)
-        XCTAssertEqual(writer as URL, recent.items[0].file, "a drag carries the file")
         let menu = recent.menu(for: recent.items[0])
         XCTAssertEqual(menu.items.map(\.title), ["Open", "Show in Finder"], "the row's menu stays")
         try key(53, "\u{1b}")
         XCTAssertFalse(recent.isOpen)
+    }
+
+    /// A press and drag on a row, sent through the window as the pointer's are, starts a drag of that row's own file,
+    /// a screenshot's or a finished download's, which a page, Finder or another app can take (requested: "make it
+    /// so you can drag and drop those screenshots and downloads from the sidebar into somewhere else inside and
+    /// outside of the app"). The rows sat on a surface that answered no clicks, so no press reached them.
+    func testPressingAndDraggingARowDragsItsFile() async throws {
+        try await startDownloads(1)
+        let shot = captureFolder.appending(path: "Screenshot 2026-12-18 at 2.11.15 PM.png")
+        try png.write(to: shot)
+        browser.screenshots.append(Screenshot(file: shot, takenAt: Date()))
+        recent.show()
+        layout()
+        let download = try XCTUnwrap(center.items.first?.destination)
+        XCTAssertEqual(recent.items.map(\.file), [shot, download], "the screenshot, newest, then the download")
+        let table = recent.view.table
+
+        for (row, file) in [shot, download].enumerated() {
+            let drags = try pressAndDrag(row: row)
+            XCTAssertEqual(drags.count, 1, "one drag starts from row \(row)")
+            XCTAssertTrue(drags.first?.source === table, "the list starts it")
+            XCTAssertEqual(drags.first?.files, [file], "row \(row) drags its own file")
+        }
+    }
+
+    /// Sends a press on `row`'s middle and a drag 120 pt to the right through the window, and returns each drag the
+    /// press started. The drags are kept from AppKit: a real one would follow the person's own pointer.
+    private func pressAndDrag(row: Int) throws -> [(source: NSView, files: [URL])] {
+        let nsWindow = try XCTUnwrap(window.window)
+        let table = recent.view.table
+        let rect = table.rect(ofRow: row)
+        let start = table.convert(NSPoint(x: rect.midX, y: rect.midY), to: nil)
+        func mouse(_ type: NSEvent.EventType, x: CGFloat) throws -> NSEvent {
+            try XCTUnwrap(NSEvent.mouseEvent(with: type, location: NSPoint(x: start.x + x, y: start.y), modifierFlags: [],
+                                             timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: nsWindow.windowNumber,
+                                             context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
+        }
+        let method = try XCTUnwrap(class_getInstanceMethod(NSView.self, #selector(NSView.beginDraggingSession(with:event:source:))))
+        let original = method_getImplementation(method)
+        @MainActor final class Started { var drags: [(source: NSView, files: [URL])] = [] }
+        let started = Started()
+        let record: @convention(block) (NSView, [NSDraggingItem], NSEvent, NSDraggingSource) -> AnyObject? = { view, items, _, _ in
+            MainActor.assumeIsolated {
+                started.drags.append((view, items.compactMap { ($0.item as? NSURL).map { $0 as URL } }))
+            }
+            return nil
+        }
+        method_setImplementation(method, imp_implementationWithBlock(record))
+        defer { method_setImplementation(method, original) }
+        // The list follows the press from the window's queue, as it does a real one.
+        for step in 1...6 { NSApp.postEvent(try mouse(.leftMouseDragged, x: CGFloat(step * 20)), atStart: false) }
+        NSApp.postEvent(try mouse(.leftMouseUp, x: 120), atStart: false)
+        // A hidden window drops mouse events, so the press goes where the window would send it: the view under it.
+        let frameView = try XCTUnwrap(nsWindow.contentView?.superview)
+        let pressed = try XCTUnwrap(frameView.hitTest(start), "a view takes the press")
+        XCTAssertTrue(pressed.isDescendant(of: table), "the press reaches the list, not a view over it: \(pressed)")
+        pressed.mouseDown(with: try mouse(.leftMouseDown, x: 0))
+        while NSApp.nextEvent(matching: [.leftMouseDragged, .leftMouseUp], until: .distantPast, inMode: .default, dequeue: true) != nil {}
+        return started.drags
     }
 
     /// While a download runs its row shows its progress and a Cancel button; downloads show their size, captures
@@ -456,6 +502,10 @@ final class DownloadsPanelRowTests: ShellTestCase {
     }
 
     // MARK: How a row looks
+
+    private func holdsView(labelled label: String, in view: NSView) -> Bool {
+        view.accessibilityLabel() == label || view.subviews.contains { holdsView(labelled: label, in: $0) }
+    }
 
     private func cell(_ row: Int) throws -> ShelfRowView {
         try XCTUnwrap(recent.view.table.view(atColumn: 0, row: row, makeIfNecessary: false) as? ShelfRowView, "row \(row)")

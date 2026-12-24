@@ -6,15 +6,16 @@
 import AppKit
 import LoonCore
 
-/// The panes of Loon > Settings… (⌘,), in the order its toolbar shows them.
+/// The pages of Loon > Settings… (⌘,), in the order its sidebar lists them.
 enum SettingsPane: String, CaseIterable {
-    case general, appearance, privacy, extensions
+    case general, appearance, privacy, boosts, extensions
 
     var title: String {
         switch self {
         case .general: "General"
         case .appearance: "Appearance"
         case .privacy: "Privacy"
+        case .boosts: "Boosts"
         case .extensions: "Extensions"
         }
     }
@@ -24,18 +25,19 @@ enum SettingsPane: String, CaseIterable {
         case .general: "gearshape"
         case .appearance: "paintbrush"
         case .privacy: "hand.raised"
+        case .boosts: "wand.and.stars"
         case .extensions: "puzzlepiece.extension"
         }
     }
-
-    var itemIdentifier: NSToolbarItem.Identifier { NSToolbarItem.Identifier("settings.\(rawValue)") }
 }
 
-/// Loon > Settings… (⌘,): Loon's choices in one window, a pane at a time. Each switch changes the same stored
-/// preference as its menu item, and the window redraws when a menu changes one (`BrowserApplication.settingsDidChange`).
+/// Loon > Settings… (⌘,): Loon's choices in one window, a page at a time, kept out of the menu bar as Arc keeps them.
+/// It is drawn as the browser is: its pages listed on the sidebar's glass and tint, the one shown on a card beside it.
+/// The window redraws when a choice changes elsewhere, such as View > Block Ads and Trackers
+/// (`BrowserApplication.settingsDidChange`).
 /// A library has one Settings window; a private window's is the one of the library that opened it.
 @MainActor
-final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSToolbarDelegate, NSMenuItemValidation {
+final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSMenuItemValidation {
     private static var controllers: [ObjectIdentifier: SettingsWindowController] = [:]
 
     static func shared(for application: BrowserApplication) -> SettingsWindowController? {
@@ -70,38 +72,111 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTo
     unowned let application: BrowserApplication
     /// The pane shown, and the one Settings opens on next.
     private(set) var pane = SettingsPane.general
-    /// The profile the General pane's search engine, and the Privacy and Extensions panes, open on.
+    /// The profile the Privacy and Extensions pages open on.
     private(set) var profileID: ProfileID
     /// Each pane once it was first shown; until then it reads nothing.
     private(set) var generalIfShown: GeneralSettingsPane?
     private(set) var appearanceIfShown: AppearanceSettingsPane?
     private(set) var privacyIfShown: PrivacySettingsPane?
+    private(set) var boostsIfShown: BoostSettings?
     private(set) var extensionsIfShown: ExtensionsSettingsController?
-    /// The Extensions pane's size, the one pane a person can resize, kept while another pane shows.
-    private var extensionsSize = ExtensionsSettingsController.size
+    /// The window's size when it is made. A person can change it, and it stays the same from page to page.
+    static let size = NSSize(width: 720, height: 540)
+    static let minimumSize = NSSize(width: 640, height: 440)
+    static let sidebarWidth: CGFloat = 192
+    /// How far the page's card stays from the window's top, right and bottom edges.
+    static let cardInset: CGFloat = 8
+    /// How far below the window's top its buttons and the page's title are centered.
+    static let titleLine: CGFloat = 30
+    /// Where a page's first tile, and the sidebar's first row, start below the window's top.
+    static let contentTop: CGFloat = 60
+    /// The room a page has under its title at the window's first size.
+    static let pageSize = NSSize(width: size.width - sidebarWidth - cardInset,
+                                 height: size.height - contentTop + SettingsPage.topPadding - cardInset)
+
+    let root = SettingsRootView()
+    private(set) var rows: [SettingsSidebarRow] = []
+    private let titleLabel = NSTextField(labelWithString: "")
+    private let pageHost = NSView()
+    private let buttonPlacement = WindowButtonPlacement()
 
     private init(application: BrowserApplication) {
         self.application = application
         profileID = application.state.selectedProfile.id
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: SettingsForm.width, height: 300),
-                              styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: Self.size),
+                              styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+                              backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.identifier = NSUserInterfaceItemIdentifier("settings")
-        window.toolbarStyle = .preference
+        window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden
+        window.contentMinSize = Self.minimumSize
+        // The green button makes the window larger; full screen would lay the title bar out without the sidebar's line.
+        window.collectionBehavior = [.fullScreenNone]
         super.init(window: window)
         window.delegate = self
-        let toolbar = NSToolbar(identifier: "LoonSettings")
-        toolbar.delegate = self
-        toolbar.displayMode = .iconAndLabel
-        toolbar.allowsUserCustomization = false
-        window.toolbar = toolbar
+        build(in: window)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
+    private func build(in window: NSWindow) {
+        rows = SettingsPane.allCases.map { pane in
+            let row = SettingsSidebarRow(pane: pane)
+            row.target = self
+            row.action = #selector(rowChosen(_:))
+            row.move = { [weak self] offset in self?.move(by: offset) }
+            return row
+        }
+        root.move = { [weak self] offset in self?.move(by: offset) }
+        root.onChange = { [weak self] in self?.applyChrome() }
+        let sidebar = NSStackView(views: rows)
+        sidebar.orientation = .vertical
+        sidebar.spacing = Theme.rowHeight - Theme.rowPlateHeight
+        sidebar.setAccessibilityElement(true)
+        sidebar.setAccessibilityRole(.radioGroup)
+        sidebar.setAccessibilityLabel("Settings pages")
+        let card = SettingsCardView()
+        titleLabel.font = .systemFont(ofSize: 15, weight: .semibold)
+        for view in [sidebar, card, titleLabel, pageHost] as [NSView] { view.translatesAutoresizingMaskIntoConstraints = false }
+        root.addSubview(sidebar)
+        root.addSubview(card)
+        for view in [titleLabel, pageHost] { card.addSubview(view) }
+        NSLayoutConstraint.activate(rows.map { $0.widthAnchor.constraint(equalTo: sidebar.widthAnchor) } + [
+            sidebar.topAnchor.constraint(equalTo: root.topAnchor, constant: Self.contentTop),
+            sidebar.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: Theme.sidebarInset),
+            sidebar.widthAnchor.constraint(equalToConstant: Self.sidebarWidth - 2 * Theme.sidebarInset),
+            card.topAnchor.constraint(equalTo: root.topAnchor, constant: Self.cardInset),
+            card.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: Self.sidebarWidth),
+            card.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -Self.cardInset),
+            card.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -Self.cardInset),
+            titleLabel.centerYAnchor.constraint(equalTo: root.topAnchor, constant: Self.titleLine),
+            // A label draws its words 2 points in.
+            titleLabel.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: SettingsForm.margin - 2),
+            pageHost.topAnchor.constraint(equalTo: root.topAnchor, constant: Self.contentTop - SettingsPage.topPadding),
+            pageHost.leadingAnchor.constraint(equalTo: card.leadingAnchor),
+            pageHost.trailingAnchor.constraint(equalTo: card.trailingAnchor),
+            pageHost.bottomAnchor.constraint(equalTo: card.bottomAnchor),
+        ])
+        window.contentView = root
+        window.setContentSize(Self.size)
+        window.initialFirstResponder = root
+        root.placeWindowButtons = { [weak self] in self?.buttonPlacement.place() }
+        buttonPlacement.placeBeforeDrawing = { [weak root] in root?.needsLayout = true }
+        buttonPlacement.place(in: window, inset: 0, line: Self.titleLine)
+        applyChrome()
+    }
+
+    /// Paints the sidebar's glass with the look every window's sidebar has now.
+    private func applyChrome() {
+        let settings = application.state.spaces[application.state.selectedSpaceID]?.settings ?? SpaceSettings()
+        let chrome = root.show(tint: application.shownTint(for: settings))
+        for row in rows { row.chrome = chrome }
+    }
+
     var general: GeneralSettingsPane {
         if let generalIfShown { return generalIfShown }
-        let pane = GeneralSettingsPane(application: application, profile: profileID)
+        let pane = GeneralSettingsPane(application: application)
         generalIfShown = pane
         return pane
     }
@@ -109,7 +184,6 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTo
     var appearance: AppearanceSettingsPane {
         if let appearanceIfShown { return appearanceIfShown }
         let pane = AppearanceSettingsPane(application: application)
-        pane.look.contentSizeChanged = { [weak self] in self?.fitPane() }
         appearanceIfShown = pane
         return pane
     }
@@ -117,7 +191,6 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTo
     var privacy: PrivacySettingsPane {
         if let privacyIfShown { return privacyIfShown }
         let pane = PrivacySettingsPane(application: application, profile: profileID)
-        pane.contentSizeChanged = { [weak self] in self?.fitPane() }
         privacyIfShown = pane
         return pane
     }
@@ -136,69 +209,55 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTo
         case .general: return general
         case .appearance: return appearance
         case .privacy: return privacy
+        case .boosts:
+            if let boostsIfShown { return boostsIfShown }
+            let pane = BoostSettings(library: application)
+            boostsIfShown = pane
+            return pane
         case .extensions: return extensions
         }
     }
 
-    /// Points the General pane's search engine and the Privacy and Extensions panes at `profile`, as each opening of
-    /// Settings does from a window.
+    /// Points the Privacy and Extensions pages at `profile`, as each opening of Settings does from a window.
     private func show(profile: ProfileID) {
         guard application.state.profiles[profile] != nil else { return }
         profileID = profile
-        generalIfShown?.select(profile: profile)
         privacyIfShown?.select(profile: profile)
         extensionsIfShown?.select(profile: profile)
     }
 
-    /// Shows `pane`, sizing the window to it with its top edge kept where it was.
+    /// Shows `pane` on the card. The window keeps its size: a page with more to show scrolls.
     func select(_ pane: SettingsPane) {
         guard let window else { return }
         let view = controller(for: pane).view
-        if let shown = extensionsIfShown?.view, window.contentView === shown { extensionsSize = shown.frame.size }
         self.pane = pane
         window.title = pane.title
-        window.toolbar?.selectedItemIdentifier = pane.itemIdentifier
-        if pane == .extensions {
-            window.styleMask.insert(.resizable)
-            window.contentMinSize = ExtensionsSettingsController.minimumSize
-        } else {
-            window.styleMask.remove(.resizable)
-            window.contentMinSize = NSSize(width: 1, height: 1)
-            reload(pane)
-        }
-        if window.contentView !== view {
-            window.contentView = view
-            // Tab starts from the top of the pane shown, not from a control of the pane before.
-            window.initialFirstResponder = SettingsForm.linkKeyViews(in: view)
-            window.makeFirstResponder(nil)
-        }
-        fitPane()
+        titleLabel.stringValue = pane.title
+        for row in rows { row.isSelected = row.pane == pane }
+        reload(pane)
+        guard view.superview !== pageHost else { return }
+        let inSidebar = window.firstResponder is SettingsSidebarRow
+        for shown in pageHost.subviews { shown.removeFromSuperview() }
+        view.translatesAutoresizingMaskIntoConstraints = false
+        pageHost.addSubview(view)
+        NSLayoutConstraint.activate([
+            view.topAnchor.constraint(equalTo: pageHost.topAnchor), view.leadingAnchor.constraint(equalTo: pageHost.leadingAnchor),
+            view.trailingAnchor.constraint(equalTo: pageHost.trailingAnchor), view.bottomAnchor.constraint(equalTo: pageHost.bottomAnchor),
+        ])
+        SettingsForm.linkKeyViews(in: root)
+        // Nothing is ringed on a page just shown; Tab starts from its top, not from a control of the page before.
+        root.nextKeyView = SettingsForm.keyViews(in: view).first
+        window.makeFirstResponder(inSidebar ? rows.first { $0.pane == pane } : root)
     }
 
-    /// Sizes the window to the pane shown: the Extensions pane to the size it had, every other one to its content.
-    func fitPane() {
-        guard let window, let view = window.contentView else { return }
-        let size: NSSize
-        if pane == .extensions {
-            size = extensionsSize
-        } else {
-            view.layoutSubtreeIfNeeded()
-            size = view.fittingSize
-        }
-        guard window.contentRect(forFrameRect: window.frame).size != size else { return }
-        let old = window.frame
-        var frame = window.frameRect(forContentRect: NSRect(origin: old.origin, size: size))
-        frame.origin.y = old.maxY - frame.height
-        window.setFrame(frame, display: true, animate: window.isVisible)
-    }
-
-    /// Redraws the panes shown so far from the stored preferences. The Extensions pane redraws on its own, when its
-    /// profile's extensions change (`BrowserApplication.extensionsDidChange`).
+    /// Redraws the pages shown so far from the stored preferences. The Extensions page redraws on its own, when its
+    /// profile's extensions change (`BrowserApplication.extensionsDidChange`), and the Boosts page with the library
+    /// (`BrowserApplication.refreshBoosts`).
     func reload() {
         generalIfShown?.reload()
         appearanceIfShown?.reload()
         privacyIfShown?.reload()
-        if pane != .extensions { fitPane() }
+        applyChrome()
     }
 
     private func reload(_ pane: SettingsPane) {
@@ -206,6 +265,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTo
         case .general: generalIfShown?.reload()
         case .appearance: appearanceIfShown?.reload()
         case .privacy: privacyIfShown?.reload()
+        case .boosts: boostsIfShown?.reload()
         case .extensions: break
         }
     }
@@ -225,6 +285,15 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTo
         return all[(index + offset + all.count) % all.count]
     }
 
+    /// Up and down in the sidebar stop at its ends.
+    private func move(by offset: Int) {
+        let all = SettingsPane.allCases
+        guard let index = all.firstIndex(of: pane), all.indices.contains(index + offset) else { return }
+        select(all[index + offset])
+    }
+
+    @objc private func rowChosen(_ sender: SettingsSidebarRow) { select(sender.pane) }
+
     // MARK: Window
 
     /// macOS can change the default browser while Settings is in the background; coming forward shows the Mac's choice.
@@ -235,145 +304,293 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTo
     /// ⌘W closes Settings, as it closes a little window.
     @objc func closeTab(_ sender: Any?) { window?.performClose(sender) }
 
-    /// ⌃Tab and ⌃⇧Tab move between panes, as they move between tabs in a browser window.
+    /// ⌃Tab and ⌃⇧Tab move between pages. In the menu bar they are Recent Tabs Forward and Backward, which a browser
+    /// window answers; Settings answers them while it is in front, as it answers Select Next and Previous Tab.
+    @objc func showRecentTabForward(_ sender: Any?) { select(neighbor(offset: 1)) }
+    @objc func showRecentTabBackward(_ sender: Any?) { select(neighbor(offset: -1)) }
     @objc func selectNextTab(_ sender: Any?) { select(neighbor(offset: 1)) }
     @objc func selectPreviousTab(_ sender: Any?) { select(neighbor(offset: -1)) }
 
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool { true }
+}
 
-    // MARK: Toolbar
+// MARK: - The window's parts
 
-    func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        SettingsPane.allCases.map(\.itemIdentifier)
+/// The Settings window's background: the sidebar's material, with the wash and tint the browser's sidebar paints over
+/// it, or their solid estimate under Reduce Transparency and Increase Contrast. It holds the keyboard while no control
+/// does, so the arrow keys move between pages from the start.
+@MainActor
+final class SettingsRootView: NSView {
+    private let material = NSVisualEffectView()
+    private let wash = TintedView()
+    let tintFill = TintedView()
+    /// The appearance or an accessibility setting changed.
+    var onChange: () -> Void = {}
+    var move: (Int) -> Void = { _ in }
+    var placeWindowButtons: () -> Void = {}
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        material.material = .sidebar
+        material.blendingMode = .behindWindow
+        for view in [material, wash, tintFill] {
+            view.wantsLayer = true
+            view.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(view)
+            NSLayoutConstraint.activate([
+                view.topAnchor.constraint(equalTo: topAnchor), view.leadingAnchor.constraint(equalTo: leadingAnchor),
+                view.trailingAnchor.constraint(equalTo: trailingAnchor), view.bottomAnchor.constraint(equalTo: bottomAnchor),
+            ])
+        }
+        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(accessibilityOptionsChanged),
+                                                          name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
     }
 
-    func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        SettingsPane.allCases.map(\.itemIdentifier)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    /// Paints `tint` over the glass, and returns the colors that read on it.
+    func show(tint: RGBAColor) -> SidebarChrome {
+        let workspace = NSWorkspace.shared
+        var chrome = SidebarChrome.make(tint: tint, appearance: effectiveAppearance)
+        chrome.increaseContrast = workspace.accessibilityDisplayShouldIncreaseContrast
+            || SidebarChrome.isHighContrast(effectiveAppearance.name)
+        tintFill.tint = chrome.glassTint(tint, solid: workspace.accessibilityDisplayShouldReduceTransparency || chrome.increaseContrast)
+        wash.tint = SidebarChrome.glassWash(in: effectiveAppearance)
+        return chrome
     }
 
-    func toolbarSelectableItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        SettingsPane.allCases.map(\.itemIdentifier)
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        onChange()
     }
 
-    func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier itemIdentifier: NSToolbarItem.Identifier,
-                 willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
-        guard let pane = SettingsPane.allCases.first(where: { $0.itemIdentifier == itemIdentifier }) else { return nil }
-        let item = NSToolbarItem(itemIdentifier: itemIdentifier)
-        item.label = pane.title
-        item.image = NSImage(systemSymbolName: pane.symbol, accessibilityDescription: pane.title)
-        item.target = self
-        item.action = #selector(toolbarPaneChosen(_:))
-        return item
+    @objc private func accessibilityOptionsChanged() { onChange() }
+
+    override func layout() {
+        super.layout()
+        placeWindowButtons()
     }
 
-    @objc func toolbarPaneChosen(_ sender: NSToolbarItem) {
-        guard let pane = SettingsPane.allCases.first(where: { $0.itemIdentifier == sender.itemIdentifier }) else { return }
-        select(pane)
+    override var acceptsFirstResponder: Bool { true }
+    override func keyDown(with event: NSEvent) {
+        switch event.specialKey {
+        case .upArrow?: move(-1)
+        case .downArrow?: move(1)
+        default: super.keyDown(with: event)
+        }
+    }
+}
+
+/// The card a page lies on.
+@MainActor
+private final class SettingsCardView: NSView {
+    static let corner: CGFloat = 12
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.cornerRadius = Self.corner
+        layer?.masksToBounds = true
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let shape = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: Self.corner - 0.5, yRadius: Self.corner - 0.5)
+        Theme.sheetFill.setFill()
+        shape.fill()
+        SiteControlsBackground.outline.setStroke()
+        shape.lineWidth = 1
+        shape.stroke()
+    }
+}
+
+/// A page's row in the Settings sidebar, drawn as a tab's row in the browser's: the chosen one on a raised plate. Tab
+/// stops at the chosen row, and the up and down arrows move from it.
+@MainActor
+final class SettingsSidebarRow: NSButton {
+    let pane: SettingsPane
+    var isSelected = false { didSet { if isSelected != oldValue { needsDisplay = true } } }
+    var chrome: SidebarChrome? { didSet { if chrome != oldValue { needsDisplay = true } } }
+    var move: (Int) -> Void = { _ in }
+    private var hovering = false
+
+    init(pane: SettingsPane) {
+        self.pane = pane
+        super.init(frame: .zero)
+        trackPointer([.mouseEnteredAndExited, .activeAlways])
+        title = ""
+        isBordered = false
+        setButtonType(.momentaryChange)
+        imagePosition = .noImage
+        // The plate's edge shows the keyboard, as on the browser's rows.
+        focusRingType = .none
+        identifier = NSUserInterfaceItemIdentifier("settings.sidebar.\(pane.rawValue)")
+        setAccessibilityLabel(pane.title)
+        translatesAutoresizingMaskIntoConstraints = false
+        heightAnchor.constraint(equalToConstant: Theme.rowPlateHeight).isActive = true
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    override var alignmentRectInsets: NSEdgeInsets { NSEdgeInsetsZero }
+    override var acceptsFirstResponder: Bool { true }
+    override var canBecomeKeyView: Bool { isSelected && !isHiddenOrHasHiddenAncestor }
+    override func accessibilityRole() -> NSAccessibility.Role? { .radioButton }
+    override func accessibilityValue() -> Any? { isSelected ? 1 : 0 }
+    override func mouseEntered(with event: NSEvent) { hovering = true; needsDisplay = true }
+    override func mouseExited(with event: NSEvent) { hovering = false; needsDisplay = true }
+    override func becomeFirstResponder() -> Bool { needsDisplay = true; return super.becomeFirstResponder() }
+    override func resignFirstResponder() -> Bool { needsDisplay = true; return super.resignFirstResponder() }
+
+    override func keyDown(with event: NSEvent) {
+        switch event.specialKey {
+        case .upArrow?: move(-1)
+        case .downArrow?: move(1)
+        default: super.keyDown(with: event)
+        }
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let plate = NSBezierPath(roundedRect: bounds, xRadius: Theme.sidebarCorner, yRadius: Theme.sidebarCorner)
+        if isSelected {
+            SelectionStyle.plate(accent: .controlAccentColor, background: chrome?.background, appearance: effectiveAppearance,
+                                 increaseContrast: chrome?.increaseContrast ?? false,
+                                 emphasized: window?.firstResponder === self).draw(in: plate)
+        } else if isHighlighted || hovering {
+            (isHighlighted ? Theme.pressFill : Theme.hoverFill).setFill()
+            plate.fill()
+        }
+        let iconX = Theme.rowIconX - Theme.sidebarInset
+        if let icon = Theme.symbol(pane.symbol, pane.title, pointSize: 14, weight: .medium)?.inked(.labelColor) {
+            icon.draw(in: NSRect(x: iconX + (Theme.siteIconSize - icon.size.width) / 2, y: (bounds.height - icon.size.height) / 2,
+                                 width: icon.size.width, height: icon.size.height))
+        }
+        let words = NSAttributedString(string: pane.title, attributes: [
+            .font: NSFont.systemFont(ofSize: Theme.rowTitleSize, weight: .medium), .foregroundColor: NSColor.labelColor])
+        words.draw(at: NSPoint(x: iconX + Theme.siteIconSize + Theme.rowIconGap, y: (bounds.height - words.size().height) / 2))
     }
 }
 
 // MARK: - Panes
 
-/// Settings > General: whether Loon is the default browser, where links open, and which engine each profile's typed
-/// searches go to.
+/// Settings > General: whether Loon is the default browser, whether it updates itself, where links open, and which
+/// engine each profile's typed searches go to.
 @MainActor
 final class GeneralSettingsPane: NSViewController {
     unowned let application: BrowserApplication
-    /// The profile whose search engine the pane shows and changes.
-    private(set) var searchProfileID: ProfileID
 
-    let defaultBrowserStatus = NSTextField(labelWithString: "")
-    let makeDefaultButton = SettingsButton(title: "Make Loon the Default Browser…", target: nil, action: nil)
-    let littleWindowCheckbox = SettingsButton(checkboxWithTitle: "Open links from other apps in a little window",
-                                              target: nil, action: nil)
-    let peekOtherSitesCheckbox = SettingsButton(checkboxWithTitle: "Peek other sites from favorites and kept tabs",
-                                                target: nil, action: nil)
-    let shiftClickPeekCheckbox = SettingsButton(checkboxWithTitle: "Shift-click opens Peek", target: nil, action: nil)
-    let searchProfilePopup = SettingsPopUpButton()
-    let searchEnginePopup = SettingsPopUpButton()
-    let searchEngineNote = SettingsForm.note(GeneralSettingsPane.searchEngineNoteText)
+    let automaticUpdates = SettingsSwitch(label: "Automatically update Loon")
+    /// Beside the button, or in its place: what macOS says while there is nothing to ask it.
+    let defaultBrowserStatus = SettingsForm.value("")
+    let makeDefaultButton = BoostTile(label: "Make Default…", symbol: nil, form: .pill)
+    let littleWindowSwitch = SettingsSwitch(label: "Open links from other apps in a little window")
+    let peekOtherSitesSwitch = SettingsSwitch(label: "Peek other sites from favorites and kept tabs")
+    let shiftClickPeekSwitch = SettingsSwitch(label: "Shift-click opens Peek")
+    /// One tile per profile, in the profiles' order, named after it, or a single one named Search engine.
+    private(set) var searchEngineTiles: [(profile: ProfileID, tile: BoostMenuTile)] = []
+    private let searchEngines = SettingsGroup("Search engine")
     /// Custom… waiting for an address: shown as a sheet on Settings, or only built in a hidden run, where tests answer
     /// it with `CustomSearchEnginePrompt.confirm()`.
     private(set) var customSearchEnginePrompt: CustomSearchEnginePrompt?
 
-    static let searchEngineNoteText = "Searches typed in the address field or the launcher go to the engine of the "
-        + "window’s profile. A private window uses the engine of the profile it was opened from."
-    /// The engine menu's last item, which asks for an address.
-    static let customItem = "custom"
-
-    init(application: BrowserApplication, profile: ProfileID) {
+    init(application: BrowserApplication) {
         self.application = application
-        searchProfileID = profile
         super.init(nibName: nil, bundle: nil)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
+    func searchEngineTile(for profile: ProfileID) -> BoostMenuTile? {
+        searchEngineTiles.first { $0.profile == profile }?.tile
+    }
+
     override func loadView() {
-        let controls: [(NSButton, Selector, String)] = [
+        let controls: [(NSControl, Selector, String)] = [
+            (automaticUpdates, #selector(updatesToggled), "settings.automaticUpdates"),
             (makeDefaultButton, #selector(makeDefault), "settings.defaultBrowser"),
-            (littleWindowCheckbox, #selector(littleWindowToggled), "settings.littleWindowLinks"),
-            (peekOtherSitesCheckbox, #selector(peekOtherSitesToggled), "settings.peekOtherSites"),
-            (shiftClickPeekCheckbox, #selector(shiftClickPeekToggled), "settings.shiftClickPeek"),
-            (searchProfilePopup, #selector(searchProfileChosen), "settings.searchEngine.profile"),
-            (searchEnginePopup, #selector(searchEngineChosen), "settings.searchEngine"),
+            (littleWindowSwitch, #selector(littleWindowToggled), "settings.littleWindowLinks"),
+            (peekOtherSitesSwitch, #selector(peekOtherSitesToggled), "settings.peekOtherSites"),
+            (shiftClickPeekSwitch, #selector(shiftClickPeekToggled), "settings.shiftClickPeek"),
         ]
         for (control, action, identifier) in controls {
             control.target = self
             control.action = action
             control.identifier = NSUserInterfaceItemIdentifier(identifier)
         }
-        searchProfilePopup.setAccessibilityLabel("Profile")
-        searchEnginePopup.setAccessibilityLabel("Search engine")
-        // Read as one sentence: the profile, then the engine it searches with.
-        let searchChoice = NSStackView(views: [searchProfilePopup, NSTextField(labelWithString: "searches with"),
-                                               searchEnginePopup])
-        searchChoice.spacing = 6
-        view = SettingsForm.pane("settings.general", [
-            ("Default browser:", [defaultBrowserStatus, makeDefaultButton]),
-            ("Links:", [littleWindowCheckbox, peekOtherSitesCheckbox, shiftClickPeekCheckbox]),
-            ("Search engine:", [searchChoice, searchEngineNote]),
+        makeDefaultButton.setAccessibilityLabel("Make Loon the Default Browser…")
+        let updates = SettingTile("Update Loon automatically", controls: [automaticUpdates])
+        updates.toolTip = "Check daily and apply updates the next time you open Loon."
+        searchEngines.toolTip = "For searches typed in the address field or the launcher. A private window uses the engine of "
+            + "the profile it was opened from."
+        let page = SettingsPage("settings.general")
+        page.show([
+            SettingsGroup(nil, [SettingTile("Default browser", controls: [defaultBrowserStatus, makeDefaultButton]), updates]),
+            SettingsGroup("Links", [littleWindowSwitch, peekOtherSitesSwitch, shiftClickPeekSwitch].map {
+                SettingTile($0.label, controls: [$0])
+            }),
+            searchEngines,
         ])
-        reload()
-    }
-
-    func select(profile: ProfileID) {
-        guard application.state.profiles[profile] != nil, profile != searchProfileID else { return }
-        searchProfileID = profile
+        view = page
         reload()
     }
 
     func reload() {
         guard isViewLoaded else { return }
         let browser = application.defaultBrowser
-        defaultBrowserStatus.stringValue =
-            if browser.isDefault { "Loon is the default browser." }
-            else if application.defaultBrowserRequest != nil { "Waiting for your answer in macOS’s confirmation." }
-            else if browser.declaresWebLinks { "Links from other apps open in another browser." }
-            else { "This copy of Loon can’t be the default browser." }
+        let (shown, sentence) =
+            if browser.isDefault { ("Loon ✓", "Loon is the default browser.") }
+            else if application.defaultBrowserRequest != nil { ("Waiting for your answer…", "Waiting for your answer in macOS’s confirmation.") }
+            else if browser.declaresWebLinks { ("", "Links from other apps open in another browser.") }
+            else { ("Not available in this copy of Loon", "This copy of Loon can’t be the default browser.") }
+        defaultBrowserStatus.stringValue = shown
+        defaultBrowserStatus.isHidden = shown.isEmpty
+        defaultBrowserStatus.setAccessibilityLabel(sentence)
+        defaultBrowserStatus.toolTip = sentence
+        makeDefaultButton.toolTip = sentence
         makeDefaultButton.isEnabled = application.canAskForDefaultBrowser
-        littleWindowCheckbox.state = application.opensLinksInLittleWindow ? .on : .off
-        peekOtherSitesCheckbox.state = application.linkSettings.peeksOtherSites ? .on : .off
-        shiftClickPeekCheckbox.state = application.linkSettings.shiftClickPeeks ? .on : .off
+        makeDefaultButton.isHidden = !shown.isEmpty
+        automaticUpdates.isEnabled = application.updates.available
+        automaticUpdates.state = application.updates.enabled ? .on : .off
+        littleWindowSwitch.state = application.opensLinksInLittleWindow ? .on : .off
+        peekOtherSitesSwitch.state = application.linkSettings.peeksOtherSites ? .on : .off
+        shiftClickPeekSwitch.state = application.linkSettings.shiftClickPeeks ? .on : .off
+        reloadSearchEngines()
+    }
 
-        if application.state.profiles[searchProfileID] == nil { searchProfileID = application.state.selectedProfile.id }
-        searchProfilePopup.removeAllItems()
-        for profile in application.state.orderedProfiles {
-            searchProfilePopup.addItem(withTitle: profile.name)
-            searchProfilePopup.lastItem?.representedObject = profile.id
-            if profile.id == searchProfileID { searchProfilePopup.select(searchProfilePopup.lastItem) }
+    private func reloadSearchEngines() {
+        let profiles = application.state.orderedProfiles
+        if searchEngineTiles.map(\.profile) != profiles.map(\.id) {
+            searchEngineTiles = profiles.enumerated().map { index, profile in
+                let id = profile.id
+                let tile = BoostMenuTile(label: "")
+                tile.identifier = NSUserInterfaceItemIdentifier("settings.searchEngine" + (index == 0 ? "" : ".\(id.rawValue)"))
+                tile.choices = { [weak self] in self?.searchEngineChoices(for: id) ?? [] }
+                return (id, tile)
+            }
+            searchEngines.show(searchEngineTiles.map(\.tile))
+            SettingsForm.linkKeyViews(in: view)
         }
-        let engine = application.searchEngine(of: searchProfileID)
-        searchEnginePopup.removeAllItems()
-        for builtIn in SearchEngine.builtIn {
-            searchEnginePopup.addItem(withTitle: builtIn.name)
-            searchEnginePopup.lastItem?.representedObject = builtIn.id
+        searchEngines.heading.isHidden = profiles.count < 2
+        for (profile, entry) in zip(profiles, searchEngineTiles) {
+            entry.tile.label = profiles.count < 2 ? "Search engine" : profile.name
+            entry.tile.setAccessibilityLabel(profiles.count < 2 ? "Search engine" : "Search engine for \(profile.name)")
+            entry.tile.value = application.searchEngine(of: profile.id).name
         }
-        searchEnginePopup.menu?.addItem(.separator())
-        searchEnginePopup.addItem(withTitle: engine.isCustom ? "Custom (\(engine.name))…" : "Custom…")
-        searchEnginePopup.lastItem?.representedObject = Self.customItem
-        searchEnginePopup.selectItem(at: searchEnginePopup.indexOfItem(withRepresentedObject:
-            engine.isCustom ? Self.customItem : engine.id))
+    }
+
+    /// A named engine becomes the profile's at once; Custom… first asks for the address, and until one is given the tile
+    /// goes on showing the engine in use.
+    private func searchEngineChoices(for profile: ProfileID) -> [SiteSettingRow.Choice] {
+        let engine = application.searchEngine(of: profile)
+        return SearchEngine.builtIn.map { builtIn in
+            .init(title: builtIn.name, isSelected: builtIn.id == engine.id) { [weak self] in
+                self?.application.setSearchEngine(builtIn, for: profile)
+                self?.reload()
+            }
+        } + [.init(title: engine.isCustom ? "Custom (\(engine.name))…" : "Custom…", isSelected: engine.isCustom, startsGroup: true) { [weak self] in
+            self?.askForCustomAddress(for: profile)
+        }]
     }
 
     /// As Loon > Make Loon the Default Browser…: macOS asks the person to confirm.
@@ -382,43 +599,31 @@ final class GeneralSettingsPane: NSViewController {
         reload()
     }
 
+    @objc private func updatesToggled() {
+        application.updates.enabled = automaticUpdates.state == .on
+        reload()
+    }
+
     @objc func littleWindowToggled() {
-        application.setOpensLinksInLittleWindow(littleWindowCheckbox.state == .on)
+        application.setOpensLinksInLittleWindow(littleWindowSwitch.state == .on)
         reload()
     }
 
     @objc func peekOtherSitesToggled() {
-        application.linkSettings.peeksOtherSites = peekOtherSitesCheckbox.state == .on
+        application.linkSettings.peeksOtherSites = peekOtherSitesSwitch.state == .on
         reload()
     }
 
     @objc func shiftClickPeekToggled() {
-        application.linkSettings.shiftClickPeeks = shiftClickPeekCheckbox.state == .on
+        application.linkSettings.shiftClickPeeks = shiftClickPeekSwitch.state == .on
         reload()
     }
 
-    @objc func searchProfileChosen() {
-        guard let id = searchProfilePopup.selectedItem?.representedObject as? ProfileID else { return }
-        select(profile: id)
-    }
-
-    /// A named engine becomes the profile's at once; Custom… first asks for the address, and until one is given the
-    /// menu goes on showing the engine in use.
-    @objc func searchEngineChosen() {
-        let chosen = searchEnginePopup.selectedItem?.representedObject as? String
-        if let engine = SearchEngine.builtIn.first(where: { $0.id == chosen }) {
-            application.setSearchEngine(engine, for: searchProfileID)
-        } else if chosen == Self.customItem {
-            askForCustomAddress()
-        }
-        reload()
-    }
-
-    private func askForCustomAddress() {
-        let profile = searchProfileID
+    private func askForCustomAddress(for profile: ProfileID) {
         let prompt = CustomSearchEnginePrompt(profileName: application.state.profiles[profile]?.name ?? "this profile",
                                               current: application.searchEngine(of: profile)) { [weak self] engine in
             self?.application.setSearchEngine(engine, for: profile)
+            self?.reload()
         }
         customSearchEnginePrompt = prompt
         guard !application.isHidden, let window = view.window else { return }
@@ -429,15 +634,41 @@ final class GeneralSettingsPane: NSViewController {
     }
 }
 
-/// Settings > Appearance: the sidebar look editor Loon > Sidebar Settings… opens, drawn in the pane.
+/// Settings > Appearance: the sidebar look editor a space button's Edit Sidebar Look… opens, drawn as tiles, and the
+/// color the launcher marks its chosen row with, over a row filled with it.
 @MainActor
 final class AppearanceSettingsPane: NSViewController {
     unowned let application: BrowserApplication
     let look: SidebarLookController
 
+    /// The launcher highlights offered beside any other color, in the order shown. Each already keeps white words at
+    /// 4.5:1, so it is drawn exactly as its swatch shows (`SidebarChrome.readableUnderWhite` leaves it alone).
+    static let highlightPresets: [(name: String, color: RGBAColor)] = [
+        ("Violet", RGBAColor(red: 94 / 255.0, green: 92 / 255.0, blue: 230 / 255.0)),
+        ("Blue", RGBAColor(red: 0, green: 100 / 255.0, blue: 224 / 255.0)),
+        ("Teal", RGBAColor(red: 0, green: 128 / 255.0, blue: 128 / 255.0)),
+        ("Green", RGBAColor(red: 30 / 255.0, green: 130 / 255.0, blue: 55 / 255.0)),
+        ("Orange", RGBAColor(red: 196 / 255.0, green: 78 / 255.0, blue: 0)),
+        ("Red", RGBAColor(red: 215 / 255.0, green: 0, blue: 21 / 255.0)),
+        ("Pink", RGBAColor(red: 214 / 255.0, green: 32 / 255.0, blue: 107 / 255.0)),
+        ("Purple", RGBAColor(red: 137 / 255.0, green: 68 / 255.0, blue: 171 / 255.0)),
+    ]
+
+    /// The first swatch: no one color, each space marks its rows with its own accent.
+    let spaceAccentSwatch = BoostSwatch(fill: .several([0, 3, 4].map { NSColor(highlightPresets[$0].color) }), name: "Each space’s accent")
+    /// One swatch per preset in `highlightPresets`, in the same order.
+    let highlightSwatches = highlightPresets.map { BoostSwatch(fill: .color(NSColor($0.color)), name: "\($0.name) highlight") }
+    /// The color chosen from the system's color panel, shown once there is one.
+    let otherSwatch = BoostSwatch(fill: .none, name: "Other highlight color")
+    /// Opens the system's color panel for any other color.
+    let otherColorButton = BoostSwatch(fill: .add, name: "Other highlight color…")
+    /// The chosen highlight in words, at the end of its heading.
+    let highlightName = SettingsForm.value("")
+    let sample = HighlightSampleView()
+
     init(application: BrowserApplication) {
         self.application = application
-        look = SidebarLookController(application: application, window: nil, inSettings: true)
+        look = SidebarLookController(application: application, window: nil, place: .settings)
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -445,34 +676,131 @@ final class AppearanceSettingsPane: NSViewController {
 
     override func loadView() {
         addChild(look)
-        view = SettingsForm.pane("settings.appearance", [
-            ("Sidebar look:", [NSTextField(labelWithString: "Applies to every space in every window."), look.view]),
-        ])
+        let presets = Self.highlightPresets.map { $0.name.lowercased() }
+        let swatches = [(spaceAccentSwatch, #selector(spaceAccentChosen), "spaceAccent")]
+            + zip(highlightSwatches, presets).map { ($0, #selector(presetChosen(_:)), $1) }
+            + [(otherSwatch, #selector(otherChosen), "other"), (otherColorButton, #selector(showColorPanel), "otherColor")]
+        for (swatch, action, name) in swatches {
+            swatch.target = self
+            swatch.action = action
+            swatch.identifier = NSUserInterfaceItemIdentifier("settings.launcherHighlight.\(name)")
+        }
+        let colors = NSStackView(views: swatches.map(\.0))
+        colors.distribution = .equalSpacing
+        let sidebar = SettingsGroup("Sidebar", [look.view])
+        sidebar.heading.toolTip = "Applies to every space in every window."
+        let highlight = SettingsGroup("Launcher highlight", trailing: highlightName, [BoostWell(content: colors, sideInset: 10), sample])
+        highlight.heading.toolTip = "Marks the chosen row in the launcher and in the address field’s suggestions, in every space. "
+            + "A light color is deepened until its white words read clearly."
+        let page = SettingsPage("settings.appearance")
+        page.show([sidebar, highlight])
+        view = page
+        reloadHighlight()
     }
 
     func reload() {
         look.reload()
+        reloadHighlight()
+    }
+
+    private func reloadHighlight() {
+        guard isViewLoaded else { return }
+        let chosen = application.launcherHighlight
+        let preset = Self.highlightPresets.firstIndex { $0.color == chosen }
+        spaceAccentSwatch.isOn = chosen == nil
+        for (index, swatch) in highlightSwatches.enumerated() { swatch.isOn = index == preset }
+        let other = preset == nil ? chosen : nil
+        if let other { otherSwatch.fill = .color(NSColor(other)) }
+        otherSwatch.isHidden = otherSwatch.fill == .none
+        otherSwatch.isOn = other != nil
+        highlightName.stringValue = chosen == nil ? "Each space’s color" : preset.map { Self.highlightPresets[$0].name } ?? "Your own color"
+        let accent = application.state.spaces[application.state.selectedSpaceID].map { NSColor($0.settings.accent) }
+        sample.fill = SidebarChrome.readableUnderWhite(chosen.map { NSColor($0) } ?? accent ?? .controlAccentColor)
+    }
+
+    @objc func spaceAccentChosen() {
+        application.setLauncherHighlight(nil)
+        reloadHighlight()
+    }
+
+    /// Goes back to the last other color chosen on this page.
+    @objc func otherChosen() {
+        if case .color(let color) = otherSwatch.fill { chooseHighlight(color) }
+    }
+
+    @objc func presetChosen(_ sender: NSButton) {
+        guard let index = highlightSwatches.firstIndex(where: { $0 === sender }) else { return }
+        chooseHighlight(NSColor(Self.highlightPresets[index].color))
+    }
+
+    @objc func showColorPanel() {
+        let panel = NSColorPanel.shared
+        panel.showsAlpha = false
+        panel.color = application.launcherHighlight.map { NSColor($0) } ?? NSColor(Self.highlightPresets[0].color)
+        panel.setTarget(self)
+        panel.setAction(#selector(colorPanelChanged(_:)))
+        guard !application.isHidden else { return }
+        panel.orderFront(nil)
+    }
+
+    @objc func colorPanelChanged(_ panel: NSColorPanel) {
+        chooseHighlight(panel.color)
+    }
+
+    private func chooseHighlight(_ color: NSColor) {
+        // The row is filled solid, so a color picked with some transparency is saved without it; a wide-gamut pick is
+        // brought into sRGB, which can put a channel just outside 0...1.
+        let srgb = RGBAColor(color)
+        func clamp(_ value: Double) -> Double { min(max(value, 0), 1) }
+        application.setLauncherHighlight(RGBAColor(red: clamp(srgb.red), green: clamp(srgb.green), blue: clamp(srgb.blue)))
+        reloadHighlight()
     }
 }
 
-/// Settings > Privacy: ad and tracker blocking, for every profile, and clearing a profile's browsing data, history and
-/// site suggestions.
+/// A search as the launcher shows its chosen row, filled with the highlight.
+@MainActor
+final class HighlightSampleView: NSView {
+    var fill = NSColor.controlAccentColor { didSet { needsDisplay = true } }
+
+    init() {
+        super.init(frame: .zero)
+        heightAnchor.constraint(equalToConstant: BoostTile.height).isActive = true
+        setAccessibilityElement(false)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    override func draw(_ dirtyRect: NSRect) {
+        fill.setFill()
+        NSBezierPath(roundedRect: bounds, xRadius: Theme.sidebarCorner, yRadius: Theme.sidebarCorner).fill()
+        if let glass = Theme.symbol("magnifyingglass", "", pointSize: 13, weight: .medium)?
+            .withSymbolConfiguration(.init(paletteColors: [.white])) {
+            glass.draw(in: NSRect(x: 12, y: (bounds.height - glass.size.height) / 2, width: glass.size.width, height: glass.size.height))
+        }
+        let words = NSAttributedString(string: "loon calls at night", attributes: [
+            .font: NSFont.systemFont(ofSize: 13, weight: .medium), .foregroundColor: NSColor.white])
+        words.draw(at: NSPoint(x: 37, y: (bounds.height - words.size().height) / 2))
+    }
+}
+
+/// Settings > Privacy: ad and tracker blocking and the search engine's suggestions in the launcher, for every profile,
+/// and the Clear Browsing Data sheet for a profile.
 @MainActor
 final class PrivacySettingsPane: NSViewController {
     unowned let application: BrowserApplication
-    /// The profile whose browsing data, history and site suggestions the buttons clear.
+    /// The profile whose browsing data Clear… clears.
     private(set) var profileID: ProfileID
-    /// Called when a note's length may have changed the pane's height.
-    var contentSizeChanged: (() -> Void)?
 
-    let blockingCheckbox = SettingsButton(checkboxWithTitle: "Block ads and trackers", target: nil, action: nil)
+    let blockingSwitch = SettingsSwitch(label: "Block ads and trackers")
+    /// What keeps the list from working, shown only while something does.
     let blockingNote = SettingsForm.note("")
-    let profilePopup = SettingsPopUpButton()
-    let clearBrowsingDataButton = SettingsButton(title: "Clear Browsing Data…", target: nil, action: nil)
+    let suggestionsSwitch = SettingsSwitch(label: "Show search suggestions")
+    /// Shown only while the library has more than one profile.
+    let profileMenu = BoostMenuTile(label: "Profile", form: .plain)
+    let clearBrowsingDataButton = BoostTile(label: "Clear…", symbol: nil, form: .pill, isDestructive: true)
     /// The Clear Browsing Data sheet waiting for an answer or still clearing.
     private(set) var clearBrowsingDataPrompt: ClearBrowsingDataPrompt?
-    let clearHistoryButton = SettingsButton(title: "Clear History…", target: nil, action: nil)
-    let clearSuggestionsButton = SettingsButton(title: "Clear Site Suggestions", target: nil, action: nil)
+    /// Says whose data was cleared, once it was.
     let dataNote = SettingsForm.note("")
     /// Waits for the list being prepared, to show when it is ready.
     private var listWait: Task<Void, Never>?
@@ -486,48 +814,56 @@ final class PrivacySettingsPane: NSViewController {
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
     override func loadView() {
-        let controls: [(NSButton, Selector, String)] = [
-            (blockingCheckbox, #selector(blockingToggled), "settings.blockAdsAndTrackers"),
-            (profilePopup, #selector(profileChosen), "settings.privacy.profile"),
+        let controls: [(NSControl, Selector?, String)] = [
+            (blockingSwitch, #selector(blockingToggled), "settings.blockAdsAndTrackers"),
+            (suggestionsSwitch, #selector(suggestionsToggled), "settings.searchSuggestions"),
             (clearBrowsingDataButton, #selector(clearBrowsingData), "settings.clearBrowsingData"),
-            (clearHistoryButton, #selector(clearHistory), "settings.clearHistory"),
-            (clearSuggestionsButton, #selector(clearSiteSuggestions), "settings.clearSiteSuggestions"),
         ]
         for (control, action, identifier) in controls {
             control.target = self
             control.action = action
             control.identifier = NSUserInterfaceItemIdentifier(identifier)
         }
-        profilePopup.setAccessibilityLabel("Profile")
-        let buttons = NSStackView(views: [clearHistoryButton, clearSuggestionsButton])
-        buttons.spacing = 8
-        view = SettingsForm.pane("settings.privacy", [
-            ("Ads and trackers:", [blockingCheckbox, blockingNote]),
-            ("Profile:", [profilePopup]),
-            ("Browsing data:", [clearBrowsingDataButton, buttons, dataNote]),
+        profileMenu.identifier = NSUserInterfaceItemIdentifier("settings.privacy.profile")
+        profileMenu.choices = { [weak self] in
+            guard let self else { return [] }
+            return application.state.orderedProfiles.map { profile in
+                .init(title: profile.name, isSelected: profile.id == self.profileID) { [weak self] in self?.select(profile: profile.id) }
+            }
+        }
+        clearBrowsingDataButton.setAccessibilityLabel("Clear Browsing Data…")
+        clearBrowsingDataButton.toolTip = "Clear history, site data, cached files, archived tabs or site suggestions"
+        let page = SettingsPage("settings.privacy")
+        page.show([
+            SettingsGroup(nil, [
+                SettingTile(blockingSwitch.label, controls: [blockingSwitch]), blockingNote,
+                SettingTile(suggestionsSwitch.label, controls: [suggestionsSwitch]),
+                SettingsForm.note("Suggestions send what you type to your search engine."),
+            ]),
+            SettingsGroup(nil, [SettingTile("Browsing data", controls: [profileMenu, clearBrowsingDataButton]), dataNote]),
         ])
+        view = page
         reload()
     }
 
     func select(profile: ProfileID) {
         guard application.state.profiles[profile] != nil, profile != profileID else { return }
         profileID = profile
-        dataNote.stringValue = Self.dataNoteText
+        dataNote.stringValue = ""
         reload()
     }
 
-    static let dataNoteText = "History and site suggestions are kept for each profile."
-
     func reload() {
         guard isViewLoaded else { return }
-        blockingCheckbox.state = application.blocksAdsAndTrackers ? .on : .off
+        blockingSwitch.state = application.blocksAdsAndTrackers ? .on : .off
+        suggestionsSwitch.state = application.showsSearchSuggestions ? .on : .off
         let blocking = application.contentBlocking
         switch blocking.status {
         case .ready:
-            blockingCheckbox.isEnabled = true
-            blockingNote.stringValue = "Applies to every profile, from each page’s next load."
+            blockingSwitch.isEnabled = true
+            blockingNote.stringValue = ""
         case .preparing:
-            blockingCheckbox.isEnabled = true
+            blockingSwitch.isEnabled = true
             blockingNote.stringValue = "Loon is preparing the list. Pages opened meanwhile load without it."
             if listWait == nil {
                 let preparation = blocking.prepare()
@@ -539,41 +875,35 @@ final class PrivacySettingsPane: NSViewController {
                 }
             }
         case .failed(let message):
-            blockingCheckbox.isEnabled = false
+            blockingSwitch.isEnabled = false
             blockingNote.stringValue = "The list could not load: \(message)"
         case .unavailable:
-            blockingCheckbox.isEnabled = false
+            blockingSwitch.isEnabled = false
             blockingNote.stringValue = "This build of Loon has no list of ads and trackers."
         }
-
         if application.state.profiles[profileID] == nil { profileID = application.state.selectedProfile.id }
-        profilePopup.removeAllItems()
-        for profile in application.state.orderedProfiles {
-            profilePopup.addItem(withTitle: profile.name)
-            profilePopup.lastItem?.representedObject = profile.id
-            if profile.id == profileID { profilePopup.select(profilePopup.lastItem) }
-        }
-        if dataNote.stringValue.isEmpty { dataNote.stringValue = Self.dataNoteText }
-        contentSizeChanged?()
+        profileMenu.value = application.state.profiles[profileID]?.name ?? ""
+        profileMenu.isHidden = application.state.orderedProfiles.count < 2
+        for note in [blockingNote, dataNote] { note.isHidden = note.stringValue.isEmpty }
     }
 
-    /// Settings closed with its library: the pane no longer shows when the list is ready.
+    /// Settings closed with its library: the page no longer shows when the list is ready.
     func stopWaitingForList() {
         listWait?.cancel()
         listWait = nil
     }
 
     @objc func blockingToggled() {
-        application.setBlocksAdsAndTrackers(blockingCheckbox.state == .on)
+        application.setBlocksAdsAndTrackers(blockingSwitch.state == .on)
         reload()
     }
 
-    @objc func profileChosen() {
-        guard let id = profilePopup.selectedItem?.representedObject as? ProfileID else { return }
-        select(profile: id)
+    @objc func suggestionsToggled() {
+        application.setShowsSearchSuggestions(suggestionsSwitch.state == .on)
+        reload()
     }
 
-    /// As History > Clear Browsing Data…, for the chosen profile, as a sheet on Settings; the pane says when it is done.
+    /// As History > Clear Browsing Data…, for the chosen profile, as a sheet on Settings; the page says when it is done.
     @objc func clearBrowsingData(_ sender: Any?) {
         guard view.window?.attachedSheet == nil else { return }
         let profile = profileID
@@ -583,121 +913,167 @@ final class PrivacySettingsPane: NSViewController {
                 guard let self else { return }
                 let name = application.state.profiles[profile]?.name ?? "this profile"
                 dataNote.stringValue = "Browsing data cleared for “\(name)”."
-                contentSizeChanged?()
+                reload()
             },
             ended: { [weak self] prompt in
                 if self?.clearBrowsingDataPrompt === prompt { self?.clearBrowsingDataPrompt = nil }
             })
     }
-
-    /// As History > Clear History…: the History window on the chosen profile, asking which range to clear.
-    @objc func clearHistory(_ sender: Any?) {
-        application.showHistory(for: profileID).clearHistory(sender)
-    }
-
-    /// As History > Clear Site Suggestions, for the chosen profile; the pane says when it is done.
-    @objc func clearSiteSuggestions() {
-        guard application.clearSiteSuggestions(in: profileID, from: application.window(showing: profileID)) else { return }
-        let name = application.state.profiles[profileID]?.name ?? "this profile"
-        dataNote.stringValue = "Site suggestions cleared for “\(name)”."
-    }
 }
 
 // MARK: - Layout
 
-/// The layout the General, Appearance and Privacy panes share: names right-aligned in a column, choices beside them.
+/// What the pages of Settings share: a margin each side, groups of tiles under small headings, notes under a tile.
 @MainActor
 enum SettingsForm {
-    static let width: CGFloat = 600
-    static let margin: CGFloat = 24
-    static let nameWidth: CGFloat = 150
-    static let columnSpacing: CGFloat = 10
-    /// The width of the choices' column, which notes wrap at.
-    static let choicesWidth = width - 2 * margin - nameWidth - columnSpacing
+    static let margin: CGFloat = 20
+    static let tileSpacing: CGFloat = 6
+    static let groupSpacing: CGFloat = 18
 
-    /// A pane of `sections`: each a name and the controls beside it, one under another.
-    static func pane(_ identifier: String, _ sections: [(String, [NSView])]) -> NSView {
-        var rows: [[NSView]] = []
-        var firstRows: [Int] = []
-        for (name, views) in sections {
-            firstRows.append(rows.count)
-            for (index, view) in views.enumerated() {
-                let label = index == 0 ? NSTextField(labelWithString: name) : NSGridCell.emptyContentView
-                rows.append([label, view])
-            }
-        }
-        let grid = NSGridView(views: rows)
-        grid.translatesAutoresizingMaskIntoConstraints = false
-        grid.rowSpacing = 8
-        grid.columnSpacing = columnSpacing
-        grid.column(at: 0).xPlacement = .trailing
-        grid.column(at: 0).width = nameWidth
-        grid.column(at: 1).xPlacement = .leading
-        grid.rowAlignment = .firstBaseline
-        for index in firstRows.dropFirst() { grid.row(at: index).topPadding = 12 }
-        for (index, row) in rows.enumerated() where !(row[1] is NSControl) && !(row[1] is NSStackView) {
-            // A drawn editor has no baseline to line up with; it hangs from the top of its row.
-            grid.row(at: index).rowAlignment = .none
-            grid.row(at: index).yPlacement = .top
-        }
-
-        let root = NSView()
-        root.identifier = NSUserInterfaceItemIdentifier(identifier)
-        root.addSubview(grid)
-        let width = root.widthAnchor.constraint(equalToConstant: width)
-        // Below the window's own size, so the window sizes the pane while it changes from one pane to another.
-        width.priority = .defaultHigh
-        NSLayoutConstraint.activate([
-            width,
-            grid.topAnchor.constraint(equalTo: root.topAnchor, constant: margin),
-            grid.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: margin),
-            grid.trailingAnchor.constraint(lessThanOrEqualTo: root.trailingAnchor, constant: -margin),
-            root.bottomAnchor.constraint(greaterThanOrEqualTo: grid.bottomAnchor, constant: margin),
-        ])
-        return root
-    }
-
-    /// Links the controls in `root` into one Tab loop, in the order they are drawn, and returns the first. The window
-    /// must not work out a loop of its own (`autorecalculatesKeyViewLoop`), which would replace these links. Hidden and
-    /// disabled controls stay linked; Tab passes over them while they cannot take the keyboard.
-    @discardableResult
-    static func linkKeyViews(in root: NSView) -> NSView? {
-        let loop = keyViews(in: root)
+    /// Links the controls of the window `root` is in, or of `root` alone, into one Tab loop, in the order they are drawn.
+    /// The window must not work out a loop of its own (`autorecalculatesKeyViewLoop`), which would replace these links.
+    /// Hidden and disabled controls stay linked; Tab passes over them while they cannot take the keyboard.
+    static func linkKeyViews(in root: NSView) {
+        let loop = keyViews(in: root.window?.contentView ?? root)
         for (view, next) in zip(loop, loop.dropFirst() + loop.prefix(1)) { view.nextKeyView = next }
-        return loop.first
     }
 
-    private static func keyViews(in view: NSView) -> [NSView] {
-        let children: [NSView]
-        if let grid = view as? NSGridView {
-            children = (0..<grid.numberOfRows).flatMap { row in
-                (0..<grid.numberOfColumns).compactMap { grid.cell(atColumnIndex: $0, rowIndex: row).contentView }
-            }
-        } else if let stack = view as? NSStackView {
-            children = stack.arrangedSubviews
-        } else {
-            children = view.subviews
-        }
+    static func keyViews(in view: NSView) -> [NSView] {
+        let children = (view as? NSStackView)?.arrangedSubviews ?? view.subviews
         return children.flatMap { child -> [NSView] in
-            if child is NSScroller || (child as? NSTextField)?.isEditable == false { return [] }
+            if child is NSScroller || child is NSImageView || (child as? NSTextField)?.isEditable == false { return [] }
             return child is NSControl ? [child] : keyViews(in: child)
         }
     }
 
-    /// A note under a control, in the secondary color, wrapping in the choices' column.
+    /// What a setting is set to, at the end of its tile or heading.
+    static func value(_ text: String) -> NSTextField {
+        let label = NSTextField(labelWithString: text)
+        label.font = .systemFont(ofSize: 12, weight: .medium)
+        label.textColor = .secondaryLabelColor
+        return label
+    }
+
+    /// A note under a tile, wrapping at the page's width.
     static func note(_ text: String) -> NSTextField {
         let label = NSTextField(wrappingLabelWithString: text)
-        label.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        label.font = .systemFont(ofSize: 11)
         label.textColor = .secondaryLabelColor
-        label.preferredMaxLayoutWidth = choicesWidth
+        label.isSelectable = false
+        label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         return label
+    }
+}
+
+/// A page of Settings: groups of tiles, one under another, scrolling under the page's title.
+@MainActor
+final class SettingsPage: NSView {
+    /// Room above the first tile inside the scrolling part, so its focus ring is not cut off.
+    static let topPadding: CGFloat = 6
+    private let groups = NSStackView()
+
+    init(_ identifier: String) {
+        super.init(frame: NSRect(origin: .zero, size: SettingsWindowController.pageSize))
+        self.identifier = NSUserInterfaceItemIdentifier(identifier)
+        groups.orientation = .vertical
+        groups.alignment = .leading
+        groups.spacing = SettingsForm.groupSpacing
+        let content = FlippedView()
+        content.addSubview(groups)
+        let scroll = NSScrollView()
+        scroll.drawsBackground = false
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
+        scroll.automaticallyAdjustsContentInsets = false
+        scroll.documentView = content
+        addSubview(scroll)
+        for view in [groups, content, scroll] { view.translatesAutoresizingMaskIntoConstraints = false }
+        let margin = SettingsForm.margin
+        NSLayoutConstraint.activate([
+            scroll.topAnchor.constraint(equalTo: topAnchor), scroll.leadingAnchor.constraint(equalTo: leadingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: trailingAnchor), scroll.bottomAnchor.constraint(equalTo: bottomAnchor),
+            content.topAnchor.constraint(equalTo: scroll.contentView.topAnchor),
+            content.leadingAnchor.constraint(equalTo: scroll.contentView.leadingAnchor),
+            content.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor),
+            groups.topAnchor.constraint(equalTo: content.topAnchor, constant: Self.topPadding),
+            groups.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: margin),
+            groups.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -margin),
+            groups.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -margin),
+        ])
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    func show(_ views: [NSView]) {
+        for view in views {
+            view.translatesAutoresizingMaskIntoConstraints = false
+            groups.addArrangedSubview(view)
+            view.widthAnchor.constraint(equalTo: groups.widthAnchor).isActive = true
+        }
+    }
+}
+
+/// Tiles under one small heading, or under none.
+@MainActor
+final class SettingsGroup: NSStackView {
+    let heading = NSStackView()
+    private var shown: [NSView] = []
+
+    init(_ title: String?, trailing: NSTextField? = nil, _ views: [NSView] = []) {
+        super.init(frame: .zero)
+        orientation = .vertical
+        alignment = .leading
+        spacing = SettingsForm.tileSpacing
+        if let title {
+            let label = NSTextField(labelWithString: title)
+            label.font = .systemFont(ofSize: 12, weight: .semibold)
+            label.textColor = .secondaryLabelColor
+            heading.edgeInsets = NSEdgeInsets(top: 0, left: 2, bottom: 0, right: 2)
+            heading.addArrangedSubview(label)
+            if let trailing { heading.addView(trailing, in: .trailing) }
+            add(heading)
+        }
+        show(views)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    /// Shows `views` under the heading in place of the ones there.
+    func show(_ views: [NSView]) {
+        for view in shown { view.removeFromSuperview() }
+        shown = views
+        for view in views { add(view) }
+    }
+
+    private func add(_ view: NSView) {
+        view.translatesAutoresizingMaskIntoConstraints = false
+        addArrangedSubview(view)
+        view.widthAnchor.constraint(equalTo: widthAnchor).isActive = true
     }
 }
 
 // MARK: - Controls Tab reaches
 
-// With Keyboard Navigation off, as macOS ships, AppKit leaves buttons, checkboxes, pop-up menus, segmented controls
+// With Keyboard Navigation off, as macOS ships, AppKit leaves buttons, switches, pop-up menus, segmented controls
 // and sliders out of the Tab loop, so they could be used only with the mouse. Settings controls stay in it.
+
+/// A switch on a tile of Settings, which VoiceOver reads by `label`.
+@MainActor
+final class SettingsSwitch: NSSwitch {
+    let label: String
+
+    init(label: String) {
+        self.label = label
+        super.init(frame: .zero)
+        controlSize = .small
+        setAccessibilityLabel(label)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    override var acceptsFirstResponder: Bool { isEnabled }
+    override var canBecomeKeyView: Bool { isEnabled && !isHiddenOrHasHiddenAncestor }
+}
 
 /// A button or checkbox in Settings.
 @MainActor

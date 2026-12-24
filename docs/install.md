@@ -1,15 +1,13 @@
 # Installing, updating and removing Loon
 
 Loon's releases are published on the Releases page of
-[github.com/picturesuo/loon](https://github.com/picturesuo/loon/releases). Until the first one is out, build Loon
-from source. Releases are signed with Loon's own certificate, not an Apple Developer ID, and are not notarized
-by Apple, so macOS needs one extra step the first time unless you install with Homebrew. Loon never checks for
-updates. What Loon connects to on its own is in [privacy.md](privacy.md).
+[github.com/picturesuo/loon](https://github.com/picturesuo/loon/releases). Releases are signed with Loon's own
+certificate, not an Apple Developer ID, and are not notarized by Apple, so macOS needs one extra step the first time unless you install with Homebrew. Signed releases with Sparkle [update automatically](#update). What Loon connects to on its own is in [privacy.md](privacy.md).
 
 | Way to install | First install | Each update |
 |---|---|---|
-| [Homebrew](#install-with-homebrew) (easiest) | one command | `brew upgrade --cask loon` |
-| [Disk image](#install-from-the-disk-image) | download, then allow it once in System Settings | the same again |
+| [Homebrew](#install-with-homebrew) (easiest) | one command | automatic on restart |
+| [Disk image](#install-from-the-disk-image) | download, then allow it once in System Settings | automatic on restart |
 | [From source](#build-from-source) | build with Xcode | pull and build again |
 
 ## Requirements
@@ -37,7 +35,7 @@ quarantine mark macOS puts on downloads. The cask lives in
 `picturesuo/tap/loon`, also tells Homebrew to trust that one cask from the tap, which Homebrew 6 and later
 require for casks outside its official catalog.
 
-To update, run `brew upgrade --cask loon`. To remove the app, run `brew uninstall --cask loon`;
+For a manual update, run `brew upgrade --cask --greedy loon`. To remove the app, run `brew uninstall --cask loon`;
 `brew uninstall --zap --cask loon` also deletes your Loon data (see [Remove Loon](#remove-loon)).
 
 ## Install from the disk image
@@ -96,7 +94,13 @@ macOS saves that copy of the app as an exception, so later it opens with a doubl
 
 ## Update
 
-Loon does not check for, download or install updates. With Homebrew, run `brew upgrade --cask loon`. From the
+With **Update Loon automatically** on in **Settings > General** (the default for releases with Sparkle),
+Loon checks GitHub daily while running. It verifies the signed feed, downloads the full ZIP in the background
+and verifies its signature. Quit normally and reopen Loon to use the new version. To check immediately,
+choose **Loon > Check for Updates…**, even if automatic checks are off.
+
+If the command is missing, including in 0.1.0, update manually once to get the updater. With Homebrew,
+run `brew upgrade --cask --greedy loon`. From the
 disk image, download the new one, quit Loon (⌘Q), drag the new Loon to Applications, choose **Replace**, and allow
 it once more as in [Open a build macOS blocks](#open-a-build-macos-blocks).
 
@@ -147,10 +151,10 @@ the folders to the Trash. To remove Loon completely by hand:
 
 | What | Holds |
 |---|---|
-| `~/Library/Application Support/Loon` | The library: profiles, spaces, folders, tabs and their saved history, archived tabs, History, visited sites for completion, settings, site zoom levels, site icons, easels, each profile's extension folder, the compiled ad and tracker list, Loon's copies of the library in `Backups`, and, in `Chromium`, each Chromium profile's cookies, sign-ins and site data and what Chromium keeps for all of them. |
+| `~/Library/Application Support/Loon` | The library: profiles, spaces, folders, tabs and their saved history, archived tabs, History, visited sites for completion, settings, site zoom levels, site icons, easels made in earlier builds, each profile's extension folder, the compiled ad and tracker list, Loon's copies of the library in `Backups`, and, in `Chromium`, each Chromium profile's cookies, sign-ins and site data and what Chromium keeps for all of them. |
 | `~/Library/WebKit/io.github.picturesuo.loon` | Each WebKit profile's cookies, sign-ins and site storage, and extensions' saved data. |
-| `~/Library/Caches/io.github.picturesuo.loon`, `~/Library/HTTPStorages/io.github.picturesuo.loon` | Caches and HTTP storage that macOS and WebKit may keep for the app. |
-| `defaults delete io.github.picturesuo.loon` | Loon's preferences file, `~/Library/Preferences/io.github.picturesuo.loon.plist`, which holds window positions. Deleting it through `defaults` also clears the copy macOS holds in memory. |
+| `~/Library/Caches/io.github.picturesuo.loon`, `~/Library/HTTPStorages/io.github.picturesuo.loon` | Caches and HTTP storage that macOS and WebKit may keep for the app. Sparkle also stages downloaded updates in the cache. |
+| `defaults delete io.github.picturesuo.loon` | Loon's preferences file, `~/Library/Preferences/io.github.picturesuo.loon.plist`, which holds window positions, the **Loon > App Icon** choice, the automatic update setting and the last update check time. Deleting it through `defaults` also clears the copy macOS holds in memory. |
 | `~/Library/Saved Application State/io.github.picturesuo.loon.savedState` | macOS's record of Loon's open windows. |
 | `tccutil reset All io.github.picturesuo.loon` | Your answers to macOS's questions about the camera, the microphone and the Desktop, Documents or Downloads folder. |
 

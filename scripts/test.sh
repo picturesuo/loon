@@ -30,13 +30,18 @@
 #
 # For the macOS package, scripts/fetch-cef.sh runs first, and the Chromium runtime (the framework and the Loon
 # Helper apps) is assembled in a stand-in app, macOS/.build/chromium-runtime/Loon.app, whose Frameworks folder
-# LOON_CHROMIUM_RUNTIME names to the tests.
+# LOON_CHROMIUM_RUNTIME names to the tests. Its tests run through scripts/test-runner.sh, so their windows and the
+# pictures they save have the design people see in Loon.
 #
 # A watchdog ends a run that stops printing: after LOON_TEST_IDLE_LIMIT seconds (600 by default)
 # without new output it prints the last test the output saw start, saves a 5 second `sample` of the
 # test process in the run folder's hang.noindex, ends swift test and everything it started, and exits
 # with 124. The run folder then also keeps watchdog.txt.
 set -euo pipefail
+
+# The helper build resolves the same public dependencies as the test process, before its disposable home exists.
+public_dependencies=(--disable-keychain --disable-netrc)
+set -- "${public_dependencies[@]}" "$@"
 
 run="$(mktemp -d "${TMPDIR:-/tmp}/loon-test.XXXXXX")"
 home="$run/home"
@@ -74,8 +79,8 @@ done
 if [ -f "$package_path/Sources/LoonHelper/main.mm" ]; then
   scripts="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
   "$scripts/fetch-cef.sh"
-  swift build --package-path "$package_path" --product LoonHelper ${LOON_BUILD_JOBS:+-j "$LOON_BUILD_JOBS"}
-  helper="$(swift build --package-path "$package_path" --show-bin-path)/LoonHelper"
+  swift build "${public_dependencies[@]}" --package-path "$package_path" --product LoonHelper ${LOON_BUILD_JOBS:+-j "$LOON_BUILD_JOBS"}
+  helper="$(swift build "${public_dependencies[@]}" --package-path "$package_path" --show-bin-path)/LoonHelper"
   # Chromium's processes find each other, and its sandbox lets them read, by the app bundle the framework sits
   # in, so the runtime goes into a stand-in Loon.app that is never launched.
   bundle="$(cd "$package_path" && pwd)/.build/chromium-runtime/Loon.app"
@@ -86,6 +91,13 @@ if [ -f "$package_path/Sources/LoonHelper/main.mm" ]; then
   plutil -insert CFBundlePackageType -string APPL "$bundle/Contents/Info.plist"
   plutil -insert CFBundleName -string Loon "$bundle/Contents/Info.plist"
   export LOON_CHROMIUM_RUNTIME="$runtime"
+
+  # In /tmp because SwiftPM splits a toolset's path at spaces, which TMPDIR and the checkout's path may have.
+  toolset="$(mktemp /tmp/loon-test-toolset.XXXXXX)"
+  trap 'rm -f "$toolset"' EXIT
+  printf '{"schemaVersion": "1.0", "testRunner": {"path": "%s"}}\n' "$scripts/test-runner.sh" > "$toolset"
+  echo "testRunner=$scripts/test-runner.sh" >> "$run/command.txt"
+  set -- --toolset "$toolset" "$@"
 fi
 
 idle_limit="${LOON_TEST_IDLE_LIMIT:-600}"

@@ -29,7 +29,6 @@ enum Theme {
     /// The corner of the address field, pinned tiles and row plates.
     static let sidebarCorner: CGFloat = 11
     static let corner: CGFloat = 8
-    static let topStripHeight: CGFloat = 36
     /// Site icons and letters in rows and favorite tiles.
     static let siteIconSize: CGFloat = 16
     /// Closed pages stay quieter, but real artwork must remain recognizable at sidebar size.
@@ -44,6 +43,18 @@ enum Theme {
     nonisolated static func adaptive(light: NSColor, dark: NSColor) -> NSColor {
         NSColor(name: nil) { isDark($0) ? dark : light }
     }
+    /// Light's chrome surface, under the sidebar, around the page and in the launcher's card: near-white as Arc's,
+    /// whose sidebar reads (247, 248, 250) and whose search card (248, 248, 248) in Light. macOS's window background
+    /// (236) drew Loon's sidebar at 233, the frame around the page at 220 and the card at 236, which read as dull grey
+    /// beside it. It stays 9 levels under a white page, so the rounded page keeps its edge in the frame.
+    static let lightSurface = NSColor(srgbRed: 246 / 255.0, green: 246 / 255.0, blue: 247 / 255.0, alpha: 1)
+    /// How much of the sidebar's glass the light surface covers in Light: enough to read as Arc's white, with a little of
+    /// what is behind the window still showing.
+    static let lightSidebarCover: CGFloat = 0.9
+    /// The surface the chrome is drawn over: `lightSurface` in Light, the window background in Dark.
+    static let chromeSurface = adaptive(light: lightSurface, dark: .windowBackgroundColor)
+    /// A card raised over the sidebar: white in Light, a faint lift in Dark.
+    static let cardSurface = adaptive(light: NSColor.white.withAlphaComponent(0.92), dark: NSColor.white.withAlphaComponent(0.07))
     /// Text wells and their cards: address field, suggestions card, find field.
     static let controlFill = adaptive(light: NSColor.black.withAlphaComponent(0.06), dark: NSColor.white.withAlphaComponent(0.08))
     nonisolated static func controlFillAlpha(_ appearance: NSAppearance) -> CGFloat { isDark(appearance) ? 0.08 : 0.06 }
@@ -61,26 +72,22 @@ enum Theme {
     static let editingFill = adaptive(light: .textBackgroundColor, dark: NSColor.white.withAlphaComponent(0.08))
     static let hairline = NSColor.separatorColor
 
-    /// The colors of Arc's + panel and View Library pill, worked out from the space's accent: the same in Light and
+    /// The colors of Arc's + panel, worked out from the space's accent: the same in Light and
     /// Dark, as Arc's are. From Arc's blue accent (101, 104, 255) they give its panel (6, 7, 38) and its chosen
     /// row's plate (51, 53, 141).
     struct AccentMenu: Equatable {
-        /// The panel's and pill's fill: the accent's hue, more saturated, at 15 % brightness.
+        /// The panel's fill: the accent's hue, more saturated, at 15 % brightness.
         var fill: NSColor
         /// The chosen row's plate: about halfway from the fill to the accent.
         var plate: NSColor
-        /// The lines between groups and the pill's edge.
+        /// The lines between groups.
         var divider: NSColor
-        /// The small boxes that hold a shortcut's keys on the pill, and the keys' color in them.
-        var keyBox: NSColor
-        var keyInk: NSColor
     }
 
     static func accentMenu(_ accent: NSColor) -> AccentMenu {
         let color = accent.usingColorSpace(.sRGB) ?? NSColor(srgbRed: 0.4, green: 0.41, blue: 1, alpha: 1)
         let fill = NSColor(hue: color.hueComponent, saturation: min(1, color.saturationComponent * 1.4), brightness: 0.15, alpha: 1)
-        return AccentMenu(fill: fill, plate: SidebarChrome.mix(fill, color, 0.475), divider: color.withAlphaComponent(0.4),
-                          keyBox: SidebarChrome.mix(color, .white, 0.7), keyInk: SidebarChrome.mix(color, fill, 0.3))
+        return AccentMenu(fill: fill, plate: SidebarChrome.mix(fill, color, 0.475), divider: color.withAlphaComponent(0.4))
     }
     /// Page prompts and the find bar share one raised sheet: white in Light, a grey a step above the window in Dark,
     /// so a prompt reads as the shell's own over any page.
@@ -109,12 +116,24 @@ enum Theme {
     // The drawn images below are nonisolated, so their drawing handlers are too: AppKit may draw an image on
     // any thread. Their handlers capture only values worked out before them.
 
+    /// The letter a site without an icon shows: its host's first, past a leading label that names no site, so
+    /// app.slack.com shows S and open.spotify.com S. Other subdomains keep their own letter, which tells a company's
+    /// tools apart (jira.example.com J, wiki.example.com W) where its name's letter would make them all alike.
+    nonisolated static func monogramLetter(for host: String?) -> String {
+        guard let host, !host.isEmpty else { return "•" }
+        var name = Substring(host.lowercased())
+        if let dot = name.firstIndex(of: "."), genericHostLabels.contains(String(name[..<dot])),
+           name[name.index(after: dot)...].contains(".") {
+            name = name[name.index(after: dot)...]
+        }
+        return name.first.map { String($0).uppercased() } ?? "•"
+    }
+
+    private nonisolated static let genericHostLabels: Set<String> = ["www", "m", "app", "open", "web", "my"]
+
     /// A site without an icon of its own: its initial on a stable hue per host, in rows and favorites alike.
     nonisolated static func monogram(for host: String?, size: CGFloat = 16, rounded: Bool = false) -> NSImage {
-        let letter = host.flatMap { host -> String? in
-            let trimmed = host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
-            return trimmed.first.map { String($0).uppercased() }
-        } ?? "•"
+        let letter = monogramLetter(for: host)
         let hue = CGFloat(stableHash(host ?? "") % 360) / 360
         return NSImage(size: NSSize(width: size, height: size), flipped: false) { rect in
             let radius = size * (rounded ? 0.5 : 0.28)
@@ -132,10 +151,71 @@ enum Theme {
     /// Symbols offered for space icons. A space may also use any emoji.
     static let spaceSymbols = ["circle.grid.2x2", "house", "briefcase", "book", "hammer", "paintpalette", "leaf",
                                "gamecontroller", "music.note", "airplane", "cart", "heart", "star", "graduationcap",
-                               "chart.bar", "cup.and.saucer", "camera", "globe"]
+                               "chart.bar", "cup.and.saucer", "camera", "globe", "sun.max", Space.homeIcon]
 
-    /// A space's icon: a symbol name, an emoji, or its initial when it has neither.
+    /// Whether `icon` names a picture (the loon or a system symbol) and not an emoji typed by the person.
+    nonisolated static func isPictureIcon(_ icon: String?) -> Bool {
+        guard let icon else { return false }
+        return icon == Space.homeIcon || NSImage(systemSymbolName: icon, accessibilityDescription: nil) != nil
+    }
+
+    /// The small loon a Home space starts with (`Space.homeIcon`), drawn here because no system symbol shows one: a
+    /// loon on the water, seen from its side, with the pale collar across its neck. It fills a square of `size`,
+    /// as wide as a system symbol of the same row.
+    nonisolated static func loonIcon(size: CGFloat, color: NSColor) -> NSImage {
+        let image = NSImage(size: NSSize(width: size, height: size), flipped: false) { rect in
+            guard let context = NSGraphicsContext.current else { return false }
+            context.saveGraphicsState()
+            defer { context.restoreGraphicsState() }
+            // The outline is laid out on a 16 unit square.
+            let fit = NSAffineTransform()
+            fit.translateX(by: rect.minX, yBy: rect.minY)
+            fit.scale(by: rect.width / 16)
+            fit.concat()
+            // The eye and the collar are left clear, not painted over: the icon is drawn on any background.
+            let clear = NSBezierPath(rect: NSRect(x: 0, y: 0, width: 16, height: 16))
+            clear.appendOval(in: NSRect(x: 11.55, y: 11.95, width: 0.9, height: 0.9))
+            clear.move(to: NSPoint(x: 9.2, y: 10.55))
+            clear.line(to: NSPoint(x: 12.4, y: 10.15))
+            clear.line(to: NSPoint(x: 12.4, y: 9.4))
+            clear.line(to: NSPoint(x: 9.2, y: 9.8))
+            clear.close()
+            clear.windingRule = .evenOdd
+            clear.addClip()
+            let bird = NSBezierPath()
+            bird.move(to: NSPoint(x: 0.9, y: 6.9))
+            bird.curve(to: NSPoint(x: 6.2, y: 8.7), controlPoint1: NSPoint(x: 2.6, y: 7.7), controlPoint2: NSPoint(x: 4.3, y: 8.7))
+            bird.curve(to: NSPoint(x: 9.0, y: 8.5), controlPoint1: NSPoint(x: 7.3, y: 8.7), controlPoint2: NSPoint(x: 8.3, y: 8.3))
+            bird.curve(to: NSPoint(x: 9.6, y: 11.4), controlPoint1: NSPoint(x: 9.5, y: 9.2), controlPoint2: NSPoint(x: 9.3, y: 10.4))
+            bird.curve(to: NSPoint(x: 11.9, y: 13.3), controlPoint1: NSPoint(x: 9.9, y: 12.5), controlPoint2: NSPoint(x: 10.8, y: 13.3))
+            bird.curve(to: NSPoint(x: 13.2, y: 12.75), controlPoint1: NSPoint(x: 12.5, y: 13.3), controlPoint2: NSPoint(x: 12.9, y: 13.05))
+            bird.line(to: NSPoint(x: 15.5, y: 11.95))
+            bird.line(to: NSPoint(x: 13.1, y: 11.55))
+            bird.curve(to: NSPoint(x: 12.0, y: 9.6), controlPoint1: NSPoint(x: 12.6, y: 11.2), controlPoint2: NSPoint(x: 12.1, y: 10.5))
+            bird.curve(to: NSPoint(x: 12.3, y: 6.6), controlPoint1: NSPoint(x: 11.9, y: 8.5), controlPoint2: NSPoint(x: 12.7, y: 7.7))
+            bird.curve(to: NSPoint(x: 8.2, y: 4.7), controlPoint1: NSPoint(x: 11.9, y: 5.4), controlPoint2: NSPoint(x: 10.2, y: 4.7))
+            bird.curve(to: NSPoint(x: 0.9, y: 6.9), controlPoint1: NSPoint(x: 5.2, y: 4.7), controlPoint2: NSPoint(x: 2.6, y: 5.4))
+            bird.close()
+            color.setFill()
+            bird.fill()
+            let water = NSBezierPath()
+            water.move(to: NSPoint(x: 2.6, y: 2.7))
+            water.line(to: NSPoint(x: 9.4, y: 2.7))
+            water.move(to: NSPoint(x: 11.4, y: 2.7))
+            water.line(to: NSPoint(x: 13.6, y: 2.7))
+            water.lineWidth = 1.1
+            water.lineCapStyle = .round
+            color.setStroke()
+            water.stroke()
+            return true
+        }
+        image.accessibilityDescription = "Loon"
+        return image
+    }
+
+    /// A space's icon: the loon, a symbol name, an emoji, or its initial when it has none.
     nonisolated static func spaceIcon(_ icon: String?, name: String, size: CGFloat, color: NSColor) -> NSImage {
+        if icon == Space.homeIcon { return loonIcon(size: size, color: color) }
         if let icon, let symbol = NSImage(systemSymbolName: icon, accessibilityDescription: name) {
             let configured = symbol.withSymbolConfiguration(.init(pointSize: size - 2, weight: .medium)
                 .applying(.init(paletteColors: [color]))) ?? symbol
@@ -198,6 +278,9 @@ struct SidebarChrome: Equatable {
     var tertiary: NSColor
     /// The estimated address field fill: the field's own fill over the sidebar background.
     var field: NSColor
+    /// The address field's own fill, drawn over the sidebar: `Theme.sidebarFill`, weakened only where its placeholder
+    /// could not otherwise reach the minimum contrast.
+    var fieldFill: NSColor
     /// The address field's placeholder and search glyph, readable over the field's fill. Used
     /// instead of the vibrant system colors, which tints and offscreen renders can make unreadable.
     var fieldHint: NSColor
@@ -212,11 +295,19 @@ struct SidebarChrome: Equatable {
         var base = NSColor.gray
         var ink = NSColor.black
         appearance.performAsCurrentDrawingAppearance {
-            base = NSColor.windowBackgroundColor.usingColorSpace(.sRGB) ?? .gray
+            base = Theme.chromeSurface.usingColorSpace(.sRGB) ?? .gray
             ink = NSColor.labelColor.usingColorSpace(.sRGB)?.withAlphaComponent(1) ?? .black
         }
         let background = composite(NSColor(tint), over: base)
-        let field = composite(ink.withAlphaComponent(Theme.sidebarFillAlpha(appearance)), over: background)
+        // The fill is the ink at low strength, so it moves the field toward the ink. Over a pale tint in Dark, white
+        // at 10 % takes the field too close to white for white words to read, so the fill steps down until full ink
+        // reaches the minimum over it.
+        var fillAlpha = Theme.sidebarFillAlpha(appearance)
+        var field = composite(ink.withAlphaComponent(fillAlpha), over: background)
+        while fillAlpha > 0, contrast(ink, field) < minimumContrast {
+            fillAlpha = max(0, fillAlpha - 0.01)
+            field = composite(ink.withAlphaComponent(fillAlpha), over: background)
+        }
         func readable(from alpha: CGFloat, over surface: NSColor) -> NSColor {
             var alpha = alpha
             while alpha < 1, contrast(composite(ink.withAlphaComponent(alpha), over: surface), surface) < minimumContrast {
@@ -226,30 +317,49 @@ struct SidebarChrome: Equatable {
         }
         return SidebarChrome(background: background, secondary: readable(from: 0.55, over: background),
                              tertiary: readable(from: 0.4, over: background), field: field,
-                             fieldHint: readable(from: 0.4, over: field))
+                             fieldFill: ink.withAlphaComponent(fillAlpha), fieldHint: readable(from: 0.4, over: field))
     }
 
-    /// The same readable colors over the plain window background, for panels drawn on it such as the
+    /// What is painted over a sidebar's glass: `tint` as it is, nothing for Neutral Glass, or, where the glass must not
+    /// show through, the solid background it is estimated to make.
+    func glassTint(_ tint: RGBAColor, solid: Bool) -> NSColor {
+        solid ? background : tint.alpha == 0 ? .clear : NSColor(tint)
+    }
+
+    /// The near-white wash under that tint in Light; Dark's glass takes none.
+    @MainActor
+    static func glassWash(in appearance: NSAppearance) -> NSColor {
+        Theme.isDark(appearance) ? .clear : Theme.lightSurface.withAlphaComponent(Theme.lightSidebarCover)
+    }
+
+    /// Whether `appearance` is one macOS shows for Increase Contrast.
+    static func isHighContrast(_ appearance: NSAppearance.Name) -> Bool {
+        [.accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua, .accessibilityHighContrastVibrantLight,
+         .accessibilityHighContrastVibrantDark].contains(appearance)
+    }
+
+    /// The same readable colors over the plain chrome surface, for panels drawn on it such as the
     /// command bar's card.
     @MainActor
     static func make(appearance: NSAppearance) -> SidebarChrome {
         make(tint: RGBAColor(red: 0, green: 0, blue: 0, alpha: 0), appearance: appearance)
     }
 
-    /// How far apart, in CIELAB lightness, the gutter around the page stays from the window background
-    /// the page is backed with. The old default tint (0.12 over the window background) sat about 6 apart.
+    /// How far apart, in CIELAB lightness, the gutter around the page stays from the page's edge. The old default tint
+    /// (0.12 over the window background) sat about 6 apart.
     static let minimumGutterLightnessStep = 5.0
 
-    /// The gutter around the page: the tinted sidebar background, washed toward the ink (darker in
-    /// Light, lighter in Dark) until it stands apart from the window background. The page is backed
-    /// with that window background, and most pages are white in Light, so with Neutral Glass (no tint)
-    /// or a pale one the gutter matched the page and its rounded inset disappeared.
+    /// The gutter around the page: the tinted sidebar background, washed toward the ink (darker in Light, lighter in
+    /// Dark) until it stands apart from what the page shows at its edge: a white page in Light, the window background
+    /// the page is backed with in Dark. With Neutral Glass (no tint) or a pale one the gutter otherwise matched the page
+    /// and its rounded inset disappeared.
     @MainActor
     static func gutter(tint: RGBAColor, appearance: NSAppearance) -> NSColor {
-        var base = NSColor.gray
+        let dark = Theme.isDark(appearance)
+        var base = NSColor.white
         var ink = NSColor.black
         appearance.performAsCurrentDrawingAppearance {
-            base = NSColor.windowBackgroundColor.usingColorSpace(.sRGB) ?? .gray
+            if dark { base = NSColor.windowBackgroundColor.usingColorSpace(.sRGB) ?? .gray }
             ink = NSColor.labelColor.usingColorSpace(.sRGB)?.withAlphaComponent(1) ?? .black
         }
         let background = make(tint: tint, appearance: appearance).background
@@ -271,18 +381,24 @@ struct SidebarChrome: Equatable {
                        blue: t.blueComponent * a + b.blueComponent * (1 - a), alpha: 1)
     }
 
+    /// WCAG 2 relative luminance of an sRGB color's channels, each from 0 to 1.
+    static func luminance(red: Double, green: Double, blue: Double) -> Double {
+        func channel(_ v: Double) -> Double { v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
+        return 0.2126 * channel(red) + 0.7152 * channel(green) + 0.0722 * channel(blue)
+    }
+
+    /// WCAG 2 contrast ratio of two relative luminances.
+    static func contrast(luminance x: Double, _ y: Double) -> Double {
+        (max(x, y) + 0.05) / (min(x, y) + 0.05)
+    }
+
     /// WCAG 2 contrast ratio of two opaque colors.
     static func contrast(_ x: NSColor, _ y: NSColor) -> Double {
         func luminance(_ color: NSColor) -> Double {
             let c = color.usingColorSpace(.sRGB) ?? color
-            func channel(_ v: CGFloat) -> Double {
-                let v = Double(v)
-                return v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4)
-            }
-            return 0.2126 * channel(c.redComponent) + 0.7152 * channel(c.greenComponent) + 0.0722 * channel(c.blueComponent)
+            return Self.luminance(red: Double(c.redComponent), green: Double(c.greenComponent), blue: Double(c.blueComponent))
         }
-        let (l1, l2) = (luminance(x), luminance(y))
-        return (max(l1, l2) + 0.05) / (min(l1, l2) + 0.05)
+        return contrast(luminance: luminance(x), luminance(y))
     }
 
     /// The contrast a color in this chrome actually gets over the background (or `surface`).
@@ -531,5 +647,19 @@ struct SelectionStyle: Equatable {
             amount += 0.05
         }
         return SidebarChrome.mix(accent, ink, min(amount, 1))
+    }
+}
+
+extension NSImage {
+    /// This glyph in `color`, for a view that draws it itself. A symbol configuration's palette colors only the
+    /// system's symbols: Loon's own glyphs (`ChromeGlyph`) ignore it and would draw black.
+    @MainActor
+    func inked(_ color: NSColor) -> NSImage {
+        NSImage(size: size, flipped: false) { rect in
+            self.draw(in: rect)
+            color.set()
+            rect.fill(using: .sourceIn)
+            return true
+        }
     }
 }

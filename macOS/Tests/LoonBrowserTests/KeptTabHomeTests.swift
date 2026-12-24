@@ -109,6 +109,41 @@ final class KeptTabHomeTests: ShellTestCase {
         XCTAssertEqual(urls(try XCTUnwrap(woken.webView?.backForwardList.backList)), ["/page/home"])
     }
 
+    func contextMenuTitles(_ id: NodeID) -> [String] { window.contextMenuItems(for: id).map(\.title) }
+
+    /// The menu of a kept tab's row takes the tab back to its home page, and offers the home commands only while they
+    /// would do something (the Arc comparison of pinned tabs). The row looks the same away as at home (the request to
+    /// remove the sidebar's little arrows); only VoiceOver says it is away.
+    func testTheMenuOfAnAwayRowTakesTheTabBackToItsHomePage() async throws {
+        let tab = try await keptTab(away: [])
+        let id = tab.nodeID
+        XCTAssertFalse(contextMenuTitles(id).contains("Go to Home Page"))
+        XCTAssertFalse(contextMenuTitles(id).contains("Make This Page Its Home"))
+
+        try typeAddress(server.url("/page/a").absoluteString)
+        try await waitForLoad(tab, title: "Page a")
+        try await wait("page recorded") { self.state.nodes[id]?.url == self.server.url("/page/a") }
+        let other = try await openTab("/page/other", title: "Page other")
+        let away = try XCTUnwrap(cell(of: id))
+        XCTAssertEqual(Set(away.subviews.filter { !$0.isHidden && $0 is NSControl }), [away.icon, away.titleLabel],
+                       "its icon and title and nothing else")
+        XCTAssertEqual(away.accessibilityLabel(), "Page a, away from its home page")
+        XCTAssertTrue(contextMenuTitles(id).contains("Go to Home Page"))
+        XCTAssertTrue(contextMenuTitles(id).contains("Make This Page Its Home"))
+        try await saveScreenshot("kept-away-row-1-away")
+
+        try performContextMenu("Go to Home Page", for: id)
+        XCTAssertTrue(window.selectedTab === tab, "the command shows the kept tab")
+        XCTAssertFalse(window.selectedTab === other)
+        try await waitForLoad(tab, title: "Page home")
+        XCTAssertEqual(tab.url, server.url("/page/home"))
+        XCTAssertEqual(urls(try XCTUnwrap(tab.webView?.backForwardList.backList)), ["/page/home", "/page/a"],
+                       "the page it left is one Back away")
+        try await wait("page recorded") { self.state.nodes[id]?.url == self.server.url("/page/home") }
+        XCTAssertFalse(contextMenuTitles(id).contains("Go to Home Page"))
+        try await saveScreenshot("kept-away-row-2-home")
+    }
+
     /// ⌘-click at the centre of `id`'s row icon, or at its title with `onTitle`.
     func commandClick(_ id: NodeID, onTitle: Bool = false) throws -> Bool {
         let cell = try XCTUnwrap(cell(of: id))

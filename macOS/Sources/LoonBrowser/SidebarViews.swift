@@ -17,16 +17,26 @@ final class TabRowView: NSTableRowView {
     /// row assumes the window background and no Increase Contrast.
     var chrome: SidebarChrome? { didSet { needsDisplay = true } }
     private var hovering = false { didSet { needsDisplay = true } }
+    /// Held down by the pointer: the row answers the press at once, before the click is let go and acts.
+    var isPressed = false { didSet { if isPressed != oldValue { needsDisplay = true } } }
 
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        trackingAreas.forEach(removeTrackingArea)
-        addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
-                                       owner: self))
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        trackPointer([.mouseEnteredAndExited, .activeAlways])
     }
 
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
     override func mouseEntered(with event: NSEvent) { hovering = true; cell?.setHover(true); newTabRow?.setHover(true) }
-    override func mouseExited(with event: NSEvent) { hovering = false; cell?.setHover(false); newTabRow?.setHover(false) }
+    override func mouseExited(with event: NSEvent) { endHover() }
+
+    private func endHover() { hovering = false; cell?.setHover(false); newTabRow?.setHover(false) }
+
+    /// A row that moved out from under a resting pointer hears of it only once the pointer moves.
+    func dropStaleHover() {
+        guard hovering, let window, !bounds.contains(convert(window.mouseLocationOutsideOfEventStream, from: nil)) else { return }
+        endHover()
+    }
 
     private var cell: NodeCellView? { subviews.compactMap { $0 as? NodeCellView }.first }
 
@@ -39,6 +49,9 @@ final class TabRowView: NSTableRowView {
         cell.setSelected(isSelected)
         cell.setHover(hovering)
     }
+
+    weak var sidebar: SidebarViewController?
+    var hasKeyboardFocus = false { didSet { needsDisplay = true } }
 
     private var newTabRow: NewTabRowView? { subviews.compactMap { $0 as? NewTabRowView }.first }
 
@@ -67,9 +80,17 @@ final class TabRowView: NSTableRowView {
     }
 
     override func drawBackground(in dirtyRect: NSRect) {
-        guard hovering, !isSelected, let pillShape else { return }
-        Theme.hoverFill.setFill()
-        pillShape.fill()
+        if hovering || isPressed, !isSelected, let pillShape {
+            (isPressed ? Theme.pressFill : Theme.hoverFill).setFill()
+            pillShape.fill()
+        }
+        if hasKeyboardFocus, !isSelected {
+            let shape = NSBezierPath(roundedRect: pill ?? plate(in: bounds), xRadius: plateCorner, yRadius: plateCorner)
+            SelectionStyle.focusEdge(accent: accent, background: chrome?.background ?? .windowBackgroundColor,
+                                     ink: (chrome?.secondary ?? .secondaryLabelColor).withAlphaComponent(1)).setStroke()
+            shape.lineWidth = SelectionStyle.focusedEdgeWidth
+            shape.stroke()
+        }
     }
 
     /// The New Tab row's button covers its cell, which starts a level to the right of the pill; a click on the
@@ -85,31 +106,35 @@ final class TabRowView: NSTableRowView {
 
     var selectionStyle: SelectionStyle {
         SelectionStyle.plate(accent: accent, background: chrome?.background, appearance: effectiveAppearance,
-                             increaseContrast: chrome?.increaseContrast ?? false, emphasized: isEmphasized)
+                             increaseContrast: chrome?.increaseContrast ?? false,
+                             emphasized: sidebar?.ring != nil ? hasKeyboardFocus : isEmphasized)
     }
 
     /// The plate's shadow falls below the row; the row below draws no background of its own there.
     override var clipsToBounds: Bool { get { false } set {} }
 
-    /// File rows can include a date heading above the selectable item body.
-    var selectionBodyHeight: CGFloat?
-
     override func drawSelection(in dirtyRect: NSRect) {
-        let style = selectionStyle
-        var body = bounds
-        if let height = selectionBodyHeight, height < body.height {
-            body.origin.y = isFlipped ? body.maxY - height : body.minY
-            body.size.height = height
+        let shape = NSBezierPath(roundedRect: plate(in: bounds), xRadius: plateCorner, yRadius: plateCorner)
+        selectionStyle.draw(in: shape)
+        if isPressed {
+            Theme.pressFill.setFill()
+            shape.fill()
         }
-        let shape = NSBezierPath(roundedRect: plate(in: body), xRadius: plateCorner, yRadius: plateCorner)
-        style.draw(in: shape)
     }
 
-    /// AppKit emphasizes the selection while the list has the keyboard in the key window; the plate's accent
-    /// ring shows it. The row's text keeps its own colors.
+    /// Lists without their own keyboard ring still follow AppKit's emphasis. Text keeps its own colors.
     override var isEmphasized: Bool { didSet { needsDisplay = true } }
     override var interiorBackgroundStyle: NSView.BackgroundStyle { .normal }
     override var isSelected: Bool { didSet { cell?.setSelected(isSelected) } }
+}
+
+extension Node {
+    /// A kept tab, favorite or web app on another page than its home page. Only the host and path count, so a page
+    /// that changes its query or anchor as it is used (a mail inbox's folders) is still at home.
+    var isAwayFromHome: Bool {
+        guard kind.isPage, isKept, let home = homeURL, let url else { return false }
+        return home.host() != url.host() || home.path() != url.path()
+    }
 }
 
 /// A folder, tab or web app row.
@@ -144,6 +169,9 @@ final class NodeCellView: NSTableCellView {
     private var nameForms: [String] = []
     /// Whether the row still shows today's text while its short name is worked out.
     private(set) var awaitsName = false
+    /// While a folder's front still moves: whether it is opening, and when it began, on `CACurrentMediaTime`'s clock.
+    private(set) var folderMotion: (opening: Bool, start: CFTimeInterval)?
+    private lazy var folderClock = MotionClock { [weak self] in self?.showFolderFrame() }
 
     /// Whether `point`, in the cell's coordinates, is on the icon, give or take 3 pt around it.
     func isOnIcon(_ point: NSPoint) -> Bool {
@@ -160,8 +188,6 @@ final class NodeCellView: NSTableCellView {
     private var iconCentered: NSLayoutConstraint!
     /// How far a full row's icon starts into its cell (`SidebarOutlineView.frameOfCell`).
     static let iconInset: CGFloat = 5
-    /// The narrowest a half shows its title at; narrower, its icon stands alone in the middle.
-    static let halfTitleMinimumWidth: CGFloat = 46
 
     init(half: Bool = false) {
         isHalf = half
@@ -207,25 +233,14 @@ final class NodeCellView: NSTableCellView {
         mediaStack.setHuggingPriority(.required, for: .horizontal)
         for view in [cameraGlyph, microphoneGlyph, speakerButton] { mediaStack.addArrangedSubview(view) }
         mediaStack.isHidden = true
-        for view in [renameWell, icon, spinner, titleLabel, badge, mediaStack, closeButton] { addSubview(view) }
+        for view in [icon, titleLabel, closeButton] { addSubview(view) }
         NSLayoutConstraint.activate([
-            renameWell.leadingAnchor.constraint(equalTo: titleLabel.leadingAnchor, constant: -4),
-            renameWell.trailingAnchor.constraint(equalTo: titleLabel.trailingAnchor, constant: 4),
-            renameWell.centerYAnchor.constraint(equalTo: centerYAnchor),
-            renameWell.heightAnchor.constraint(equalToConstant: 24),
             // A 16 pt site icon in full rows and halves alike.
             icon.centerYAnchor.constraint(equalTo: centerYAnchor),
             icon.widthAnchor.constraint(equalToConstant: Theme.siteIconSize),
             icon.heightAnchor.constraint(equalToConstant: Theme.siteIconSize),
-            spinner.centerXAnchor.constraint(equalTo: icon.centerXAnchor),
-            spinner.centerYAnchor.constraint(equalTo: icon.centerYAnchor),
-            spinner.widthAnchor.constraint(equalToConstant: 16),
-            spinner.heightAnchor.constraint(equalToConstant: 16),
             titleLabel.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: half ? 6 : Theme.rowIconGap),
             titleLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
-            badge.centerYAnchor.constraint(equalTo: centerYAnchor),
-            badge.widthAnchor.constraint(equalToConstant: 16),
-            mediaStack.centerYAnchor.constraint(equalTo: centerYAnchor),
             closeButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: half ? -3 : -14),
             closeButton.centerYAnchor.constraint(equalTo: centerYAnchor),
             closeButton.widthAnchor.constraint(equalToConstant: half ? 18 : 24),
@@ -252,6 +267,9 @@ final class NodeCellView: NSTableCellView {
     /// What VoiceOver's press on a half does: what a click on it does.
     var onPress: (() -> Void)?
 
+    /// A half held down by the pointer; a whole row's press is drawn by its row view.
+    var isPressed = false { didSet { if isPressed != oldValue { needsDisplay = true } } }
+
     override func accessibilityPerformPress() -> Bool {
         guard isHalf, let onPress else { return super.accessibilityPerformPress() }
         onPress()
@@ -270,12 +288,23 @@ final class NodeCellView: NSTableCellView {
     override func mouseEntered(with event: NSEvent) { if isHalf { setHover(true) } else { super.mouseEntered(with: event) } }
     override func mouseExited(with event: NSEvent) { if isHalf { setHover(false) } else { super.mouseExited(with: event) } }
 
+    /// Whether a half `width` wide has room beside its icon for its title's first two letters and the ellipsis (with
+    /// the label cell's 4 pt of padding). Narrower, a title would show as an ellipsis alone, which says nothing.
+    func fitsTitle(inWidth width: CGFloat) -> Bool {
+        guard isHalf, let font = titleLabel.font else { return false }
+        // The icon's 7 pt inset, the icon, the 6 pt gap before the title and the title's 7 pt from the half's end.
+        let room = width - (7 + Theme.siteIconSize + 6 + 7)
+        let least = (String(titleLabel.stringValue.prefix(2)) + "…") as NSString
+        return room >= least.size(withAttributes: [.font: font]).width + 4
+    }
+
     /// Too narrow for words, a half shows its icon alone in its middle; the title stays its accessible name.
     func setTitleShown(_ shown: Bool) {
         guard isHalf, titleLabel.isHidden == shown else { return }
         titleLabel.isHidden = !shown
-        iconLeading.isActive = shown
-        iconCentered.isActive = !shown
+        // Release the old position first. When a split widens, the two required positions cannot coexist.
+        (shown ? iconCentered : iconLeading).isActive = false
+        (shown ? iconLeading : iconCentered).isActive = true
     }
 
     override var wantsUpdateLayer: Bool { isHalf }
@@ -284,10 +313,39 @@ final class NodeCellView: NSTableCellView {
         guard isHalf, let layer else { return }
         // The chip: quiet at rest so the halves read as equal parts of one row, firmer under the pointer and for the
         // page with the keyboard, which the accent outlines.
-        let fill: NSColor = isFocusedHalf ? Theme.focusedHalfFill : isHovering ? Theme.controlFill : Theme.hoverFill
+        let fill: NSColor = isPressed ? Theme.pressFill : isFocusedHalf ? Theme.focusedHalfFill
+            : isHovering ? Theme.controlFill : Theme.hoverFill
         layer.backgroundColor = fill.cgColor
         layer.borderWidth = isFocusedHalf ? SelectionStyle.focusedEdgeWidth : 0
         layer.borderColor = accent.cgColor
+    }
+
+    /// Puts one of the parts few rows show into the row the first time it shows. AppKit lays out hidden views too, and
+    /// with all of them in every row a space switch spent most of its time there.
+    private func place(_ part: NSView) {
+        guard part.superview == nil else { return }
+        switch part {
+        case renameWell:
+            addSubview(renameWell, positioned: .below, relativeTo: nil)
+            NSLayoutConstraint.activate([
+                renameWell.leadingAnchor.constraint(equalTo: titleLabel.leadingAnchor, constant: -4),
+                renameWell.trailingAnchor.constraint(equalTo: titleLabel.trailingAnchor, constant: 4),
+                renameWell.centerYAnchor.constraint(equalTo: centerYAnchor),
+                renameWell.heightAnchor.constraint(equalToConstant: 24),
+            ])
+        case spinner:
+            addSubview(spinner)
+            NSLayoutConstraint.activate([
+                spinner.centerXAnchor.constraint(equalTo: icon.centerXAnchor),
+                spinner.centerYAnchor.constraint(equalTo: icon.centerYAnchor),
+                spinner.widthAnchor.constraint(equalToConstant: 16),
+                spinner.heightAnchor.constraint(equalToConstant: 16),
+            ])
+        default:
+            addSubview(part, positioned: .below, relativeTo: closeButton)
+            part.centerYAnchor.constraint(equalTo: centerYAnchor).isActive = true
+            if part === badge { badge.widthAnchor.constraint(equalToConstant: 16).isActive = true }
+        }
     }
 
     /// Ends the title, the media glyphs and the badge at the first thing showing to their right.
@@ -302,6 +360,7 @@ final class NodeCellView: NSTableCellView {
         var atRowEnd = closeButton.isHidden
         var atClose = !closeButton.isHidden
         for accessory in [badge, mediaStack] as [NSView] where !accessory.isHidden {
+            place(accessory)
             ends.append(accessory.trailingAnchor.constraint(equalTo: edge, constant: atRowEnd ? -14 : -2))
             edge = accessory.leadingAnchor
             atRowEnd = false
@@ -394,11 +453,13 @@ final class NodeCellView: NSTableCellView {
 
     /// Shows a node, using its live page for the title and state when it has one. `split` is the side of
     /// its space's split view the page is on, if it is one of the two. `name` is the short name standing in
-    /// for a page title once it is known; `awaitingName` keeps today's text until it arrives.
+    /// for a page title once it is known; `awaitingName` keeps today's text until it arrives. `folderMoved` is when a
+    /// folder last opened or shut while its row showed, so its front moves from that moment.
     func configure(node: Node, tab: BrowserTab?, compact: Bool, split: SplitPosition?, icons: FavoriteIcons,
-                   name: ShortName? = nil, awaitingName: Bool = false) {
+                   name: ShortName? = nil, awaitingName: Bool = false, folderMoved: CFTimeInterval? = nil) {
         nodeID = node.id
         kind = node.kind
+        if node.kind != .folder { stopFolderMotion() }
         let title = Self.title(of: node, tab: tab).text
         let shown = name?.forms.first ?? title
         awaitsName = awaitingName
@@ -411,23 +472,25 @@ final class NodeCellView: NSTableCellView {
         }
         nameForms = forms
         titleLabel.font = .systemFont(ofSize: compact || isHalf ? Theme.compactRowTitleSize : Theme.rowTitleSize,
-                                      weight: isRowSelected ? .medium : .regular)
-        // The original title and address stay findable here, whatever the row shows.
-        toolTip = node.url.map { "\(title)\n\($0.absoluteString)" } ?? title
+                                      weight: titleWeight)
+        // The original title and address, whatever the row shows. For VoiceOver only: a tooltip here covers the
+        // sidebar with a link.
+        setAccessibilityHelp(node.url.map { "\(title)\n\($0.absoluteString)" } ?? title)
         let loaded = tab?.hasPageView == true
         // An unloaded kept tab reads quieter than one with a live page, its icon too, as in the Library.
         let quiet = node.kind.isPage && !loaded && tab == nil
         titleLabel.textColor = quiet ? (chrome?.secondary ?? .secondaryLabelColor) : .labelColor
         let url = node.kind == .webApp ? node.homeURL ?? node.url : tab?.iconURL ?? node.url
-        let artwork = node.kind.isPage ? icons.artwork(for: url) : nil
+        var artwork = node.kind.isPage ? icons.artwork(for: url) : nil
+        if let own = artwork, let chrome { artwork = SiteIconPlate.image(own, on: chrome.background) }
         icon.alphaValue = Theme.siteIconAlpha(quiet: quiet, hasArtwork: artwork != nil)
         var accessibility = shown
         // The row shows no site; its icon does, so VoiceOver hears the site a short name left out.
         if let site = name?.droppedSite { accessibility += ", \(site)" }
         switch node.kind {
         case .folder:
-            // With no disclosure triangle, the glyph says whether the folder is open: filled while it is.
-            icon.image = Theme.symbol(node.isExpanded ? "folder.fill" : "folder", "Folder", pointSize: 12)
+            // With no disclosure triangle, the glyph says whether the folder is open: its front tips open while it is.
+            showFolder(open: node.isExpanded, movedAt: folderMoved)
             icon.contentTintColor = chrome?.secondary ?? .secondaryLabelColor
             accessibility += ", folder"
         case .easel:
@@ -464,14 +527,13 @@ final class NodeCellView: NSTableCellView {
         } else if node.kind == .webApp {
             badge.image = Theme.symbol(node.displayMode == .window ? "macwindow" : "square.on.square", "App", pointSize: 9)
             badge.isHidden = false
-        } else if node.isKept, node.kind == .tab, let home = node.homeURL, let url = node.url,
-                  home.host() != url.host() || home.path() != url.path() {
-            // A kept tab that wandered from its home page.
-            badge.image = Theme.symbol("arrow.uturn.backward", "Away from home page", pointSize: 9)
-            badge.isHidden = false
-            accessibility += ", away from its home page"
         } else {
             badge.isHidden = true
+        }
+        // A page in a split says its place there instead, and a tab whose home address gave a download has a blank
+        // address, no page that could be away; both rows' menus still have Go to Home Page.
+        if badge.isHidden, !isHalf, node.kind == .tab, node.isAwayFromHome, !BrowserTab.isBlankURL(node.url) {
+            accessibility += ", away from its home page"
         }
         if !loaded, node.kind.isPage, node.isKept { accessibility += ", closed" }
         if node.kind.isPage { accessibility += Self.mediaDescription(of: tab) }
@@ -482,8 +544,44 @@ final class NodeCellView: NSTableCellView {
         // that has only its letter.
         let loading = (tab?.isLoading ?? false) && !(tab?.isCrashed ?? false) && artwork == nil
         icon.isHidden = loading
-        if loading { spinner.startAnimation(nil) } else { spinner.stopAnimation(nil) }
+        if loading { place(spinner); spinner.startAnimation(nil) } else { spinner.stopAnimation(nil) }
         updateClose()
+    }
+
+    /// Draws the folder open or shut, or, within `IconMotion.folderDuration` of `movedAt`, the frame of its front's
+    /// motion for now and each frame after it until it rests.
+    private func showFolder(open: Bool, movedAt: CFTimeInterval?) {
+        if let movedAt, CACurrentMediaTime() - movedAt < IconMotion.folderDuration {
+            folderMotion = (open, movedAt)
+            showFolderFrame()
+            folderClock.run(until: movedAt + IconMotion.folderDuration)
+        } else {
+            stopFolderMotion()
+            icon.image = FolderGlyph.image(openness: open ? 1 : 0)
+        }
+    }
+
+    private func showFolderFrame() {
+        guard let motion = folderMotion else { return }
+        let elapsed = CACurrentMediaTime() - motion.start
+        let travel = IconMotion.settle(elapsed)
+        // Shutting stops at shut rather than passing it, where the front would stand out of the back.
+        icon.image = FolderGlyph.image(openness: motion.opening ? travel : max(0, 1 - travel))
+        if elapsed >= IconMotion.folderDuration { stopFolderMotion() }
+    }
+
+    private func stopFolderMotion() {
+        folderMotion = nil
+        folderClock.stop()
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        // A row put away mid-motion rests at once rather than redraw unseen; it is configured again before it shows.
+        if window == nil, let motion = folderMotion {
+            stopFolderMotion()
+            icon.image = FolderGlyph.image(openness: motion.opening ? 1 : 0)
+        }
     }
 
     /// Shows the longest form of the short name that fits the title's width, cutting at a colon or dash rather
@@ -500,6 +598,7 @@ final class NodeCellView: NSTableCellView {
     /// `edge` is the ring around the title while it is renamed, the address field's editing ring color.
     func beginEditing(text: String, delegate: NSTextFieldDelegate, edge: NSColor) {
         nameForms = []
+        place(renameWell)
         renameWell.edge = edge
         renameWell.isHidden = false
         titleLabel.textColor = .labelColor
@@ -525,9 +624,11 @@ final class NodeCellView: NSTableCellView {
         if isHalf { needsDisplay = true }
         updateClose()
     }
+    /// A folder's name is bold, as in Arc; the selected page's is medium.
+    private var titleWeight: NSFont.Weight { kind == .folder ? .bold : isRowSelected ? .medium : .regular }
     func setSelected(_ selected: Bool) {
         isRowSelected = selected
-        titleLabel.font = .systemFont(ofSize: titleLabel.font?.pointSize ?? Theme.rowTitleSize, weight: selected ? .medium : .regular)
+        titleLabel.font = .systemFont(ofSize: titleLabel.font?.pointSize ?? Theme.rowTitleSize, weight: titleWeight)
         updateClose()
     }
     private func updateClose() {
@@ -601,7 +702,7 @@ final class SplitRowCellView: NSTableCellView {
             let x = (start + CGFloat(index) * (width + Self.gap)).rounded()
             let next = (start + CGFloat(index + 1) * (width + Self.gap) - Self.gap).rounded()
             half.frame = NSRect(x: x, y: Self.inset, width: max(0, next - x), height: max(0, bounds.height - 2 * Self.inset))
-            half.setTitleShown(half.frame.width >= NodeCellView.halfTitleMinimumWidth)
+            half.setTitleShown(half.fitsTitle(inWidth: half.frame.width))
         }
     }
 }
@@ -635,8 +736,10 @@ final class RenameWell: NSView {
 @MainActor
 final class NewTabRowView: NSTableCellView {
     static let reuseID = NSUserInterfaceItemIdentifier("NewTabRow")
-    /// The room the line takes above the New Tab row.
-    static let lineHeight: CGFloat = 9
+    /// The room the line takes above the New Tab row: Arc's 17 pt, with the line `lineTop` into it, which puts New
+    /// Tab's center 58 pt below the last kept row's and the line midway between them.
+    static let lineHeight: CGFloat = 17
+    static let lineTop: CGFloat = 7
     let plus = NSImageView()
     let label = NSTextField(labelWithString: "New Tab")
     let line = NSView()
@@ -682,8 +785,9 @@ final class NewTabRowView: NSTableCellView {
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
     /// Takes the sidebar's New Tab button, which covers the row so the whole row is its click target.
-    func host(_ button: NSButton) {
+    func host(_ button: PressButton) {
         guard button.superview !== self else { return }
+        button.pressed = { [weak self] in (self?.superview as? TabRowView)?.isPressed = $0 }
         button.removeFromSuperview()
         button.title = ""
         button.image = nil
@@ -739,7 +843,7 @@ final class NewTabRowView: NSTableCellView {
         let top = showsLine ? Self.lineHeight : 0
         line.isHidden = !showsLine
         let lineStart = Self.lineInset - origin
-        line.frame = NSRect(x: lineStart, y: (Self.lineHeight / 2).rounded(.down), width: max(0, lineEnd - lineStart), height: 1)
+        line.frame = NSRect(x: lineStart, y: Self.lineTop, width: max(0, lineEnd - lineStart), height: 1)
         // A layer's color is resolved once, so it is set again whenever the appearance changes.
         effectiveAppearance.performAsCurrentDrawingAppearance {
             line.layer?.backgroundColor = Theme.sidebarDivider.cgColor
@@ -789,782 +893,9 @@ final class ClearTabsButton: NSButton {
     override func accessibilityLabel() -> String? { "Clear tabs, \(clearableCount())" }
 }
 
-/// A short message in the sidebar: an error that changed nothing, live drag feedback, or what an action did with a
-/// button that takes it back.
-@MainActor
-final class NoticeView: NSView {
-    enum Style { case error, refusal, info }
-    /// A button at the notice's end, offered as long as the notice shows. A click hides the notice first.
-    struct Action {
-        let title: String
-        let perform: () -> Void
-    }
-    let icon = NSImageView()
-    let label = NSTextField(wrappingLabelWithString: "")
-    let actionButton = NSButton(title: "", target: nil, action: nil)
-    /// Choices under the text, for a notice that asks between two or more (`show(_:style:duration:choices:)`).
-    let choiceRow = NSStackView()
-    private var action: Action?
-    private var choices: [Action] = []
-    private var hideTimer: Timer?
-    /// When the shown notice goes by itself; nil for none, or drag feedback that goes with the drag.
-    private(set) var hideDate: Date?
-    private var style: Style = .info
-    private var collapsed: NSLayoutConstraint!
-    private var labelToEdge: NSLayoutConstraint!
-    private var labelToAction: NSLayoutConstraint!
-    private var labelAtBottom: NSLayoutConstraint!
-    private var choicesAtBottom: NSLayoutConstraint!
-    /// Whether the current text is drag feedback, cleared when the drag ends.
-    private(set) var isHint = false
-
-    private let overPage: Bool
-
-    init(overPage: Bool = false) {
-        self.overPage = overPage
-        super.init(frame: .zero)
-        wantsLayer = true
-        layer?.cornerRadius = Theme.corner
-        identifier = NSUserInterfaceItemIdentifier(overPage ? "page.notice" : "sidebar.notice")
-        setAccessibilityElement(true)
-        setAccessibilityRole(.staticText)
-        icon.translatesAutoresizingMaskIntoConstraints = false
-        label.font = .systemFont(ofSize: 11)
-        label.translatesAutoresizingMaskIntoConstraints = false
-        label.preferredMaxLayoutWidth = 220
-        actionButton.isBordered = false
-        actionButton.font = .systemFont(ofSize: 11, weight: .semibold)
-        actionButton.contentTintColor = .controlAccentColor
-        actionButton.identifier = NSUserInterfaceItemIdentifier(overPage ? "page.notice.action" : "sidebar.notice.action")
-        actionButton.target = self
-        actionButton.action = #selector(actionClicked)
-        actionButton.translatesAutoresizingMaskIntoConstraints = false
-        actionButton.setContentCompressionResistancePriority(.required, for: .horizontal)
-        actionButton.setContentHuggingPriority(.required, for: .horizontal)
-        addSubview(icon)
-        addSubview(label)
-        addSubview(actionButton)
-        choiceRow.orientation = .horizontal
-        choiceRow.spacing = 6
-        choiceRow.translatesAutoresizingMaskIntoConstraints = false
-        choiceRow.isHidden = true
-        addSubview(choiceRow)
-        collapsed = heightAnchor.constraint(equalToConstant: 0)
-        labelAtBottom = label.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -6).withPriority(.defaultHigh)
-        choicesAtBottom = choiceRow.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -6).withPriority(.defaultHigh)
-        labelToEdge = label.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8)
-        labelToAction = label.trailingAnchor.constraint(equalTo: actionButton.leadingAnchor, constant: -6)
-        NSLayoutConstraint.activate([
-            icon.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
-            // Centered on the first line's capitals.
-            icon.centerYAnchor.constraint(equalTo: label.firstBaselineAnchor, constant: -(label.font?.capHeight ?? 7.75) / 2),
-            icon.widthAnchor.constraint(equalToConstant: 18),
-            label.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 6),
-            labelToEdge,
-            actionButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
-            actionButton.centerYAnchor.constraint(equalTo: icon.centerYAnchor),
-            label.topAnchor.constraint(equalTo: topAnchor, constant: 6),
-            labelAtBottom,
-            choiceRow.topAnchor.constraint(equalTo: label.bottomAnchor, constant: 6),
-            choiceRow.leadingAnchor.constraint(equalTo: label.leadingAnchor),
-            choiceRow.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -8),
-        ])
-        hide()
-    }
-
-    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
-
-    var text: String? { isHidden ? nil : label.stringValue }
-    /// The shown notice's button title, if it has one.
-    var actionTitle: String? { isHidden ? nil : action?.title }
-    /// The shown notice's choices, in order.
-    var choiceTitles: [String] { isHidden ? [] : choices.map(\.title) }
-
-    /// Shows `text` for `duration` seconds, or, when `duration` is nil, until a button is clicked or another notice
-    /// replaces it.
-    func show(_ text: String, style: Style, duration: TimeInterval? = 6, action: Action? = nil) {
-        isHint = false
-        present(text, style: style, action: action)
-        schedule(duration)
-    }
-
-    /// Shows `text` with a row of buttons under it, one per choice; a click hides the notice, then runs the choice.
-    func show(_ text: String, style: Style, duration: TimeInterval? = nil, choices: [Action]) {
-        isHint = false
-        present(text, style: style, action: nil)
-        setChoices(choices)
-        schedule(duration)
-    }
-
-    /// Clicks the shown choice titled `title`, as a person would; false when there is none.
-    @discardableResult
-    func choose(_ title: String) -> Bool {
-        guard let button = choiceRow.arrangedSubviews.compactMap({ $0 as? NSButton }).first(where: { $0.title == title }),
-              !isHidden else { return false }
-        button.performClick(nil)
-        return true
-    }
-
-    private func schedule(_ duration: TimeInterval?) {
-        hideTimer?.invalidate()
-        hideTimer = nil
-        hideDate = duration.map { Date(timeIntervalSinceNow: $0) }
-        guard let duration else { return }
-        hideTimer = Timer.scheduledTimer(withTimeInterval: duration, repeats: false) { [weak self] _ in
-            MainActor.assumeIsolated { self?.hide() }
-        }
-    }
-
-    private func setChoices(_ new: [Action]) {
-        choiceRow.arrangedSubviews.forEach { $0.removeFromSuperview() }
-        choices = new
-        for (index, choice) in new.enumerated() {
-            let button = NSButton(title: choice.title, target: self, action: #selector(choiceClicked(_:)))
-            button.bezelStyle = .push
-            button.controlSize = .small
-            button.font = .systemFont(ofSize: 11)
-            button.tag = index
-            choiceRow.addArrangedSubview(button)
-        }
-        choiceRow.isHidden = new.isEmpty
-        // The one going off first, so the two never hold at once.
-        if new.isEmpty {
-            choicesAtBottom.isActive = false
-            labelAtBottom.isActive = true
-        } else {
-            labelAtBottom.isActive = false
-            choicesAtBottom.isActive = true
-        }
-        setAccessibilityRole(new.isEmpty && action == nil ? .staticText : .group)
-    }
-
-    @objc private func choiceClicked(_ sender: NSButton) {
-        guard choices.indices.contains(sender.tag) else { return }
-        let choice = choices[sender.tag]
-        hide()
-        choice.perform()
-    }
-
-    func showHint(_ text: String, style: Style) {
-        guard isHint || isHidden || label.stringValue != text else { return }
-        isHint = true
-        hideTimer?.invalidate()
-        hideDate = nil
-        present(text, style: style, action: nil)
-    }
-
-    func clearHint() {
-        if isHint { hide() }
-    }
-
-    private func present(_ text: String, style: Style, action: Action?) {
-        self.style = style
-        self.action = action
-        setChoices([])
-        label.stringValue = text
-        setAccessibilityLabel(text)
-        // With a button the notice is a group VoiceOver enters, so the button can be reached.
-        setAccessibilityRole(action == nil ? .staticText : .group)
-        actionButton.title = action?.title ?? ""
-        actionButton.isHidden = action == nil
-        // The one going off first, so the two never hold at once.
-        if action == nil {
-            labelToAction.isActive = false
-            labelToEdge.isActive = true
-        } else {
-            labelToEdge.isActive = false
-            labelToAction.isActive = true
-        }
-        let (symbol, tint): (String, NSColor) = switch style {
-        case .error: ("exclamationmark.triangle.fill", .systemOrange)
-        case .refusal: ("nosign", .systemRed)
-        case .info: ("info.circle.fill", .secondaryLabelColor)
-        }
-        icon.image = Theme.symbol(symbol, "Notice", pointSize: 14, weight: .medium)
-        icon.contentTintColor = tint
-        collapsed.isActive = false
-        isHidden = false
-        needsDisplay = true
-    }
-
-    func hide() {
-        isHint = false
-        hideTimer?.invalidate()
-        hideDate = nil
-        action = nil
-        actionButton.isHidden = true
-        isHidden = true
-        collapsed.isActive = true
-    }
-
-    @objc private func actionClicked() {
-        guard let action else { return }
-        hide()
-        action.perform()
-    }
-
-    /// The label wraps at the width it gets, so a narrow sidebar shows more lines instead of cutting the last ones off.
-    /// The width is the label's alignment rect, as its intrinsic size is; its frame reaches past it.
-    override func layout() {
-        super.layout()
-        let width = label.alignmentRect(forFrame: label.frame).width
-        if width > 0, abs(label.preferredMaxLayoutWidth - width) > 0.5 {
-            label.preferredMaxLayoutWidth = width
-            // The new height is the sidebar's to place: one more pass, after which the width is settled.
-            superview?.needsLayout = true
-        }
-    }
-
-    override var wantsUpdateLayer: Bool { true }
-    override func updateLayer() {
-        let base: NSColor = switch style {
-        case .error: .systemOrange
-        case .refusal: .systemRed
-        case .info: .labelColor
-        }
-        // A notice drawn over arbitrary web content needs its own opaque surface.
-        layer?.backgroundColor = overPage ? NSColor.windowBackgroundColor.cgColor : base.withAlphaComponent(0.10).cgColor
-    }
-}
-
-/// Says why Loon opened in safe mode (`LaunchRecovery`) and offers Continue Normally. Unlike `NoticeView` it does
-/// not go by itself: it stays until that click, while the sidebar's other notices come and go below it.
-@MainActor
-final class SafeModeNoticeView: NSView {
-    let titleLabel = NSTextField(labelWithString: "Safe Mode")
-    let label = NSTextField(wrappingLabelWithString: "")
-    let continueButton = NSButton(title: "Continue Normally", target: nil, action: nil)
-    /// The gap to the notice below, 6 pt while this one shows and nothing while it is hidden. The sidebar makes it.
-    var spacingBelow: NSLayoutConstraint? {
-        didSet { spacingBelow?.constant = isHidden ? 0 : 6 }
-    }
-    private var onContinue: (() -> Void)?
-    private var collapsed: NSLayoutConstraint!
-
-    init() {
-        super.init(frame: .zero)
-        wantsLayer = true
-        layer?.cornerRadius = Theme.corner
-        identifier = NSUserInterfaceItemIdentifier("sidebar.safeMode")
-        setAccessibilityElement(true)
-        setAccessibilityRole(.group)
-        setAccessibilityLabel("Safe Mode")
-        let icon = NSImageView(image: Theme.symbol("exclamationmark.triangle.fill", "Safe Mode", pointSize: 14, weight: .medium) ?? NSImage())
-        icon.contentTintColor = .systemOrange
-        icon.translatesAutoresizingMaskIntoConstraints = false
-        titleLabel.font = .systemFont(ofSize: 11, weight: .semibold)
-        titleLabel.translatesAutoresizingMaskIntoConstraints = false
-        label.font = .systemFont(ofSize: 11)
-        label.preferredMaxLayoutWidth = 200
-        label.translatesAutoresizingMaskIntoConstraints = false
-        continueButton.isBordered = false
-        continueButton.font = .systemFont(ofSize: 11, weight: .semibold)
-        continueButton.contentTintColor = .controlAccentColor
-        continueButton.identifier = NSUserInterfaceItemIdentifier("sidebar.safeMode.continue")
-        continueButton.target = self
-        continueButton.action = #selector(continueClicked)
-        continueButton.translatesAutoresizingMaskIntoConstraints = false
-        for view in [icon, titleLabel, label, continueButton] { addSubview(view) }
-        collapsed = heightAnchor.constraint(equalToConstant: 0)
-        NSLayoutConstraint.activate([
-            icon.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
-            // Centered on the title's capitals, as a notice's icon is on its first line's.
-            icon.centerYAnchor.constraint(equalTo: titleLabel.firstBaselineAnchor, constant: -(titleLabel.font?.capHeight ?? 7.75) / 2),
-            icon.widthAnchor.constraint(equalToConstant: 18),
-            titleLabel.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 6),
-            titleLabel.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -8),
-            titleLabel.topAnchor.constraint(equalTo: topAnchor, constant: 6),
-            label.leadingAnchor.constraint(equalTo: titleLabel.leadingAnchor),
-            label.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
-            label.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 2),
-            // A borderless button draws its title 2 pt inside its frame; this lines the title up with the text.
-            continueButton.leadingAnchor.constraint(equalTo: titleLabel.leadingAnchor, constant: -2),
-            continueButton.topAnchor.constraint(equalTo: label.bottomAnchor, constant: 4),
-            continueButton.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -6).withPriority(.defaultHigh),
-        ])
-        hide()
-    }
-
-    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
-
-    /// The shown explanation, nil while hidden.
-    var text: String? { isHidden ? nil : label.stringValue }
-
-    func show(_ text: String, onContinue: @escaping () -> Void) {
-        label.stringValue = text
-        setAccessibilityHelp(text)
-        self.onContinue = onContinue
-        collapsed.isActive = false
-        isHidden = false
-        spacingBelow?.constant = 6
-        needsDisplay = true
-    }
-
-    func hide() {
-        onContinue = nil
-        isHidden = true
-        collapsed.isActive = true
-        spacingBelow?.constant = 0
-    }
-
-    @objc private func continueClicked() {
-        let action = onContinue
-        hide()
-        action?()
-    }
-
-    /// The label wraps at the width it gets, as a notice's does (`NoticeView.layout`).
-    override func layout() {
-        super.layout()
-        let width = label.alignmentRect(forFrame: label.frame).width
-        if width > 0, abs(label.preferredMaxLayoutWidth - width) > 0.5 {
-            label.preferredMaxLayoutWidth = width
-            superview?.needsLayout = true
-        }
-    }
-
-    override var wantsUpdateLayer: Bool { true }
-    override func updateLayer() {
-        layer?.backgroundColor = NSColor.systemOrange.withAlphaComponent(0.10).cgColor
-    }
-}
-
 extension NSLayoutConstraint {
     func withPriority(_ priority: NSLayoutConstraint.Priority) -> NSLayoutConstraint {
         self.priority = priority
         return self
-    }
-}
-
-// MARK: - Address field
-
-/// The address field's text field. It tells its container when editing starts and ends, so the
-/// container can show that it has the keyboard.
-@MainActor
-final class AddressTextField: NSTextField {
-    var onEditingChange: (() -> Void)?
-    /// ⌘↩ while editing; true when it was handled.
-    var onCommandReturn: (() -> Bool)?
-    /// A click while the field is not being edited; true when it was handled instead of placing a caret.
-    var onRestingClick: (() -> Bool)?
-
-    // At rest the field shows the site over this text, which is the full address, so a caret placed where
-    // the click landed would sit at an unrelated spot in it: the click selects it all instead.
-    override func mouseDown(with event: NSEvent) {
-        if currentEditor() == nil, onRestingClick?() == true { return }
-        super.mouseDown(with: event)
-    }
-
-    // ⌘↩ never reaches the field editor as a command; the window offers it to the views first.
-    override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        let isReturn = event.keyCode == 36 || event.keyCode == 76
-        guard isReturn, currentEditor() != nil, let onCommandReturn,
-              event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command, onCommandReturn() else {
-            return super.performKeyEquivalent(with: event)
-        }
-        return true
-    }
-
-    /// At rest a secondary click shows the address field's own menu; while editing, the text menu.
-    override func menu(for event: NSEvent) -> NSMenu? {
-        if currentEditor() == nil, let field = superview as? AddressField { return field.restingMenu }
-        return super.menu(for: event)
-    }
-
-    override func becomeFirstResponder() -> Bool {
-        let became = super.becomeFirstResponder()
-        onEditingChange?()
-        return became
-    }
-
-    override func textDidEndEditing(_ notification: Notification) {
-        super.textDidEndEditing(notification)
-        onEditingChange?()
-    }
-}
-
-/// The site shown over the address at rest. Clicks go through it to the text field beneath.
-final class AddressSiteLabel: NSTextField {
-    override func hitTest(_ point: NSPoint) -> NSView? { nil }
-}
-
-/// The address field's icon: the page's security, and on a web page the button that opens the site panel. Anywhere
-/// else it is only a picture, which clicks, the keyboard and VoiceOver pass over.
-@MainActor
-final class SiteButton: NSButton {
-    /// Whether the page shown has a site. Shift-Tab from the address field asks whether the button can take the
-    /// keyboard while that field is still being edited, when the button does not open the panel yet.
-    var hasSite = false
-    var opensSitePanel = false {
-        didSet { setAccessibilityHelp(opensSitePanel ? "Shows this site’s settings" : nil) }
-    }
-
-    override func hitTest(_ point: NSPoint) -> NSView? { opensSitePanel ? super.hitTest(point) : nil }
-    override var canBecomeKeyView: Bool { hasSite && super.canBecomeKeyView }
-    override func accessibilityRole() -> NSAccessibility.Role? { opensSitePanel ? .button : .image }
-    override func accessibilityPerformPress() -> Bool { opensSitePanel && super.accessibilityPerformPress() }
-}
-
-/// The address field: shows the committed page truthfully, edits freely, and never lets a
-/// background page update overwrite what the person is typing. While it is being edited, a ring in the
-/// space's accent goes around it.
-///
-/// At rest it shows only the site (`AddressDisplay.site`) in a label over the text field, which keeps the
-/// full address but is drawn transparent, so the field keeps the keyboard path, the accessibility value and
-/// every editing behavior. Editing shows the full address; hovering shows a button that copies it and one that opens
-/// the site's controls, as Arc's does.
-@MainActor
-final class AddressField: NSView, NSTextFieldDelegate {
-    static let placeholder = "Search or enter address"
-    let securityIcon = SiteButton()
-    let textField = AddressTextField()
-    let siteLabel = AddressSiteLabel(labelWithString: "")
-    let copyButton = NSButton()
-    /// The site's controls: the site panel on a web page, and elsewhere the menu a secondary click on the field at rest offers.
-    let siteControlsButton = NSButton()
-    /// Where Copy Link writes; tests give their own so the person's clipboard is never touched.
-    var pasteboard = NSPasteboard.general
-    private var hovering = false
-    private var siteTrailing: [NSLayoutConstraint] = []
-    /// The editing ring's color, readable against the sidebar (`SelectionStyle.focusEdge`).
-    var focusColor = NSColor.controlAccentColor { didSet { showRing() } }
-    weak var target: AnyObject?
-    var action: Selector?
-    /// Called once Return or Escape has ended editing, to give keyboard focus back to the page.
-    var onFinishEditing: (() -> Void)?
-    /// Called after each edit of the typed text, and once editing has ended however it ended.
-    var onTextChange: (() -> Void)?
-    var onEndEditing: (() -> Void)?
-    /// A click on the site icon or the sliders glyph of a web page, which opens the site controls under the view clicked.
-    var onSiteButton: ((NSView) -> Void)?
-    /// While the site controls are open the sliders glyph stays shown on its plate, as Arc's does.
-    var isShowingSiteControls = false {
-        didSet {
-            siteControlsButton.layer?.backgroundColor = isShowingSiteControls ? Theme.hoverFill.cgColor : nil
-            showSite()
-        }
-    }
-    /// Whether the page shown is a web page with a site the site panel can show; set with each `show(_:)`.
-    var offersSitePanel = false { didSet { showSecurityIcon() } }
-    /// Offered each key command of the field editor first; true means it was handled.
-    var commandHandler: ((Selector, NSTextView) -> Bool)?
-    /// Completes a visited site as it is typed.
-    let siteCompletion = InlineSiteCompletion()
-    /// ⌘↩ while a visited site is completed: called with the typed text, without the completed part, to
-    /// search for it, once editing has ended.
-    var onSearchTyped: ((String) -> Void)?
-    private(set) var display = AddressDisplay(text: "", security: .local)
-    /// What a secondary click on the field at rest offers, for the page it names. Its items act through the
-    /// window's responder chain, which validates them for the shown page.
-    let restingMenu: NSMenu = {
-        let menu = NSMenu(title: "Address")
-        menu.addItem(NSMenuItem(title: "Allow Ads on This Site", action: #selector(BrowserWindowController.toggleAdsOnSite(_:)),
-                                keyEquivalent: ""))
-        return menu
-    }()
-    /// The placeholder and search glyph color.
-    private(set) var hintColor = NSColor.tertiaryLabelColor
-
-    init() {
-        super.init(frame: .zero)
-        wantsLayer = true
-        layer?.cornerRadius = Theme.sidebarCorner
-        identifier = NSUserInterfaceItemIdentifier("address")
-        securityIcon.translatesAutoresizingMaskIntoConstraints = false
-        securityIcon.setContentHuggingPriority(.required, for: .horizontal)
-        securityIcon.isBordered = false
-        securityIcon.imagePosition = .imageOnly
-        securityIcon.imageScaling = .scaleNone
-        securityIcon.identifier = NSUserInterfaceItemIdentifier("address.site-button")
-        securityIcon.target = self
-        securityIcon.action = #selector(siteButtonPressed)
-        // Shift-Tab from the address reaches the site button.
-        securityIcon.nextKeyView = textField
-        textField.isBordered = false
-        textField.drawsBackground = false
-        textField.focusRingType = .none
-        textField.font = .systemFont(ofSize: 13)
-        textField.placeholderString = Self.placeholder
-        textField.cell?.isScrollable = true
-        textField.cell?.wraps = false
-        textField.lineBreakMode = .byTruncatingTail
-        textField.delegate = self
-        textField.onEditingChange = { [weak self] in self?.showRing(); self?.showSecurityIcon(); self?.showSite() }
-        textField.onCommandReturn = { [weak self] in self?.searchTyped() ?? false }
-        textField.onRestingClick = { [weak self] in
-            guard let self, !siteLabel.isHidden else { return false }
-            focus()
-            return true
-        }
-        textField.setAccessibilityLabel("Address and search")
-        textField.identifier = NSUserInterfaceItemIdentifier("address.text")
-        textField.translatesAutoresizingMaskIntoConstraints = false
-        siteLabel.font = .systemFont(ofSize: 13)
-        siteLabel.textColor = .labelColor
-        // The end of a host is its registrable domain, the part a lookalike cannot copy, so a long one is cut
-        // at its start.
-        siteLabel.lineBreakMode = .byTruncatingHead
-        siteLabel.cell?.wraps = false
-        siteLabel.setAccessibilityElement(false)
-        siteLabel.identifier = NSUserInterfaceItemIdentifier("address.site")
-        siteLabel.translatesAutoresizingMaskIntoConstraints = false
-        siteLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        siteLabel.isHidden = true
-        for (button, symbol, label, id, action) in [
-            (copyButton, "link", "Copy Link", "address.copy", #selector(copyButtonPressed)),
-            (siteControlsButton, "slider.horizontal.3", "Site Controls", "address.siteControls",
-             #selector(siteControlsPressed)),
-        ] {
-            button.image = Theme.symbol(symbol, label, pointSize: 15)
-            button.isBordered = false
-            button.bezelStyle = .accessoryBarAction
-            button.imagePosition = .imageOnly
-            button.contentTintColor = .secondaryLabelColor
-            button.setAccessibilityLabel(label)
-            button.toolTip = label
-            button.identifier = NSUserInterfaceItemIdentifier(id)
-            button.target = self
-            button.action = action
-            button.translatesAutoresizingMaskIntoConstraints = false
-            button.isHidden = true
-            button.wantsLayer = true
-            button.layer?.cornerRadius = 7
-        }
-        addSubview(securityIcon)
-        addSubview(textField)
-        addSubview(siteLabel)
-        addSubview(copyButton)
-        addSubview(siteControlsButton)
-        siteTrailing = [siteLabel.trailingAnchor.constraint(equalTo: textField.trailingAnchor),
-                        siteLabel.trailingAnchor.constraint(equalTo: copyButton.leadingAnchor, constant: -2)]
-        NSLayoutConstraint.activate([
-            heightAnchor.constraint(equalToConstant: 36),
-            securityIcon.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
-            securityIcon.centerYAnchor.constraint(equalTo: centerYAnchor),
-            securityIcon.widthAnchor.constraint(equalToConstant: 14),
-            textField.leadingAnchor.constraint(equalTo: securityIcon.trailingAnchor, constant: 6),
-            textField.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
-            textField.centerYAnchor.constraint(equalTo: centerYAnchor),
-            siteLabel.leadingAnchor.constraint(equalTo: textField.leadingAnchor),
-            siteLabel.firstBaselineAnchor.constraint(equalTo: textField.firstBaselineAnchor),
-            siteTrailing[0],
-            // Arc's two glyphs: 28 pt apart, the site controls' 10 pt from the field's end (its 16 pt glyph centered
-            // 18 pt in).
-            siteControlsButton.centerXAnchor.constraint(equalTo: trailingAnchor, constant: -18),
-            copyButton.centerXAnchor.constraint(equalTo: siteControlsButton.centerXAnchor, constant: -28),
-        ])
-        for button in [copyButton, siteControlsButton] {
-            NSLayoutConstraint.activate([
-                button.centerYAnchor.constraint(equalTo: centerYAnchor),
-                // Arc's 28 pt plate.
-                button.widthAnchor.constraint(equalToConstant: 28),
-                button.heightAnchor.constraint(equalToConstant: 28),
-            ])
-        }
-    }
-
-    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
-
-    override func updateLayer() {
-        layer?.backgroundColor = Theme.sidebarFill.cgColor
-        showRing()
-    }
-    override var wantsUpdateLayer: Bool { true }
-
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        trackingAreas.forEach(removeTrackingArea)
-        addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
-                                       owner: self))
-    }
-
-    override func menu(for event: NSEvent) -> NSMenu? { isEditing ? super.menu(for: event) : restingMenu }
-
-    override func mouseEntered(with event: NSEvent) { hovering = true; showSite() }
-    override func mouseExited(with event: NSEvent) { hovering = false; showSite() }
-
-    /// At rest, the site over the transparent full address, and the copy button while the pointer is over the
-    /// field; while editing, or with no site (a blank page's placeholder), the text field alone.
-    private func showSite() {
-        let resting = !isEditing
-        let showsSite = resting && !display.site.isEmpty
-        siteLabel.stringValue = display.site
-        siteLabel.isHidden = !showsSite
-        textField.alphaValue = showsSite ? 0 : 1
-        let showsCopy = resting && (hovering || isShowingSiteControls) && !display.link.isEmpty
-        copyButton.isHidden = !showsCopy
-        siteControlsButton.isHidden = !showsCopy
-        NSLayoutConstraint.deactivate(siteTrailing)
-        siteTrailing[showsCopy ? 1 : 0].isActive = true
-        textField.toolTip = resting && !display.link.isEmpty ? display.link : nil
-    }
-
-    /// Writes the page's address to the pasteboard, as a URL and as text, without tracking parameters
-    /// (`CleanLink`). False when there is none.
-    @discardableResult
-    func copyLink() -> Bool {
-        guard !display.link.isEmpty else { return false }
-        let link = CleanLink.cleaned(display.link)
-        pasteboard.declareTypes([.string, .URL], owner: nil)
-        pasteboard.setString(link, forType: .string)
-        pasteboard.setString(link, forType: .URL)
-        return true
-    }
-
-    @objc private func copyButtonPressed() { copyLink() }
-
-    @objc private func siteButtonPressed() {
-        if securityIcon.opensSitePanel { onSiteButton?(securityIcon) }
-    }
-
-    @objc private func siteControlsPressed() {
-        if securityIcon.opensSitePanel {
-            onSiteButton?(siteControlsButton)
-        } else {
-            let below = NSPoint(x: siteControlsButton.frame.minX, y: siteControlsButton.frame.minY - 4)
-            restingMenu.popUp(positioning: nil, at: below, in: self)
-        }
-    }
-
-    /// Set on the layer at once, not at the next display, so the ring follows the editing exactly. Called
-    /// when editing starts and ends, and after the placeholder changes: changing it while editing makes
-    /// AppKit end and quietly restart the editing.
-    private func showRing() {
-        layer?.borderColor = focusColor.cgColor
-        layer?.borderWidth = isEditing ? SelectionStyle.focusedEdgeWidth : 0
-    }
-
-    var stringValue: String {
-        get { textField.stringValue }
-        set { textField.stringValue = newValue }
-    }
-
-    var isEditing: Bool { textField.currentEditor() != nil }
-
-    /// What the person typed, without a completed site after it.
-    var typedText: String { isEditing ? siteCompletion.typed : stringValue }
-
-    /// The visited site the field reads as completed, while its text is still that completion.
-    var completedSite: SiteCompletion? { siteCompletion.site(for: stringValue) }
-
-    /// Draws the placeholder and search glyph in the sidebar's contrast-checked color rather than the
-    /// vibrant system colors, which a space's tint or an offscreen render can make unreadable.
-    func applyHintColor(_ color: NSColor) {
-        hintColor = color
-        let paragraph = NSMutableParagraphStyle()
-        paragraph.lineBreakMode = .byTruncatingTail
-        textField.placeholderAttributedString = NSAttributedString(string: Self.placeholder, attributes: [
-            .foregroundColor: color, .font: textField.font ?? NSFont.systemFont(ofSize: 13), .paragraphStyle: paragraph,
-        ])
-        show(display)
-        showRing()
-    }
-
-    func show(_ display: AddressDisplay) {
-        self.display = display
-        showSecurityIcon()
-        if !isEditing { textField.stringValue = display.text }
-        showSite()
-    }
-
-    /// The page's security while the field shows it; while it is edited, what is typed is a search or a new
-    /// address, so the icon says search.
-    private func showSecurityIcon() {
-        let (symbol, tint): (String, NSColor) = switch isEditing ? .local : display.security {
-        case .secure: ("lock.fill", .secondaryLabelColor)
-        case .mixed: ("lock.slash", .systemOrange)
-        case .notSecure: ("exclamationmark.triangle", .systemOrange)
-        case .local: ("magnifyingglass", hintColor)
-        case .loopback: ("info.circle", .secondaryLabelColor)
-        }
-        let label = isEditing ? "Search" : Self.securityDescription(display.security)
-        securityIcon.image = Theme.symbol(symbol, label, pointSize: 11, weight: .semibold)
-        securityIcon.contentTintColor = tint
-        securityIcon.setAccessibilityLabel(label)
-        securityIcon.toolTip = label
-        securityIcon.hasSite = offersSitePanel
-        securityIcon.opensSitePanel = !isEditing && offersSitePanel
-    }
-
-    /// What a page's security is called, on the site button and in the site panel.
-    static func securityDescription(_ security: AddressDisplay.Security) -> String {
-        switch security {
-        case .secure: "Secure connection"
-        case .mixed: "Some content on this page is not secure"
-        case .notSecure: "Not secure"
-        case .local: "Search"
-        case .loopback: "Local address on this Mac"
-        }
-    }
-
-    /// Starts editing with all the text selected. A field already being edited starts over: making it first
-    /// responder anew ends that editing, which puts back the page's address, so the completion is dropped with
-    /// the text it added and Return never opens that text as if it were typed.
-    func focus() {
-        guard let window else { return }
-        window.makeFirstResponder(textField)
-        siteCompletion.reset()
-        textField.currentEditor()?.selectAll(nil)
-    }
-
-    func abandonEditing() {
-        if isEditing { window?.makeFirstResponder(nil) }
-    }
-
-    func controlTextDidChange(_ notification: Notification) {
-        siteCompletion.textDidChange(in: textField)
-        onTextChange?()
-    }
-
-    func controlTextDidBeginEditing(_ notification: Notification) {
-        siteCompletion.reset()
-    }
-
-    func controlTextDidEndEditing(_ notification: Notification) {
-        // Leaving the field without committing restores the truth.
-        if (notification.userInfo?["NSTextMovement"] as? Int) != NSTextMovement.return.rawValue {
-            textField.stringValue = display.text
-        }
-        onEndEditing?()
-    }
-
-    func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
-        if commandHandler?(selector, textView) == true { return true }
-        siteCompletion.noteCommand(selector, in: textView)
-        switch selector {
-        case #selector(NSResponder.insertNewline(_:)):
-            if let action { NSApp.sendAction(action, to: target, from: self) }
-            finishEditing()
-            return true
-        case #selector(NSResponder.cancelOperation(_:)):
-            textField.stringValue = display.text
-            finishEditing()
-            return true
-        default:
-            return false
-        }
-    }
-
-    /// ⌘↩ while a visited site is completed: searches exactly what was typed, even text that reads as an
-    /// address, leaving out the completed site, also when that site was forgotten while it showed. Without a
-    /// completion ⌘↩ is not the field's.
-    private func searchTyped() -> Bool {
-        guard siteCompletion.shows(stringValue) else { return false }
-        let typed = siteCompletion.typed
-        textField.stringValue = typed
-        onSearchTyped?(typed)
-        finishEditing()
-        return true
-    }
-
-    /// Drops a completion the profile no longer stands behind (`InlineSiteCompletion.revalidate`).
-    func revalidateSiteCompletion() {
-        if siteCompletion.revalidate(in: textField) { onTextChange?() }
-    }
-
-    /// Ends editing, then lets the window hand keyboard focus on (to the shown page, if any).
-    private func finishEditing() {
-        window?.makeFirstResponder(nil)
-        onFinishEditing?()
     }
 }

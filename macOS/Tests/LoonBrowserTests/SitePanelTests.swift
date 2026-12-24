@@ -19,20 +19,23 @@ import XCTest
 /// Pages come from the loopback fixture server, whose `127.0.0.1` and `localhost` hosts are two sites.
 @MainActor
 final class SitePanelTests: ShellTestCase {
+    var rulesFolder: URL!
     var rulesFile: URL!
 
-    /// The blocker's test list, so Allow Ads can be changed (it is unavailable without one).
+    /// The blocker's test list in the form the app ships its list, so Allow Ads can be changed (it is unavailable
+    /// without one).
     override var contentRules: URL? { rulesFile }
 
     override func setUp() async throws {
-        rulesFile = FileManager.default.temporaryDirectory.appending(path: "loon-rules-\(UUID().uuidString).json")
-        try Data(ContentBlockingTests.rule.utf8).write(to: rulesFile)
+        rulesFolder = FileManager.default.temporaryDirectory.appending(path: "loon-rules-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: rulesFolder, withIntermediateDirectories: true)
+        rulesFile = try ContentBlockingTests.writeRules(ContentBlockingTests.rule, in: rulesFolder)
         try await super.setUp()
     }
 
     override func tearDown() async throws {
         try await super.tearDown()
-        try? FileManager.default.removeItem(at: rulesFile)
+        try? FileManager.default.removeItem(at: rulesFolder)
     }
 
     var field: AddressField { window.sidebar.addressField }
@@ -440,18 +443,18 @@ final class SitePanelTests: ShellTestCase {
         field.abandonEditing()
         let panel = try openPanel()
         let tiles: [NSView] = [panel.shareTile, panel.captureTile, panel.markdownTile, panel.printTile]
-        let rows: [NSView] = [panel.zoomRow, panel.adsRow, panel.cameraRow, panel.microphoneRow, panel.dataRow]
+        let rows: [NSView] = [panel.zoomRow, panel.adsRow, panel.boostRow, panel.cameraRow, panel.microphoneRow, panel.dataRow]
         let expected = tiles + [try XCTUnwrap(panel.extensionBar?.addButton)] + rows + [panel.moreButton]
         XCTAssertEqual(panel.keyViewLoop, expected, "every tile, then the settings rows, then the ... button")
         XCTAssertTrue(panel.moreButton.nextKeyView === panel.shareTile, "and comes back round")
         let host = "http://127.0.0.1:\(server.port)"
         XCTAssertEqual(panel.keyViewLoop.map { $0.accessibilityLabel() ?? "" }, [
             "Share", "Capture Page", "Copy Link as Markdown", "Print", "Extension settings",
-            "Zoom for \(host)", "Allow ads on \(host)", "Camera for \(host)", "Microphone for \(host)",
+            "Zoom for \(host)", "Allow ads on \(host)", "Boosts for \(host)", "Camera for \(host)", "Microphone for \(host)",
             "Site data for 127.0.0.1", "More for \(host)",
         ])
         XCTAssertEqual(rows.map { $0.accessibilityRole() }, Array(repeating: .button, count: rows.count))
-        XCTAssertEqual(rows.map { $0.accessibilityValue() as? String }, ["100%", "Off", "Ask", "Ask", panel.dataRow.stateText])
+        XCTAssertEqual(rows.map { $0.accessibilityValue() as? String }, ["100%", "Off", "New Boost", "Ask", "Ask", panel.dataRow.stateText])
         XCTAssertEqual(panel.securityPill.accessibilityLabel(), "Local address on this Mac")
 
         // Tab walks the loop in the panel's window whatever Keyboard Navigation says, as in the Library.
@@ -500,7 +503,7 @@ final class SitePanelTests: ShellTestCase {
             operation.printInfo.dictionary()[NSPrintInfo.AttributeKey.jobSavingURL.rawValue] =
                 self.dataDirectory.appending(path: "printed.pdf")
         }
-        browser.captureDestinationOverride = { [dataDirectory] name in dataDirectory!.appending(path: name) }
+        browser.captureFolderOverride = dataDirectory
         _ = try await openTab("/page/share", title: "Page share")
 
         var panel = try openPanel()
@@ -574,4 +577,356 @@ enum SitePanelPicture {
 @MainActor
 final class DecisionBox {
     var value: WKPermissionDecision?
+}
+
+extension SitePanelTests {
+    /// The Boost plan calls for live no-code looks and reversible click-to-hide from all three entry points. The
+    /// editor is a compact panel floating over the page, as asked for Boosts made "with better aesthetics" like Arc's:
+    /// a tint picker, a grid of font samples, Size and Case, Zap, and "an obvious reset button" that puts the page
+    /// back to normal.
+    func testBoostZapAndLooks() async throws {
+        let tab = try await openTab("/field-notes", title: "Atlas field notes")
+        window.window?.contentView?.layoutSubtreeIfNeeded()
+        let pageWidth = window.focusedPane.webContainer.frame.width
+        let panel = try openPanel()
+        choose("Zap", in: panel.boostRow)
+        let editor = try XCTUnwrap(window.focusedPane.boostEditor)
+        window.window?.contentView?.layoutSubtreeIfNeeded()
+        XCTAssertEqual(window.focusedPane.webContainer.frame.width, pageWidth, "the panel floats over the page")
+        XCTAssertTrue(editor.view.frame.intersects(window.focusedPane.webContainer.frame))
+        let zap = try XCTUnwrap(editor.zap)
+        window.window?.contentView?.layoutSubtreeIfNeeded()
+        func pointer(_ type: NSEvent.EventType) throws -> NSEvent {
+            try XCTUnwrap(NSEvent.mouseEvent(with: type, location: zap.convert(NSPoint(x: 50, y: 50), to: nil),
+                                            modifierFlags: [], timestamp: 0, windowNumber: zap.window!.windowNumber,
+                                            context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
+        }
+        zap.mouseMoved(with: try pointer(.mouseMoved))
+        try await wait("highlight logo") { zap.highlight == NSRect(x: 16, y: 16, width: 96, height: 96) }
+        try await saveScreenshot("zap-highlight", appearance: .aqua)
+        zap.mouseDown(with: try pointer(.leftMouseDown))
+        try await wait("save a named selector") { editor.boost?.selectors == ["#logo"] }
+        zap.keyDown(with: try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+                                                        windowNumber: zap.window!.windowNumber, context: nil, characters: "\u{1b}",
+                                                        charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53)))
+        XCTAssertNil(editor.zap)
+        func expect(_ expression: String) async throws {
+            try await waitAsync(expression, timeout: 3) {
+                (try? await self.js("return " + expression, in: tab)) as? Bool == true
+            }
+        }
+        _ = try await js("document.querySelector('header').prepend(document.createElement('div'))", in: tab)
+        try await expect("getComputedStyle(document.querySelector('#logo')).display === 'none'")
+        try XCTUnwrap(editor.fontTiles.first { $0.family == "Georgia" }).performClick(nil)
+        try await expect("getComputedStyle(document.querySelector('p')).fontFamily.includes('Georgia')")
+        XCTAssertTrue(editor.sizeTile.choose("20 px"))
+        try await expect("getComputedStyle(document.querySelector('p')).fontSize === '20px'")
+        XCTAssertTrue(editor.caseTile.choose("Uppercase"))
+        try await expect("getComputedStyle(document.querySelector('p')).textTransform === 'uppercase'")
+        XCTAssertEqual([editor.sizeTile.value, editor.caseTile.value], ["20 px", "AA"])
+        let tint = "getComputedStyle(document.documentElement, '::after').backgroundColor"
+        try XCTUnwrap(editor.swatches.first { $0.toolTip == "Amber" }).performClick(nil)
+        try await expect(tint + ".startsWith('rgba(255, 173, 51,')")
+        // The pad's bottom-left corner is red at full strength.
+        editor.colorPad.pick(at: NSPoint(x: 0, y: editor.colorPad.bounds.maxY))
+        XCTAssertEqual(editor.boost?.look.tint, "#ff0000")
+        try await expect(tint + ".startsWith('rgba(255, 0, 0,')")
+        try await saveScreenshot("zap-hidden", appearance: .aqua)
+        try await saveScreenshot("boost-panel-dark", appearance: .darkAqua)
+
+        // Reset takes every change off the page at once and turns into Undo, which brings them back.
+        editor.resetButton.performClick(nil)
+        try await expect("getComputedStyle(document.querySelector('#logo')).display === 'flex'")
+        try await expect("!getComputedStyle(document.querySelector('p')).fontFamily.includes('Georgia')")
+        try await expect("getComputedStyle(document.querySelector('p')).fontSize === '15px'")
+        try await expect("getComputedStyle(document.querySelector('p')).textTransform === 'none'")
+        try await expect(tint + " === 'rgba(0, 0, 0, 0)'")
+        XCTAssertEqual(editor.resetButton.label, "Undo")
+        try await saveScreenshot("boost-reset", appearance: .aqua)
+        editor.resetButton.performClick(nil)
+        try await expect("getComputedStyle(document.querySelector('#logo')).display === 'none'")
+        try await expect(tint + ".startsWith('rgba(255, 0, 0,')")
+        XCTAssertEqual(editor.boost?.look.font, "Georgia")
+        XCTAssertEqual(editor.resetButton.label, "Reset")
+        let row = try XCTUnwrap(editor.hiddenParts.arrangedSubviews.first as? NSStackView)
+        try XCTUnwrap(row.arrangedSubviews.last as? NSButton).performClick(nil)
+        try await expect("getComputedStyle(document.querySelector('#logo')).display === 'flex'")
+        editor.zapButton.performClick(nil)
+        XCTAssertNotNil(editor.zap)
+        editor.close()
+        XCTAssertNil(editor.zap)
+        window.showCommandBar(nil)
+        let bar = try XCTUnwrap(window.commandBar)
+        bar.setQuery("zap")
+        try await saveScreenshot("zap-launcher", appearance: .aqua)
+        bar.activateSelection()
+        XCTAssertNotNil(window.focusedPane.boostEditor?.zap)
+        XCTAssertEqual(window.focusedPane.boostEditor?.id, editor.id)
+    }
+
+    /// Per-site CSS changes the live document and follows the library into private windows.
+    func testBoostsEditTheSameDocumentAndSwitchOffTogether() async throws {
+        let tab = try await openTab("/page/one", title: "Page one")
+        _ = try await js("window.originalDocument = true", in: tab)
+        _ = try await js("""
+            const frame = document.createElement('iframe');
+            frame.src = '/page/related';
+            frame.hidden = true;
+            await new Promise(resolve => { frame.onload = resolve; document.body.append(frame); });
+            """, in: tab)
+        let panel = try openPanel()
+        choose("New Boost", in: panel.boostRow)
+        let editor = try XCTUnwrap(window.focusedPane.boostEditor)
+        editor.name.stringValue = "Large text"
+        editor.controlTextDidEndEditing(Notification(name: NSControl.textDidEndEditingNotification))
+        XCTAssertFalse(editor.codeShown, "the CSS waits behind Code")
+        editor.codeButton.performClick(nil)
+        XCTAssertTrue(editor.codeShown)
+        let rule = "body { font-size: 29px !important; }"
+        editor.css.insertText(rule, replacementRange: NSRange(location: 0, length: 0))
+        func expectSize(_ size: Int, in page: BrowserTab) async throws {
+            try await waitAsync("Boost size \(size)", timeout: 3) {
+                (try? await self.js("return getComputedStyle(document.body).fontSize", in: page)) as? String == "\(size)px"
+            }
+        }
+        try await expectSize(29, in: tab)
+        _ = try await js("document.adoptedStyleSheets = []", in: tab)
+        editor.css.insertText("body { font-size: 30px !important; }", replacementRange: NSRange(location: 0, length: rule.utf16.count))
+        try await expectSize(30, in: tab)
+        let childSize = try await js("return frames[0].getComputedStyle(frames[0].document.body).fontSize", in: tab)
+        XCTAssertEqual(childSize as? String, "30px")
+        let same = try await js("return window.originalDocument", in: tab)
+        XCTAssertEqual(same as? Bool, true)
+        try await saveScreenshot("boost-editor", appearance: .aqua)
+        editor.close()
+        XCTAssertTrue(window.launcherCommands.contains(.newBoost))
+        window.showCommandBar(nil)
+        let bar = try XCTUnwrap(window.commandBar)
+        bar.setQuery("new boost")
+        XCTAssertEqual(bar.selectedEntry?.title, "New Boost")
+        bar.activateSelection()
+        let second = try XCTUnwrap(window.focusedPane.boostEditor)
+        second.codeButton.performClick(nil)
+        second.css.insertText("body { font-size: 33px !important; }", replacementRange: NSRange(location: 0, length: 0))
+        try await expectSize(33, in: tab)
+        second.close()
+        try performMenu("File", "New Private Window")
+        let other = try XCTUnwrap(browser.privateBrowsers.last?.windows.first)
+        let page = try await openTab("/page/two", title: "Page two", in: other)
+        try await expectSize(33, in: page)
+        let settings = SettingsWindowController.show(for: browser, pane: .boosts)
+        let pane = try XCTUnwrap(settings.boostsIfShown)
+        try saveViewScreenshot("boost-list", view: try XCTUnwrap(settings.window?.contentView))
+        let row = try XCTUnwrap(pane.yourRows.last)
+        row.enabled.performClick(nil)
+        try await expectSize(30, in: page)
+        let controls = try openPanel()
+        choose("Turn All Off", in: controls.boostRow)
+        XCTAssertFalse(browser.state.boosts.contains(where: \.enabled))
+        try await waitAsync("the sheets leave both documents") {
+            let a = try? await self.js("return document.adoptedStyleSheets.length", in: tab)
+            let b = try? await self.js("return document.adoptedStyleSheets.length", in: page)
+            return a as? Int == 0 && b as? Int == 0
+        }
+        XCTAssertTrue(row.more.choose("Delete"))
+        XCTAssertEqual(browser.state.boosts.map(\.name), ["Large text"])
+    }
+
+    /// A strict page sees its style at document start, not just after commit. Safe mode holds it back.
+    func testBoostAtDocumentStartAndAfterSafeMode() async throws {
+        let strict = try FixtureServer(routes: { _ in
+            FixtureServer.Route(headers: [("Content-Type", "text/html"), ("Content-Security-Policy", "style-src 'self'")],
+                                body: FixtureServer.page("Article", script: "window.initialSize = getComputedStyle(document.body).fontSize"))
+        })
+        defer { strict.stop() }
+        let url = strict.url("/article")
+        var boost = try XCTUnwrap(Boost(name: "Readable", url: url))
+        boost.css = "body { font-size: 26px }"
+        boost.scriptText = "document.title = 'Changed'"
+        try browser.tryPerform([.addBoost(boost)])
+        let tab = try await openTab("/page/one", title: "Page one")
+        tab.load(url)
+        try await waitForLoad(tab, title: "Article")
+        let initial = try await js("return window.initialSize", in: tab)
+        XCTAssertEqual(initial as? String, "26px")
+        let other = try XCTUnwrap(URL(string: "http://localhost:\(strict.port)/article"))
+        tab.load(other)
+        try await waitForLoad(tab, title: "Article")
+        let unrelated = try await js("return document.adoptedStyleSheets.length", in: tab)
+        XCTAssertEqual(unrelated as? Int, 0)
+        browser.launchRecovery = LaunchRecovery(directory: dataDirectory, shiftHeld: true)
+        tab.load(url)
+        try await waitForLoad(tab, title: "Article")
+        let held = try await js("return document.adoptedStyleSheets.length", in: tab)
+        XCTAssertEqual(held as? Int, 0)
+        browser.continueNormally()
+        try await waitAsync("Continue Normally restores CSS") {
+            (try? await self.js("return getComputedStyle(document.body).fontSize", in: tab)) as? String == "26px"
+        }
+    }
+
+    /// The library's choice follows WebKit pages outside the main window and in another profile.
+    func testBoostInPeekWebAppLittleWindowAndAnotherProfile() async throws {
+        let url = server.url("/page/article")
+        var boost = try XCTUnwrap(Boost(name: "Large type", url: url))
+        boost.css = "body { font-size: 31px !important }"
+        let appID = NodeID()
+        try browser.tryPerform([.addBoost(boost), .addWebApp(id: appID, url: url, title: "Article", at: Location(.kept(window.spaceID)))])
+        func check(_ tab: BrowserTab) async throws {
+            try await waitForLoad(tab, title: "Page article")
+            let size = try await js("return getComputedStyle(document.body).fontSize", in: tab)
+            XCTAssertEqual(size as? String, "31px")
+        }
+        let source = try await openTab("/page/one", title: "Page one")
+        window.openPeek(url, from: source)
+        try await check(XCTUnwrap(window.linkPeek?.tab))
+        window.linkPeek?.close(remembering: false)
+        try await check(XCTUnwrap(browser.openAppWindow(appID)?.tab))
+        let little = try XCTUnwrap(browser.openLittleWindow(url: url))
+        try await check(XCTUnwrap(little.tab))
+        XCTAssertTrue(little.addressField.boostButton.isHidden, "a little window has no Boosts button")
+        let profile = try XCTUnwrap(window.createProfile())
+        profileIDs.insert(profile.rawValue)
+        try await check(openTab("/page/article", title: "Page article"))
+    }
+
+    /// Clicks the address field's Boosts button where it is drawn, as the pointer does.
+    func clickBoostButton(file: StaticString = #filePath, line: UInt = #line) throws {
+        window.window?.layoutIfNeeded()
+        let button = field.boostButton
+        let center = button.convert(NSPoint(x: button.bounds.midX, y: button.bounds.midY), to: nil)
+        let hit = field.hitTest(try XCTUnwrap(field.superview).convert(center, from: nil))
+        XCTAssertTrue(hit === button, "the click lands on the Boosts button, not \(String(describing: hit))", file: file, line: line)
+        button.performClick(nil)
+    }
+
+    /// Boosts must be easier to reach than through the launcher: one click beside the address opens the
+    /// site's own Boost. The approved plan adds that a new one is saved only once it changes something.
+    func testTheBoostsButtonOpensTheSitesBoostInOneClick() async throws {
+        let tab = try await openTab("/field-notes", title: "Atlas field notes")
+        let button = field.boostButton
+        func editor() -> BoostEditor? { window.focusedPane.boostEditor }
+        XCTAssertFalse(button.isHidden, "it shows without the pointer over the field")
+        XCTAssertEqual(button.accessibilityLabel(), "Boost This Site")
+        XCTAssertEqual(button.contentTintColor, .secondaryLabelColor)
+
+        // Opened and closed untouched, a new Boost leaves nothing, whichever way it was opened.
+        for (way, open) in [("the button", { try self.clickBoostButton() }),
+                            ("New Boost", { self.window.perform(.newBoost) }),
+                            ("Zap", { self.window.perform(.zap) })] as [(String, () throws -> Void)] {
+            try open()
+            let draft = try XCTUnwrap(editor(), way)
+            XCTAssertEqual(draft.name.stringValue, "New Boost")
+            XCTAssertTrue(window.window?.makeFirstResponder(draft.name) == true)
+            XCTAssertTrue(draft.sizeTile.choose("Site default"))
+            if way == "the button" { try await saveScreenshot("boost-button-draft", appearance: .aqua) }
+            try clickBoostButton()
+            XCTAssertNil(editor(), "a second click closes the panel")
+            XCTAssertEqual(browser.state.boosts, [], "\(way) saved nothing")
+        }
+
+        try clickBoostButton()
+        XCTAssertTrue(try XCTUnwrap(editor()).sizeTile.choose("20 px"))
+        let own = try XCTUnwrap(browser.state.boosts.first)
+        XCTAssertEqual(browser.state.boosts.map(\.look.textSize), [20], "the first change saves the Boost, once")
+        try await waitAsync("the Boost on the page") {
+            (try? await self.js("return getComputedStyle(document.querySelector('p')).fontSize", in: tab)) as? String == "20px"
+        }
+        XCTAssertEqual(button.contentTintColor, .controlAccentColor, "lit while a Boost is on")
+        XCTAssertEqual(button.accessibilityLabel(), "Edit Boost New Boost")
+        try await saveScreenshot("boost-button-lit", appearance: .aqua)
+        try await saveScreenshot("boost-button-lit-dark", appearance: .darkAqua)
+        try clickBoostButton()
+
+        // Another site has a Boost of its own to make; back on the first one, the button opens the one made there.
+        let other = try XCTUnwrap(URL(string: "http://localhost:\(server.port)/page/two"))
+        tab.load(other)
+        try await waitForLoad(tab, title: "Page two")
+        XCTAssertEqual(button.contentTintColor, .secondaryLabelColor)
+        try clickBoostButton()
+        XCTAssertNotEqual(try XCTUnwrap(editor()).id, own.id)
+        try clickBoostButton()
+        tab.load(server.url("/field-notes"))
+        try await waitForLoad(tab, title: "Atlas field notes")
+        try clickBoostButton()
+        XCTAssertEqual(editor()?.id, own.id, "a second visit opens the same Boost")
+        try clickBoostButton()
+
+        // A ready-made Boost turned on later gives way to the person's own, until theirs is off.
+        let preset = SharedBoost(name: "Readable", site: own.site, css: "p { color: teal }").boost(source: .preset)
+        try browser.tryPerform([.addBoost(preset)])
+        XCTAssertEqual(button.accessibilityLabel(), "Edit Boost New Boost")
+        try browser.tryPerform([.switchBoost(own.id, enabled: false)])
+        XCTAssertEqual(button.accessibilityLabel(), "Edit Boost Readable")
+        try browser.tryPerform([.switchBoost(preset.id, enabled: false)])
+        XCTAssertEqual(button.contentTintColor, .secondaryLabelColor, "no Boost is on")
+        try clickBoostButton()
+        XCTAssertEqual(editor()?.id, own.id, "their own opens, off, rather than a new one")
+    }
+
+    /// The person asked for a simpler Boost icon, which was "doing too much": one joined shape in the address
+    /// field, the site panel and the launcher, where the system's wand is a stick and three loose stars.
+    func testTheBoostIconIsOneJoinedShape() async throws {
+        _ = try await openTab("/field-notes", title: "Atlas field notes")
+        let panel = try openPanel()
+        try saveViewScreenshot("boost-icon-site-panel", view: panel.view)
+        panel.close()
+        try await saveScreenshot("boost-icon-address", appearance: .aqua)
+        try await saveScreenshot("boost-icon-address-dark", appearance: .darkAqua)
+        window.showCommandBar(nil)
+        let bar = try XCTUnwrap(window.commandBar)
+        bar.setQuery("new boost")
+        XCTAssertEqual(bar.selectedEntry?.title, "New Boost")
+        try await saveScreenshot("boost-icon-launcher", appearance: .aqua)
+        for (place, image) in [("the address field", field.boostButton.image), ("the site panel", panel.boostRow.iconView.image),
+                               ("the launcher", Theme.symbol(LauncherCommand.newBoost.symbol, "New Boost"))] {
+            XCTAssertEqual(try shapes(in: XCTUnwrap(image, place)), 1, place)
+        }
+    }
+
+    /// How many separate shapes a glyph draws: groups of touching inked pixels, at 8 pixels a point.
+    private func shapes(in image: NSImage) throws -> Int {
+        let wide = Int(image.size.width * 8), high = Int(image.size.height * 8)
+        let rep = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: wide, pixelsHigh: high, bitsPerSample: 8,
+                                                 samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                                 colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+        image.draw(in: NSRect(x: 0, y: 0, width: wide, height: high))
+        NSGraphicsContext.restoreGraphicsState()
+        var inked = Set<Int>()
+        for y in 0..<high {
+            for x in 0..<wide where (rep.colorAt(x: x, y: y)?.alphaComponent ?? 0) > 0.5 { inked.insert(y * wide + x) }
+        }
+        var count = 0
+        while let first = inked.popFirst() {
+            count += 1
+            var edge = [first]
+            while let pixel = edge.popLast() {
+                for next in [pixel - 1, pixel + 1, pixel - wide, pixel + wide] where inked.remove(next) != nil { edge.append(next) }
+            }
+        }
+        return count
+    }
+
+    /// The approved plan shows the Boosts button only where a Boost can apply; elsewhere the other buttons keep the
+    /// field's end.
+    func testNoBoostsButtonOnABlankPageOrInSafeMode() async throws {
+        func siteControlsInset() -> CGFloat {
+            window.window?.layoutIfNeeded()
+            return field.bounds.maxX - field.siteControlsButton.frame.midX
+        }
+        field.abandonEditing()
+        XCTAssertTrue(field.boostButton.isHidden, "a blank page has no site")
+        let tab = try await openTab("/page/one", title: "Page one")
+        XCTAssertFalse(field.boostButton.isHidden)
+        XCTAssertEqual(siteControlsInset(), 46, accuracy: 0.5)
+        browser.launchRecovery = LaunchRecovery(directory: dataDirectory, shiftHeld: true)
+        tab.load(server.url("/page/two"))
+        try await waitForLoad(tab, title: "Page two")
+        XCTAssertTrue(field.boostButton.isHidden, "safe mode runs no Boosts")
+        XCTAssertEqual(siteControlsInset(), 18, accuracy: 0.5)
+        browser.continueNormally()
+        XCTAssertFalse(field.boostButton.isHidden, "Continue Normally brings Boosts back")
+    }
 }

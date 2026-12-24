@@ -229,7 +229,7 @@ final class SplitViewTests: ShellTestCase {
         assertShowsSplit(leading: source, trailing: third, focused: third)
     }
 
-    func testSidebarChooserAndLeaveKeepBothLivePages() async throws {
+    func testSidebarChooserAndCloseSplitViewKeepBothLivePages() async throws {
         let docs = try await openTab("/split-docs", title: "Project Notes")
         let chat = try await openTab("/split-chat", title: "Team Chat")
         let docsView = try XCTUnwrap(docs.webView), chatView = try XCTUnwrap(chat.webView)
@@ -253,7 +253,6 @@ final class SplitViewTests: ShellTestCase {
             try XCTUnwrap(menu.items.first { $0.identifier?.rawValue == id })
         }
         let menu = window.sidebarSplitMenu()
-        XCTAssertFalse(try item("split.leave", in: menu).isEnabled)
         let chooser = try item("split.chooseTab", in: menu)
         XCTAssertTrue(chooser.isEnabled)
         let choices = try XCTUnwrap(chooser.submenu)
@@ -277,9 +276,7 @@ final class SplitViewTests: ShellTestCase {
         let active = window.sidebarSplitMenu()
         let remaining = try XCTUnwrap(try item("split.chooseTab", in: active).submenu)
         XCTAssertFalse(remaining.items.contains { $0.representedObject as? NodeID == docs.nodeID })
-        let leave = try item("split.leave", in: active)
-        XCTAssertTrue(leave.isEnabled)
-        active.performActionForItem(at: active.index(of: leave))
+        try performMenu("Tabs", "Close Split View")
         XCTAssertNil(window.shownSplit)
         XCTAssertTrue(window.content.shownTab === chat)
         XCTAssertTrue(browser.liveTabs[docs.nodeID]?.webView === docsView)
@@ -288,7 +285,8 @@ final class SplitViewTests: ShellTestCase {
     }
 
     /// Review of the landing: the selected row's menu offered Leave Split View, enabled, with no split on screen,
-    /// where it did nothing, and beside Close Split View when a split was on screen.
+    /// where it did nothing, and beside Close Split View when a split was on screen. In the menu bar, likewise, Tabs >
+    /// Close Split View alone ends a split; the Split With Open Tab chooser beside it only adds pages.
     func testOnlyOneRowMenuItemEndsTheSplitAndOnlyWhenOneIsOnScreen() async throws {
         let docs = try await openTab("/split-docs", title: "Project Notes")
         let chat = try await openTab("/split-chat", title: "Team Chat")
@@ -303,20 +301,20 @@ final class SplitViewTests: ShellTestCase {
         func enabledEnders(_ menu: NSMenu) -> [String] {
             menu.items.filter { ["Leave Split View", "Close Split View", "Separate Split"].contains($0.title) && $0.isEnabled }.map(\.title)
         }
-        let leave = try XCTUnwrap(window.sidebarSplitMenu().items.first { $0.identifier?.rawValue == "split.leave" })
         XCTAssertEqual(enabledEnders(rowMenu(chat)), [], "with no split on screen, nothing in the selected row's menu offers to end one")
-        XCTAssertFalse(window.validateMenuItem(leave), "Leave Split View is unavailable with no split on screen")
         window.openSplitView(with: docs.nodeID)
         assertShowsSplit(leading: chat, trailing: docs, focused: docs)
         let menu = rowMenu(docs)
         // Both pages are tabs in one list, so the split is one sidebar row, whose menu calls it Separate Split.
         XCTAssertEqual(enabledEnders(menu), ["Separate Split"], "one item ends the split on screen")
-        XCTAssertTrue(window.validateMenuItem(leave), "Leave Split View is available while a split is on screen")
+        let chooser = try XCTUnwrap(MainMenu.make().item(withTitle: "Tabs")?.submenu?.item(withTitle: "Split With Open Tab")?.submenu as? WindowMenu)
+        chooser.rebuild(for: window)
+        XCTAssertEqual(chooser.items.filter { ["Leave Split View", "Close Split View", "Separate Split"].contains($0.title) }.map(\.title), [],
+                       "Tabs > Split With Open Tab only lists pages to add; Tabs > Close Split View ends the split")
         let close = try XCTUnwrap(menu.items.first { $0.title == "Separate Split" })
         XCTAssertTrue(NSApp.sendAction(try XCTUnwrap(close.action), to: close.target, from: close))
         XCTAssertNil(window.shownSplit)
         XCTAssertTrue(window.content.shownTab === docs, "the focused page stays on screen")
-        XCTAssertFalse(window.validateMenuItem(leave), "and Leave Split View is unavailable again")
     }
 
     func testTheDividerSharePersistsAndTheSplitComesBackAfterARelaunchAndANewWindow() async throws {
@@ -415,6 +413,33 @@ final class SplitViewTests: ShellTestCase {
         try await waitForLoad(restoredChat, title: "Team Chat")
         try await waitForLoad(restoredDocs, title: "Project Notes")
         assertShowsSplit(leading: restoredDocs, trailing: restoredChat, focused: restoredChat)
+        crashed.closeAll()
+    }
+
+    /// Selecting the first page of a split again takes the keyboard from the other page, which would otherwise take
+    /// the selection back the next time it became first responder; a crash then restores the split focused there.
+    func testTheFocusedSideSurvivesACrash() async throws {
+        let docs = try await openTab("/split-docs", title: "Project Notes")
+        let chat = try await openTab("/split-chat", title: "Team Chat")
+        window.select(node: docs.nodeID)
+        window.openSplitView(with: chat.nodeID)
+        let chatView = try XCTUnwrap(chat.pageView)
+        XCTAssertTrue(focusIsInside(chatView), "the added page takes the keyboard")
+        window.select(node: docs.nodeID)
+        XCTAssertTrue(window.selectedTab === docs, "the first page is selected again")
+        XCTAssertFalse(focusIsInside(chatView), "and the keyboard left the other page")
+        let space = window.spaceID
+        XCTAssertEqual(browser.state.spaces[space]?.selectedNodeID, docs.nodeID)
+        let crashed = browser!
+        crashed.store.close()
+        profileIDs.formUnion(crashed.state.profiles.keys.map(\.rawValue))
+        try openBrowser()
+        XCTAssertEqual(browser.state.spaces[space]?.selectedNodeID, docs.nodeID, "the library holds the first page as the space's selection")
+        window = browser.openWindow()
+        let restoredDocs = try XCTUnwrap(browser.liveTabs[docs.nodeID]), restoredChat = try XCTUnwrap(browser.liveTabs[chat.nodeID])
+        try await waitForLoad(restoredDocs, title: "Project Notes")
+        try await waitForLoad(restoredChat, title: "Team Chat")
+        assertShowsSplit(leading: restoredDocs, trailing: restoredChat, focused: restoredDocs)
         crashed.closeAll()
     }
 
@@ -674,7 +699,7 @@ final class SplitViewTests: ShellTestCase {
         assertShowsSplit(leading: docs, trailing: chat, focused: chat)
     }
 
-    /// Hiding the sidebar and bringing it back with its peek's sidebar button, with a split on screen and after
+    /// Hiding the sidebar and docking it from its peek with ⌘S, with a split on screen and after
     /// it is closed, in compact mode and not: the page area always ends up beside the sidebar, never under
     /// it, and the two sides never overlap. A page shown alone is laid out by constraints and a split by the
     /// split view, so moving between the two must leave no stale layout behind.
@@ -701,7 +726,7 @@ final class SplitViewTests: ShellTestCase {
             window.peek.show()
             XCTAssertTrue(window.peek.isShown, "the hidden sidebar peeks out, \(label)")
             finishRunLoopTurn()
-            window.sidebar.toggleButton.performClick(nil)
+            window.splitController.toggleSidebar(nil)
             // Settled: the sidebar's column back at its width (the split view may animate it in), and every
             // page beside it, not under it, side by side and ending where they ended before.
             func settled() -> Bool {

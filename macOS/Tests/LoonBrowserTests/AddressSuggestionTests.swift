@@ -129,10 +129,13 @@ final class AddressSuggestionTests: ShellTestCase {
     /// the keyboard only if it accepts it, then the press.
     func click(_ view: NSView, in target: BrowserWindowController? = nil, file: StaticString = #filePath, line: UInt = #line) throws {
         let nsWindow = try XCTUnwrap((target ?? window).window, file: file, line: line)
+        // A hidden window lays out late: a row just shown has no size yet, and its centre is over a favorite.
+        nsWindow.layoutIfNeeded()
         let point = view.convert(NSPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil)
         let content = try XCTUnwrap(nsWindow.contentView, file: file, line: line)
         let hit = try XCTUnwrap(content.hitTest(content.superview?.convert(point, from: nil) ?? point), file: file, line: line)
-        XCTAssertTrue(hit === view, "the click lands on \(view), not \(hit)", file: file, line: line)
+        // Stops here: a favorite waits in its press for a mouse-up that never comes to a hidden window.
+        _ = try XCTUnwrap(hit === view ? hit : nil, "the click lands on \(view), not \(hit)", file: file, line: line)
         if hit.acceptsFirstResponder { nsWindow.makeFirstResponder(hit) }
         let event = try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseDown, location: point, modifierFlags: [],
                                                      timestamp: ProcessInfo.processInfo.systemUptime,

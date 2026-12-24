@@ -41,9 +41,10 @@ final class ScreenshotLibraryTests: ShellTestCase {
         try png(.systemGray).write(to: earlier)
         try markAsScreenshot(earlier)
         try files.setAttributes([.creationDate: Date().addingTimeInterval(-3600)], ofItemAtPath: earlier.path(percentEncoded: false))
-        let capture = dataDirectory.appending(path: "Field guide.png")
-        try png(.systemTeal).write(to: capture)
-        browser.captures.append(PageCapture(profileID: window.profileID, file: capture, savedAt: Date().addingTimeInterval(-60)))
+        _ = try await openTab("/field-notes", title: "Atlas field notes")
+        browser.captureFolderOverride = folder
+        window.capturePage(nil)
+        try await wait("the page capture joined Files") { self.browser.captures.count == 1 }
         browser.watchScreenshots(in: folder)
         let watcher = try XCTUnwrap(browser.screenshotWatcher)
         try await wait("the first look in the folder") { watcher.lastLook != nil }
@@ -52,12 +53,22 @@ final class ScreenshotLibraryTests: ShellTestCase {
         let staging = dataDirectory.appending(path: "Staging", directoryHint: .isDirectory)
         try files.createDirectory(at: staging, withIntermediateDirectories: true)
         let first = "Screenshot 2026-12-07 at 5.22.19 PM.png"
-        try png(.systemOrange).write(to: staging.appending(path: first))
+        let snapshot = try await WindowSnapshot.png(of: window, appearance: NSAppearance(named: .darkAqua))
+        try snapshot.write(to: staging.appending(path: first))
         try markAsScreenshot(staging.appending(path: first))
         try files.moveItem(at: staging.appending(path: first), to: folder.appending(path: first))
         try await wait("the screenshot moved into the folder is listed") { self.browser.screenshots.count == 1 }
         XCTAssertEqual(browser.screenshots.first?.file.lastPathComponent, first)
         XCTAssertTrue(window.sidebar.spaceBar.trayButton.hasUnseen, "the File Library button says something new arrived")
+
+        window.showDownloads(nil)
+        let grid = try XCTUnwrap(window.shelf?.overlay.grid)
+        window.window?.contentView?.layoutSubtreeIfNeeded()
+        let latest = try XCTUnwrap(grid.item(at: IndexPath(item: 0, section: 0)) as? LibraryTile)
+        try await wait("the saved window screenshot has a thumbnail") { (latest.tileView.image.image?.size.width ?? 0) > 100 }
+        XCTAssertEqual(window.shelf?.items.first?.name, first)
+        try await saveScreenshot("session-files", appearance: .darkAqua)
+        window.shelf?.close(restoringFocus: false)
 
         // A picture that is not a screenshot is passed over, and a screenshot marked after its file landed is still seen.
         try png(.systemBlue).write(to: folder.appending(path: "Holiday.png"))
@@ -78,12 +89,12 @@ final class ScreenshotLibraryTests: ShellTestCase {
 
         // One list, newest first: screenshots and the page capture together, the earlier screenshot and the holiday
         // picture left out.
-        let expected = [second, "Pricing page.png", "Field guide.png"]
+        let expected = [second, "Pricing page.png", "Atlas field notes.png"]
         window.showDownloads(nil)
         let shelf = try XCTUnwrap(window.shelf)
         XCTAssertEqual(shelf.items.map(\.name), expected)
         XCTAssertFalse(window.sidebar.spaceBar.trayButton.hasUnseen, "opening the Library shows what was new")
-        XCTAssertEqual(shelf.items.first?.status(), "Just now")
+        XCTAssertEqual(shelf.items.first.map { $0.status(exists: $0.fileExists) }, "Just now")
         let tile = try XCTUnwrap(shelf.overlay.grid.item(at: IndexPath(item: 0, section: 0)) as? LibraryTile)
         try await wait("the tile's short name") { tile.tileView.nameLabel.stringValue == "Screenshot 2026-12-07 at 5.23.02 PM" }
         XCTAssertTrue(tile.tileView.accessibilityLabel()?.hasPrefix("Screenshot 2026-12-07 at 5.23.02 PM, screenshot, Just now, ") == true,
@@ -115,5 +126,30 @@ final class ScreenshotLocationTests: XCTestCase {
         defaults.set("/Users/example/Pictures/Screenshots", forKey: "location")
         XCTAssertEqual(ScreenshotLocation.folder(defaults: defaults, home: home),
                        URL(filePath: "/Users/example/Pictures/Screenshots", directoryHint: .isDirectory))
+        defaults.set("~/Pictures/Shots", forKey: "location")
+        XCTAssertEqual(ScreenshotLocation.folder(defaults: defaults, home: home),
+                       URL(filePath: "/Users/example/Pictures/Shots", directoryHint: .isDirectory),
+                       "a path kept with a tilde is under the same home")
+    }
+
+    /// The ask: a screenshot taken while Loon is open shows up in that session's Files list. The copy it was said of
+    /// had been started with a home folder of its own (`CFFIXED_USER_HOME`), looked on that home's Desktop and
+    /// listed nothing, because macOS saves on the account's Desktop whatever home an app was started with.
+    /// scripts/test.sh starts every run the same way.
+    func testTheAccountsDesktopIsWatchedWhenLoonIsStartedWithAnotherHome() throws {
+        let entry = try XCTUnwrap(getpwnam(NSUserName()), "the account in the user database")
+        let account = URL(filePath: String(cString: entry.pointee.pw_dir), directoryHint: .isDirectory)
+        let started = FileManager.default.homeDirectoryForCurrentUser
+        guard started.standardizedFileURL.path != account.standardizedFileURL.path else {
+            throw XCTSkip("run through scripts/test.sh, which starts the test with a home folder of its own")
+        }
+        let suite = "loon-tests-screencapture-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        XCTAssertEqual(ScreenshotLocation.folder(defaults: defaults).standardizedFileURL.path,
+                       account.appending(path: "Desktop").standardizedFileURL.path)
+        defaults.set("~/Pictures/Shots", forKey: "location")
+        XCTAssertEqual(ScreenshotLocation.folder(defaults: defaults).standardizedFileURL.path,
+                       account.appending(path: "Pictures/Shots").standardizedFileURL.path)
     }
 }

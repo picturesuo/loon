@@ -13,7 +13,7 @@ import UniformTypeIdentifiers
 
 /// A deterministic HTTP/1.1 server on 127.0.0.1 with fixed pages for shell tests, or, given an identity,
 /// an HTTPS one with the routes a test names. One request per connection; every request is recorded with
-/// its Host, Cookie, Authorization, Referer and User-Agent headers.
+/// its method, body, Host, Cookie, Authorization, Referer and User-Agent headers.
 final class FixtureServer: Sendable {
     struct Request: Sendable {
         var path: String
@@ -23,6 +23,8 @@ final class FixtureServer: Sendable {
         var host: String? = nil
         var referer: String? = nil
         var userAgent: String? = nil
+        var method = "GET"
+        var body = ""
     }
     typealias Routes = @Sendable (_ path: String) -> Route?
 
@@ -146,9 +148,11 @@ final class FixtureServer: Sendable {
         connection.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { data, _, isComplete, error in
             var buffer = buffer
             if let data { buffer.append(data) }
-            if let headEnd = buffer.range(of: Data("\r\n\r\n".utf8)) {
+            if let headEnd = buffer.range(of: Data("\r\n\r\n".utf8)),
+               buffer.count - headEnd.upperBound >= bodyLength(head: buffer[..<headEnd.lowerBound]) {
                 let head = String(decoding: buffer[..<headEnd.lowerBound], as: UTF8.self)
-                let (response, hold) = handle(head: head, log: log, routes: routes)
+                let body = String(decoding: buffer[headEnd.upperBound...], as: UTF8.self)
+                let (response, hold) = handle(head: head, body: body, log: log, routes: routes)
                 if let hold {
                     let (accepted, displaced) = log.held.withLock { held -> (Bool, NWConnection?) in
                         guard !held.stopped else { return (false, nil) }
@@ -203,7 +207,13 @@ final class FixtureServer: Sendable {
         end(connection)
     }
 
-    private static func handle(head: String, log: RequestLog, routes: Routes?) -> (Data, hold: (key: String, rest: Data)?) {
+    private static func bodyLength(head: Data) -> Int {
+        String(decoding: head, as: UTF8.self).components(separatedBy: "\r\n")
+            .first { $0.lowercased().hasPrefix("content-length:") }
+            .flatMap { Int($0.dropFirst(15).trimmingCharacters(in: .whitespaces)) } ?? 0
+    }
+
+    private static func handle(head: String, body: String, log: RequestLog, routes: Routes?) -> (Data, hold: (key: String, rest: Data)?) {
         let lines = head.components(separatedBy: "\r\n")
         let target = lines.first?.split(separator: " ").dropFirst().first.map(String.init) ?? "/"
         let components = URLComponents(string: target)
@@ -217,7 +227,8 @@ final class FixtureServer: Sendable {
         let cookie = headers["cookie"], authorization = headers["authorization"]
         log.entries.withLock {
             $0.append(Request(path: path, query: query, cookie: cookie, authorization: authorization,
-                              host: headers["host"], referer: headers["referer"], userAgent: headers["user-agent"]))
+                              host: headers["host"], referer: headers["referer"], userAgent: headers["user-agent"],
+                              method: lines.first?.split(separator: " ").first.map(String.init) ?? "GET", body: body))
         }
         let route = routes.map { $0(path) ?? Route(status: "404 Not Found", body: Data()) }
             ?? Self.route(path: path, query: query, cookie: cookie, authorization: authorization)
@@ -389,17 +400,6 @@ final class FixtureServer: Sendable {
                 """))
         case let path where path.hasPrefix("/tick/"):
             return Route(body: Data())
-        case "/tone.wav":
-            // One second of a quiet 440 Hz tone: 8 kHz, 8-bit mono PCM.
-            let samples = (0..<8_000).map { UInt8(128 + Int(20 * sin(Double($0) * 2 * .pi * 440 / 8_000))) }
-            func le32(_ v: UInt32) -> [UInt8] { withUnsafeBytes(of: v.littleEndian, Array.init) }
-            func le16(_ v: UInt16) -> [UInt8] { withUnsafeBytes(of: v.littleEndian, Array.init) }
-            let header: [UInt8] = Array("RIFF".utf8) + le32(UInt32(36 + samples.count)) + Array("WAVEfmt ".utf8)
-                + le32(16) + le16(1) + le16(1) + le32(8_000) + le32(8_000) + le16(1) + le16(8)
-                + Array("data".utf8) + le32(UInt32(samples.count))
-            var route = Route(body: Data(header + samples))
-            route.headers = [("Content-Type", "audio/wav")]
-            return route
         case "/silence.wav":
             // One second of silence with an audio track: 8 kHz, 8-bit mono PCM at the midpoint, so WebKit plays it as
             // sound and a test makes no noise.
@@ -431,10 +431,6 @@ final class FixtureServer: Sendable {
                   window.audioContext = context;
                 };
                 """))
-        case "/sound":
-            // A looping tone that starts on a click (a user gesture).
-            return Route(body: page("Sound", "<button id=\"play\" onclick=\"document.getElementById('tone').play()\">Play</button>"
-                                    + "<audio id=\"tone\" src=\"/tone.wav\" loop></audio>"))
         case let path where path.hasPrefix("/page/"):
             let name = String(path.dropFirst("/page/".count))
             return Route(body: page("Page \(name)", "<p>This is page \(name).</p><a href=\"/page/next\">next</a>"))
@@ -470,6 +466,21 @@ final class FixtureServer: Sendable {
             route.declaredLength = route.body.count + 10_000
             route.holdKey = "broken-\(name)"
             route.holdAfter = route.body.count
+            return route
+        case "/stalled-page":
+            // /stalled-page?NAME: a page whose script in its head never answers, so the page stays blank and
+            // loading: the server holds the script's request before its status line under `held-NAME`, as a
+            // connection that never connects does.
+            let name = query ?? "a"
+            return Route(body: Data("""
+                <!doctype html><html><head><meta charset="utf-8"><title>Stalled \(name)</title>
+                <script src="/held-script?\(name)"></script></head>
+                <body><p>Stalled page \(name).</p></body></html>
+                """.utf8))
+        case "/held-script":
+            var route = Route(headers: [("Content-Type", "text/javascript")], body: Data())
+            route.holdKey = "held-\(query ?? "a")"
+            route.holdsHead = true
             return route
         case "/loading-page":
             // /loading-page?mode=nav|push&key=KEY: a page that stays loading on an image held under

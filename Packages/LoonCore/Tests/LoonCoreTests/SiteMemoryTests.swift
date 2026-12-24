@@ -302,7 +302,7 @@ import Testing
         first.close()
         let raw = try RawDatabase(dir.database)
         #expect(raw.execute("DROP TABLE site_visits; DROP TABLE history_visits") == 0)
-        #expect(raw.removeProfileEngines() == 0)
+        #expect(raw.removeBoostsAndProfileEngines() == 0)
         #expect(raw.execute("PRAGMA user_version = 2") == 0)
         #expect(raw.scalar("PRAGMA user_version") == 2)
         #expect(raw.scalar("SELECT count(*) FROM sqlite_schema WHERE name = 'site_visits'") == 0)
@@ -331,7 +331,7 @@ import Testing
         first.close()
         let raw = try RawDatabase(dir.database)
         #expect(raw.execute("DROP TABLE site_visits; DROP TABLE history_visits") == 0)
-        #expect(raw.removeProfileEngines() == 0)
+        #expect(raw.removeBoostsAndProfileEngines() == 0)
         #expect(raw.execute("PRAGMA user_version = 2") == 0)
         // Two kept items at the root in the same place: schema 2 rows this build refuses to load.
         #expect(raw.execute("UPDATE nodes SET parent_id = NULL, position = 0 WHERE section = 'kept'") == 0)
@@ -360,7 +360,7 @@ import Testing
         do {
             let raw = try RawDatabase(dir.database)
             #expect(raw.execute("DROP TABLE site_visits; DROP TABLE history_visits") == SQLITE_OK)
-            #expect(raw.removeProfileEngines() == SQLITE_OK)
+            #expect(raw.removeBoostsAndProfileEngines() == SQLITE_OK)
             #expect(raw.execute("PRAGMA user_version = 2") == SQLITE_OK)
         }
         let dump = try logicalDump(dir.database)

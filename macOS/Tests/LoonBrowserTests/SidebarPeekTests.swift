@@ -11,7 +11,7 @@ import XCTest
 /// The hidden sidebar's peek, from the request that hovering at the window's left edge brings the sidebar out
 /// and the approved plan: resting 0.15 s on the window's leftmost 6 pt, or a tab drag reaching it, slides the whole
 /// sidebar in over the page; it stays while the pointer is over it or something it opened is open, slides back
-/// 0.4 s after the pointer leaves, and ⌘S or its sidebar button docks it. The page is never resized or reloaded.
+/// 0.4 s after the pointer leaves, and ⌘S or the View menu docks it. The page is never resized or reloaded.
 /// Pointer events are synthesized and handed to the views AppKit's tracking areas would call.
 @MainActor
 final class SidebarPeekTests: ShellTestCase {
@@ -20,8 +20,9 @@ final class SidebarPeekTests: ShellTestCase {
 
     override func setUp() async throws {
         try await super.setUp()
-        // The real mouse buttons belong to whoever is at the Mac; only the drag test presses one.
+        // The real pointer and its buttons belong to whoever is at the Mac; only the drag test presses one.
         window.peek.pressedMouseButtons = { 0 }
+        window.peek.pointerLocation = { NSPoint(x: 640, y: 420) }
     }
 
     override func tearDown() async throws {
@@ -120,7 +121,7 @@ final class SidebarPeekTests: ShellTestCase {
         XCTAssertEqual(shadow.shadowBlurRadius, 24)
         XCTAssertEqual(shadow.shadowColor?.alphaComponent ?? 0, 0.25, accuracy: 0.001)
         let sidebar = window.sidebar
-        for part in [sidebar.toggleButton, sidebar.backButton, sidebar.addressField, sidebar.favoritesGrid, sidebar.outlineView, sidebar.spaceBar] as [NSView] {
+        for part in [sidebar.backButton, sidebar.addressField, sidebar.favoritesGrid, sidebar.outlineView, sidebar.spaceBar] as [NSView] {
             XCTAssertTrue(part.isDescendant(of: peek.hover.panel), "\(part) comes out with the peek")
             XCTAssertFalse(part.isHiddenOrHasHiddenAncestor)
         }
@@ -151,7 +152,7 @@ final class SidebarPeekTests: ShellTestCase {
     func testTheDockedSidebarNeverPeeks() async throws {
         XCTAssertFalse(window.sidebarItem.isCollapsed)
         XCTAssertTrue(peek.edge.isHidden)
-        peek.pointerEnteredEdge()
+        peek.pointerEnteredEdge(at: NSPoint(x: 2, y: 300))
         peek.dragReachedEdge()
         peek.show()
         XCTAssertFalse(peek.isShown)
@@ -273,7 +274,7 @@ final class SidebarPeekTests: ShellTestCase {
         XCTAssertTrue(frame(peek.hover.panel).contains(frame(recent.view)), "inside the peek")
         let tray = window.sidebar.spaceBar.trayButton
         XCTAssertEqual(frame(recent.view.surface).minY, frame(tray).midY + RecentFilesView.listAboveStripCenter, accuracy: 0.5,
-                       "down to the View Library pill's top, as in the sidebar")
+                       "down to the top of the strip's buttons, as in the sidebar")
 
         try exitPeek()
         try await wait("peek gone") { self.peek.phase == .hidden }
@@ -336,7 +337,7 @@ final class SidebarPeekTests: ShellTestCase {
         XCTAssertEqual(lights.map(corner), docked, "the buttons go back to the window's corner")
     }
 
-    func testControlCommandSOrThePeeksButtonDocksIt() async throws {
+    func testCommandSDocksIt() async throws {
         let tab = try await openTab("/page/one", title: "Page one")
         let close = try XCTUnwrap(window.window?.standardWindowButton(.closeButton))
         let dockedClose = frame(close)
@@ -356,18 +357,27 @@ final class SidebarPeekTests: ShellTestCase {
         XCTAssertFalse(close.isHidden)
         XCTAssertEqual(frame(close), dockedClose, "the window buttons go back to the window's corner")
         XCTAssertTrue(tab.webView === webView)
+    }
 
-        // The peek's own sidebar button.
-        try await hideSidebar()
+    /// The approved Arc comparison: a button beside the window buttons hides the docked sidebar and pins a floating one.
+    func testTheSidebarButtonHidesTheSidebarAndPinsThePeek() async throws {
+        let button = window.sidebar.sidebarButton
+        XCTAssertEqual(button.accessibilityLabel(), "Hide Sidebar")
+        XCTAssertEqual(button.toolTip, "Hide Sidebar  ⌘S")
+        button.performClick(nil)
+        try await wait("hidden by the button") { self.window.sidebarItem.isCollapsed }
+
         peek.show()
-        XCTAssertEqual(window.sidebar.toggleButton.toolTip, "Show Sidebar  ⌘S")
-        finishRunLoopTurn()
-        window.sidebar.toggleButton.performClick(nil)
-        try await wait("docked from its button") { !self.window.sidebarItem.isCollapsed }
+        root.layoutSubtreeIfNeeded()
+        XCTAssertEqual(button.accessibilityLabel(), "Pin Sidebar")
+        XCTAssertEqual(button.toolTip, "Pin Sidebar  ⌘S")
+        let middle = root.convert(NSPoint(x: button.bounds.midX, y: button.bounds.midY), from: button)
+        XCTAssertTrue(root.hitTest(root.convert(middle, to: root.superview)) === button, "nothing over the button takes its clicks")
+        button.performClick(nil)
+        try await wait("pinned by the button") { !self.window.sidebarItem.isCollapsed }
         XCTAssertFalse(peek.isShown)
-        XCTAssertTrue(window.sidebar.contentView.superview === window.sidebar.view)
-        XCTAssertEqual(window.sidebar.toggleButton.toolTip, "Hide Sidebar  ⌘S")
-        XCTAssertTrue(tab.webView === webView)
+        XCTAssertTrue(window.sidebar.contentView.superview === window.sidebar.view, "the content is back in the docked sidebar")
+        XCTAssertEqual(button.accessibilityLabel(), "Hide Sidebar")
     }
 
     func testFullScreenPeeksTheSameWay() async throws {
@@ -381,6 +391,153 @@ final class SidebarPeekTests: ShellTestCase {
         XCTAssertEqual(frame(peek.hover.panel).minX, 5, accuracy: 0.5)
         try exitPeek()
         try await wait("peek gone in full screen") { self.peek.phase == .hidden }
+    }
+
+    /// The person disliked seeing the top bar's "half half one" (the sidebar button) and "the plus delete minimize
+    /// thing" (the window buttons), and later approved Arc's sidebar button beside the window buttons. So both stay out
+    /// of sight until the pointer rests in the window's top-left corner, on the docked sidebar and on the peek.
+    /// Full screen keeps them whole in its own title bar.
+    func testTheWindowButtonsShowOnlyWithThePointerInTheirCorner() async throws {
+        let nsWindow = try XCTUnwrap(window.window)
+        let lights = try [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].map { try XCTUnwrap(nsWindow.standardWindowButton($0)) }
+        let corner = peek.buttonCorner
+        func cornerEvent(_ type: NSEvent.EventType) throws -> NSEvent {
+            try XCTUnwrap(NSEvent.enterExitEvent(with: type, location: NSPoint(x: 30, y: root.bounds.maxY - 15), modifierFlags: [],
+                                                 timestamp: 0, windowNumber: nsWindow.windowNumber, context: nil,
+                                                 eventNumber: 0, trackingNumber: 0, userData: nil))
+        }
+        func assertLights(_ alpha: CGFloat, _ context: String, file: StaticString = #filePath, line: UInt = #line) async throws {
+            try await wait("window buttons at \(alpha): \(context)", file: file, line: line) {
+                lights.allSatisfy { !$0.isHiddenOrHasHiddenAncestor && $0.layer?.opacity == Float(alpha) }
+            }
+        }
+        let button = window.sidebar.sidebarButton
+        func assertButton(_ alpha: CGFloat, _ context: String, line: UInt = #line) async throws {
+            try await wait("sidebar button at \(alpha): \(context)", line: line) { button.alphaValue == alpha }
+        }
+        root.layoutSubtreeIfNeeded()
+
+        // At rest the buttons keep their place but show nothing; the corner they sit in shows them.
+        try await assertLights(0, "at rest")
+        try await assertButton(0, "at rest")
+        try await saveScreenshot("top-bar-at-rest")
+        let cornerFrame = frame(corner)
+        XCTAssertEqual(cornerFrame.minX, 0)
+        XCTAssertEqual(cornerFrame.maxY, root.bounds.maxY, "the window's top-left corner")
+        for light in lights { XCTAssertTrue(cornerFrame.contains(frame(light)), "the corner covers \(light)") }
+        XCTAssertNil(corner.hitTest(NSPoint(x: 30, y: 20)), "clicks go on to the buttons")
+        corner.mouseEntered(with: try cornerEvent(.mouseEntered))
+        XCTAssertTrue(lights.allSatisfy { $0.layer?.animationKeys()?.isEmpty == false }, "they fade in")
+        try await assertLights(1, "the pointer in the corner")
+        try await assertButton(1, "the pointer in the corner")
+        try await saveScreenshot("top-bar-pointer-in-corner")
+        corner.mouseExited(with: try cornerEvent(.mouseExited))
+        try await assertLights(0, "the pointer gone")
+        try await assertButton(0, "the pointer gone")
+
+        // With Reduce Motion they show at once.
+        SidebarPeek.reduceMotionOverride = true
+        corner.mouseEntered(with: try cornerEvent(.mouseEntered))
+        XCTAssertTrue(lights.allSatisfy { $0.layer?.opacity == 1 && $0.layer?.animationKeys() == nil }, "a cut with Reduce Motion")
+        corner.mouseExited(with: try cornerEvent(.mouseExited))
+        XCTAssertTrue(lights.allSatisfy { $0.layer?.opacity == 0 && $0.layer?.animationKeys() == nil })
+        SidebarPeek.reduceMotionOverride = nil
+
+        // The peek carries them, still out of sight until the pointer reaches their corner.
+        try await hideSidebar()
+        peek.show()
+        try await wait("peek out") { self.peek.phase == .shown }
+        root.layoutSubtreeIfNeeded()
+        try await assertLights(0, "on the peek")
+        for light in lights { XCTAssertTrue(frame(corner).contains(frame(light)), "the corner covers \(light) on the peek") }
+        XCTAssertTrue(frame(corner).contains(frame(button)), "the corner covers the sidebar button on the peek")
+        for light in lights { XCTAssertLessThanOrEqual(frame(light).maxX, frame(button).minX, "the button sits right of \(light)") }
+        corner.mouseEntered(with: try cornerEvent(.mouseEntered))
+        try await assertLights(1, "the pointer in the peek's corner")
+        try await assertButton(1, "the pointer in the peek's corner")
+        corner.mouseExited(with: try cornerEvent(.mouseExited))
+        try await assertLights(0, "the pointer gone from the peek's corner")
+        finishRunLoopTurn()
+        window.splitController.toggleSidebar(nil)
+        try await wait("docked") { !self.window.sidebarItem.isCollapsed }
+
+        // Full screen shows them in its own title bar without the pointer.
+        window.windowDidEnterFullScreen(Notification(name: NSWindow.didEnterFullScreenNotification, object: nsWindow))
+        try await assertLights(1, "full screen")
+        try await assertButton(0, "full screen")
+        window.windowDidExitFullScreen(Notification(name: NSWindow.didExitFullScreenNotification, object: nsWindow))
+        try await assertLights(0, "back in a window")
+    }
+
+    /// The window buttons sat 10 pt above the toolbar's icons, which the person saw as a broken top row. Arc draws its
+    /// own on the toolbar's line: centered 24 pt below the window's top and 20, 43 and 66 pt from its left (measured
+    /// from a picture of Arc at 2x). They take clicks there. AppKit's own layouts of the title bar put them back at its
+    /// usual place: after a resize they are on the line again by the time the window is drawn, and after a title
+    /// change at once, since a page sets the title at any moment and a read between that and the next layout found
+    /// the zoom button at AppKit's place.
+    func testTheWindowButtonsSitOnTheToolbarsLineWhereArcsDo() throws {
+        let nsWindow = try XCTUnwrap(window.window)
+        let lights = try [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].map { try XCTUnwrap(nsWindow.standardWindowButton($0)) }
+        root.layoutSubtreeIfNeeded()
+        // From the window's top-left corner, so a resize leaves the expected place unchanged.
+        func center(_ view: NSView) -> NSPoint {
+            let rect = frame(view)
+            return NSPoint(x: rect.midX, y: root.bounds.maxY - rect.midY)
+        }
+        let arcs = [NSPoint(x: 20, y: 24), NSPoint(x: 43, y: 24), NSPoint(x: 66, y: 24)]
+        XCTAssertEqual(lights.map(center), arcs)
+        let sidebar = window.sidebar
+        for button in [sidebar.sidebarButton, sidebar.backButton, sidebar.forwardButton, sidebar.reloadButton] {
+            XCTAssertEqual(center(button).y, center(lights[0]).y, "\(button.identifier?.rawValue ?? "") shares their line")
+        }
+        // Each is drawn as a 12 pt circle; a click at its top, middle or bottom reaches it.
+        for (light, place) in zip(lights, arcs) {
+            for offset in [-5.5, 0, 5.5] {
+                let hit = root.hitTest(NSPoint(x: place.x, y: root.bounds.maxY - place.y - offset))
+                XCTAssertTrue(hit === light, "a click \(offset) pt from \(place) reaches \(String(describing: hit))")
+            }
+        }
+
+        nsWindow.setContentSize(NSSize(width: nsWindow.contentLayoutRect.width - 40, height: nsWindow.contentLayoutRect.height - 30))
+        root.layoutSubtreeIfNeeded()
+        XCTAssertEqual(lights.map(center), arcs, "after a resize")
+        nsWindow.title = "Another page"
+        XCTAssertEqual(lights.map(center), arcs, "right after a title change, before the window is laid out again")
+        root.layoutSubtreeIfNeeded()
+        XCTAssertEqual(lights.map(center), arcs, "and once it is")
+    }
+
+    /// The person's full screen pictures showed the sidebar button floating after an empty gap, where the window
+    /// buttons sit in a window, and they asked for it left aligned. Full screen keeps the window buttons in macOS's
+    /// own title bar, so there the sidebar button takes the sidebar's left edge, in line with the address field under
+    /// it and still on the toolbar's line; it stays out of sight until the pointer reaches its corner (their earlier
+    /// choice), and goes back beside the window buttons when the window leaves full screen.
+    func testFullScreenPutsTheSidebarButtonAtTheSidebarsLeftEdge() async throws {
+        let nsWindow = try XCTUnwrap(window.window)
+        let sidebar = window.sidebar, button = sidebar.sidebarButton
+        root.layoutSubtreeIfNeeded()
+        let inWindow = frame(button), back = frame(sidebar.backButton)
+        let lights = try [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].map { try XCTUnwrap(nsWindow.standardWindowButton($0)) }
+        for light in lights { XCTAssertLessThanOrEqual(frame(light).maxX, inWindow.minX, "in a window it sits right of \(light)") }
+
+        window.windowDidEnterFullScreen(Notification(name: NSWindow.didEnterFullScreenNotification, object: nsWindow))
+        root.layoutSubtreeIfNeeded()
+        let inFullScreen = frame(button)
+        XCTAssertEqual(inFullScreen.minX, frame(sidebar.addressField).minX, "it starts where the address field does")
+        XCTAssertEqual(inFullScreen.midY, inWindow.midY, "on the same line")
+        XCTAssertEqual(inFullScreen.size, inWindow.size)
+        XCTAssertEqual(frame(sidebar.backButton), back, "Back stays where it was")
+        XCTAssertEqual(button.alphaValue, 0, "out of sight at rest")
+        let corner = peek.buttonCorner
+        XCTAssertTrue(frame(corner).contains(inFullScreen), "the corner that shows it covers it")
+        corner.mouseEntered(with: try pointer(.mouseEntered))
+        try await wait("the sidebar button shows with the pointer in its corner") { button.alphaValue == 1 }
+        corner.mouseExited(with: try pointer(.mouseExited))
+        try await wait("and goes with it") { button.alphaValue == 0 }
+
+        window.windowDidExitFullScreen(Notification(name: NSWindow.didExitFullScreenNotification, object: nsWindow))
+        root.layoutSubtreeIfNeeded()
+        XCTAssertEqual(frame(button), inWindow, "back beside the window buttons in a window")
     }
 
     func testThePeekFollowsTheSpacesSidebarWidth() async throws {

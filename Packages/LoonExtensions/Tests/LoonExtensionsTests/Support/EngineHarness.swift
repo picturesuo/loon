@@ -246,6 +246,7 @@ final class EngineHarness {
             profile.host.unloadAll()
             if profile.host.windows.contains(profile.window) { try? profile.host.closeWindow(profile.window) }
         }
+        for profile in profiles { await profile.host.waitForUnloads() }
         profiles.removeAll()
         hiddenWindow.close()
         server.stop()

@@ -10,9 +10,9 @@ import WebKit
 import XCTest
 @testable import LoonBrowser
 
-/// ⌘W, ⌘T, ⌘L and ⇧⌘A belong to the browser: a page that cancels Command keys cannot keep them, and
-/// each runs once. Every other shortcut still goes to the page first, and web app windows, which have
-/// none of these commands, leave all four to the page. Key presses take WebKit's real path: the
+/// ⌘W, ⌘T, ⌘L, ⇧⌘A and ⌥⌘S belong to the browser: a page that cancels Command keys cannot keep them.
+/// Web app windows have none of these commands. SidebarShortcutTests exercises Focus Sidebar in
+/// both engines. The other four commands here take WebKit's real path: the
 /// window's key equivalents first (a focused page's web view shows the key to the page and re-sends
 /// it if the page does not handle it), then the menu bar, installed as the application's main menu so
 /// that WebKit's re-send reaches it too.
@@ -26,7 +26,7 @@ final class ReservedShortcutTests: ShortcutTestCase {
         let users = allItems(MainMenu.make()).filter {
             $0.keyEquivalent == "s" && $0.keyEquivalentModifierMask.intersection(modifiers) == [.command, .shift]
         }
-        XCTAssertEqual(users.map(\.title), ["Capture Page…"])
+        XCTAssertEqual(users.map(\.title), ["Capture Page"])
         XCTAssertEqual(users.first?.action, #selector(BrowserWindowController.capturePage(_:)))
     }
 
@@ -72,7 +72,7 @@ final class ReservedShortcutTests: ShortcutTestCase {
         return (owner ?? (responder as? NSView)).map { $0 === view || $0.isDescendant(of: view) } ?? false
     }
 
-    // MARK: The four browser commands
+    // MARK: Closing, opening and finding tabs and editing the address
 
     func testBrowserShortcutsRunOnceEvenWhenThePageCancelsThem() async throws {
         installMenu(for: window)
@@ -317,10 +317,8 @@ final class ReservedShortcutTests: ShortcutTestCase {
 
     // MARK: Which keys are reserved, with the menu bar as shipped
 
-    /// With the shipped menu bar (no targets: the responder chain decides), the four shortcuts resolve
-    /// to the commands of the window showing the page and to nothing in a web app window; no other
-    /// shortcut, modifier combination or plain key is reserved.
-    func testOnlyTheFourShortcutsAreReservedAndOnlyWhereTheyApply() async throws {
+    /// Focus Sidebar must resolve through the shipped menu’s responder chain too, without explicit test targets.
+    func testReservedShortcutsResolveOnlyWhereTheyApply() async throws {
         let tab = try await openTab("/page/resolve", title: "Page resolve")
         let webView = try XCTUnwrap(tab.webView as? PageWebView, "pages use the browser's web view")
         let menu = MainMenu.make()
@@ -331,6 +329,8 @@ final class ReservedShortcutTests: ShortcutTestCase {
         XCTAssertEqual(try command(tKey), "New Tab")
         XCTAssertEqual(try command(lKey), "Open Location…")
         XCTAssertEqual(try command(aKey, [.maskCommand, .maskShift]), "Search Tabs and Spaces…")
+        XCTAssertEqual(try command(1, [.maskCommand, .maskAlternate]), "Focus Sidebar")
+        XCTAssertNil(try command(49, .maskControl), "the page gets Control-Space first")
         XCTAssertEqual(try command(wKey, [.maskCommand, .maskAlphaShift]), "Close Tab", "caps lock does not matter")
         let others: [(CGKeyCode, CGEventFlags)] = [
             (fKey, .maskCommand), (equalsKey, .maskCommand), (cKey, .maskCommand), (zKey, .maskCommand), (aKey, .maskCommand),
@@ -356,7 +356,7 @@ final class ReservedShortcutTests: ShortcutTestCase {
         let page = try await openTab("/page/other", title: "Page other", in: other)
         XCTAssertTrue(PageWebView.responder(to: #selector(BrowserWindowController.closeTab(_:)), from: try XCTUnwrap(page.webView)) === other)
 
-        // A web app window has none of the four commands.
+        // A web app window must leave the same keys to its page.
         let appID = NodeID()
         try browser.tryPerform([.addWebApp(id: appID, url: server.url("/app?\(server.port)"), title: "Fixture App",
                                            at: Location(.kept(window.spaceID)))])
@@ -367,6 +367,7 @@ final class ReservedShortcutTests: ShortcutTestCase {
         XCTAssertNil(try command(tKey, in: appView))
         XCTAssertNil(try command(lKey, in: appView))
         XCTAssertNil(try command(aKey, [.maskCommand, .maskShift], in: appView))
+        XCTAssertNil(try command(1, [.maskCommand, .maskAlternate], in: appView))
     }
 
     /// A Command key whose typed character is not Latin (as on a Cyrillic layout) is either performed

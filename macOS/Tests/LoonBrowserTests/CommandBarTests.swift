@@ -105,12 +105,18 @@ final class CommandBarTests: ShellTestCase {
 
     // MARK: Opening
 
+    /// Loon's application menu stays as short as Arc's: the choices that have a pane live in Settings, and Services is
+    /// where every Mac app keeps it.
     func testAppMenuIsNamedLoon() throws {
         let app = try XCTUnwrap(MainMenu.make().items.first?.submenu)
         XCTAssertEqual(app.title, "Loon")
         XCTAssertEqual(app.items.map(\.title).filter { !$0.isEmpty },
-                       ["About Loon", "App Icon", "Settings…", "Make Loon the Default Browser…", "Sidebar Settings…", "Extensions…",
-                        "Links", "Hide Loon", "Hide Others", "Show All", "Quit Loon"])
+                       ["About Loon", "App Icon", "Settings…", "Check for Updates…", "Make Loon the Default Browser…",
+                        "Services", "Hide Loon", "Hide Others", "Show All", "Quit Loon"])
+        XCTAssertEqual(app.item(withTitle: "Check for Updates…")?.action, #selector(AppDelegate.checkForUpdates(_:)))
+        XCTAssertNotNil(app.item(withTitle: "Services")?.submenu)
+        // AppKit keeps the first services menu a process gives it, so in a test run it is the first menu bar made.
+        XCTAssertEqual(NSApp.servicesMenu?.title, "Services", "macOS fills Services with its services")
     }
 
     func testMenuItemAndShortcutOpenTheBarAndKeepEveryOtherShortcut() throws {
@@ -178,10 +184,10 @@ final class CommandBarTests: ShellTestCase {
         XCTAssertEqual(listed, ["Errand", "Form", "Page alpha", "Page work"],
                        "open and kept tabs of every space and nothing else: spaces and actions are found by typing")
         XCTAssertEqual(bar.rows.prefix(4).map(\.detail), ["Work", "Home · kept", "Home", "Work · kept"])
-        XCTAssertEqual(commandTitles, ["New Window", "New Space", "New Folder", "Clear Tabs", "Open in Split View",
-                                       "File Library", "Customize Space", "Settings", "General Settings",
-                                       "Appearance Settings", "Privacy Settings", "Extensions", "Library",
-                                       "Toggle Sidebar", "About Loon"],
+        XCTAssertEqual(commandTitles, ["New Window", "New Private Window", "New Little Window", "New Space", "New Folder",
+                                       "Close Tab", "Clear Tabs", "Open in Split View", "File Library", "Customize Space", "Settings", "General Settings",
+                                       "Appearance Settings", "Privacy Settings", "Boosts Settings", "Extensions", "Library",
+                                       "Toggle Sidebar", "Focus Sidebar", "About Loon"],
                        "only commands that can act now: nothing closed to reopen, no split to close, no page to capture; "
                            + "Page alpha is a tab no window shows, so there is one to clear")
         XCTAssertNil(selectedTitle(), "with nothing typed nothing is chosen, so Return opens a blank tab")
@@ -199,6 +205,8 @@ final class CommandBarTests: ShellTestCase {
         XCTAssertEqual(try entry("Page alpha").detail, "Tab · Home")
         XCTAssertEqual(try entry("Page work").detail, "Kept tab · Work")
         XCTAssertEqual(try entry("Settings").detail, "", "a command's title says what it does")
+        // Focus Sidebar: the command shows its primary shortcut, not its alternate.
+        XCTAssertEqual(try entry("Focus Sidebar").address, "⌥⌘S")
         XCTAssertEqual(try entry("Settings").address, "⌘,", "with its menu shortcut beside it")
         bar.setQuery("page alpha")
         XCTAssertEqual(titles, ["Page alpha"], "the other profile's tab of the same name is not offered")
@@ -243,8 +251,11 @@ final class CommandBarTests: ShellTestCase {
         bar.setQuery("extens")
         XCTAssertEqual(titles, ["Extensions"])
         bar.setQuery("settings")
-        XCTAssertEqual(titles, ["Settings", "General Settings", "Appearance Settings", "Privacy Settings", "Customize Space"],
-                       "the top hit, then at most four actions")
+        // docs/command-bar.md: five rows at most, the top hit, the search row, then the best other matches.
+        XCTAssertEqual(listed, ["Settings", "Search the web for “settings”", "General Settings", "Appearance Settings",
+                                "Privacy Settings"], "the top hit, the search row and three more matches")
+        XCTAssertEqual(titles, ["Settings", "General Settings", "Appearance Settings", "Privacy Settings"],
+                       "titles before keywords: Customize Space and Extensions, found by keyword, do not fit")
         bar.setQuery("⌘,")
         XCTAssertEqual(titles, [])
     }
@@ -261,8 +272,10 @@ final class CommandBarTests: ShellTestCase {
         return (color.redComponent + color.greenComponent + color.blueComponent) / 3
     }
 
-    /// The launcher is centered on the whole window over a light shade of everything under it, sidebar
-    /// included, so the card stands apart; it keeps its focus, its keys and its place under nothing but itself.
+    /// The launcher is centered on the whole window; in Dark over a light shade of everything under it, sidebar
+    /// included, so the card stands apart, and in Light over nothing, as Arc's (asked for as Loon being as bright as
+    /// Arc, whose page stays white under its search bar). It keeps its focus, its keys and its place under nothing but
+    /// itself.
     func testTheBarShadesTheWindowAndKeepsItsKeys() async throws {
         _ = try makeLibrary()
         let tab = try await openTab("/page/backdrop", title: "Page backdrop")
@@ -284,10 +297,15 @@ final class CommandBarTests: ShellTestCase {
             let sidebarAfter = try await brightness(at: sidebarPoint, in: sidebar, appearance: appearance)
             let name = appearance == .aqua ? "light" : "dark"
             try await saveScreenshot("74-command-bar-backdrop-\(name)", appearance: appearance)
-            XCTAssertLessThan(pageAfter, pageBefore - 0.04, "\(name): the page under the bar is shaded")
-            XCTAssertGreaterThan(pageAfter, pageBefore * 0.6, "\(name): lightly, not a modal dim")
-            XCTAssertLessThan(sidebarAfter, sidebarBefore - 0.02, "\(name): the sidebar is shaded with it")
-            XCTAssertGreaterThan(sidebarAfter, sidebarBefore * 0.6, "\(name): lightly")
+            if appearance == .aqua {
+                XCTAssertEqual(pageAfter, pageBefore, accuracy: 0.005, "light: nothing shades the page under the bar")
+                XCTAssertEqual(sidebarAfter, sidebarBefore, accuracy: 0.005, "light: nor the sidebar")
+            } else {
+                XCTAssertLessThan(pageAfter, pageBefore - 0.04, "\(name): the page under the bar is shaded")
+                XCTAssertGreaterThan(pageAfter, pageBefore * 0.6, "\(name): lightly, not a modal dim")
+                XCTAssertLessThan(sidebarAfter, sidebarBefore - 0.02, "\(name): the sidebar is shaded with it")
+                XCTAssertGreaterThan(sidebarAfter, sidebarBefore * 0.6, "\(name): lightly")
+            }
             let card = bar.overlay.card.convert(bar.overlay.card.bounds, to: nil)
             let whole = try XCTUnwrap(window.window?.contentView).bounds
             XCTAssertEqual(card.midX, whole.midX, accuracy: 0.5, "\(name): the card is centered on the whole window, as in Arc")
@@ -560,6 +578,8 @@ final class CommandBarTests: ShellTestCase {
 
         try open()
         try type("page work")
+        XCTAssertEqual(listed, ["Search the web for “page work”", "Page work"])
+        try arrow(down: true)
         XCTAssertEqual(selectedTitle(), "Page work")
         try returnKey()
         XCTAssertEqual(window.spaceID, library.work)
@@ -570,7 +590,98 @@ final class CommandBarTests: ShellTestCase {
         XCTAssertEqual(state.nodes[library.workPage]?.container, .kept(library.work), "nothing was duplicated or moved")
     }
 
-    func testReturnOnAnEaselInAFolderOfAVisitedSpaceOpensItWithoutLoadingTheSpacesLastPage() throws {
+    /// Intent: typing the name of a tab open in another space must not make switching to it the default; Return
+    /// searches what was typed, and the tab stays one arrow away (the owner's ask: "i dont want you to be able to
+    /// search and transfer as the main thing into a tab already open in another space").
+    func testReturnSearchesWhenTheMatchIsATabOpenInAnotherSpace() async throws {
+        let library = try makeLibrary()
+        let errand = try XCTUnwrap(state.children(of: .temporary(library.work)).first { $0.title == "Errand" }?.id)
+        _ = browser.liveTab(for: errand, host: window)
+
+        try open()
+        try type("errand")
+        XCTAssertEqual(listed, ["Search the web for “errand”", "Errand"])
+        XCTAssertEqual(bar.selectedEntry?.kind, .searchWeb, "the search row leads and is chosen")
+        XCTAssertEqual(bar.actionLabel(for: try XCTUnwrap(bar.rows.last)), "Switch to Tab")
+        try returnKey()
+        XCTAssertEqual(window.spaceID, library.home, "the window stayed in its space")
+        let searched = try XCTUnwrap(window.selectedTab)
+        XCTAssertNotEqual(searched.nodeID, errand)
+        try await waitForLoad(searched)
+        XCTAssertEqual(searched.url?.path(), "/page/search")
+        XCTAssertEqual(state.nodes[errand]?.container, .temporary(library.work), "the tab in Work was left where it was")
+
+        try open()
+        try type("errand")
+        try arrow(down: true)
+        XCTAssertEqual(selectedTitle(), "Errand")
+        try returnKey()
+        XCTAssertEqual(window.spaceID, library.work, "chosen, the tab is still switched to")
+        XCTAssertEqual(window.selectedNodeID, errand)
+    }
+
+    /// Intent: the launcher lists the search engine's suggestions under the search row, as Arc's bar does (the
+    /// owner: "the search bar misses some things", beside Arc listing hellbent meaning and hellenistic under
+    /// hello), and Return on one searches it. The engine's answer is Google's real answer for "hello".
+    func testSuggestionsListUnderTheSearchRowAndReturnSearchesOne() async throws {
+        var asked: [String] = []
+        browser.searchSuggestions = { query, _ in
+            asked.append(query)
+            return query == "hello" ? SearchSuggestions.parse(Data(SearchSuggestionsTests.googleHello.utf8)) : []
+        }
+        try open()
+        try type("hello")
+        try await waitAsync("the engine's suggestions to be listed") { self.listed.count == 5 }
+        XCTAssertEqual(listed, ["Search the web for “hello”", "hello fresh", "hello kitty", "hello pizza", "hellomillions"],
+                       "the suggestion that repeats the typed text is left out; the rest fill the list")
+        XCTAssertEqual(bar.selectedEntry?.kind, .searchWeb, "the search row stays chosen when suggestions arrive")
+        XCTAssertTrue(asked.allSatisfy { "hello".hasPrefix($0) }, "asked only for what was typed: \(asked)")
+        XCTAssertEqual(asked.last, "hello")
+
+        try arrow(down: true)
+        try arrow(down: true)
+        XCTAssertEqual(selectedTitle(), "hello kitty")
+        XCTAssertEqual(bar.actionLabel(for: try XCTUnwrap(bar.selectedEntry)), "Search")
+        try returnKey()
+        let searched = try XCTUnwrap(window.selectedTab)
+        try await waitForLoad(searched)
+        XCTAssertEqual(searched.url?.path(), "/page/search")
+        XCTAssertEqual(URLComponents(url: try XCTUnwrap(searched.url), resolvingAgainstBaseURL: false)?
+            .queryItems?.first { $0.name == "q" }?.value, "hello kitty")
+    }
+
+    /// Intent: Settings > Privacy > Search suggestions off sends nothing typed in the launcher to the engine, and an
+    /// address typed there never goes to it (docs/privacy.md, Searches).
+    func testNoSuggestionIsAskedForWhenTurnedOffOrForAnAddress() async throws {
+        var asked: [String] = []
+        browser.searchSuggestions = { query, _ in
+            asked.append(query)
+            return ["\(query) suggested"]
+        }
+        try open()
+        for address in ["example.com", "login.example.com/authorize?redirect_uri=https://app.example.com/cb",
+                        "https://contoso.sharepoint.com/sites/HR/Shared Documents/Plan.docx"] {
+            bar.setQuery(address)
+            XCTAssertEqual(bar.selectedEntry?.kind, .openAddress, address)
+        }
+        bar.close(restoringFocus: false)
+
+        browser.setShowsSearchSuggestions(false)
+        try open()
+        try type("tides")
+        // A request runs in a task the bar starts on the main actor, so it would have asked once the test yields.
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(listed, ["Search the web for “tides”"])
+        XCTAssertEqual(asked, [], "nothing typed was sent")
+
+        browser.setShowsSearchSuggestions(true)
+        bar.setQuery("tides")
+        try await waitAsync("the suggestion to be listed") { self.listed.count == 2 }
+        XCTAssertEqual(listed, ["Search the web for “tides”", "tides suggested"])
+        XCTAssertEqual(asked, ["tides"])
+    }
+
+    func testHiddenEaselInAVisitedSpaceIsNotALauncherResult() throws {
         let library = try makeLibrary()
         let ideas = NodeID(), easel = NodeID()
         try browser.tryPerform([
@@ -588,14 +699,10 @@ final class CommandBarTests: ShellTestCase {
 
         try open()
         try type("moodboard")
-        XCTAssertEqual(selectedTitle(), "Moodboard")
-        try returnKey()
-        XCTAssertEqual(window.spaceID, library.work)
-        XCTAssertEqual(window.selectedNodeID, easel)
-        XCTAssertEqual(window.easel?.easelID, easel, "the easel's canvas shows")
-        XCTAssertNil(browser.liveTabs[library.workPage], "the page the window last showed in Work was not opened")
-        XCTAssertTrue(state.nodes[ideas]?.isExpanded == true)
-        XCTAssertGreaterThanOrEqual(window.sidebar.row(of: easel), 0, "the easel has a row in the sidebar")
+        XCTAssertFalse(bar.rows.contains { $0.target == .node(easel) })
+        XCTAssertEqual(window.spaceID, library.home)
+        XCTAssertNil(browser.liveTabs[library.workPage])
+        XCTAssertEqual(state.nodes[ideas]?.isExpanded, false)
     }
 
     func testReturnOnASpaceShowsItAndOnAFolderRevealsIt() throws {
@@ -606,6 +713,8 @@ final class CommandBarTests: ShellTestCase {
 
         try open()
         try type("papers")
+        XCTAssertEqual(bar.selectedEntry?.kind, .searchWeb, "a folder of another space is not chosen first")
+        try arrow(down: true)
         XCTAssertEqual(selectedTitle(), "Papers")
         try returnKey()
         XCTAssertFalse(bar.isOpen)
@@ -654,6 +763,8 @@ final class CommandBarTests: ShellTestCase {
 
         try open()
         try type("papers")
+        XCTAssertEqual(bar.selectedEntry?.kind, .searchWeb, "a folder of another space is not chosen first")
+        try arrow(down: true)
         XCTAssertEqual(selectedTitle(), "Papers")
         try returnKey()
         XCTAssertFalse(bar.isOpen)
@@ -693,6 +804,8 @@ final class CommandBarTests: ShellTestCase {
         window.show(space: library.work)
         try open()
         try type("fixture")
+        XCTAssertEqual(bar.selectedEntry?.kind, .searchWeb, "a web app of another space is not chosen first")
+        try arrow(down: true)
         try returnKey()
         XCTAssertEqual(window.spaceID, library.home)
         XCTAssertEqual(window.selectedNodeID, library.appWindow)
@@ -898,6 +1011,15 @@ final class LauncherTests: ShellTestCase {
         bar.setQuery(server.url("/page/split").absoluteString)
         bar.activateSelection()
         XCTAssertNotNil(window.shownSplit)
+        // Arc's command bar has Remove Split View, which takes the focused pane out and leaves its tab open
+        // (start.arc.net/command-bar-actions); here it is the menu bar's Remove from Split View (⌃⇧-).
+        let added = try XCTUnwrap(window.selectedTab)
+        try run("remove from split", expecting: "Remove from Split View")
+        XCTAssertNil(window.shownSplit, "a split left with one page ends")
+        XCTAssertTrue(window.selectedTab === tab, "the page that stayed is on screen")
+        XCTAssertNotNil(browser.liveTabs[added.nodeID], "the page taken out is still an open tab")
+        window.openSplitView(with: added.nodeID)
+        XCTAssertNotNil(window.shownSplit)
         try run("close split", expecting: "Close Split View")
         XCTAssertNil(window.shownSplit)
         try run("toggle sidebar", expecting: "Toggle Sidebar")
@@ -922,5 +1044,40 @@ final class LauncherTests: ShellTestCase {
             bar.close(restoringFocus: true)
         }
         window.window?.appearance = nil
+    }
+}
+
+extension CommandBarTests {
+    /// Visited sites use their known artwork in both fields and on every matching launcher row, even if it
+    /// arrives after typing. This visit uses WebKit's simulated response so the test makes no outside request.
+    func testVisitedSiteArtworkReplacesTheLetters() async throws {
+        let tab = try await openTab("/page/seed", title: "Page seed")
+        let view = try XCTUnwrap(tab.webView)
+        let page = try XCTUnwrap(URL(string: "https://www.field.invalid/notes"))
+        let icons = window.context.favoriteIcons
+        let origin = try XCTUnwrap(FavoriteIcons.origin(page))
+        _ = icons.beginDiscovery(origin: origin, limited: false)
+        view.loadSimulatedRequest(URLRequest(url: page), responseHTML: "<title>Field station</title><h1>Field notes</h1>")
+        try await waitForLoad(tab, title: "Field station")
+        try browser.tryPerform([.openTab(url: page.appending(path: "lake"), title: "Field journal", at: Location(.kept(window.spaceID)))])
+        try open()
+        try type("fie")
+        XCTAssertEqual(bar.rows.first?.kind, .visitedSite)
+        let letter = try XCTUnwrap(bar.overlay.siteIcon)
+        let selected = bar.selectedIndex
+        icons.store(try XCTUnwrap(FavoriteIcons.thumbnail(favoriteIconArtwork())), origin: origin, persistent: true)
+        window.sidebar.favoriteIconArrived(origin: origin)
+        let art = try XCTUnwrap(icons.image(for: page))
+        try await saveScreenshot("site", appearance: .darkAqua)
+        XCTAssertFalse(bar.overlay.fieldIcon.image === letter)
+        XCTAssertTrue(bar.overlay.fieldIcon.image === art)
+        XCTAssertTrue(window.sidebar.addressField.siteIcon.image === art)
+        XCTAssertEqual(bar.selectedIndex, selected)
+        let matches = bar.rows.indices.filter { [.visitedSite, .keptTab, .tab].contains(bar.rows[$0].kind) }
+        XCTAssertGreaterThanOrEqual(matches.count, 2)
+        for row in matches {
+            let cell = try XCTUnwrap(bar.overlay.table.view(atColumn: 0, row: row, makeIfNecessary: true) as? CommandBarCell)
+            XCTAssertTrue(cell.imageView?.image === art, bar.rows[row].title)
+        }
     }
 }

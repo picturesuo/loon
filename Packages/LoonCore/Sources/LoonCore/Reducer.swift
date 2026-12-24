@@ -36,7 +36,19 @@ extension BrowserState {
         }
         next.clearStaleSelections()
         next.endBrokenSplitViews()
+        next.showKeptItemsThatGainedNodes(since: self)
         return (next, effects)
+    }
+
+    /// Shows a space's hidden kept items again when a node entered them (kept, dropped, made, moved there or
+    /// restored), so what the person just put there does not vanish from the sidebar.
+    private mutating func showKeptItemsThatGainedNodes(since old: BrowserState) {
+        guard spaces.values.contains(where: \.keptCollapsed) else { return }
+        for id in touched.nodes {
+            guard let node = nodes[id], case .kept(let space) = node.container, spaces[space]?.keptCollapsed == true,
+                  old.nodes[id]?.container != node.container else { continue }
+            spaces[space]!.keptCollapsed = false
+        }
     }
 
     /// Describes the cross-profile part of a move without performing it; nil
@@ -59,6 +71,24 @@ extension BrowserState {
 
     private mutating func apply(_ command: Command, now: Date, effects: inout CommandEffects) throws(CoreError) {
         switch command {
+        case .addBoost(var boost):
+            guard !boosts.contains(where: { $0.id == boost.id }) else { throw .duplicateID("boost") }
+            boost.name = try Self.cleanName(boost.name)
+            boost.changed = now
+            boosts.append(boost)
+        case .changeBoost(var boost):
+            guard let index = boosts.firstIndex(where: { $0.id == boost.id }) else { throw .notFound("boost") }
+            boost.name = try Self.cleanName(boost.name)
+            boost.changed = now
+            boosts[index] = boost
+        case let .switchBoost(id, enabled):
+            guard let index = boosts.firstIndex(where: { $0.id == id }) else { throw .notFound("boost") }
+            boosts[index].enabled = enabled
+            boosts[index].changed = now
+        case .deleteBoost(let id):
+            guard let index = boosts.firstIndex(where: { $0.id == id }) else { throw .notFound("boost") }
+            boosts.remove(at: index)
+
         case let .createProfile(id, name, firstSpaceID, firstSpaceName, engine):
             guard profiles[id] == nil else { throw .duplicateID("profile \(id)") }
             guard spaces[firstSpaceID] == nil else { throw .duplicateID("space \(firstSpaceID)") }
@@ -126,6 +156,10 @@ extension BrowserState {
             try space(id)
             try Self.check(settings)
             spaces[id]!.settings = settings
+
+        case let .setKeptCollapsed(id, collapsed):
+            try space(id)
+            spaces[id]!.keptCollapsed = collapsed
 
         case let .deleteSpace(id, discard):
             let profileID = try space(id).profileID

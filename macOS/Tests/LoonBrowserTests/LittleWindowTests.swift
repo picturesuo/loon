@@ -236,14 +236,10 @@ final class LittleWindowTests: ShellTestCase {
         let choose = try XCTUnwrap(file.item(withTitle: "Open in Other Space…"))
         XCTAssertEqual(choose.keyEquivalentModifierMask, [.command, .option])
 
-        let links = try XCTUnwrap(menu.item(withTitle: "Loon")?.submenu?.item(withTitle: "Links")?.submenu)
-        let tick = try XCTUnwrap(links.item(withTitle: "Open Links from Other Apps in a Little Window"))
-        let delegate = delegate()
-        XCTAssertTrue(delegate.validateMenuItem(tick))
+        let tick = SettingsWindowController.show(for: browser, pane: .general).general.littleWindowSwitch
         XCTAssertEqual(tick.state, .on)
-        XCTAssertTrue(NSApp.sendAction(try XCTUnwrap(tick.action), to: delegate, from: tick))
-        XCTAssertFalse(browser.opensLinksInLittleWindow)
-        XCTAssertTrue(delegate.validateMenuItem(tick))
+        tick.performClick(nil)
+        XCTAssertFalse(browser.opensLinksInLittleWindow, "Settings > General turns little windows for links off")
         XCTAssertEqual(tick.state, .off)
     }
 }

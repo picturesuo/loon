@@ -390,6 +390,17 @@ import Testing
         #expect(id.8 >> 6 == 2, "RFC 9562 variant")
     }
 
+    /// A repeated import finds what an earlier one added by these IDs, so each seed's IDs stay as libraries hold
+    /// them (`ArcImport.Source.idSeed`). The expected values were worked out with Python's hashlib, outside Loon.
+    @Test func eachImportsIDsStayTheSame() {
+        let profile = ProfileID(UUID(uuidString: "00000000-0000-0000-0000-000000000001")!)
+        #expect(ArcImport.spaceID(in: profile, source: .arc).rawValue.uuidString == "D83EB695-463E-804A-A024-55A4B2CA5415")
+        #expect(ArcImport.spaceID(in: profile, source: .bookmarks).rawValue.uuidString
+            == "21DC4520-C0EF-89EC-A948-7936E40C6A2D")
+        #expect(ArcSidebarImport.stableID(["space", "E6D3B5F4-1E0A-4C7E-9B39-2A7C3F1D0A11", profile.description]).uuidString
+            == "2E878DE0-CBD4-88F2-9FAC-964D61FE986A")
+    }
+
     // MARK: Atomicity, durability and isolation
 
     @Test func aWriteFailingMidImportLeavesNoTrace() throws {

@@ -19,7 +19,7 @@ import WebKit
 /// - Private windows are invisible to an extension until the user opts that extension in.
 /// - Native messaging is refused.
 @MainActor
-public final class ExtensionHost {
+public final class ExtensionHost: Sendable {
     public struct Configuration {
         /// The profile this host serves. Also the identifier of its persistent extension storage.
         public var profileID: UUID
@@ -77,6 +77,9 @@ public final class ExtensionHost {
     /// counted; each removes its own token only, and an explicit disable removes it whoever holds it.
     private var reloading: [ExtensionID: Int] = [:] { didSet { noteRequestBlocking() } }
     private var nextReload = 0
+    /// Contexts the host has let go of that WebKit still holds until it has read their saved rules. WebKit takes
+    /// one context per identifier, so an extension's next load waits for its entry here.
+    private var departures: [ExtensionID: Task<Void, Never>] = [:]
     private var loadErrors: [ExtensionID: String] = [:]
     private var pendingLoads: [ExtensionID: Task<Void, Error>] = [:]
     /// Extensions whose uninstall has begun: their record stays until the data is gone, but nothing may
@@ -231,6 +234,7 @@ public final class ExtensionHost {
                 try? FileManager.default.removeItem(at: destination)
                 throw error
             }
+            await departures[replacing]?.value
             if old.directoryName != directoryName { try? FileManager.default.removeItem(at: packageURL(directoryName: old.directoryName)) }
             return snapshot(record)
         }
@@ -300,6 +304,7 @@ public final class ExtensionHost {
             throw ExtensionHostError.engineRejected(error.localizedDescription)
         }
         await afterPackageRead?(id)
+        await departures[id]?.value
         await registrationQueue.waitToRegister(ticket)
         // Settings may have changed while the package was read; use the current ones.
         let record = try self.record(id)
@@ -371,10 +376,27 @@ public final class ExtensionHost {
 
     private func unload(_ id: ExtensionID) throws {
         supersedeLoads(of: id)
-        if let context = contexts.removeValue(forKey: id) {
-            try controller.unload(context)
-        }
+        try release(id)
         try update(id) { $0.isEnabled = false }
+    }
+
+    /// Lets go of an extension's running context. The host counts it as unloaded from here on; WebKit unloads
+    /// one that may block requests only after ``SavedRuleReads``, or the unload could end the app.
+    private func release(_ id: ExtensionID) throws {
+        guard let context = contexts.removeValue(forKey: id) else { return }
+        guard Self.mayBlockRequests(context) else { return try controller.unload(context) }
+        departures[id] = Task { [weak self, controller] in
+            await SavedRuleReads.finish(in: context)
+            // Throws only for a context that is no longer loaded.
+            try? controller.unload(context)
+            self?.departures[id] = nil
+        }
+    }
+
+    /// Waits until WebKit has unloaded every extension this host let go of, so nothing of theirs still runs
+    /// when a profile's data is removed.
+    public func waitForUnloads() async {
+        for departure in departures.values { await departure.value }
     }
 
     /// Removes the extension, its package files, its extension storage and its decisions.
@@ -387,9 +409,8 @@ public final class ExtensionHost {
         uninstalling.insert(id)
         defer { uninstalling.remove(id) }
         supersedeLoads(of: id)
-        if let context = contexts.removeValue(forKey: id) {
-            try controller.unload(context)
-        }
+        try release(id)
+        await departures[id]?.value
         let dataRecords = await controller.dataRecords(ofTypes: WKWebExtensionController.allExtensionDataTypes)
         let owned = dataRecords.filter { $0.uniqueIdentifier == id.rawValue }
         if !owned.isEmpty {
@@ -424,15 +445,13 @@ public final class ExtensionHost {
     }
 
     /// Unloads every running extension without changing any setting, for example when the
-    /// profile closes or the app quits. ``restore()`` brings them back.
+    /// profile closes or the app quits. ``restore()`` brings them back; ``waitForUnloads()`` says when WebKit
+    /// is done with them.
     public func unloadAll() {
         for id in Set(contexts.keys).union(pendingLoads.keys) {
             supersedeLoads(of: id)
         }
-        for (id, context) in contexts {
-            try? controller.unload(context)
-            contexts[id] = nil
-        }
+        for id in contexts.keys { try? release(id) }
     }
 
     /// Makes any in-flight load of `id` stale, so it cannot resurrect the extension and a later
@@ -495,11 +514,12 @@ public final class ExtensionHost {
     public func setPermission(_ permission: String, _ decision: ExtensionPermissionDecision, for id: ExtensionID) async throws {
         try update(id) { $0.permissions[permission] = Self.stored(decision) }
         guard let context = contexts[id] else { return }
+        if context.webExtension.hasContentModificationRules, Self.ruleListPermissions.contains(permission) {
+            // The outgoing context keeps its old grant: without it, SavedRuleReads could not ask for its rules.
+            return try await reload(id)
+        }
         Self.apply(decision, permission: WKWebExtension.Permission(rawValue: permission), to: context)
         noteRequestBlocking()
-        if context.webExtension.hasContentModificationRules, Self.ruleListPermissions.contains(permission) {
-            try await reload(id)
-        }
     }
 
     /// Records a user decision for a host match pattern such as `"https://example.com/*"`.
@@ -525,14 +545,20 @@ public final class ExtensionHost {
     /// running context holds it, so the answer never drops while a change is being applied.
     public var mayBlockRequests: Bool {
         records.contains { record in
-            (record.isEnabled || reloading[record.id] != nil) && ["declarativeNetRequest", "declarativeNetRequestWithHostAccess"].contains { name in
-                if let context = contexts[record.id],
-                   [.grantedExplicitly, .grantedImplicitly].contains(context.permissionStatus(for: WKWebExtension.Permission(rawValue: name))) {
-                    return true
-                }
+            guard record.isEnabled || reloading[record.id] != nil else { return false }
+            if let context = contexts[record.id], Self.mayBlockRequests(context) { return true }
+            return Self.blockingPermissions.contains { name in
                 guard let stored = record.permissions[name], stored.expires.map({ $0 > Date() }) ?? true else { return false }
                 return stored.granted
             }
+        }
+    }
+
+    private static let blockingPermissions = ["declarativeNetRequest", "declarativeNetRequestWithHostAccess"]
+
+    private static func mayBlockRequests(_ context: WKWebExtensionContext) -> Bool {
+        blockingPermissions.contains {
+            [.grantedExplicitly, .grantedImplicitly].contains(context.permissionStatus(for: WKWebExtension.Permission(rawValue: $0)))
         }
     }
 

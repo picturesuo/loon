@@ -254,7 +254,7 @@ NS_SWIFT_UI_ACTOR
 - (void)setHidden:(BOOL)hidden;
 - (void)setFocused:(BOOL)focused;
 /// Shows macOS's print panel for the page.
-- (void)print;
+- (void)print NS_SWIFT_NAME(showPrintPanel());
 /// A left click at `point`, in points from the page's top left, as Chromium gets one from the mouse: the page
 /// treats it as the person's gesture. For tests, whose windows are never on screen to take real events.
 - (void)clickAtPoint:(CGPoint)point;

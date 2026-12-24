@@ -34,6 +34,7 @@ final class SitePanelController: NSViewController, NSWindowDelegate {
     let settingsHeading = SitePanelController.heading("Settings")
     let zoomRow = SiteSettingRow(name: "Zoom", symbol: "plus.magnifyingglass", id: "zoom")
     let adsRow = SiteSettingRow(name: "Allow Ads", symbol: "shield.fill", id: "ads")
+    let boostRow = SiteSettingRow(name: "Boosts", symbol: "wand.and.stars", id: "boosts")
     let cameraRow = SiteSettingRow(name: "Camera", symbol: "video.fill", id: "camera")
     let microphoneRow = SiteSettingRow(name: "Microphone", symbol: "mic.fill", id: "microphone")
     let dataRow = SiteSettingRow(name: "Site Data", symbol: "internaldrive.fill", id: "data")
@@ -75,7 +76,7 @@ final class SitePanelController: NSViewController, NSWindowDelegate {
 
     var extensionBar: ExtensionActionBar? { browserWindow?.content.extensionActions }
 
-    var settingRows: [SiteSettingRow] { [zoomRow, adsRow, cameraRow, microphoneRow, dataRow] }
+    var settingRows: [SiteSettingRow] { [zoomRow, adsRow, boostRow, cameraRow, microphoneRow, dataRow] }
 
     override func loadView() {
         let root = SiteControlsBackground(frame: NSRect(x: 0, y: 0, width: Self.width, height: 420))
@@ -110,6 +111,8 @@ final class SitePanelController: NSViewController, NSWindowDelegate {
         extensionsHost.translatesAutoresizingMaskIntoConstraints = false
 
         zoomRow.choices = { [unowned self] in zoomChoices() }
+        boostRow.choices = { [unowned self] in boostChoices() }
+        boostRow.setAccessibilityLabel("Boosts for \(siteName)")
         adsRow.choices = { [unowned self] in adsChoices() }
         cameraRow.choices = { [unowned self] in permissionChoices(.camera) }
         microphoneRow.choices = { [unowned self] in permissionChoices(.microphone) }
@@ -215,6 +218,10 @@ final class SitePanelController: NSViewController, NSWindowDelegate {
         let profile = tab.context.profile.id
         // A Chromium page is out of the blocker's reach, and WebKit does not keep its data.
         let adSite = application.adSite(of: tab)
+        boostRow.isHidden = browserWindow?.boostURL == nil
+        let active = siteBoosts.filter(\.enabled).count
+        boostRow.stateText = siteBoosts.isEmpty ? "New Boost" : active == 0 ? "Off" : "\(active) on"
+        boostRow.isLit = active > 0
         adsRow.isHidden = adSite == nil
         let adsAllowed = adSite.map { application.store.adsAllowed(onSite: $0, in: profile) } == true
         adsRow.stateText = adsAllowed ? "On" : "Off"
@@ -394,7 +401,43 @@ final class SitePanelController: NSViewController, NSWindowDelegate {
         refresh()
     }
 
-    /// The same choice as the address field's Allow Ads on This Site: it reloads the page so its ads show or go.
+    private var siteBoosts: [Boost] {
+        application.boostLibrary.state.boosts.filter { $0.site == Boost.site(of: tab.committedURL) }
+    }
+
+    private func boostChoices() -> [SiteSettingRow.Choice] {
+        let boosts = siteBoosts
+        var choices = [SiteSettingRow.Choice(title: "New Boost") { [weak self] in self?.edit(nil) }]
+        choices.append(.init(title: "Zap") { [weak self] in
+            let window = self?.browserWindow
+            self?.close()
+            window?.startZap()
+        })
+        if !boosts.isEmpty {
+            let turnOn = !boosts.contains(where: \.enabled)
+            choices.append(.init(title: turnOn ? "Turn All On" : "Turn All Off") { [weak self] in
+                self?.application.boostLibrary.perform(boosts.map { .switchBoost($0.id, enabled: turnOn) },
+                                                       in: self?.browserWindow, refresh: false)
+            })
+            for boost in boosts {
+                choices.append(.init(title: boost.name, isSelected: boost.enabled) { [weak self] in self?.edit(boost) })
+            }
+        }
+        let site = Boost.site(of: tab.committedURL)
+        for preset in application.presetsToOffer where preset.shared.site == site {
+            choices.append(.init(title: "Ready-Made: \(preset.shared.name)") { [weak self] in
+                self?.application.turnOn(preset, in: self?.browserWindow)
+            })
+        }
+        return choices
+    }
+
+    private func edit(_ boost: Boost?) {
+        let window = browserWindow
+        close()
+        window?.editBoost(boost)
+    }
+
     private func adsChoices() -> [SiteSettingRow.Choice] {
         let allowed = adsRow.isLit
         return [true, false].map { on in
@@ -402,6 +445,7 @@ final class SitePanelController: NSViewController, NSWindowDelegate {
         }
     }
 
+    /// The same choice as the address field's Allow Ads on This Site: it reloads the page so its ads show or go.
     private func setAds(_ allowed: Bool) {
         guard adsRow.isLit != allowed else { return }
         application.setAdsAllowed(allowed, on: tab)
@@ -599,6 +643,7 @@ class SiteControlTile: NSButton {
     init(style: Style) {
         self.style = style
         super.init(frame: NSRect(x: 0, y: 0, width: Self.height, height: Self.height))
+        trackPointer([.mouseEnteredAndExited, .activeAlways])
         title = ""
         isBordered = false
         setButtonType(.momentaryChange)
@@ -621,13 +666,6 @@ class SiteControlTile: NSButton {
     var tileShape: NSBezierPath {
         style == .round ? NSBezierPath(ovalIn: bounds)
             : NSBezierPath(roundedRect: bounds, xRadius: Self.corner, yRadius: Self.corner)
-    }
-
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        trackingAreas.forEach(removeTrackingArea)
-        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
-                                       owner: self))
     }
 
     override func mouseEntered(with event: NSEvent) { hovering = true; needsDisplay = true }
@@ -667,12 +705,15 @@ final class SiteSettingRow: NSButton {
         let title: String
         var isSelected = false
         var isEnabled = true
+        /// Whether a line sets the choice apart from the ones above it.
+        var startsGroup = false
         let run: () -> Void
 
-        init(title: String, isSelected: Bool = false, isEnabled: Bool = true, run: @escaping () -> Void) {
+        init(title: String, isSelected: Bool = false, isEnabled: Bool = true, startsGroup: Bool = false, run: @escaping () -> Void) {
             self.title = title
             self.isSelected = isSelected
             self.isEnabled = isEnabled
+            self.startsGroup = startsGroup
             self.run = run
         }
     }
@@ -701,6 +742,7 @@ final class SiteSettingRow: NSButton {
     init(name: String, symbol: String, id: String) {
         nameLabel = NSTextField(labelWithString: name)
         super.init(frame: NSRect(x: 0, y: 0, width: 215, height: SitePanelController.rowHeight))
+        trackPointer([.mouseEnteredAndExited, .activeAlways])
         title = ""
         isBordered = false
         setButtonType(.momentaryChange)
@@ -770,13 +812,6 @@ final class SiteSettingRow: NSButton {
         NSRect(x: 0, y: (bounds.height - Self.iconSize) / 2, width: Self.iconSize, height: Self.iconSize)
     }
 
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        trackingAreas.forEach(removeTrackingArea)
-        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
-                                       owner: self))
-    }
-
     override func mouseEntered(with event: NSEvent) { hovering = true; needsDisplay = true }
     override func mouseExited(with event: NSEvent) { hovering = false; needsDisplay = true }
 
@@ -803,6 +838,7 @@ final class SiteSettingRow: NSButton {
             item.tag = index
             item.state = choice.isSelected ? .on : .off
             item.isEnabled = choice.isEnabled
+            if choice.startsGroup { menu.addItem(.separator()) }
             menu.addItem(item)
         }
         return menu

@@ -15,7 +15,11 @@
 #include "include/cef_client.h"
 #include "include/cef_devtools_message_observer.h"
 #include "include/cef_parser.h"
+#include "include/cef_request_context_handler.h"
 #include "include/cef_ssl_status.h"
+#include "include/views/cef_browser_view.h"
+#include "include/views/cef_window.h"
+#include "include/views/cef_window_delegate.h"
 
 @interface LCDownloadUpdate ()
 - (instancetype)initWithItem:(CefRefPtr<CefDownloadItem>)item;
@@ -445,6 +449,44 @@ class EntryCollector : public CefNavigationEntryVisitor {
     IMPLEMENT_REFCOUNTING(EntryCollector);
 };
 
+/// Holds a page in a window that is never shown.
+class HiddenWindow : public CefWindowDelegate {
+   public:
+    explicit HiddenWindow(CefRefPtr<CefBrowserView> page) : page_(page) {}
+
+    // The window takes the page over, which creates it.
+    void OnWindowCreated(CefRefPtr<CefWindow> window) override {
+        window->AddChildView(page_);
+        page_ = nullptr;
+    }
+
+    CefRect GetInitialBounds(CefRefPtr<CefWindow>) override { return CefRect(-30000, -30000, 800, 600); }
+    cef_show_state_t GetInitialShowState(CefRefPtr<CefWindow>) override { return CEF_SHOW_STATE_HIDDEN; }
+
+   private:
+    CefRefPtr<CefBrowserView> page_;
+    IMPLEMENT_REFCOUNTING(HiddenWindow);
+};
+
+/// Opens a page in a hidden window once its profile's storage is ready: CefBrowserView refuses storage that is still
+/// opening, as it is when a profile starts, where CefBrowserHost::CreateBrowser waits for it.
+class HiddenPageOpener : public CefRequestContextHandler {
+   public:
+    HiddenPageOpener(CefRefPtr<CefClient> client, const CefString &url) : client_(client), url_(url) {}
+
+    void OnRequestContextInitialized(CefRefPtr<CefRequestContext> context) override {
+        CefRefPtr<CefBrowserView> page =
+            CefBrowserView::CreateBrowserView(client_, url_, CefBrowserSettings(), nullptr, context, nullptr);
+        client_ = nullptr;
+        if (page) CefWindow::CreateTopLevelWindow(new HiddenWindow(page));
+    }
+
+   private:
+    CefRefPtr<CefClient> client_;
+    CefString url_;
+    IMPLEMENT_REFCOUNTING(HiddenPageOpener);
+};
+
 }  // namespace
 
 // MARK: - LCBrowser
@@ -459,8 +501,6 @@ class EntryCollector : public CefNavigationEntryVisitor {
     NSString *_pendingLoad;
     NSString *_title;
     BOOL _isLoading;
-    BOOL _canGoBack;
-    BOOL _canGoForward;
     BOOL _closing;
     BOOL _closed;
     /// Downloads this page started that are still running. Chromium reports a download only to a page that is
@@ -525,14 +565,11 @@ class EntryCollector : public CefNavigationEntryVisitor {
     if ((self = [self initWithParentView:[[NSView alloc] initWithFrame:NSZeroRect] delegate:delegate])) {
         _url = [url copy];
         _ownsWindow = YES;
-        // Chrome style, which only a page with no parent view gets on macOS: chrome://extensions and its
-        // developerPrivate API exist only there. The window is never shown and sits off every screen.
-        CefWindowInfo windowInfo;
-        windowInfo.bounds = CefRect(-3000, -3000, 800, 600);
-        windowInfo.hidden = 1;
-        windowInfo.runtime_style = CEF_RUNTIME_STYLE_CHROME;
-        CefBrowserSettings settings;
-        if (!CefBrowserHost::CreateBrowser(windowInfo, _client, ToCef(url), settings, nullptr, context.cefContext)) {
+        // Chrome style, the default for a page in a CEF window: chrome://extensions and its developerPrivate API
+        // exist only there. CefBrowserHost::CreateBrowser cannot hide such a page: CEF 158 ignores the hidden and
+        // bounds settings for it, shows its window in front of Loon and gives it the keyboard.
+        // A context that shares the profile's storage tells its handler when that storage is ready.
+        if (!CefRequestContext::CreateContext(context.cefContext, new HiddenPageOpener(_client, ToCef(url)))) {
             [LiveBrowsers() removeObject:self];
             return nil;
         }
@@ -564,13 +601,14 @@ class EntryCollector : public CefNavigationEntryVisitor {
     return _isLoading;
 }
 
-// Asked of Chromium itself: OnLoadingStateChange, which also carries these, can come after the load's end.
+// Read from the history itself: CefBrowser's CanGoBack and CanGoForward answer from a copy CEF refreshes only when a
+// load starts or stops, so while a page loads, and for a moment after OnLoadEnd, they still speak of the page before.
 - (BOOL)canGoBack {
-    return _browser ? _browser->CanGoBack() : _canGoBack;
+    return self.backURL != nil;
 }
 
 - (BOOL)canGoForward {
-    return _browser ? _browser->CanGoForward() : _canGoForward;
+    return self.forwardURL != nil;
 }
 
 - (BOOL)committedCurrentLoad {
@@ -1024,8 +1062,6 @@ class EntryCollector : public CefNavigationEntryVisitor {
 
 - (void)clientLoadingChanged:(BOOL)loading back:(BOOL)back forward:(BOOL)forward {
     _isLoading = loading;
-    _canGoBack = back;
-    _canGoForward = forward;
     [_delegate browser:self loadingChanged:loading canGoBack:back canGoForward:forward];
 }
 

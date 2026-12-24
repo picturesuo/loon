@@ -11,12 +11,28 @@ import LoonCore
 extension BrowserWindowController {
     // MARK: Moves
 
+    /// The moves that take the easels out of the folders among `ids` before those folders are deleted, or moved
+    /// to another profile (`destination`), where an easel cannot follow: each goes to where its folder was. A
+    /// folder shows no row for an easel it holds, so nothing done to the folder may delete one unseen.
+    func commandsLeavingEaselsBehind(_ ids: [NodeID], movingTo destination: Location? = nil) -> [Command] {
+        let target = destination.flatMap { state.profileID(of: $0.container) }
+        return ids.compactMap { id -> Command? in
+            guard let root = state.nodes[id], root.kind == .folder,
+                  !ids.contains(where: { $0 != id && state.isSelfOrAncestor($0, of: id) }) else { return nil }
+            if destination != nil, target == state.profileID(of: root.container) { return nil }
+            let easels = state.subtree(of: id).filter { hidesEasel($0) }.map(\.id)
+            guard !easels.isEmpty else { return nil }
+            return .move(easels, to: Location(root.container, parent: root.parentID, index: root.position))
+        }
+    }
+
     /// Dry-runs a move against the current state: the cross-profile notice it would need, or
     /// why it is refused. Used for live drag feedback; nothing changes.
     func validateMove(_ ids: [NodeID], to location: Location) -> Result<CrossProfileNotice?, CoreError> {
         do {
             let notice = try state.crossProfileNotice(moving: ids, to: location)
-            _ = try state.applying([.move(ids, to: location, crossProfile: .confirmed)], now: Date())
+            _ = try state.applying(commandsLeavingEaselsBehind(ids, movingTo: location)
+                                       + [.move(ids, to: location, crossProfile: .confirmed)], now: Date())
             return .success(notice)
         } catch {
             return .failure(error)
@@ -28,8 +44,9 @@ extension BrowserWindowController {
     @discardableResult
     func moveNodes(_ ids: [NodeID], to location: Location, takeSelection: Bool) -> Bool {
         let wasSelectedHere = ids.contains { $0 == selectedNodeID }
+        let left = commandsLeavingEaselsBehind(ids, movingTo: location)
         guard application.performWithConsent(in: self, { _, consent in
-            [.move(ids, to: location, crossProfile: consent)]
+            left + [.move(ids, to: location, crossProfile: consent)]
         }) != nil else { return false }
         // Rows moved together keep the page shown among them; a drag from another window shows the first.
         let shown = wasSelectedHere && !takeSelection ? selectedNodeID : ids.first(where: { state.nodes[$0]?.kind != .folder })
@@ -79,16 +96,27 @@ extension BrowserWindowController {
 
     // MARK: Targets
 
-    /// The node a command acts on: the menu item's node, else the selected one.
+    /// Only organization commands follow keyboard navigation. In particular, a nil ring target
+    /// on New Tab is not permission to act on the shown page.
+    private static let ringActions: Set<Selector> = [
+        #selector(closeTab(_:)), #selector(toggleKeepAction(_:)), #selector(toggleFavoriteAction(_:)),
+        #selector(renameAction(_:)), #selector(groupAction(_:)), #selector(copyLink(_:)),
+        #selector(moveTabUp(_:)), #selector(moveTabDown(_:)), #selector(indentNodeAction(_:)), #selector(outdentNodeAction(_:)),
+    ]
+
+    /// Explicit context menu targets take precedence over the ring and the shown page.
     func targetNode(_ sender: Any?) -> NodeID? {
         if let id = (sender as? NSMenuItem)?.representedObject as? NodeID { return id }
+        if let action = (sender as? NSMenuItem)?.action, Self.ringActions.contains(action), sidebar.ring != nil {
+            return sidebar.ringTarget
+        }
         return selectedNodeID
     }
 
-    /// Siblings of a node in order, with its index among them.
+    /// The rows beside a node's own in order, with its index among them.
     private func siblings(of id: NodeID) -> (nodes: [Node], index: Int)? {
         guard let node = state.nodes[id] else { return nil }
-        let nodes = state.children(of: node.container, parent: node.parentID)
+        let nodes = state.children(of: node.container, parent: node.parentID).filter { !hidesEasel($0) }
         return nodes.firstIndex { $0.id == id }.map { (nodes, $0) }
     }
 
@@ -99,9 +127,12 @@ extension BrowserWindowController {
         guard let node = state.nodes[id], let (nodes, index) = siblings(of: id) else { return }
         let target = index + offset
         guard target >= 0, target < nodes.count else { return }
-        // Indexes count the moved node, as an outline drop does.
-        moveNodes([id], to: Location(node.container, parent: node.parentID, index: offset > 0 ? target + 1 : target),
+        // Indexes count the moved node, as an outline drop does. The place is the row's own, not its index among
+        // the rows: an easel, which has no row, may sit between the two.
+        moveNodes([id], to: Location(node.container, parent: node.parentID, index: nodes[target].position + (offset > 0 ? 1 : 0)),
                   takeSelection: false)
+        // Moved past the list's edge from the keyboard, the shown page's row stays in sight.
+        if id == selectedNodeID { sidebar.selectCurrentRow(revealing: true) }
     }
 
     /// Moves the node into the folder just above it.
@@ -111,8 +142,10 @@ extension BrowserWindowController {
             return
         }
         let folder = nodes[index - 1]
+        let follows = sidebar.ringTarget == id
         moveNodes([id], to: Location(folder.container, parent: folder.id), takeSelection: false)
         if !folder.isExpanded { setFolder(folder.id, expanded: true) }
+        if follows { sidebar.focus(item: sidebar.item(.node(id))) }
     }
 
     /// Moves the node out of its folder, just below that folder.
@@ -155,8 +188,9 @@ extension BrowserWindowController {
 
     func deleteNode(_ id: NodeID) {
         guard let node = state.nodes[id] else { return }
+        let left = commandsLeavingEaselsBehind([id])
         application.performWithConsent(in: self, discarding: node.displayTitle) { discard, _ in
-            [.deleteNode(id, discardKeptItems: discard)]
+            left + [.deleteNode(id, discardKeptItems: discard)]
         }
     }
 
@@ -169,7 +203,9 @@ extension BrowserWindowController {
         let accent = Theme.accentPresets[spaces.count % Theme.accentPresets.count]
         settings.accent = accent
         settings.tint = RGBAColor(red: accent.red, green: accent.green, blue: accent.blue, alpha: 0)
-        let icon = Theme.spaceSymbols[(spaces.count + 1) % Theme.spaceSymbols.count]
+        // The loon stays Home's: a new space starts with one of the other pictures.
+        let symbols = Theme.spaceSymbols.filter { $0 != Space.homeIcon }
+        let icon = symbols[(spaces.count + 1) % symbols.count]
         let name = name ?? "Space \(spaces.count + 1)"
         guard application.perform([.createSpace(id: id, profileID: profile, name: name, icon: icon, settings: settings)],
                                   in: self) != nil else { return nil }
@@ -178,8 +214,16 @@ extension BrowserWindowController {
 
     func deleteSpace(_ id: SpaceID) {
         guard let space = state.spaces[id] else { return }
+        // A space shows no row for an easel it holds, so deleting it may not delete one unseen: its easels go to the
+        // kept items of the profile's first other space. A profile's last space cannot be deleted.
+        var left: [Command] = []
+        let easels = state.nodes.values.filter { $0.container == .kept(id) && hidesEasel($0) }
+            .sorted { ($0.createdAt, $0.id.description) < ($1.createdAt, $1.id.description) }.map(\.id)
+        if !easels.isEmpty, let other = state.spaces(in: space.profileID).first(where: { $0.id != id }) {
+            left = [.move(easels, to: Location(.kept(other.id)))]
+        }
         application.performWithConsent(in: self, discarding: space.name) { discard, _ in
-            [.deleteSpace(id, discardKeptItems: discard)]
+            left + [.deleteSpace(id, discardKeptItems: discard)]
         }
     }
 
@@ -196,8 +240,9 @@ extension BrowserWindowController {
         let id = ProfileID()
         let first = SpaceID()
         let name = "Profile \(state.profiles.count + 1)"
-        guard application.perform([.createProfile(id: id, name: name, firstSpaceID: first, firstSpaceName: "Home",
+        guard application.perform([.createProfile(id: id, name: name, firstSpaceID: first, firstSpaceName: Space.homeName,
                                                   engine: engine),
+                                   .setSpaceIcon(first, icon: Space.homeIcon),
                                    .selectProfile(id)], in: self) != nil else { return nil }
         show(space: first)
         return id
@@ -239,7 +284,7 @@ extension BrowserWindowController {
     /// reach the library (keep, favorites, folders, web apps, easels, spaces, profiles, the archive, Arc import).
     static let refusedInPrivateWindow: Set<Selector> = [
         #selector(toggleKeepAction(_:)), #selector(toggleFavoriteAction(_:)), #selector(addAsWebAppAction(_:)),
-        #selector(newWebApp(_:)), #selector(toggleDisplayModeAction(_:)), #selector(newFolder(_:)), #selector(newEasel(_:)),
+        #selector(newWebApp(_:)), #selector(toggleDisplayModeAction(_:)), #selector(newFolder(_:)),
         #selector(groupAction(_:)), #selector(newSubfolderAction(_:)), #selector(ungroupAction(_:)),
         #selector(indentNodeAction(_:)), #selector(outdentNodeAction(_:)), #selector(deleteNodeAction(_:)),
         #selector(moveToSpaceAction(_:)), #selector(moveToFolderAction(_:)),
@@ -248,7 +293,7 @@ extension BrowserWindowController {
         #selector(selectNextSpace(_:)), #selector(selectPreviousSpace(_:)), #selector(selectSpaceByNumber(_:)),
         #selector(selectProfileAction(_:)), #selector(newProfile(_:)), #selector(renameProfileAction(_:)),
         #selector(importFromArc(_:)), #selector(importArcFolder(_:)), #selector(importBookmarks(_:)), #selector(showLibrary(_:)),
-        #selector(clearSiteSuggestions(_:)), #selector(showHistory(_:)), #selector(clearHistory(_:)), #selector(clearBrowsingData(_:)),
+        #selector(showHistory(_:)), #selector(clearBrowsingData(_:)),
     ]
 
     /// `items` without what a private window does not offer, and without the separators that leaves doubled or at an end.
@@ -281,6 +326,7 @@ extension BrowserWindowController {
             items.append(item("New Folder Inside", #selector(newSubfolderAction(_:)), id))
             items.append(item("Ungroup", #selector(ungroupAction(_:)), id))
         case .easel:
+            guard application.showsEasels else { return [] }
             items.append(item("Open", #selector(openNodeAction(_:)), id))
             items.append(item("Rename…", #selector(renameAction(_:)), id))
         case .tab, .webApp:
@@ -289,19 +335,21 @@ extension BrowserWindowController {
                 items.append(item(node.displayMode == .window ? "Open as Tab" : "Open in App Window",
                                   #selector(toggleDisplayModeAction(_:)), id))
             }
-            if node.kind == .tab {
-                items.append(item(node.isKept ? "Unkeep Tab" : "Keep Tab", #selector(toggleKeepAction(_:)), id))
-            }
             if case .favorites = node.container {
+                // Unkeep would be a second way out of the favorites, beside this one and Move to Space.
                 items.append(item("Remove from Favorites", #selector(toggleFavoriteAction(_:)), id))
             } else {
+                if node.kind == .tab {
+                    items.append(item(node.isKept ? "Unkeep Tab" : "Keep Tab", #selector(toggleKeepAction(_:)), id))
+                }
                 items.append(item("Add to Favorites", #selector(toggleFavoriteAction(_:)), id))
             }
             items.append(item("Rename…", #selector(renameAction(_:)), id))
             if let tab = application.liveTabs[id], tab.hasPageView {
                 items.append(item(tab.isMuted ? "Unmute Tab" : "Mute Tab", #selector(toggleMuteAction(_:)), id))
             }
-            if node.isKept, node.homeURL != nil {
+            // At home both would do nothing.
+            if node.isAwayFromHome {
                 items.append(item("Go to Home Page", #selector(goHomeAction(_:)), id))
                 items.append(item("Make This Page Its Home", #selector(setHomeAction(_:)), id))
             }
@@ -347,7 +395,7 @@ extension BrowserWindowController {
         items.append(.separator())
         items.append(moveToSpaceMenu(for: id))
         if node.container.isKept, node.container.spaceID != nil {
-            items.append(moveToFolderMenu(for: id))
+            if let toFolder = moveToFolderMenu(for: id) { items.append(toFolder) }
             items.append(item("New Folder with Item", #selector(groupAction(_:)), id))
         }
         items.append(.separator())
@@ -368,8 +416,7 @@ extension BrowserWindowController {
     private func allContextMenuItems(for section: SidebarItem.Section?) -> [NSMenuItem] {
         switch section {
         case .favorites?: return []
-        case .kept?: return [item("New Folder", #selector(newFolder(_:))), item("New Easel", #selector(newEasel(_:))),
-                             item("New Web App…", #selector(newWebApp(_:)))]
+        case .kept?: return [item("New Folder", #selector(newFolder(_:))), item("New Web App…", #selector(newWebApp(_:)))]
         case .temporary?: return [item("New Tab", #selector(newTab(_:))), item("Close All Tabs", #selector(closeAllTemporary(_:)))]
         case nil: return [item("New Tab", #selector(newTab(_:))), item("New Folder", #selector(newFolder(_:))),
                           item("New Web App…", #selector(newWebApp(_:)))]
@@ -400,19 +447,28 @@ extension BrowserWindowController {
         return parent
     }
 
-    private func moveToFolderMenu(for id: NodeID) -> NSMenuItem {
+    /// Nil when the only place it could list is where the item already is.
+    private func moveToFolderMenu(for id: NodeID) -> NSMenuItem? {
         let menu = NSMenu()
-        menu.addItem(item("Kept (top level)", #selector(moveToFolderAction(_:)), MoveTarget(node: id, folder: nil)))
-        func add(_ nodes: [Node], depth: Int) {
-            for node in nodes where node.kind == .folder && !state.isSelfOrAncestor(id, of: node.id) {
+        let top = item("Kept (top level)", #selector(moveToFolderAction(_:)), MoveTarget(node: id, folder: nil))
+        top.state = state.nodes[id]?.parentID == nil ? .on : .off
+        menu.addItem(top)
+        // Grouped in one pass: asking the store for each folder's children reads the whole library every time.
+        let kept = Container.kept(spaceID)
+        let folders = Dictionary(grouping: state.nodes.values.filter { $0.kind == .folder && $0.container == kept }, by: \.parentID)
+            .mapValues { $0.sorted(by: BrowserState.isOrderedBefore) }
+        func add(_ parent: NodeID?, depth: Int) {
+            // The item's own folders are skipped with everything in them: it cannot move into itself.
+            for node in folders[parent] ?? [] where node.id != id {
                 let entry = item(node.title, #selector(moveToFolderAction(_:)), MoveTarget(node: id, folder: node.id))
                 entry.indentationLevel = depth + 1
                 entry.state = state.nodes[id]?.parentID == node.id ? .on : .off
                 menu.addItem(entry)
-                add(state.children(ofFolder: node.id), depth: depth + 1)
+                add(node.id, depth: depth + 1)
             }
         }
-        add(state.children(of: .kept(spaceID)), depth: 0)
+        add(nil, depth: 0)
+        guard menu.items.contains(where: { $0.state == .off }) else { return nil }
         let parent = NSMenuItem(title: "Move to Folder", action: nil, keyEquivalent: "")
         parent.submenu = menu
         return parent
@@ -505,7 +561,8 @@ extension BrowserWindowController {
     }
 
     /// A new easel at the end of the kept items, shown at once.
-    @objc func newEasel(_ sender: Any?) {
+    func newEasel(_ sender: Any?) {
+        guard application.showsEasels else { return }
         let id = NodeID()
         guard application.perform([.createEasel(id: id, at: Location(.kept(spaceID)))], in: self) != nil else { return }
         select(node: id)
@@ -524,12 +581,15 @@ extension BrowserWindowController {
         guard let id = sender.representedObject as? SpaceID, state.spaces[id] != nil else { return }
         if id != spaceID { show(space: id) }
         guard spaceID == id else { return }
-        if sidebarItem.isCollapsed { splitController.toggleSidebar(nil) }
+        showSidebar()
         sidebar.spaceHeading.beginRename()
     }
 
-    @objc func goHomeAction(_ sender: Any?) {
-        guard let id = targetNode(sender), let home = state.nodes[id]?.homeURL else { return }
+    @objc func goHomeAction(_ sender: Any?) { targetNode(sender).map(goHome) }
+
+    /// Shows a kept tab, favorite or web app and loads its home page there; the page it left is one Back away.
+    func goHome(_ id: NodeID) {
+        guard let home = state.nodes[id]?.homeURL else { return }
         select(node: id)
         application.liveTabs[id]?.load(home)
     }
@@ -644,7 +704,7 @@ extension BrowserWindowController {
     func selectSpace(offset: Int) {
         let spaces = state.spaces(in: profileID)
         guard spaces.count > 1, let index = spaces.firstIndex(where: { $0.id == spaceID }) else { return }
-        show(space: spaces[(index + offset + spaces.count) % spaces.count].id)
+        show(space: spaces[(index + offset + spaces.count) % spaces.count].id, step: offset)
     }
 
     @objc func showAbout(_ sender: Any?) { application.showAboutPanel() }
@@ -676,29 +736,26 @@ extension BrowserWindowController: NSMenuItemValidation {
         if commandBar == nil { commandBar = CommandBarController(browser: self) }
         if commandBar?.isOpen == true { commandBar?.close(restoringFocus: true) } else { commandBar?.show() }
     }
-    /// ⌘W closes the Peek when one shows, else the chosen rows while several are chosen, else the tab.
+    /// In the page, ⌘W closes its Peek first. In the sidebar, chosen rows take precedence over the ring.
     @objc func closeTab(_ sender: Any?) {
-        if let linkPeek, linkPeek.isOpen { return linkPeek.close() }
-        if !performOnChosen(#selector(closeTab(_:)), sender), let selectedNodeID { closeNode(selectedNodeID) }
+        if sidebar.ring == nil, let linkPeek, linkPeek.isOpen { return linkPeek.close() }
+        if !performOnChosen(#selector(closeTab(_:)), sender), let id = targetNode(sender) { closeNode(id) }
     }
     @objc func openPeekAsTab(_ sender: Any?) { linkPeek?.openAsTab() }
     @objc func openPeekInSplitView(_ sender: Any?) { linkPeek?.openInSplitView() }
-    @objc func togglePeekOtherSites(_ sender: Any?) { application.linkSettings.peeksOtherSites.toggle() }
-    @objc func toggleShiftClickPeek(_ sender: Any?) { application.linkSettings.shiftClickPeeks.toggle() }
     /// File › New Private Window (⇧⌘N), with this window's profile's extensions that are opted into private windows.
     @objc func newPrivateWindow(_ sender: Any?) { application.openPrivateWindow(extensionsOf: profileID) }
     @objc func reopenClosedTab(_ sender: Any?) { reopenClosedTab() }
-    /// History › Clear Site Suggestions: forgets the sites this window's profile visited, so typing a site's
-    /// start no longer completes it. Other profiles keep theirs.
-    @objc func clearSiteSuggestions(_ sender: Any?) {
-        guard application.clearSiteSuggestions(in: profileID, from: self) else { return }
-        sidebar.showNotice("Site suggestions cleared for this profile.", style: .info)
-    }
-    @objc func openLocation(_ sender: Any?) { focusAddressField(revealingSidebar: true) }
-    /// Copies the address of the page the address field names without its tracking parameters (`CleanLink`),
+    @objc func openLocation(_ sender: Any?) { afterFullScreen { $0.focusAddressField(revealingSidebar: true) } }
+    /// Copies the ringed or shown page’s address without its tracking parameters (`CleanLink`),
     /// also while the sidebar is hidden. While several rows are chosen, it copies their links, one per line.
     @objc func copyLink(_ sender: Any?) {
-        if !performOnChosen(#selector(copyLink(_:)), sender) { sidebar.addressField.copyLink() }
+        if performOnChosen(#selector(copyLink(_:)), sender) { return }
+        if sidebar.ring != nil {
+            if let id = sidebar.ringTarget, let page = commandedPage(row: id) { sidebar.addressField.copyLink(page.link) }
+        } else {
+            sidebar.addressField.copyLink()
+        }
     }
     /// Edit › Paste as New Tab (⌥⌘V, as in Arc): a copied web address opens as it is in a new tab, and other
     /// copied text is searched, the way the launcher resolves typed text. Nothing copied, or a copied address
@@ -778,12 +835,15 @@ extension BrowserWindowController: NSMenuItemValidation {
         if let page = validatePageCommand(menuItem) { return page }
         let tab = selectedTab
         let node = targetNode(menuItem).flatMap { state.nodes[$0] }
-        let siblings = node.map { state.children(of: $0.container, parent: $0.parentID) } ?? []
+        // Finding a node's siblings goes through every node, so only the three items that need them do it.
+        let place = { node.flatMap { self.siblings(of: $0.id) } }
         switch menuItem.action {
         case #selector(goBack(_:)): return tab?.canGoBack ?? false
         case #selector(goForward(_:)): return tab?.canGoForward ?? false
         case #selector(reloadPage(_:)): return tab.map { !$0.isBlank } ?? false
-        case #selector(copyLink(_:)): return !sidebar.addressField.display.link.isEmpty
+        case #selector(copyLink(_:)):
+            if sidebar.ring != nil { return sidebar.ringTarget.flatMap { commandedPage(row: $0) } != nil }
+            return !sidebar.addressField.display.link.isEmpty
         // Validation only asks whether text is there: reading it at each menu check would read the pasteboard
         // before the person chose the command, and macOS's paste notice would show for that read.
         case #selector(pasteAsNewTab(_:)):
@@ -791,21 +851,17 @@ extension BrowserWindowController: NSMenuItemValidation {
         case #selector(stopLoading(_:)): return tab?.isLoading ?? false
         case #selector(reopenClosedTab(_:)): return hasClosedTabs
         case #selector(clearTabs(_:)): return !clearableTabs.isEmpty
-        case #selector(closeTab(_:)): return selectedNodeID != nil || linkPeek?.isOpen == true
+        case #selector(closeTab(_:)):
+            if sidebar.ring != nil { return node.map { $0.kind != .folder } ?? false }
+            return selectedNodeID != nil || linkPeek?.isOpen == true
         case #selector(openPeekAsTab(_:)), #selector(openPeekInSplitView(_:)): return linkPeek?.isOpen == true
-        case #selector(togglePeekOtherSites(_:)):
-            menuItem.state = application.linkSettings.peeksOtherSites ? .on : .off
-            return true
-        case #selector(toggleShiftClickPeek(_:)):
-            menuItem.state = application.linkSettings.shiftClickPeeks ? .on : .off
-            return true
         case #selector(selectNextTab(_:)), #selector(selectPreviousTab(_:)): return hasLeaves(atLeast: 2, tabsOnly: true)
         case #selector(showRecentTabForward(_:)), #selector(showRecentTabBackward(_:)): return hasLeaves(atLeast: 2, tabsOnly: true)
-        case #selector(moveTabUp(_:)), #selector(moveNodeUpAction(_:)): return node.map { $0.id != siblings.first?.id } ?? false
-        case #selector(moveTabDown(_:)), #selector(moveNodeDownAction(_:)): return node.map { $0.id != siblings.last?.id } ?? false
+        case #selector(moveTabUp(_:)), #selector(moveNodeUpAction(_:)): return place().map { $0.index > 0 } ?? false
+        case #selector(moveTabDown(_:)), #selector(moveNodeDownAction(_:)): return place().map { $0.index < $0.nodes.count - 1 } ?? false
         case #selector(indentNodeAction(_:)):
-            guard let node, node.position > 0 else { return false }
-            return siblings[node.position - 1].kind == .folder
+            guard let (nodes, index) = place(), index > 0 else { return false }
+            return nodes[index - 1].kind == .folder
         case #selector(outdentNodeAction(_:)): return node?.parentID != nil
         case #selector(toggleKeepAction(_:)):
             guard let node, node.kind == .tab else { return false }

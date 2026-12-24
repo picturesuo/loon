@@ -42,6 +42,10 @@ kept and temporary tabs from `BrowserState`, and makes every change, including d
   - `.kept(space)`: the space's kept tree. Folders nest without limit.
   - `.temporary(space)`: the space's flat list of temporary tabs.
   - `.favorites(profile)`: tabs and web apps shared by all of a profile's spaces.
+
+  The macOS app shows no easels and sends none of the easel commands
+  ([macos.md](macos.md#using-loon)). The model, the commands and the tables stay
+  so that a library that holds easels loads and saves them unchanged.
 - **EaselItem** - a note, picture or tab snapshot on an easel, with its frame
   (`EaselFrame`: top-left origin and size in points, each side 48 to 8000, the
   origin 0 to 100 000) and its stacking `position`, dense from 0 at the back.
@@ -180,6 +184,10 @@ The rules the store enforces:
   build cannot read, has no shared tint and draws each space's own until one is
   chosen; `setSidebarGlass(_:tint:)` saves the first one with the glass in one
   transaction.
+- **The launcher highlight is one `meta` row.** `setLauncherHighlight(_:)` keeps the color the macOS launcher fills
+  its chosen row with (`launcherHighlight`), as four numbers in the `meta` row `launcher_highlight`, and `nil` deletes
+  the row so each space's accent is used again. It refuses a color that is out of range or not opaque. It needs no
+  schema change; a library without the row, or with a value this build cannot read, uses each space's accent.
 - **The default browser offer is answered once per library.** `endDefaultBrowserOffer()` writes the
   `meta` row `default_browser_offer`, and `defaultBrowserOfferEnded` reads it, so the macOS shell's
   sidebar offer to make Loon the default browser is not made again. It needs no schema change, and
@@ -257,6 +265,9 @@ The rules the store enforces:
   already has, a space of another profile and anything but a web page, and
   strips `user:password@` as every other write does. Its `Undo` lists what one
   import added, and `Undo.commands(for:)` gives the batch that removes it again.
+  `giveArcSpacesTheirIcons(from:)` fills in the icons earlier builds left out of
+  an import, once: it writes the `meta` row `arc_space_icons` in the same
+  transaction.
 
 - **Split views live in `meta` rows**, one per space, keyed
   `split_view:<space id>`, so they need no schema change of their own. A split
@@ -274,6 +285,14 @@ The rules the store enforces:
   have closed one) is removed once the library has loaded cleanly (a read-only
   file keeps it until a writable open); a row in any other form, such as a later
   build's, is left exactly as it is.
+
+- **Hidden kept items live in `meta` rows**, one per space, keyed `kept_collapsed:<space id>` with the
+  value `1`. `setKeptCollapsed(_:_:)` hides (true) or shows a space's kept items in the sidebar
+  (`Space.keptCollapsed`); showing them removes the row, and deleting the space removes it in the same
+  transaction. It needs no schema change, and builds that do not know the row ignore it and show every list. A
+  command that puts a node into a space's hidden kept items (keeping, making, moving or restoring it there) shows
+  them again in the same transaction, so the item does not vanish; changes inside the list, and items leaving
+  it, leave it hidden. A row whose space is gone (an earlier build deleted it) is ignored and left as it is.
 
 ## Persistence
 
@@ -327,12 +346,34 @@ The rules the store enforces:
   mode at the library's own schema version and `application_id`, so the build
   that wrote that version opens it as its library, and a newer build copies and
   upgrades it again.
+- `addBoost`, `changeBoost`, `switchBoost` and `deleteBoost` update the ordered `BrowserState.boosts`
+  across profiles. The `boosts` table stores ID, position, name, host, enabled flag, selectors and look
+  settings as JSON blobs, CSS, inert script text, source and last change date. An earlier library opened
+  read-only has no Boosts. Daily copies include them; a pre-upgrade copy keeps the source schema.
+- `SharedBoost` is a Boost as it travels: version 1 JSON (`loonBoost: 1`, `name`, `site`, and when set
+  `about`, `by`, `hidden`, `look` and `css`), written as a `.loonboost` file or, deflated (raw DEFLATE,
+  RFC 1951) and base64url without padding, after the `#` of a `loon://boost` link. It has no script field,
+  and a script key in a file is ignored. Reading refuses a newer version, a file or an unpacked link over
+  256 KB, and anything `check()` refuses: a site that is not a bare host as `Boost.site(of:)` gives it, a
+  text size outside `sizeRange`, a tint that is not `#rrggbb`, any letter case, a look font that is not one
+  of `Boost.genericFonts`, a hidden part that could close its rule (`{ } ; /* */ < @`) or holds `url(`, and
+  CSS that is not looks-only. Writing runs the same check, so what Loon shares, Loon opens.
+  `SharedBoost(_:)` turns a library Boost's font into `Boost.genericFont(for:)`. Reading with
+  `fonts: .loons`, as Loon does for its ready-made Boosts, also takes a look font from `Boost.fonts`.
+- `LooksOnlyCSS` is the CSS a Boost file may carry: rules, plain or inside `@media` or `@supports`, made only
+  of the properties, functions, units and pseudo-classes it lists. A font family is a generic one written
+  plainly (a page may declare a web font named `"serif"`, in quotes), `display` only `none`, `visibility`
+  only `hidden` and `text-decoration` only `none`. Selectors, a Boost's hidden parts included, name
+  no pseudo-element and no `value` attribute. It is a list of what is allowed because a page fetches a font it
+  declared as soon as it draws a character or a face it had not used, or measures the font, which other letter
+  case, generated content, list markers, a weight, an underline, a width in `ch` or text shown again each
+  cause without naming a font. The macOS app's `BoostFontTests` tries every listed property in WebKit.
 - Opening refuses, without changing the library's contents (SQLite may still switch the journal
   mode or checkpoint a leftover write-ahead log into the file, so its bytes can change):
   - a database from a newer Loon (`schemaTooNew`). Schema 2 adds easels (the
     `nodes` table rebuilt to accept the `easel` kind, and an `easel_items`
     table), schema 3 adds `site_visits`, schema 4 adds `history_visits` and
-    schema 5 adds the profiles' `engine` column, so builds before any of them
+    schema 5 adds the profiles' `engine` column. Schema 6 adds `boosts`, so earlier builds
     refuse a library this build has upgraded;
   - a SQLite file that Loon did not create (`notALoonDatabase`);
   - a non-database file (`database(SQLITE_NOTADB)`);
@@ -422,6 +463,10 @@ against SQLite's own in-memory database:
   read-only file keeps them, a refused library is not written); and seeded random sequences with split views mixed in keep every
   invariant, end a split only through its own command or one of those rules,
   and reopen to the same state.
+- **Hidden kept items.** A space's hidden kept items stay hidden after a reopen while another space's stay shown,
+  with the schema and its version unchanged; showing them, or deleting the space, removes the row; keeping a tab,
+  making a folder, moving a tab in and restoring one there show them again, while changes inside the list, a new
+  temporary tab and a tab leaving the list leave them hidden.
 - **Copies.** A schema 2 library being upgraded is first copied at schema 2
   with its `application_id`, passing `quick_check`, holding the same rows and
   reopening to the same state under schema 2's migrations, and a reopen copies

@@ -43,10 +43,9 @@ public enum WindowSnapshot {
         bitmap.size = root.bounds.size
         root.cacheDisplay(in: root.bounds, to: bitmap)
 
-        // On macOS 26 and later the sidebar sits in a system glass container that offscreen
-        // caching does not draw, so its content is rendered on its own over a flat stand-in
-        // for the material, in the window's appearance. Screenshots therefore approximate the
-        // glass, not the layout.
+        // Offscreen caching does not draw the sidebar's material, so its content is rendered on its
+        // own over a flat stand-in for the material, in the window's appearance. Screenshots
+        // therefore approximate the material, not the layout.
         let sidebarView = controller.sidebar.view
         var sidebarImage: NSBitmapImageRep?
         let sidebarRect = sidebarView.convert(sidebarView.bounds, to: root)
@@ -76,24 +75,20 @@ public enum WindowSnapshot {
             }
             if let sidebarImage {
                 let target = flip(sidebarRect)
-                // The backdrop behind the glass also renders black offscreen; paint the column.
                 window.effectiveAppearance.performAsCurrentDrawingAppearance {
-                    NSColor.underPageBackgroundColor.setFill()
-                    NSRect(x: 0, y: 0, width: target.maxX, height: root.bounds.height).fill()
                     NSColor.windowBackgroundColor.setFill()
-                    NSBezierPath(roundedRect: target, xRadius: 14, yRadius: 14).fill()
-                    Theme.hairline.setStroke()
-                    NSBezierPath(roundedRect: target.insetBy(dx: 0.5, dy: 0.5), xRadius: 14, yRadius: 14).stroke()
+                    target.fill()
                 }
                 sidebarImage.draw(in: target, from: .zero, operation: .sourceOver, fraction: 1,
                                   respectFlipped: true, hints: nil)
                 // Put the window buttons back on top of the painted column.
-                if let titlebar = window.standardWindowButton(.closeButton)?.superview,
+                // As faded as the buttons are: out of sight until the pointer reaches their corner.
+                if let close = window.standardWindowButton(.closeButton), let titlebar = close.superview,
                    let rep = titlebar.bitmapImageRepForCachingDisplay(in: titlebar.bounds) {
                     rep.size = titlebar.bounds.size
                     titlebar.cacheDisplay(in: titlebar.bounds, to: rep)
                     rep.draw(in: flip(titlebar.convert(titlebar.bounds, to: root)), from: .zero,
-                             operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+                             operation: .sourceOver, fraction: CGFloat(close.layer?.opacity ?? 1), respectFlipped: true, hints: nil)
                 }
             }
             let island = flip(controller.pageArea.grid.convert(controller.pageArea.grid.bounds, to: root))
@@ -109,15 +104,32 @@ public enum WindowSnapshot {
                 page.image.draw(in: flip(page.rect))
                 NSGraphicsContext.restoreGraphicsState()
             }
-            // Shell overlays sit above the page, so draw them after it: each side's prompt, find bar and
-            // focus outline, then the launcher or the downloads panel over the whole window.
-            let paneOverlays: [NSView] = controller.pageArea.panes.flatMap { [$0.progressBar, $0.focusRing, $0.promptBar, $0.findBar] as [NSView] }
+            // Shell overlays sit above the page, so draw them after it: each side's prompt, find bar, focus
+            // outline and Boost panel, then the launcher or the downloads panel over the whole window.
+            let paneOverlays: [NSView] = controller.pageArea.panes.flatMap { pane in
+                [pane.boostEditor?.zap, pane.progressBar, pane.focusRing, pane.promptBar, pane.findBar,
+                 pane.boostEditor?.viewIfLoaded].compactMap { $0 }
+            }
             for overlay in paneOverlays where !overlay.isHidden && overlay.window === window {
                 guard let rep = overlay.bitmapImageRepForCachingDisplay(in: overlay.bounds) else { continue }
                 rep.size = overlay.bounds.size
+                // Drawn offscreen, a view's own shadow is cut off square at its bounds; the panel's is cast below.
+                let ownShadow = overlay.shadow
+                if overlay is BoostPanelView { overlay.shadow = nil }
                 overlay.cacheDisplay(in: overlay.bounds, to: rep)
-                rep.draw(in: flip(overlay.convert(overlay.bounds, to: root)), from: .zero, operation: .sourceOver,
-                         fraction: 1, respectFlipped: true, hints: nil)
+                overlay.shadow = ownShadow
+                let target = flip(overlay.convert(overlay.bounds, to: root))
+                // A layer's shadow is not drawn offscreen; cast the Boost panel's under it.
+                if overlay is BoostPanelView, let shadow = ownShadow {
+                    window.effectiveAppearance.performAsCurrentDrawingAppearance {
+                        NSGraphicsContext.saveGraphicsState()
+                        shadow.set()
+                        Theme.sheetFill.setFill()
+                        NSBezierPath(roundedRect: target, xRadius: BoostPanelView.corner, yRadius: BoostPanelView.corner).fill()
+                        NSGraphicsContext.restoreGraphicsState()
+                    }
+                }
+                rep.draw(in: target, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
             }
             NSGraphicsContext.restoreGraphicsState()
             // A Peek dims the page area and floats its panel over it: the bar from the view, the page from its snapshot.
@@ -167,15 +179,15 @@ public enum WindowSnapshot {
                 border.lineWidth = SidebarPeek.borderWidth
                 SidebarPeek.borderColor.setStroke()
                 border.stroke()
-                if let titlebar = window.standardWindowButton(.closeButton)?.superview,
+                if let close = window.standardWindowButton(.closeButton), let titlebar = close.superview,
                    let rep = titlebar.bitmapImageRepForCachingDisplay(in: titlebar.bounds) {
                     rep.size = titlebar.bounds.size
                     titlebar.cacheDisplay(in: titlebar.bounds, to: rep)
                     rep.draw(in: flip(titlebar.convert(titlebar.bounds, to: root)), from: .zero,
-                             operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+                             operation: .sourceOver, fraction: CGFloat(close.layer?.opacity ?? 1), respectFlipped: true, hints: nil)
                 }
             }
-            let windowOverlays = [controller.pageArea.dropPlaceView, controller.pageArea.sizeNotice, controller.commandBar?.shownOverlay, controller.shelf?.shownOverlay,
+            let windowOverlays = [controller.peek.pointerInButtonCorner ? controller.peek.showButton : nil, controller.pageArea.dropPlaceView, controller.pageArea.sizeNotice, controller.commandBar?.shownOverlay, controller.shelf?.shownOverlay,
                                   controller.recentTabs.view].compactMap { $0 }
             for overlay in windowOverlays where !overlay.isHidden && overlay.window === window {
                 guard let rep = overlay.bitmapImageRepForCachingDisplay(in: overlay.bounds) else { continue }

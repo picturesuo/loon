@@ -37,13 +37,10 @@ final class QuietSidebarScreenGalleryTests: ShellTestCase {
             settings.sidebarWidth = width
             browser.perform([.updateSpaceSettings(window.spaceID, settings)], in: window)
             root.layoutSubtreeIfNeeded()
-            let toggle = window.sidebar.toggleButton, back = window.sidebar.backButton
-            let toggleRect = toggle.convert(toggle.bounds, to: root), backRect = back.convert(back.bounds, to: root)
-            XCTAssertLessThan(toggleRect.maxX, backRect.minX)
+            let back = window.sidebar.backButton, backRect = back.convert(back.bounds, to: root)
             let zoom = try XCTUnwrap(window.window?.standardWindowButton(.zoomButton))
-            XCTAssertFalse(toggleRect.intersects(zoom.convert(zoom.bounds, to: root)))
+            XCTAssertFalse(backRect.intersects(zoom.convert(zoom.bounds, to: root)))
             XCTAssertEqual(root.bounds.maxY - web.convert(web.bounds, to: root).maxY, 10, accuracy: 1, "Arc's 10 pt top inset")
-            XCTAssertTrue(toggle.target === window.splitController)
             XCTAssertFalse(window.sidebar.view.subviews.contains { $0.identifier?.rawValue == "profiles.menu" })
             try await snapshot("first-load-\(Int(width))")
         }
@@ -55,7 +52,7 @@ final class QuietSidebarScreenGalleryTests: ShellTestCase {
         XCTAssertEqual(rect.minX, sidebarRect.minX, accuracy: 0.5, "the Library starts where the sidebar does")
         XCTAssertGreaterThan(rect.maxX, sidebarRect.maxX, "and widens over the page")
         window.shelf?.close(restoringFocus: true)
-        browser.captureDestinationOverride = { [dataDirectory] _ in dataDirectory!.appending(path: "Field guide.png") }
+        browser.captureFolderOverride = dataDirectory
         window.capturePage(nil)
         try await wait("synthetic saved capture") { !self.browser.captures.isEmpty }
         tray.performClick(nil)
@@ -114,7 +111,7 @@ final class QuietSidebarScreenGalleryTests: ShellTestCase {
         editor.strengthChanged()
         XCTAssertEqual(RGBAColor(window.sidebar.background.tint), RGBAColor(sidebarHue: 330, alpha: 0.4))
         try await snapshot("multiple-spaces-tinted-330-40")
-        window.sidebar.toggleButton.performClick(nil)
+        window.splitController.toggleSidebar(nil)
         XCTAssertTrue(window.sidebarItem.isCollapsed)
         root.layoutSubtreeIfNeeded()
         XCTAssertEqual(window.window?.titleVisibility, .hidden, "macOS retains the title but cannot draw an inactive title strip")

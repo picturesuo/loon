@@ -10,7 +10,7 @@ import LoonExtensions
 import XCTest
 @testable import LoonBrowser
 
-/// Chrome Manifest V3 extensions in a Chromium profile, added through the same Loon > Extensions window as a WebKit
+/// Chrome Manifest V3 extensions in a Chromium profile, added through the same Settings > Extensions window as a WebKit
 /// profile's (the Chromium extensions brief: "same frontend different backend"). The fixtures are the WebKit
 /// extension tests' own: each arrives off with nothing allowed, then runs in Loon's own tabs once turned on, with
 /// its toolbar button and popup in Loon's extension bar and `chrome.tabs`, `chrome.windows` and `chrome.action`
@@ -20,16 +20,15 @@ final class ChromiumExtensionTests: ShellTestCase {
     var settings: ExtensionsSettingsController!
     private var pageWindow: NSWindow?
     private var pages: [ChromiumServicePage] = []
+    private var usualLoadSeconds = 0.0
 
     override func setUp() async throws {
+        usualLoadSeconds = ChromiumServicePage.loadSeconds
         try await super.setUp()
         ChromiumShutdown.registerOnce()
         // scripts/test.sh assembles the runtime the test process loads Chromium from.
         let runtime = try XCTUnwrap(ProcessInfo.processInfo.environment["LOON_CHROMIUM_RUNTIME"], "run through scripts/test.sh")
         ChromiumEngine.runtimeFolder = URL(filePath: runtime, directoryHint: .isDirectory)
-        // An ad server's name, sent to the fixture server, for the uBlock Origin Lite test. It takes effect only
-        // when Chromium starts, which is once per test process.
-        ChromiumEngine.hostResolverRules = "MAP ad.doubleclick.net 127.0.0.1"
         let id = try XCTUnwrap(window.createProfile(engine: .chromium))
         profileIDs.insert(id.rawValue)
         window.newTab()
@@ -43,6 +42,7 @@ final class ChromiumExtensionTests: ShellTestCase {
         coordinator?.dismissPopup()
         settings?.window?.close()
         settings = nil
+        ChromiumServicePage.loadSeconds = usualLoadSeconds
         try await super.tearDown()
     }
 
@@ -93,7 +93,7 @@ final class ChromiumExtensionTests: ShellTestCase {
                                               url: "chrome-extension://\(chromiumID)/\(path)", delegate: page))
         page.attach(browser)
         pages.append(page)
-        try await page.waitUntilLoaded()
+        try await page.waitUntilLoaded(seconds: usualLoadSeconds)
         return page
     }
 
@@ -237,6 +237,64 @@ final class ChromiumExtensionTests: ShellTestCase {
         }
     }
 
+    /// A bug found while looking into slow page loads on a busy Mac: when Loon's hidden bridge page took longer than
+    /// the load limit, Settings said "On and loaded" but `chrome.tabs` got no answer until every extension was off.
+    func testTabRequestsAreAnsweredWhenTheBridgePageLoadsAfterTheLimit() async throws {
+        let id = try await install(fixture("observer"), allow: ["tabs", "storage"])
+        await settings.setEnabled(false, for: id)
+        // Turning it on opens a new bridge page, which no longer loads in time. The page that turns extensions on
+        // is still open from the line above, so it has nothing to load.
+        ChromiumServicePage.loadSeconds = 0
+        await settings.setEnabled(true, for: id)
+        XCTAssertNil(settings.lastError)
+        XCTAssertEqual(store.installedExtension(id)?.isLoaded, true)
+
+        let probe = try await extensionPage(id)
+        _ = try await probe.evaluate("chrome.tabs.query({}).then((tabs) => { window.found = tabs.length; }); return null;")
+        try await waitAsync("Loon answers chrome.tabs.query") {
+            (try? await probe.evaluate("return window.found ?? null;")) as? Int == self.browser.liveTabs.count
+        }
+    }
+
+    /// The same slow loads: an approval that misses the limit says so and leaves the extension off, turning it on
+    /// again works without a restart, and the page that missed the limit does not stay open until Loon quits.
+    func testAnApprovalThatMissesTheLimitCanBeTriedAgainAndLeavesNoPageOpen() async throws {
+        let added = await settings.installPackage(at: fixture("marker"))
+        let id = try XCTUnwrap(added)
+        let windowsBefore = NSApp.windows
+        ChromiumServicePage.loadSeconds = 0
+        await settings.approveReview()
+        XCTAssertEqual(settings.lastError, "Chromium could not load the extension: its page did not load")
+        XCTAssertEqual(store.installedExtension(id)?.isLoaded, false)
+
+        ChromiumServicePage.loadSeconds = usualLoadSeconds
+        await settings.setEnabled(true, for: id)
+        XCTAssertNil(settings.lastError)
+        XCTAssertEqual(store.installedExtension(id)?.isLoaded, true)
+        // Each chrome://extensions page has a hidden window of this Chromium class. macOS lists a closed window until
+        // it lets go of it, which with the display asleep can take minutes; by then Chromium has emptied it.
+        try await wait("only the second try's page is open") {
+            NSApp.windows.filter {
+                !windowsBefore.contains($0) && $0.className == "CefNSWindow" && $0.contentView != nil
+            }.count == 1
+        }
+    }
+
+    /// A bug found on main: Chromium showed its own Extensions page in front of Loon for 20 seconds after each change to
+    /// an extension, and asked macOS to make Loon the front app and give that window the keyboard.
+    func testChangingAnExtensionShowsNoWindowAndTakesNoFocus() async throws {
+        let asks = WindowAsks()
+        defer { asks.stop() }
+        let id = try await install(fixture("marker"), allow: ["http://127.0.0.1/*"])
+        try await store.setHostAccess("http://127.0.0.1/*", .deny(), for: id)
+        await settings.setEnabled(false, for: id)
+        browser.confirmationHandler = { $0.kind == .uninstallExtension }
+        await settings.uninstall(id)
+        XCTAssertNil(settings.lastError)
+        XCTAssertNil(store.installedExtension(id))
+        XCTAssertEqual(asks.seen, [])
+    }
+
     /// The plan's careful reason: extensions run beside pages and sign-ins, so the bridge shows an extension
     /// without the `tabs` permission or site access no tab's address or title, and opens no address that could
     /// run script in a page, read the disk or reach Chromium's own pages.
@@ -336,6 +394,11 @@ final class ChromiumExtensionTests: ShellTestCase {
         let manager = try XCTUnwrap(window.context.profile.chromiumExtensionManager)
         let loaded = try await manager.loadedExtensions()
         XCTAssertFalse(loaded.contains { $0.id == chromiumID }, "Chromium no longer has it: \(loaded)")
+        // Removing it once left a hidden Chromium window on the New Tab Page, which asks www.google.com for its
+        // doodle and suggestions. Chromium writes its network log in batches, so the pause lets any request reach it.
+        try await Task.sleep(for: .seconds(3))
+        XCTAssertEqual(try ChromiumNetLog.hosts().subtracting(["127.0.0.1", "localhost"]), [],
+                       "turning it off and removing it contacts no one")
     }
 
     /// uBlock Origin Lite, as released, blocks an ad request with its default lists. The package comes from
@@ -359,5 +422,66 @@ final class ChromiumExtensionTests: ShellTestCase {
         XCTAssertEqual(blocked, "blocked")
         XCTAssertEqual(server.count("/ad.js"), requests, "the request never reached the server")
         try await saveScreenshot("chromium-extension-ublock-lite")
+    }
+}
+
+/// Records every request in this process to put a window on screen, give one the keyboard or make the app the front
+/// one, and still passes each on. Test processes are never the front app, so the requests are the only trace.
+@MainActor
+private final class WindowAsks {
+    private(set) var seen: [String] = []
+    private var originals: [(Method, IMP)] = []
+
+    init() {
+        // Every way of showing a window ends in this one.
+        replace(NSWindow.self, "orderWindow:relativeTo:") { original, selector in
+            typealias Call = @convention(c) (NSWindow, Selector, Int, Int) -> Void
+            let call = unsafeBitCast(original, to: Call.self)
+            let block: @convention(block) (NSWindow, Int, Int) -> Void = { [weak self] window, place, other in
+                if place != NSWindow.OrderingMode.out.rawValue { self?.seen.append("show \(window.className)") }
+                call(window, selector, place, other)
+            }
+            return imp_implementationWithBlock(block)
+        }
+        replace(NSWindow.self, "makeKeyWindow") { original, selector in
+            typealias Call = @convention(c) (NSWindow, Selector) -> Void
+            let call = unsafeBitCast(original, to: Call.self)
+            let block: @convention(block) (NSWindow) -> Void = { [weak self] window in
+                self?.seen.append("keyboard to \(window.className)")
+                call(window, selector)
+            }
+            return imp_implementationWithBlock(block)
+        }
+        replace(NSApplication.self, "activate") { original, selector in
+            typealias Call = @convention(c) (NSApplication, Selector) -> Void
+            let call = unsafeBitCast(original, to: Call.self)
+            let block: @convention(block) (NSApplication) -> Void = { [weak self] app in
+                self?.seen.append("app to front")
+                call(app, selector)
+            }
+            return imp_implementationWithBlock(block)
+        }
+        replace(NSApplication.self, "activateIgnoringOtherApps:") { original, selector in
+            typealias Call = @convention(c) (NSApplication, Selector, Bool) -> Void
+            let call = unsafeBitCast(original, to: Call.self)
+            let block: @convention(block) (NSApplication, Bool) -> Void = { [weak self] app, others in
+                self?.seen.append("app to front")
+                call(app, selector, others)
+            }
+            return imp_implementationWithBlock(block)
+        }
+    }
+
+    func stop() {
+        for (method, original) in originals { method_setImplementation(method, original) }
+        originals = []
+    }
+
+    private func replace(_ owner: AnyClass, _ name: String, with make: (IMP, Selector) -> IMP) {
+        let selector = NSSelectorFromString(name)
+        guard let method = class_getInstanceMethod(owner, selector) else { return XCTFail("\(owner) has no \(name)") }
+        let original = method_getImplementation(method)
+        originals.append((method, original))
+        method_setImplementation(method, make(original, selector))
     }
 }

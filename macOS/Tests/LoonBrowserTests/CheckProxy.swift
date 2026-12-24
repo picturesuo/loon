@@ -11,7 +11,7 @@ final class CheckProxy {
     private let process = Process()
     private let folder: URL
 
-    /// `resolve` maps a name to the address the proxy connects to, so a test can name loopback servers
+    /// `resolve` maps a name to the address, or address and port, the proxy connects to, so a test can name loopback servers
     /// by names only the proxy can reach.
     init(allow hosts: [String], resolve: [String: String] = [:]) throws {
         folder = FileManager.default.temporaryDirectory.appending(path: "check-proxy-\(UUID().uuidString)", directoryHint: .isDirectory)

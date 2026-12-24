@@ -60,6 +60,13 @@ final class LauncherScreensTests: ShellTestCase {
             closeLauncher()
         }
 
+        // (a) In Light, to set beside Arc's: a query typed and its first row chosen.
+        try setSidebar(260)
+        openLauncher()
+        try typeInLauncher("page")
+        try await picture("a-launcher-light-typed-page")
+        closeLauncher()
+
         // (b) The sidebar hidden.
         try setSidebar(260)
         window.sidebarItem.isCollapsed = true

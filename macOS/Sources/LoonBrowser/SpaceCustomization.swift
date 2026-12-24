@@ -137,8 +137,10 @@ final class SpaceCustomizationController: NSViewController, NSTextFieldDelegate 
             row.append(button)
             if row.count == 6 { addRow() }
         }
-        if !row.isEmpty { addRow() }
-        emojiField.placeholderString = "or type an emoji"
+        // Share the last row with the emoji field rather than stretching one icon across the panel.
+        let custom = NSStackView(views: row + [emojiField])
+        custom.spacing = 6
+        emojiField.placeholderString = "or type any emoji"
         emojiField.identifier = NSUserInterfaceItemIdentifier("customize.emoji")
         emojiField.delegate = self
 
@@ -177,7 +179,7 @@ final class SpaceCustomizationController: NSViewController, NSTextFieldDelegate 
         let widthRow = NSStackView(views: [widthSlider, widthLabel])
         let stack = NSStackView(views: [
             label("SPACE"), nameField,
-            label("ICON"), iconGrid, emojiField,
+            label("ICON"), iconGrid, custom,
             label("ACCENT"), swatches,
             label("SIDEBAR LOOK · ALL SPACES"), sidebarLookButton,
             label("SIDEBAR WIDTH"), widthRow, compactCheckbox,
@@ -187,7 +189,7 @@ final class SpaceCustomizationController: NSViewController, NSTextFieldDelegate 
         stack.alignment = .leading
         stack.spacing = 6
         stack.setCustomSpacing(14, after: nameField)
-        stack.setCustomSpacing(14, after: emojiField)
+        stack.setCustomSpacing(14, after: custom)
         stack.setCustomSpacing(14, after: swatches)
         stack.setCustomSpacing(14, after: sidebarLookButton)
         stack.setCustomSpacing(14, after: compactCheckbox)
@@ -202,9 +204,10 @@ final class SpaceCustomizationController: NSViewController, NSTextFieldDelegate 
             root.widthAnchor.constraint(equalToConstant: 330),
             iconGrid.widthAnchor.constraint(equalTo: stack.widthAnchor),
             nameField.widthAnchor.constraint(equalTo: stack.widthAnchor),
-            emojiField.widthAnchor.constraint(equalToConstant: 140),
+            custom.widthAnchor.constraint(equalTo: stack.widthAnchor),
             widthSlider.widthAnchor.constraint(equalToConstant: 220),
         ])
+        for button in row { button.widthAnchor.constraint(equalTo: iconButtons[0].widthAnchor).isActive = true }
         NSLayoutConstraint.activate(iconRows.map { $0.widthAnchor.constraint(equalTo: iconGrid.widthAnchor) })
         view = root
         reload()
@@ -222,8 +225,7 @@ final class SpaceCustomizationController: NSViewController, NSTextFieldDelegate 
             engineLabel.stringValue = Self.engineDescription(profile.engine)
             return
         }
-        let isSymbol = space.icon.map { NSImage(systemSymbolName: $0, accessibilityDescription: nil) != nil } ?? false
-        if emojiField.currentEditor() == nil { emojiField.stringValue = isSymbol ? "" : (space.icon ?? "") }
+        if emojiField.currentEditor() == nil { emojiField.stringValue = Theme.isPictureIcon(space.icon) ? "" : (space.icon ?? "") }
         for (button, symbol) in zip(iconButtons, Theme.spaceSymbols) {
             let chosen = space.icon == symbol
             button.state = chosen ? .on : .off
@@ -305,11 +307,30 @@ final class SpaceCustomizationController: NSViewController, NSTextFieldDelegate 
             application.perform([.renameSpace(spaceID, name: text)], in: window)
         case profileNameField where text != application.state.profiles[space.profileID]?.name:
             application.perform([.renameProfile(space.profileID, name: text)], in: window)
-        case emojiField where !text.isEmpty && text != space.icon:
-            application.perform([.setSpaceIcon(spaceID, icon: String(text.prefix(2)))], in: window)
+        case emojiField:
+            if let icon = Self.emojiIcon(from: text), icon != space.icon {
+                application.perform([.setSpaceIcon(spaceID, icon: icon)], in: window)
+            }
         default:
             break
         }
+        reload()
+    }
+
+    /// The icon the emoji field holds: its last character, so an emoji typed or picked from Emoji & Symbols after
+    /// the one shown replaces it rather than joining it. A character is a whole emoji, flags, skin tones and
+    /// families included.
+    static func emojiIcon(from text: String) -> String? {
+        text.last { !$0.isWhitespace }.map(String.init)
+    }
+
+    /// An emoji takes effect as it is typed or picked, without Return, and the field then shows only it.
+    func controlTextDidChange(_ notification: Notification) {
+        guard let field = notification.object as? NSTextField, field === emojiField, let space,
+              let icon = Self.emojiIcon(from: field.stringValue) else { return }
+        if field.stringValue != icon { field.stringValue = icon }
+        guard icon != space.icon else { return }
+        application.perform([.setSpaceIcon(spaceID, icon: icon)], in: window)
         reload()
     }
 }
@@ -357,7 +378,7 @@ final class IconChoiceButton: NSButton {
 /// A round accent swatch that shows a ring when chosen.
 @MainActor
 final class SwatchButton: NSButton {
-    let color: NSColor
+    var color: NSColor { didSet { needsDisplay = true } }
     /// Whether Tab reaches the swatch with Keyboard Navigation off, as in Settings.
     var takesKeyboardFocus = false
 
@@ -408,17 +429,27 @@ extension BrowserWindowController {
         customization = controller
         let bar = sidebar.spaceBar
         // A hidden sidebar peeks out first, so the panel opens from the strip; the popover keeps the peek out.
-        if sidebarItem.isCollapsed { peek.show() }
+        if peek.isSidebarAway { peek.show() }
         let anchor: NSView =
-            bar.chips.first(where: { $0.isSelectedSpace && !$0.isHiddenOrHasHiddenAncestor }) ?? sidebar.toggleButton
+            bar.chips.first(where: { $0.isSelectedSpace && !$0.isHiddenOrHasHiddenAncestor }) ?? bar
         guard !application.isHidden, anchor.window != nil else {
             _ = controller.view
             return
         }
-        let popover = NSPopover()
+        showCustomization(controller, from: anchor)
+    }
+
+    /// Shows the panel in a popover from a space button or, while the space buttons are hidden, from the bottom
+    /// strip itself. A hidden run passes its own popover, since AppKit shows one only from a window on screen.
+    @discardableResult
+    func showCustomization(_ controller: SpaceCustomizationController, from anchor: NSView,
+                           in popover: NSPopover = NSPopover()) -> NSPopover {
         popover.behavior = .transient
         popover.contentViewController = controller
         controller.dismiss = { [weak popover] in popover?.performClose(nil) }
-        popover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .maxY)
+        // The panel opens above the bottom strip, away from the window's nearer edge; AppKit flips it only when the
+        // screen has no room there. Buttons are flipped, so their top edge is minY; the strip's is maxY.
+        popover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: anchor.isFlipped ? .minY : .maxY)
+        return popover
     }
 }

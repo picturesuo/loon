@@ -70,7 +70,7 @@ esac
 # Reads ReleaseNotes.json as the app does (id, title and body must not be blank), finds the newest
 # earlier release record, and writes release-notes.md and release.json.
 IFS= read -r -d '' release_py <<'PY' || true
-import hashlib, json, os, sys
+import hashlib, json, os, re, sys
 
 def fail(message):
     sys.stderr.write("release-macos.sh: " + message + "\n")
@@ -97,6 +97,8 @@ def sha256(path):
 # that is not notarized has the mark removed after it is moved to Applications; must_succeed is false so a
 # failed removal leaves only macOS's Open Anyway question, not a failed install.
 def write_cask(folder, version, build, minimum, architectures, repository, image, image_sha256, notarized, bundle):
+    if not re.fullmatch(r"[0-9]+(?:\.[0-9]+){0,2}", minimum):
+        fail(f"invalid LSMinimumSystemVersion {minimum}")
     major = int(minimum.split(".")[0])
     codenames = {15: ":sequoia", 26: ":tahoe"}
     if major not in codenames:
@@ -113,6 +115,8 @@ def write_cask(folder, version, build, minimum, architectures, repository, image
         '  desc "Browser with spaces, a sidebar and Arc import"',
         f'  homepage "https://github.com/{repository}"',
         "",
+        "  auto_updates true",
+        "",
         "  livecheck do",
         "    skip \"Updated by Loon's release script\"",
         "  end",
@@ -120,8 +124,19 @@ def write_cask(folder, version, build, minimum, architectures, repository, image
     ]
     if architectures == ["arm64"]:
         lines.append("  depends_on arch: :arm64")
-    # A bare macOS name means that version or later; Homebrew deprecates the ">= :name" string form.
-    lines += [f"  depends_on macos: {codenames[major]}", "", '  app "Loon.app"', ""]
+    # Homebrew checks only the major release in depends_on. Check the full version before copying the app.
+    lines += [
+        f"  depends_on macos: {codenames[major]}",
+        "",
+        "  preflight_steps do",
+        f'    if ::MacOS.full_version < "{minimum}"',
+        f'      run "/bin/sh", args: ["-c", "echo Loon requires macOS {minimum} or later. >&2; exit 1"]',
+        "    end",
+        "  end",
+        "",
+        '  app "Loon.app"',
+        "",
+    ]
     if not notarized:
         lines += [
             "  postflight_steps do",
@@ -140,6 +155,8 @@ def write_cask(folder, version, build, minimum, architectures, repository, image
         f'    "~/Library/Saved Application State/{bundle}.savedState",',
         f'    "~/Library/WebKit/{bundle}",',
         "  ]",
+        "",
+        f'  caveats "Loon requires macOS {minimum} or later."',
         "end",
     ]
     with open(os.path.join(folder, "loon.rb"), "w", encoding="utf-8") as f:
@@ -162,6 +179,28 @@ elif command == "previous":
             newest = (build, notes_id, path, signer)
     if newest:
         print("\n".join(str(value) for value in newest))
+elif command == "appcast":
+    import email.utils
+    import xml.etree.ElementTree as xml
+
+    notes_path, folder, version, build, minimum, repository, archive, signature = arguments
+    notes = load_notes(notes_path)
+    rss = xml.Element("rss", {"version": "2.0", "xmlns:sparkle": "http://www.andymatuschak.org/xml-namespaces/sparkle"})
+    channel = xml.SubElement(rss, "channel")
+    xml.SubElement(channel, "title").text = "Loon"
+    item = xml.SubElement(channel, "item")
+    xml.SubElement(item, "title").text = f"Loon {version} ({build})"
+    xml.SubElement(item, "pubDate").text = email.utils.formatdate(usegmt=True)
+    xml.SubElement(item, "sparkle:version").text = build
+    xml.SubElement(item, "sparkle:shortVersionString").text = version
+    xml.SubElement(item, "sparkle:minimumSystemVersion").text = minimum
+    xml.SubElement(item, "description", {"sparkle:format": "plain-text"}).text = notes["title"] + "\n\n" + notes["body"]
+    xml.SubElement(item, "enclosure", {
+        "url": f"https://github.com/{repository}/releases/download/v{version}/{archive}",
+        "type": "application/octet-stream", "length": str(os.path.getsize(os.path.join(folder, archive))),
+        "sparkle:edSignature": signature,
+    })
+    xml.ElementTree(rss).write(os.path.join(folder, "appcast.xml"), encoding="utf-8", xml_declaration=True)
 elif command == "write":
     notes_path, folder, version, build, commit, minimum, archs, ad_hoc, notarized, signer, repository, bundle, image, *files = arguments
     notes = load_notes(notes_path)
@@ -300,6 +339,20 @@ dmg="$stage/$name.dmg"
 ditto "$app_in" "$app"
 plutil -replace CFBundleVersion -string "$build" "$app/Contents/Info.plist"
 plutil -replace LoonSourceCommit -string "$commit" "$app/Contents/Info.plist"
+updates=false
+if [ -n "$identity" ] && [ -d "$app/Contents/Frameworks/Sparkle.framework" ]; then
+  updates=true
+  tools="$package/.build/artifacts/sparkle/Sparkle/bin"
+  [ -x "$tools/generate_keys" ] && [ -x "$tools/sign_update" ] ||
+    die 66 "missing Sparkle signing tools; build Loon in this checkout to fetch the pinned SwiftPM artifact"
+  public_key="$("$tools/generate_keys" --account loon-release -p)"
+  [ -n "$public_key" ] && [ "$public_key" = "$(plutil -extract SUPublicEDKey raw -o - "$app/Contents/Info.plist")" ] ||
+    die 65 "the Sparkle signing key does not match Loon's update key"
+  plutil -replace SUFeedURL -string "https://github.com/$repository/releases/latest/download/appcast.xml" "$app/Contents/Info.plist"
+elif [ "$identity" = "Loon Release Signing" ]; then
+  die 65 "Loon releases require Sparkle.framework; rebuild the app"
+fi
+plutil -replace LoonUpdatesEnabled -bool "$updates" "$app/Contents/Info.plist"
 # The symbols are copied out now: the next scripts/build-macos.sh run deletes the dSYM beside the app.
 ditto -c -k --keepParent "$app_in.dSYM" "$stage/$name.dSYM.zip"
 
@@ -451,6 +504,15 @@ ad_hoc=1
 if [ -n "$identity" ]; then ad_hoc=0; fi
 release_helper write "$notes" "$stage" "$version" "$build" "$commit" "$minimum" "$archs" "$ad_hoc" "$notarized" \
   "$signer" "$repository" "$(plutil -extract CFBundleIdentifier raw -o - "$app/Contents/Info.plist")" "$name.dmg" "$name.dmg" "$name.zip" "$name.dSYM.zip"
+
+if [ "$updates" = true ]; then
+  sign_update=("$tools/sign_update" --account loon-release)
+  signature="$("${sign_update[@]}" -p "$stage/$name.zip")"
+  "${sign_update[@]}" --verify "$stage/$name.zip" "$signature" >&2
+  release_helper appcast "$notes" "$stage" "$version" "$build" "$minimum" "$repository" "$name.zip" "$signature"
+  "${sign_update[@]}" "$stage/appcast.xml" >&2
+  "${sign_update[@]}" --verify "$stage/appcast.xml" >&2
+fi
 
 sums=()
 for file in "$stage"/*; do

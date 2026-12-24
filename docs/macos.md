@@ -14,10 +14,12 @@ their own windows and WebExtensions, with drag and drop between all of them.
 - Xcode (not only the Command Line Tools) to build. The scripts use
   `/Applications/Xcode.app/Contents/Developer` for their own process when `DEVELOPER_DIR` is
   unset, and never change the system-wide `xcode-select` setting.
-- One third-party dependency: the Chromium Embedded Framework (CEF) 158 for Chromium profiles, the
+- Swift Package Manager fetches Sparkle 2.11.0 for signed updates. The build embeds it in `Contents/Frameworks`;
+  only a [signed release](release.md) starts it, never a local build, test or hidden background check.
+- The Chromium Embedded Framework (CEF) 158 for Chromium profiles, the
   ready-made Apple silicon build, pinned by version and SHA-1 in `scripts/fetch-cef.sh`. The build and test
   scripts fetch it (about 140 MB) into `~/Library/Caches/loon-build/cef`, build its C++ wrapper library
-  there with CMake, and link `macOS/.cef` to it. Otherwise the app links the three local packages
+  there with CMake, and link `macOS/.cef` to it. Alongside Sparkle and CEF, the app links three local packages
   (`LoonCore`, `LoonExtensions` and `LoonRuntime`), AppKit, WebKit and the system SQLite.
 - CMake, to build the CEF wrapper library once.
 
@@ -35,9 +37,9 @@ scripts/release-macos.sh          # a release: signed app, disk image, ZIP, chec
 The app is signed ad hoc for local use, with the hardened runtime and only the camera and
 microphone entitlements (a site still needs a per-origin grant in the tab), plus turning off library
 validation: an ad hoc signature carries no Team ID, so the hardened runtime would otherwise refuse to load
-the ad hoc signed Chromium framework. Every helper carries the same exception. `Contents/Frameworks` holds
-`Chromium Embedded Framework.framework` and the five Loon Helper apps Chromium starts its processes from
-(`scripts/chromium-runtime.sh`), each signed ad hoc with the entitlements Chromium documents for its kind of
+the ad hoc signed Chromium framework. Every Chromium helper carries the same exception. `Contents/Frameworks`
+holds `Sparkle.framework`, `Chromium Embedded Framework.framework` and the five Loon Helper apps.
+`scripts/chromium-runtime.sh` signs each Chromium helper ad hoc with the entitlements Chromium documents for its kind of
 process: JIT memory for the base, GPU, renderer and plugin helpers, and, for the plugin helper, unsigned
 executable memory and code that is not Loon's. The framework keeps only Chromium's English locales: Loon sets
 no Chromium locale, so Chromium shows its own text, such as form validation messages, in US English whatever the
@@ -68,7 +70,8 @@ the notices beside them: `Lucide-NOTICE.txt` for the Lucide icons the window con
 `CEF-LICENSE.txt`, the licence of the Chromium Embedded Framework, copied with Chromium's own credits
 (`Chromium-CREDITS.html`) from the pinned CEF distribution. They name the filter lists' licence too, whose notice
 is `FilterLists-NOTICE.txt` ([Filter lists](#filter-lists)). `CreditsTests` keep the credits and the Lucide notice
-in step with the icons the chrome draws, and `PackagedAppTests` check that a built app carries every file.
+in step with the icons the chrome draws, and `PackagedAppTests` check these files. The bundle separately
+includes `Sparkle-LICENSE.txt` with the updater’s licence and third-party notices.
 
 A release build carries no path from the machine that built it: the script maps the source
 folders' paths out of the debug info the compiler writes (the checkout and its `.build` keep real
@@ -105,16 +108,16 @@ Resting the pointer on it for 0.3 s raises
 the four newest files from the strip across the sidebar, over the lower tabs, as Arc's: every kind mixed,
 in 56 pt rows, each with a 40 pt picture or file icon, its name, its age in seconds under a minute ("35
 seconds ago"; or progress and Cancel while it downloads, or why it failed) and, for a download, its size.
-While they show, a **View Library** pill with the ⌥⌘L keys stands in the strip where the spaces were. The list stays while the pointer is on the
+The rows stop at the top of the strip, whose spaces stay in view. The list stays while the pointer is on the
 button or the list and goes once it leaves both, or on Escape once a row has the keyboard. Return or a double-click opens a file, a row
-drags its file to a page or to Finder, the round folder button on the selected or pointed-at row shows it
-in Finder, and the row's menu does the same. **View Library** opens the Library.
+drags a copy of its file to a page (which takes it as a file the site can upload), to Finder or to another app, the round folder button
+on the selected or pointed-at row shows it in Finder, and the row's menu does the same.
 
 A click on the button, View > Show File Library (⇧⌘J or ⌥⌘L) or the launcher's File Library opens the
 **Library**: the sidebar widens over the page to 420 pt without moving or resizing the
 page. A switch at its top, beside the window's buttons, chooses **Files** or **Archived tabs** with its count
 (see [Library](library.md)). Under **Files** sit **Search files** and a date filter (**All Dates**, **Today**,
-**Last 7 Days**), **Back** and **Capture Page…** at its foot, and between them a two-column grid of 4:3 pictures
+**Last 7 Days**), **Back** and **Capture Page** at its foot, and between them a two-column grid of 4:3 pictures
 (a capture's is the top of the page; an image or screenshot fills its box) or large file icons, every kind
 together, newest first, grouped under Today, Yesterday and earlier dates. The arrows move through the grid,
 Return or a double-click opens, ⌘F searches and Tab goes round the switch, search, filter, grid, Back and
@@ -131,7 +134,7 @@ tooltip and in search, and no file on disk is renamed.
 
 **Screenshots.** Each screenshot macOS saves while Loon runs (⇧⌘3, ⇧⌘4, ⇧⌘5 or the Screenshot app) joins the
 File Library in every profile. Loon watches the folder chosen under Options > Save to in the Screenshot app, or
-the Desktop when none was chosen, looks it up again whenever Loon comes to the front, and lists only the files
+the account’s Desktop when none was chosen (even if Loon starts with a different home folder), looks it up again whenever Loon comes to the front, and lists only the files
 macOS marked as screenshots (the `kMDItemIsScreenCapture` attribute), taken since Loon started; other files in
 that folder are never listed. Renaming a screenshot in that folder keeps its one entry. macOS asks once whether
 Loon may read that folder, the Desktop or Documents; until it is allowed, no screenshot is listed. A screenshot
@@ -146,9 +149,10 @@ Archived tabs shows no files). The launcher and the
 Library never show at once. The download folder itself is shared by every profile, so the per-profile list is a
 view and not a separation of files.
 
-**Capture Page** (File > Capture Page…, ⇧⌘2 or ⇧⌘S, the Library's Capture Page…, or the launcher) saves a picture of the page
-with the keyboard as a PNG, through the standard save sheet with the page's title as the name, wherever
-you choose; nothing is saved without that choice, and the page is not reloaded. A tab or web app whose first navigation turns into a download never showed a page: a temporary tab
+**Capture Page** (File > Capture Page, ⇧⌘2 or ⇧⌘S, the Library's Capture Page, or the launcher) saves a picture of the page
+with the keyboard as a PNG in the folder macOS uses for screenshots, without a save sheet or a reload.
+It uses the page title, adding a number if the name is taken, and the sidebar says where it saved the file.
+The capture joins Files at once. If the folder cannot be written, Loon reports the error instead. A tab or web app whose first navigation turns into a download never showed a page: a temporary tab
 closes without an archive entry, a kept tab or web app (in a tab or its own window) keeps its row,
 name and home with a blank address, so a download is not repeated at the next launch or reopen;
 its blank page is titled with the web app's name until a page gives a title, and says that its address
@@ -205,6 +209,31 @@ whose notes id is the previous release's unless given `--same-notes`, and writes
 as `release-notes.md` ([release.md](release.md)). A missing resource disables notes.
 The last observed ID lives in `SeenReleaseNotesID` in the selected data directory, not global defaults.
 
+## Welcome
+
+The first time a library opens in a window, Loon shows a welcome window over it, in five steps with Back and
+Continue:
+
+1. **Bring your browser over**: **Arc** imports Arc's sidebar in one click, as the sidebar offer does (see
+   [import.md](import.md#one-click-from-arcs-folder)); **Another browser** picks a bookmarks file and imports it
+   ([import.md](import.md)); **Start fresh** skips both and answers the Arc offer, which does not come back. The Arc
+   choice is disabled when Arc is not on this Mac. After an import the step shows what came over as a title, one
+   line and count chips, with the rest under **Details** and **Undo**.
+2. **Make it yours**: the sidebar look editor from Settings > Appearance, the sidebar size (Narrow, Regular or Wide,
+   for every space of the profile), and the profile's spaces, which you can rename, give an icon or add to, beside
+   a preview of the sidebar.
+3. **Pick your icon**: the eight [app icons](#app-icon), Beanie chosen to start, and **Follow the seasons**.
+4. **A short tour**: Boosts and the sidebar look first, then the launcher, spaces and Split View, and a note that
+   Loon is open source.
+5. **Make Loon default**: one large button that asks macOS, as the menu item does (see
+   [Default browser](#default-browser)), which ends the sidebar's offer, or **Not Now**, which leaves it to follow.
+   When Loon already is the default, or this copy cannot be chosen, the step says you are all set.
+
+Closing the window at any step ends it, and the library records that in the `meta` row `welcome`, so it shows
+once per library. While it is open, the sidebar holds back its Arc and default browser offers; each follows once
+it closes, unless the welcome answered it. **Help > Welcome to Loon** opens it again. Hidden test runs and
+background checks never show it.
+
 ## Default browser
 
 Loon can be the Mac's default browser, so links in other apps open in it. **Loon > Make Loon the Default
@@ -217,50 +246,136 @@ Info.plist claims no web links (the background check's) cannot be chosen. Run Lo
 `/Applications/Loon.app` (`scripts/build-macos.sh --install`) before choosing it, so the choice keeps
 naming an app that later builds into `macOS/.build` do not delete.
 
-Once per library, after the first window of a launch shows, the sidebar offers **Make Loon Your Default
-Browser** (**Make Loon Default** in a narrow sidebar) above the space bar, unless Loon already is the
-default. The offer asks macOS as the menu item does; its × dismisses it. Once you choose either, or use
-the menu item, it is gone from every window and does not come back: the library records it in the
-`meta` row `default_browser_offer`. A library that cannot be written makes the offer again at the next
-launch. Hidden test runs and background checks never make the offer and never ask macOS. **Settings > General**
-says whether Loon is the default browser and has the same **Make Loon the Default Browser…** button.
+Once per library, after the first window of a launch shows (and after the [welcome](#welcome) on a library's
+first launch), the sidebar offers it above the space bar in a card with Loon's icon, "Make Loon your default
+browser" and a **Make Loon Default** button as wide as the card, unless Loon already is the default. The offer
+asks macOS as the menu item does; its × dismisses it. Once you choose either, or use the menu item, it is gone
+from every window and does not come back: the library records it in the `meta` row `default_browser_offer`. A
+library that cannot be written makes the offer again at the next launch. Hidden test runs and background checks
+never make the offer and never ask macOS. **Settings > General** says whether Loon is the default browser and
+asks macOS the same way with **Make Default…**.
 
 ## Settings
 
-**Loon > Settings…** (⌘,) opens one window with Loon's choices in four panes, chosen from its toolbar, with ⌃⇥
-and ⌃⇧⇥, or from the launcher by name; ⌘W closes it. Each switch there changes the same stored choice as its
-menu item, and the window shows a change made from a menu at once. With Keyboard Navigation off, as macOS ships,
-Tab still reaches every control, and VoiceOver reads a name for each.
+**Loon > Settings…** (⌘,) opens one window with Loon's choices on five pages, on the page it last showed. It is
+drawn as the browser is: the pages are listed in a sidebar with the browser's glass and tint, and the one shown lies
+on a card beside it, in the rounded tiles of the Boost panel. Choose a page there (↑ and ↓ move between them), with ⌃⇥
+and ⌃⇧⇥, or from the launcher by name; ⌘W closes the window. It is 720 x 540 points on every page and can be made
+larger, or smaller down to 640 x 440; a page with more to show scrolls. As in Arc, Loon's choices live here rather
+than in the menu bar: the Loon menu holds only About Loon, App Icon, Settings…, Check for Updates…, Make Loon the
+Default Browser…, Services, Hide and Quit. The one switch also in a menu, View > Block Ads and Trackers, changes
+the same stored choice, and the window shows a change made there at once. With Keyboard Navigation off, as macOS
+ships, Tab still reaches every control, and VoiceOver reads a name for each.
 
 - **General**: whether Loon is the default browser, with the button that asks macOS (see
-  [Default browser](#default-browser)), and the three **Loon > Links** choices: open links from other apps in a
-  little window, Peek other sites from favorites and kept tabs, and Shift-click opens Peek; and the search engine
-  of the profile chosen in its menu (the front window's to begin with), see **Search engine** below.
-- **Appearance**: the sidebar look editor (Neutral or Tinted Glass, hue and strength), the same one **Loon >
-  Sidebar Settings…** opens over the sidebar.
-- **Privacy**: **Block ads and trackers**, the same switch as View > Block Ads and Trackers, with what the list is
-  doing while it is prepared, and, for the profile chosen in its menu (the front window's to begin with),
-  **Clear Browsing Data…**, the sheet History > Clear Browsing Data… opens, shown on Settings for that profile,
-  **Clear History…**, which opens History asking which range to clear, and **Clear Site Suggestions**.
-- **Extensions**: the extension manager (see **Extensions** below), on the front window's profile. **Loon >
-  Extensions…** opens Settings on this pane. It is the one pane you can make larger.
+  [Default browser](#default-browser)); whether Loon updates itself; the three **Links** choices: open links from
+  other apps in a little window, Peek other sites from favorites and kept tabs, and Shift-click opens Peek; and the
+  search engine, see **Search engine** below.
+- **Appearance**: the sidebar look editor (Neutral or Tinted Glass, and for Tinted its color and strength), the
+  same one a click on the space's heading opens over the sidebar, and **Launcher highlight**: the color that fills
+  the chosen row in the launcher and marks it in the address field's suggestions, in every space. The first swatch,
+  **Each space's accent** (the default), uses the space's own color; the next eight each use one color everywhere,
+  and **+** opens the system's color panel for any other. A row under them shows the highlight as the launcher
+  draws it. A color too light for white words to read at 4.5:1 is deepened toward black just that far. The choice
+  is saved in the library, and a private window uses its opening library's.
+- **Privacy**: **Block ads and trackers**, the same switch as View > Block Ads and Trackers, with a note under it
+  while the list is being prepared or cannot load; **Show search suggestions**, on to begin with, which lets the
+  launcher ask each profile's search engine for searches to suggest while you type (see [the command
+  bar](command-bar.md#search-suggestions)); and **Browsing data**, whose **Clear…** opens the sheet History > Clear
+  Browsing Data… opens, shown on Settings. Its ticks cover history and site suggestions, so the page has no other
+  clearing buttons. Once the library has a second profile, a profile menu before the button chooses whose data it
+  clears (the front window's to begin with).
+- **Boosts**: your own Boosts under **Yours**, then the ready-made ones, each on a tile with its site and a switch.
+  **Edit** goes to the tab already open on the Boost's site, or opens the site in a new tab, and shows the Boost's
+  panel over the page, where it can be renamed. The dots on a tile hold its Share choices and, for your own,
+  **Delete**. From ten of your own, a field searches them all by name or site.
+  On a WebKit page, click the wand at the end of the address field (see **The address field** below). It opens the
+  site's newest Boost that is on, your own before a ready-made one, else your newest that is off, else a new one;
+  a second click closes it. **Boosts > New Boost** in the site controls and **New Boost** in the launcher always
+  start a new one. A new Boost is saved with its first change, so closing it untouched keeps nothing.
+  The Boost opens in a small panel floating over the page's top-right corner, so
+  the page keeps its width. Its top row holds the close button, the Boost's name, its switch and
+  **Reset**. Below them, pick a tint on the color pad or one of four swatches (the slashed circle
+  takes the tint off), a font from the grid of fifteen "Aa" samples (click the lit one again for the
+  site's own font), and a text size in pixels or a letter case from **Size** and **Case**, where
+  **Site default** removes that setting. **Code** opens a box for the Boost's own CSS. Each edit
+  applies immediately without reloading. **Reset** takes all of this Boost's looks, hidden parts
+  and CSS off the page at once and becomes **Undo** until the next change, which puts them back.
+  The close button or the wand closes the panel. Select a Boost by name in the site menu to edit it
+  again, or choose **Turn All Off** there to restore the site.
+
+  **Share** at the bottom of the panel, or the dots on a Boost's tile in Settings, offer **Copy Link** and
+  **Save as File…**. A `.loonboost` file is the Boost as versioned JSON: its name, site, a sentence about
+  it, who made it, its hidden parts, its looks and its CSS, never a script. A `loon://boost#…` link
+  carries the same bytes after its `#`, so no server is sent them. Opening either one in Loon (double-click
+  the file, open the link from another app or click it on a page) shows a sheet with the name, site, what
+  the Boost hides and changes and its whole CSS, with **Add** and **Cancel**; nothing joins the library
+  before **Add**.
+
+  A shared Boost can hide parts of a page and change colors, sizes, spacing and other looks that load
+  nothing. Loon refuses the rest by name, in that sheet and when sharing: letter case,
+  font weight and style, underlines, generated content, list markers, showing what the page hid, animations,
+  addresses, custom properties, nested rules, rules that depend on what a field holds, and anything else not
+  on the list in [core.md](core.md). Each of those can make a page fetch one of its own web fonts, or another
+  file, at a moment that tells its server what you did. Fonts travel as the nearest generic family (Georgia and
+  Charter as serif, Menlo as monospace, the rest as sans-serif), since a page may declare a web font under
+  any other name; the save panel says so. Loon also refuses a name over 80 characters, CSS over 32 KB, more
+  than 100 hidden parts and a file from a newer Loon. Your own Boosts have none of these limits.
+
+  Six **ready-made Boosts** come with Loon, off until you turn one on: Hide Shorts and Hide Comments for
+  youtube.com, Readable for news.ycombinator.com, Hide Promoted Posts for reddit.com, Wide Pages for
+  github.com and Just the Answers for stackoverflow.com. Settings > Boosts lists them
+  under **Ready-made** with a switch each, and the site controls on their site offer
+  **Ready-Made:** with the name. Turning one on adds it to the library like any other Boost; it keeps its place in
+  that list, and turned off it stays in the library with any change you made to it. Each is a `.loonboost` file
+  inside the app that passes the checks above, except that its look may name one of the panel's fonts; a file that
+  fails them is left out.
+
+  Choose **Zap** in the panel, **Boosts > Zap** in site controls, or **Zap** in the launcher.
+  The shortcuts use the open enabled Boost, otherwise the last enabled local Boost for this site
+  or a new one. Point to highlight a part of the page, click to hide it and press Escape to stop.
+  **Remove** beside a hidden selector brings that part back. Zap treats embedded frames as a unit.
+  It prefers IDs, custom element names and classes to sibling positions, but a site redesign can
+  still change what matches. Matching parts on other pages of the same host also disappear.
+
+  All enabled Boosts apply in list order to the exact host, ignoring an initial `www.` but not other
+  subdomains. They apply in every WebKit profile, including web apps, Peek, little and private windows.
+  Edits in a private window persist in the opening library. Safe mode skips Boosts. Use only trusted CSS
+  in your own Boosts: it can load remote resources and the page can read its adopted stylesheets. Loon installs them at
+  document start in a separate WebKit content world and checks once a second while visible for sheets
+  the page removed. A Boost never runs user scripts.
+- **Extensions**: the extension manager (see **Extensions** below), on the front window's profile. **Extensions**
+  in the launcher opens Settings on this page.
 
 A private window's Settings… opens the Settings of the library that opened it, on the profile it was opened
 from. A space's own name, icon, accent and width stay in Customize Space… (⌃⌘,).
 
 A link another app hands over opens in a little window, or as a new tab in the front window's space with
-**Loon > Links > Open Links from Other Apps in a Little Window** off (see **Little windows** below). Loon claims HTML
-documents only so that macOS lists it as a browser: it opens web addresses only, so a file macOS hands it,
-such as an `.html` file double-clicked in Finder, is not opened, and the sidebar says so.
+**Settings > General > Open links from other apps in a little window** off (see **Little windows** below). Loon claims HTML
+documents only so that macOS lists it as a browser: it opens web addresses, and Boost links and `.loonboost`
+files (which ask to add their Boost, see **Boosts** above), so any other file macOS hands it, such as an `.html`
+file double-clicked in Finder, is not opened, and the sidebar says so.
 
 ## Using Loon
 
-Swipe two fingers **left over the tab list or Favorites tiles** for the next space, or right
+Swipe two fingers **left anywhere over the sidebar** for the next space, or right
 for the previous space. Both directions wrap in the same order as the Spaces menu and
-⌥⌘→ / ⌥⌘← (or ⌃⌘→ / ⌃⌘←). Vertical scrolling and page history do not switch spaces. Drag the sidebar divider to resize; each space keeps its own width.
+⌥⌘→ / ⌥⌘← (or ⌃⌘→ / ⌃⌘←). Vertical scrolling and page history do not switch spaces. The list
+follows your fingers, the other space's list comes in beside it, and the space
+buttons and sidebar colors change with it. Let go past half the sidebar's width, or flick, to switch;
+let go sooner, or flick back, and the list returns with nothing switched. A modifier key calls the swipe
+off. With **Reduce Motion** on, a swipe switches once it has moved 56 points.
+With a mouse, push a **horizontal scroll wheel** over the sidebar, or hold **Shift** and turn an ordinary
+one: right or down for the next space, left or up for the previous. Each push switches one space, however
+far it goes; pause for 0.15 seconds before the next.
+Drag anywhere in the gap between the sidebar and the page to resize; each space keeps its own width.
+
+The page and keyboard switch immediately. The sidebar list slides for 0.3 seconds as the
+space buttons change emphasis. Favorites move with the list only when you change profiles. With
+**Reduce Motion** on, the list changes in place and the colors fade in 0.15 seconds.
 
 **Windows come back after a quit.** The next launch reopens every browser window that was open, each
-on its space, where it was on screen and with the tab, web app or easel it showed, the front one in front.
+on its space, where it was on screen and with the tab or web app it showed, the front one in front.
 Every window shows its tabs at once and its pages load after: the front window's selected page first, then
 its other panes' and the pages of the windows behind it, one at a time. Loon records the windows a second
 after they open, close, move, resize, change what they show or come to the front, and again at quit, so after
@@ -271,21 +386,30 @@ command line at launch open as tabs of the front window. In safe mode every wind
 notice and no page until a click or Continue Normally, which loads them in the same order.
 
 **The sidebar** shows one space at a time. Profile favorites sit above the current space's
-tabs, with no profile badge. Under them the space's heading shows its icon and name: a click opens the
-sidebar look editor, and a double-click renames the space in place (Return keeps the new name, Escape the old one).
+tabs, with no profile badge. The first space is Home and starts with a small loon. On upgrade Loon gives it to each profile’s first space still named Home without an icon, once. Under the favorites the space's heading shows its icon and name: a click opens the
+sidebar look editor at once, and a second quick click puts it away and renames the space in place (Return keeps the new name, Escape the old one). With
+the pointer over the heading of a space that has kept items, a caret after the name hides them, as Arc's caret hides
+pinned tabs; the line, New Tab and the tabs stay, and the caret stays, pointing right, until a click shows them again.
+VoiceOver offers the same as an action on the heading. Each space remembers its choice, in every window and after a
+relaunch. Keeping a tab, making a folder or dropping an item there, or opening a kept item from the launcher, shows
+them again.
 
 **The address field** at the top of the sidebar shows the site of the page while you are not editing it: a lock
 for HTTPS (or the page's other security glyph: a warning for plain HTTP, the info glyph for a page on this Mac),
-then the host without a leading `www.`, in regular weight. A long host is cut at its start, so the end of the
+then the site’s icon if the profile knows it, then the host without a leading `www.`, in regular weight. A long host is cut at its start, so the end of the
 domain stays in view. An IP address or a loopback name such as `localhost` keeps its port, other hosts drop it;
 a file shows its name; an address's `name:password@` part never shows; an internationalized host shows in the
 same ASCII (`xn--`) form as the full address. An address without a host, such as `about:blank#…` or a `blob:`
 page, has no site and shows whole from its start. The tooltip is the full address. A click or ⌘L shows the full
-address, all selected, for editing, behind a search glyph, and Escape shows the site again. With the pointer over
+address, all selected, for editing, behind a search glyph, and Escape shows the site again. A completed site and matching suggestions use the profile’s saved artwork without contacting the site. With the pointer over
 the field, two glyphs show at its right: a link that copies the address without its tracking parameters, as does
 **Edit > Copy Link** (⇧⌘C) whatever has the keyboard (see Copy Link below), and the site controls, which open the
-site panel (below) on a web page and elsewhere the field's menu. A secondary click on the field at rest opens that
-menu, with **Allow Ads on This Site** (see below).
+site panel (below) on a web page and elsewhere the field's menu. A page that can have a Boost keeps a wand at the
+field's end, pointer or not, and the two glyphs to its left: a click opens the site's Boost (see **Boosts** above). It
+takes the accent color while a Boost changes the page. A blank page, a Chromium page, safe mode and little windows have
+no wand. A click where a glyph sits does what that glyph does
+even when the field missed the pointer coming in and has not shown them, rather than starting to edit the address.
+A secondary click on the field at rest opens that menu, with **Allow Ads on This Site** (see below).
 
 **The site panel.** On a web page, a click on the field's site controls or on its lock (or its other security glyph)
 opens one panel for the shown page's site in the window's profile, laid out as Arc's site controls: 235 pt wide,
@@ -311,17 +435,17 @@ the panel. Escape or a click elsewhere closes it, and so does the
 window showing another site. On a blank page, or while the address is edited, the glyph is only a picture.
 
 **Search engine.** Text the address field or the launcher reads as a search goes to the search engine of the
-window's profile: Google until you choose another in **Settings > General**, which reads “[profile] searches with
-[engine]” and opens on the front window's profile. Its engine menu lists Google, DuckDuckGo, Bing, Brave Search,
-Ecosia, Kagi, Startpage and Perplexity, then **Custom…**, which asks, as a sheet on Settings, for an address of
-your own with `%s` where the search words go, such as `https://search.example/?q=%s`. Use Address stays off until
-the address starts with `https://`, so what you search for is encrypted on its way, names a site and has `%s` after
-it; the line under the field says what is missing. A custom engine is named after its site, as in **Custom
-(search.example)…**. Each profile keeps its own engine in the library, and deleting the profile forgets it. A
-private window searches with the engine of the profile it was opened from; its Settings… opens on that profile, and
-choosing an engine there changes it for both. The launcher's search row names the engine, as in “Search DuckDuckGo
-for “loon birds””. `--search-template` overrides every profile's engine for that launch, and the row then reads
-“Search the web for …”.
+window's profile: Google until you choose another in **Settings > General**. It shows one **Search engine** tile
+there; once there is a second profile, it shows a tile for each, named after the profile. A tile's menu lists
+Google, DuckDuckGo, Bing, Brave Search, Ecosia, Kagi, Startpage and Perplexity, then **Custom…**, which asks, as a
+sheet on Settings, for an address of your own with `%s` where the search words go, such as
+`https://search.example/?q=%s`. Use Address stays off until the address starts with `https://`, so what you search
+for is encrypted on its way, names a site and has `%s` after it; the line under the field says what is missing. A
+custom engine is named after its site, as in **Custom (search.example)…**. Each profile keeps its own engine in the
+library, and deleting the profile forgets it. A private window searches with the engine of the profile it was
+opened from; choosing another engine for that profile changes it for both. The launcher's search row names the
+engine, as in “Search DuckDuckGo for “loon birds””. `--search-template` overrides every profile's engine for that
+launch, and the row then reads “Search the web for …”.
 
 **Page commands** act on the page with the keyboard (the focused side of a split), from the menu bar or the
 launcher, and are off while it is blank, failed or crashed. **File > Print…** (⌘P) opens macOS's print panel,
@@ -332,20 +456,33 @@ new temporary tab just below the page, or at the top of the Tabs list for a kept
 it; the page itself stays loaded. A page row's menu has Duplicate Tab and Copy Link as Markdown for that
 row's page, loaded or not. Print, Share and Copy Link as Markdown work in web app windows too.
 
+While dragging a tab, a rounded mark in the sidebar’s text color shows where it will land. Dropping into a
+folder highlights the folder instead.
+
 **The bar at the bottom** sits 25.5 pt above the sidebar's bottom, as Arc's, with the File Library button
-at the left, one button per space in the middle, 34 pt apart (the current one at full strength, the others
-at 40 %), and **+** at the right. **+** turns into an x over 0.2 s (at once with Reduce Motion) and opens a
-panel above it in the space's accent: New Space (⌃⌘N) and New Folder (⌃⌥⌘N), New Easel (⌃⇧E), then New
+at the left, one button per space in the middle, 34 pt apart, each an emoji or symbol about 13 pt across or
+a letter 10 pt tall (the current one at full strength and in its own colors, the others in gray at 55 %), and
+**+** at the right. Opening a space makes its button's icon hop 3 pt and settle over 0.7 s (not with Reduce
+Motion). **+** turns into an x over 0.2 s (at once with Reduce Motion) and opens a
+panel above it in the space's accent: New Space (⌃⌘N) and New Folder (⌃⌥⌘N), then New
 Split (⌃⇧=) and New Tab (⌘T), with New Tab chosen. The arrow keys move, Return picks, and Escape, a click
 outside or a click on the x closes it. A space
 button's menu has Customize…, Rename, Edit Sidebar Look…, New Space, Move Left, Move Right and Delete Space….
 
 - **Favorites** belong to the profile and appear in every one of its spaces, as small tiles at the top:
-  each tile shows only its site's icon, 16 pt, or the site's initial on a color that stays the same for that site when it has none, with the title in its tooltip and
+  each tile shows only its site's icon, 16 pt, or, when it has none, its host's first letter, past a leading `www.`, `m.`, `app.`, `open.`, `web.` or `my.` (S for `app.slack.com`), on a color that stays the same for that host, with the title
   for VoiceOver, on the selection plate while its page is shown and quieter while it is closed.
-  Three tiles fill a row at every width the sidebar can have, growing wider with it, 47 pt tall (38 pt in compact
-  mode) and 8 pt apart, as in Arc. Site artwork is larger than the navigation
-  symbols; a small corner badge marks a favorite that belongs to a split. With no favorites the tiles take no
+  Three tiles fill a row exactly at every width the sidebar can have, growing wider with it, 47 pt tall (38 pt in compact
+  mode) and 8 pt apart, as in Arc. When the tiles would crowd out the tab list, scroll them separately
+  above the space heading. Arrow keys bring the focused tile into view. Site artwork is larger than the navigation
+  symbols; a small corner badge marks a favorite that belongs to a split. As Arc badges mail and chat favorites, an
+  open favorite whose page puts an unread count in its title, at its start as X and WhatsApp do ("(3) Home / X") or
+  after Inbox as Gmail does ("Inbox (3) - …"), shows the count in white on a red badge over its icon's corner, 99+
+  above 99, and VoiceOver reads it ("3 unread"); a closed favorite shows none. A tile's menu is its row's, with
+  Remove from Favorites first in place of Keep or Unkeep. A favorite on another site or path than its home page
+  looks the same, and VoiceOver says it is away; a click on the tile while it is shown, as on a pinned tab's icon in
+  Arc, loads its home page there, with the page it left one Back away, while a click on it from another page only
+  shows it where it was left. With no favorites the tiles take no
   room; while you drag a tab or app from the sidebar an empty tile offers a place to drop it.
   An HTTPS main document, ordinary tab or favorite, can supply a raster icon or PNG touch icon
   it names on any HTTPS host, or its own `/favicon.ico`, read as soon as its head is parsed rather than
@@ -366,7 +503,15 @@ button's menu has Customize…, Rename, Edit Sidebar Look…, New Space, Move Le
   with no own-origin icon shows its kept artwork, or its initial when none is kept. Turning that
   extension off lets the next visit try the skipped icon at once.
   Either way it is at most 128 KB of PNG, ICO, WebP, JPEG or GIF, and no
-  icon service is asked. Rows and tiles draw icons at 16 pt. A site without artwork of its own shows
+  icon service is asked. Rows and tiles draw icons at 16 pt. An icon that would be lost on a dark sidebar
+  (GitHub's and ChatGPT's are near-black on a clear background) is drawn 12 pt on a white 16 pt plate
+  instead, in its own colors, as Safari draws such icons, in its row, its tile and the playing strip above the space bar. That is an icon of which under 5 % of what it
+  draws reaches a contrast of 3:1 with the sidebar's background, though it does on white. A light sidebar
+  never gets a plate, and an icon with a light part never needs one. The History window, the Library's
+  archived tabs, the recent tabs switcher and the page request bar draw the same plate by the same rule, each
+  against its own background: the list's, the Library's (the sidebar's), the cards' row and the bar's fill, and
+  for a sleeping page's large icon the space's accent it sits on. The bar draws the plate at its icon's 20 pt.
+  A site without artwork of its own shows
   the artwork kept for the same host with or without `www.`, or for a parent host (a sign-in page on
   `accounts.example.com` shows `example.com`'s), from the moment its page starts loading, until its own
   arrives; a sibling such as `mail.example.com` lends nothing. While a page with kept artwork loads, its
@@ -378,17 +523,23 @@ button's menu has Customize…, Rename, Edit Sidebar Look…, New Space, Move Le
   cookies, referrer, cache or stored passwords, at most 128 KB, and none in a profile whose extensions
   may block requests). Other unopened pages and unvisited sites trigger no requests. A row's icon follows its tab to another site. A look cut short because the page replaced
   itself (as a search results page does right after it loads) is tried again on the page that replaced
-  it. A profile retains at most
-  1,000 origin thumbnails on disk, only for origins referenced by its stored open or kept rows. Closing
-  or navigating away from the last reference prunes its file. Misses back off for ten minutes while
+  it. When a site's own address opens another site, as `gmail.com` opens `mail.google.com`, that page's
+  icon is kept for the first site too, which shows it while it has none of its own. A profile retains at most
+  1,000 icons on disk, only for sites its stored open or kept rows name and the up to 500 visited sites it
+  suggests, so the launcher shows a site's icon after its tab is closed. Once nothing names a site, as when its
+  suggestion is cleared, its icons are deleted. Misses back off for ten minutes while
   remembered. Removing the profile removes its artwork.
 
 - **Kept** is the space's tree of kept tabs, web apps and folders. Folders nest without limit.
-  Folders have no disclosure triangle, as in Arc: the folder glyph sits where a tab's icon does, filled while the
-  folder is open, and clicking a folder's row opens or closes it; the folders inside a closed folder keep their own
-  state for when it opens again.
-  A kept tab remembers its home page, the address it was kept with (Go to Home Page and Make This Page Its Home in
-  its menu). Closing a kept tab or a favorite (⌘W or its close button) unloads its page and, as in Arc, sends it back
+  Folders have bold names and no disclosure triangle, as in Arc: the folder glyph sits where a tab's icon does, its front tipped
+  open while the folder is open, and clicking a folder's row opens or closes it; the folders inside a closed folder
+  keep their own state for when it opens again. As a folder opens or closes, its front tips open or shut with a
+  small bounce over 0.4 s (at once with Reduce Motion). The list stays where it is scrolled; only showing another
+  tab, or moving the shown one, scrolls to its row. Every row, favorite and New Tab darkens while pressed. Double-click a folder's, tab's or web app's row to rename it
+  in place, as the space's name: Return keeps the new name, Escape the old one.
+  A kept tab remembers its home page, the address it was kept with. Once it shows another site or path, its menu
+  offers Go to Home Page, which shows the tab and loads its home page there, with the page it left one Back away,
+  and Make This Page Its Home. Closing a kept tab or a favorite (⌘W or its close button) unloads its page and, as in Arc, sends it back
   to its home page: the row stays, quieter (dimmer title and icon), with the home page's title, and clicking it opens
   the home page, even when it was the last page in the window. Unlike Arc, the page it was left on is one Back away:
   Loon restores its saved history first and then goes to the home page. One closed at its home page simply reopens
@@ -397,29 +548,17 @@ button's menu has Customize…, Rename, Edit Sidebar Look…, New Space, Move Le
   reload when the page is loaded (its page moves to the new tab), and sends the kept tab back to its home page, closed
   and with no history; it does nothing for a tab at its home page or in a split view. Web apps keep their page when
   closed.
-- **Easels** are kept items too: File › New Easel (⌃⇧E), New Easel in the sidebar's **+** menu or in the menu
-  of the kept items adds one at the end of the kept items and shows its canvas where a page would be. **Note** adds a
-  note to type into, **Picture…** adds image files, ⌘V pastes a picture and image files or images
-  can be dropped on the canvas (the canvas takes the keyboard when the easel opens), and
-  **Snapshot of a Tab** pictures any open tab of the easel's profile with a page loaded, in any
-  window, space or folder, with its title and site under it (the list is read each time the menu opens);
-  the picture goes to the easel it was chosen on, even if another is shown before it is taken, and a
-  page that closes, goes elsewhere or loses its document (its content process ended) before its picture
-  arrives adds nothing. Drag an item to move it (a note by its top strip), drag its
-  bottom right corner to resize it, click it (a note's text too) to bring it to the front, and press Delete (or
-  Remove from Easel in its menu) to remove it. Pictures are decoded and saved again as PNG files,
-  at most 2560 pixels on the longer side, in `Profiles/<profile>/Easels/<easel>/` in the data
-  folder; removing an item, deleting the easel or deleting its profile removes them, and files the
-  library no longer names are removed at the next launch (only item pictures in Loon's own folders, never
-  through a linked folder, the profiles folder included, and never those of a profile only a library set aside
-  after it could not be opened names, or those present when it was set aside; see **When the library cannot be
-  opened** below). Typed note text is saved when typing pauses, when the note loses the
-  keyboard and when the window closes; text whose save fails stays as typed and is saved next time,
-  and closing the window (from Loon or an extension) or quitting while it still cannot be saved asks before
-  losing it.
-  ⌘1 to ⌘9 and next and previous tab skip easels. An easel moves between the spaces of its
-  profile, never into Tabs, Favorites, a split view or another profile, and deleting one asks first.
-  Arc import makes no easels.
+- **Easels are not shown.** Earlier builds had easels, kept canvases of notes and pictures; this build has no
+  way to make, open or see one. A library that holds easels opens as usual and keeps them: their rows stay in
+  `loon.sqlite` and their pictures in `Profiles/<profile>/Easels/<easel>/` in the data folder, as they were
+  saved. They have no row in the sidebar and are not found by the launcher, and a window that last showed one
+  shows the next tab or web app below where its row would be (else the nearest above). Deleting a folder, or
+  moving it to another profile, leaves the easels it holds where the folder was; deleting a space moves its
+  easels to the kept items of the profile's first other space. Only deleting a profile removes its easels, with
+  the rest of the profile's files. At launch Loon still removes pictures in those folders that the library does
+  not name (only item pictures in Loon's own folders, never through a linked folder, the profiles folder
+  included, and never those of a profile only a library set aside after it could not be opened names, or those
+  present when it was set aside; see **When the library cannot be opened** below).
 - **Tabs** are temporary, below a thin line (shown while there are kept items to set apart) and a New Tab
   row, which opens the [launcher](command-bar.md). New tabs open at the top. Closing one moves it to the archive, and
   Reopen Closed Tab (⇧⌘T) brings it back with its history. Temporary tabs left idle are archived
@@ -446,8 +585,8 @@ button's menu has Customize…, Rename, Edit Sidebar Look…, New Space, Move Le
   tab, and so does the Peek itself when its page asks something (a dialog, the camera or microphone), so
   the question shows. A window has one Peek; another link replaces it. ⇧⌘T right after closing a Peek
   reopens it with its history; once a tab is archived after it, ⇧⌘T reopens archived tabs as before. A
-  Peek's page has no row and is never saved. **Loon > Links** (also Settings > General) holds two ticks, both on
-  by default as in Arc: **Peek Other Sites from Favorites and Kept Tabs** and **Shift-Click Opens Peek**, saved in the
+  Peek's page has no row and is never saved. **Settings > General** holds two switches, both on
+  by default as in Arc: **Peek other sites from favorites and kept tabs** and **Shift-click opens Peek**, saved in the
   library's folder (`LinkSettings.json`). Maintainers refresh the list with
   `scripts/update-public-suffix-list.py`, which writes `PublicSuffixRules.swift`.
 - **Right-clicking a link** in a page offers **Open Link in New Tab**, **Open Link in Background Tab**,
@@ -458,11 +597,26 @@ button's menu has Customize…, Rename, Edit Sidebar Look…, New Space, Move Le
   script world, which the page can neither see nor change. Items an extension adds for links, pages,
   selected text or pictures follow below a line, and choosing one tells that extension; its items for tabs
   are at the end of the tab's row menu. In a private window only extensions allowed there add items.
+- **Focus Sidebar** (View menu, ⌥⌘S or ⌃Space, also in the launcher) puts the keyboard on the shown
+  page's row or favorite tile. A hidden sidebar peeks out until the keyboard leaves, without docking.
+  The same command or Escape returns to the page. Escape in a rename cancels the edit first.
+  ↑ and ↓ move a 1.5 pt ring in the space's accent from the favorites through folders, kept items,
+  web apps, split rows, New Tab and temporary tabs. VoiceOver reads the target. No page opens or loads,
+  even on a blank tab, and the recent tabs order does not change. Home and End go to the ends, without
+  wrapping. Type the start of a title to jump to it. ← and → move between tiles. → expands a folder,
+  then enters it; ← collapses it or goes to the parent. Return shows and focuses the page, toggles a
+  folder or opens the New Tab launcher. Space shows a page without leaving the sidebar.
+  ⌃Return opens the same menu at a row or tile as a right-click. While the ring is there, ⌘W closes,
+  ⌘D keeps or unkeeps, ⇧⌘D adds or removes a favorite, ⌥⌘E renames, ⌥⌘G groups, ⇧⌘C copies the link
+  and ⌃⌥⌘ with an arrow moves the ringed item. Folders can be renamed and moved too. When the ringed row
+  goes, the ring moves to the next row, or to the one before at the end. Elsewhere these
+  commands still act on the shown page. ⌘⌫ uses the row’s Delete command for one kept item or folder,
+  with the usual confirmation. In a text field it still deletes to the start of the line.
 - **Several rows at once**, as in Arc. ⌘-click adds a row to the selection or takes it out, and ⇧-click
   selects the rows from the last one clicked to this one, across folders and from the kept items into the
-  Tabs; folders themselves are never selected. ⇧-arrows and Select All in the list do the same. The page
-  shown is the one last clicked, and a click without a modifier goes back to one row. VoiceOver reads how
-  many tabs are selected. While several are: ⌘W closes them all (temporary tabs are archived, kept ones
+  Tabs; folders themselves are never selected. ⇧↑ and ⇧↓ extend a range from the ring without changing
+  the page. Select All chooses all eligible rows. The last click shows its page, and a click without a
+  modifier goes back to one row. VoiceOver reads how many tabs are selected. While several are: ⌘W closes them all (temporary tabs are archived, kept ones
   close and keep their rows) with the notice "Archived N tabs" and Clear's Undo; ⌘D keeps them (or, when all
   are kept already, unkeeps them to the top of the Tabs); ⌥⌘G (**New Folder with Selection**) puts them in a
   new folder; **Open in Split View** makes two to four of them a split; Copy Link (⇧⌘C) copies their
@@ -516,7 +670,7 @@ fits rather than ending in an ellipsis. The row shows only that name, never the 
 shows; VoiceOver hears the site after a name that left the site's name out. Rows come one every 41 pt (32 pt in
 compact mode), each on a 36 pt plate (the whole row in compact mode) 8 pt from the sidebar's edges, with the 16 pt icon 18 pt from the
 sidebar's edge and a 14 pt title 44.5 pt from it, measured against Arc's rows. A name you set
-with Rename always shows as you typed it. The original title and address stay in the row's tooltip and
+with Rename always shows as you typed it. The original title and address stay in the row's VoiceOver help and
 in launcher search; nothing saved changes. Rows draw at once with the title, and short names fill in
 from a low-priority background queue, worked out on this Mac from the title, the address and the name the
 page gives its site, kept in memory for the session only. The launcher and the split picker show the same
@@ -525,7 +679,9 @@ each indents less, down to 6 pt at the narrowest, so titles deep in a tree (an A
 levels) keep room. The sidebar is shown at least 180 pt wide and at most 320 pt, and never wider than two
 fifths of its window (a 738 pt window shows at most 295 pt); the divider stops at both ends. A library from
 an earlier build that saved a narrower width (down to 160) or a wider one (up to 640) shows at the nearest
-of those limits and keeps its saved width until you move the divider.
+of those limits and keeps its saved width until you move the divider. The sidebar fills its side of the window
+from edge to edge, on macOS 26 too: macOS picks a window's design by the SDK its program records, and Loon's
+records its deployment target, 15.4, so the sidebar is not macOS 26's floating Liquid Glass panel.
 
 **An empty window.** A window with no tab to show, a new window with none or one whose last tab was closed,
 archived or moved away (a closed kept tab leaves its row, but nothing open), opens the
@@ -547,20 +703,37 @@ While Settings or a web app's window is in front, **File > Profiles** and **Tabs
 the browser window nearest the front.
 
 **The page island.** With the sidebar shown, the page sits 10 pt from the window's top, right and bottom
-and 8 pt from the sidebar, with rounded corners, in both windowed and browser full-screen modes. In Tinted Glass the inset takes the sidebar look's tint; in Neutral Glass it is a quiet gray that
-stays distinct from a white page. Split commands live in the Tabs menu, tab context menus and the sidebar's **+** (New Split), not the New Tab
-row. The sidebar toggle is separate from Back, Forward and Reload. Tuck the sidebar with the toggle or
-⌘S: nothing replaces it. While the sidebar is tucked a page shown alone reaches every edge of the window,
-whose own corners round it, and a split keeps 10 pt margins; there is no strip, title bar or page bar, and the native window controls hide until the sidebar peeks. Rest the
-pointer for 0.15 s on the window's leftmost 6 pt, or drag a tab there, and the whole sidebar (toolbar,
+and 8 pt from the sidebar, with rounded corners, in both windowed and browser full-screen modes. No line parts the sidebar from that gap, and all of the gap, top to bottom, drags the sidebar's width. In Tinted Glass the inset takes the sidebar look's tint; in Neutral Glass it is a quiet gray that
+stays distinct from a white page: in Light the sidebar's near-white made a step darker, at least 5 apart in CIELAB lightness from
+white, and in Dark the window background made a step lighter. Split commands live in the Tabs menu, tab context menus and the sidebar's **+** (New Split), not the New Tab
+row. The sidebar's top shows only Back, Forward and Reload at rest, 32 pt buttons that show the rows' rounded fill
+under the pointer, darker while pressed. The native window controls, moved down onto the same line 24 pt below the
+window's top as in Arc, and beside them a 32 pt sidebar button stay out of sight until the pointer rests in the
+window's top-left corner, where they fade in over 0.15 s (at once with Reduce Motion). Full screen shows the window
+controls in its own title bar, so the sidebar button takes their place at the sidebar's left edge, above the address
+field. A sidebar too narrow for the sidebar button and navigation side by side (under 217 pt in a window) puts the
+navigation below. Tuck the sidebar
+with the sidebar button, ⌘S or View > Hide Sidebar: the sidebar and the page slide together for 0.2 s from the moment of the click (at once with Reduce Motion), the page is laid out once, and nothing replaces it. The
+pointer in the window's top-left corner shows a sidebar button there on a plate of its own, where the docked sidebar has it; one click shows the sidebar. A split's first card has its own buttons there, so over a split no button shows and the edge below listens up to the window's top. While the sidebar is tucked a page shown alone reaches every edge of the window,
+whose own corners round it, and a split keeps 10 pt margins; there is no strip, title bar or page bar, and the native window controls wait on the sidebar's peek. Rest the
+pointer for 0.15 s on the window's leftmost 6 pt below that corner, or drag a tab there, and the whole sidebar (toolbar,
 address field, favorites, list and bottom strip) slides in over the page in 0.2 s, floating 5 pt from the
-window's top, left and bottom at the space's sidebar width with 12 pt corners and a 1 pt white hairline, with the window controls on it; Reduce Motion
+window's top, left and bottom at the space's sidebar width with 12 pt corners and a 1 pt white hairline, with the window controls in its corner; Reduce Motion
 fades it instead. The page is never resized or reloaded, and clicking a row switches the page with the peek
 still out. The peek stays while the pointer is over it or while one of its menus, a rename, the address
 field, a drag, the launcher, the File Library, a popover or a sheet is open, and slides away 0.4 s after the
-pointer leaves. Its sidebar button, ⌘S or View > Show Sidebar docks the sidebar again; full screen peeks the
-same way. Page history shortcuts still work while it is tucked. The native window title remains available
-to macOS and the Window menu. WebKit owns web content fullscreen.
+pointer leaves. The sidebar button (Pin Sidebar there), ⌘S or View > Show Sidebar docks the sidebar again: the peek stays in place while the page slides from under it; full screen peeks the
+same way. macOS's own reveal of a hidden sidebar at the window's edge is off (`canCollapse` is false while it is hidden), and
+only a divider the person drags changes the saved width. Page history shortcuts still work while it is tucked. The native window title remains available
+to macOS and the Window menu. WebKit shows a full screen page, such as a video, in a window
+of its own. The left edge brings the sidebar out there too, docked or tucked in Loon's window, and a redraw leaves the page where it is. Choosing
+another page, the launcher, the File Library, ⌘L or ⌘S leaves full screen first.
+
+**A load that stops moving.** A page that has started to show but makes no loading progress for 20 seconds, such
+as one whose script waits on a network connection that never connects, has its load stopped, on WebKit and
+Chromium alike: the progress line goes and the page keeps whatever it had drawn. A page that had drawn nothing (a
+script in its head was the one waiting) says "This page didn’t finish loading" over its address, with Reload, which
+asks for the page anew, as the toolbar's Reload does.
 
 **Drag and drop.** Drag tabs, apps and folders within and between the groups, into folders at
 any depth, favorites' tiles into the list or between each other, tabs and apps onto the tiles, onto a space's button (holding there opens that space so the item can be placed
@@ -610,7 +783,7 @@ or leaving a split never reloads a page or loses what was typed.
   another app) and dropped on one of these places opens there as a new temporary tab; over the middle of
   a page the page takes it, as before. A sidebar page let go over the middle of a page does nothing. The
   dropped page is the same live page, never reloaded, and takes the keyboard. A drop that cannot make a
-  split (a folder, an easel, a page of another profile or space, a web app that opens in its own window, a
+  split (a folder, a page of another profile or space, a web app that opens in its own window, a
   fifth page, more than one page at once, or a window that cannot grow enough) lights nothing, says why
   over the page, and changes nothing.
 - **⌥-click.** ⌥-click on a sidebar row, a half of the split row or a favorite opens that page in a split
@@ -648,7 +821,7 @@ or leaving a split never reloads a page or loses what was typed.
 - **The split's row.** When every page of the split is a tab or web app in the same sidebar list (the
   Tabs, the top of the kept items, or one folder), the sidebar shows the split as one rounded row in the
   place of the first of them, split into two to four equal halves in the split's order, each with its
-  page's 16 pt icon and short title (a half too narrow for words shows its icon alone). The focused pane's
+  page's 16 pt icon and short title (a half without room for the first two letters of its title shows its icon alone, centered, never an ellipsis by itself). The focused pane's
   half is outlined in the space's accent. A click on a half shows the split and gives that pane the
   keyboard; choosing the row with the keyboard brings back the page that had it. The pointer over a half
   shows that page's close button. The row's menu is the menu of the half under the pointer, with
@@ -735,7 +908,7 @@ cancelled: it can finish saving to the download folder while the removal waits.
 private window has its own WebKit website data store that lives only in memory, so it shares no cookies,
 sign-ins, caches or site data with any profile or with another private window, and all of it is gone
 when the window closes. Its sidebar is one dark fill with a "Private" heading and the window's own tabs:
-no spaces, favorites or kept items, and Keep, Favorites, folders, Move to Space, web apps, easels,
+no spaces, favorites or kept items, and Keep, Favorites, folders, Move to Space, web apps,
 Arc import and bookmarks import are not offered. ⌘T, ⌘W, ⇧⌘T, find, zoom, split view, Peek and the File Library work as in any
 window; History is not offered, and ⌥⌘-clicking a link opens it as a tab of the private window, not in a little window. Nothing
 of it is written to the library or the data folder: no rows, archive, site suggestions, remembered zoom,
@@ -751,8 +924,8 @@ Extensions of the profile whose window ⇧⌘N was pressed in run there only whe
 private windows in Settings > Extensions; others do not run in it, cannot see it or its tabs, and their
 buttons are not shown. An opted-in extension can read a private window's tabs, but its requests to
 open, show, close, pin, mute or duplicate a tab there, or to focus or close the window, are refused.
-Links that other apps open go to a little window or an ordinary window, never to a private one. Loon > Links
-settings changed in a private window are the library's, as in any window.
+Links that other apps open go to a little window or an ordinary window, never to a private one. A private
+window's Settings… is its library's, so link choices changed from it are the library's, as in any window.
 
 **Page zoom** (⌘= or ⌘+ to zoom in, ⌘- out, ⌘0 for actual size, also in the View menu) goes from
 30% to 500% and is remembered per profile for each site: an HTTP(S) origin, meaning the scheme, host
@@ -793,12 +966,15 @@ Trackers (Preparing List…)**. Loon never fetches a list while it runs: the lis
 from newer lists. It shows no count of blocked requests, because WebKit does not report them.
 
 **Customization** (per space, from Customize Space… in the Spaces menu or a space button's menu, the
-launcher, or ⌃⌘,): name, icon (a symbol or any emoji), accent color, sidebar width from
+launcher, or ⌃⌘,): name, icon (a symbol or any emoji, typed or picked from Emoji & Symbols with 🌐E, which
+takes effect at once and replaces the one before), accent color, sidebar width from
 180 to 320 pt (a new space starts at 250 pt, as Arc's sidebar does) (dragging the divider also saves it; changing another setting never rewrites the width),
 compact mode (denser rows) and when open tabs are archived. Rename a profile separately
 in **File > Profiles > Rename Profile…**. Every change is saved at once and applies to every window showing the space.
+The panel opens above the current space's button in the bar at the bottom, so it stays over the window; while recent files
+show where the space buttons were, it opens above the bar itself. macOS moves it to the other side only when the screen has no room.
 The **sidebar look** is one setting for every space and window, new and imported spaces included. Its editor opens
-from **Loon > Sidebar Settings…**, a click on the space's heading, **Settings > Appearance**, **Edit Sidebar Look…** in a space button's menu, or the
+from a click on the space's heading, **Settings > Appearance**, **Edit Sidebar Look…** in a space button's menu, or the
 Sidebar Look… button in the space panel. **Neutral Glass** (the default) draws no tint anywhere; **Tinted Glass** draws one of eight hues at a
 strength from 5 to 40 % (hue 232 at 18 % to begin with) over every space, new profiles' first spaces and imported
 spaces included. The look is saved once for the library, and every window recolors at once; the accent colors only
@@ -810,14 +986,19 @@ Until a look is saved, either kind under Tinted Glass draws each space's own sto
 which may be none of the eight hues or below 5 %; a space with no strength of its own, including one whose 0.12 was
 cleared, draws its hue at 18 %. The editor shows the strength as drawn. Choosing Tinted Glass in the editor saves the look it shows, and from then
 on every space draws that. A new library saves Neutral Glass and hue 232 at 18 % when it is created. Apart from that
-one-time clearing of 0.12, the spaces' own stored tints are never rewritten. macOS 26 and later supplies Liquid Glass; earlier versions use the native sidebar material. Reduced transparency or increased contrast uses a solid readable surface.
+one-time clearing of 0.12, the spaces' own stored tints are never rewritten. Both are drawn over macOS's native sidebar material, the glass in these names; only the hidden sidebar's peek is Liquid Glass, on macOS 26 and later. Reduced transparency or increased contrast uses a solid readable surface.
+In Light the sidebar is drawn near-white over the glass, as Arc's is: the tint over (246, 246, 247) in sRGB, covering 90 %
+of the glass, since the light glass alone reads as grey. The launcher's card uses the same near-white. Dark keeps the glass
+with only the tint over it.
 The New Tab row, buttons and the address field's placeholder and search glyph get only as much stronger
-as a tint needs to stay readable (WCAG 4.5:1 contrast); disabled controls stay dim.
+as a tint needs to stay readable (WCAG 4.5:1 contrast); disabled controls stay dim. Where even full-strength words
+could not reach that over the address field's fill, such as over the palest hues at their strongest in Dark, the fill
+is drawn only as strong as lets them.
 The address field's suggestions and the command bar hold their details, the bar's sites, Return cues
 and command shortcuts, and the placeholder to the same 4.5:1 on their own backgrounds, in Light and Dark; a command bar notice (why it
 did not open something) is an orange warning sign with its words in the label color.
 The selected row, a selected favorite and a selected split row sit on a
-neutral raised plate (the launcher's chosen row is instead filled with the space's color, as in Arc, deepened only as far as
+neutral raised plate (the launcher's chosen row is instead filled with the space's color or the launcher highlight, as in Arc, deepened only as far as
 its white words need to read at 4.5:1), the same in every space: white at 85 % with a soft shadow and a hairline ring in
 Light, white at 13 % with a hairline ring in Dark. It carries no accent at rest; the selected title turns
 medium weight and reads at 4.5:1 on the plate wherever it does on the sidebar itself. Over a strong tint
@@ -826,9 +1007,9 @@ grey that reads at 3:1 against the sidebar where no wash is left. In a selected 
 whose page has the keyboard keeps its accent outline. With Increase Contrast the plate gains a 1 pt edge
 in the window's separator color, the same on rows and favorite tiles. The current space's button is still filled with the accent, deepened toward the
 text color where a tint would swallow it, until it stands apart from the sidebar at least as clearly as
-macOS's own unfocused selection does. While the sidebar's list has the keyboard, the plate gets a 1.5 pt
-accent ring, as does a space button with the keyboard, and while the address field is being edited a
-ring in the accent goes around it; all read at 3:1 against what is behind them.
+macOS's own unfocused selection does. The row or tile with the keyboard gets a 1.5 pt accent ring,
+independent of the shown page's plate. A focused space button gets the same ring. Editing the address
+field puts a ring around it; all read at 3:1 against what is behind them.
 When the Mac or the window switches between Light and Dark they follow at once, in place: the
 sidebar is not reloaded, so the selection and half-typed text stay.
 
@@ -853,11 +1034,11 @@ again while its little window is open brings that window forward instead of open
 ⌥⌘-click on a link opens the link in one. Popups and ⌘-clicked links from a little window open as
 tabs in a browser window on its space. Extensions run in its page and see it as a tab in a window
 of its own. Little windows do not remember where they were put; each opens centered. To have links
-from other apps open as new tabs in the front browser window's space instead, untick **Loon > Links >
-Open Links from Other Apps in a Little Window** (also in Settings > General), which is on by default and kept in
+from other apps open as new tabs in the front browser window's space instead, turn off **Settings > General >
+Open links from other apps in a little window**, which is on by default and kept in
 the library.
 
-**Extensions** (Settings > Extensions, also Loon > Extensions…): add an unpacked folder or a `.zip` you choose. Loon shows
+**Extensions** (Settings > Extensions, or **Extensions** in the launcher): add an unpacked folder or a `.zip` you choose. Loon shows
 what it asks for and what will not work in Loon, and nothing is allowed until you tick it and turn
 the extension on. Each permission and site pattern can be allowed or denied later; extensions can
 be turned off, opted into private windows (an extension runs in a private window only once opted in;
@@ -954,7 +1135,7 @@ also copies the library in the background once a day (by UTC date) to
 that day, and a library opened read-only gets none. Loon keeps the three newest copies of each kind
 and removes older ones. The copies hold profiles, spaces, tabs with each tab's saved back and forward
 history, favorites, archived tabs and settings. They leave out every profile's History visits and site
-suggestions, so clearing them (Clear History, Clear Site Suggestions or Clear Browsing Data) and the
+suggestions, so clearing them (Clear History or Clear Browsing Data) and the
 90-day limit hold for the copies too, and a restored copy starts with no History or site suggestions. A
 deleted profile's spaces, tabs, favorites and archived tabs stay in the copies made before it was deleted
 until newer copies replace them, as an archived tab deleted in the Library or by Clear Browsing Data does. Sign-ins, site data, extensions
@@ -973,7 +1154,7 @@ sidebar says why and offers Continue Normally, which loads the shown pages and s
 Chromium starts a Chromium profile's turned-on extensions by itself with the engine, so safe mode turns
 them off in Chromium as soon as that profile's first page creates its Chromium storage, leaving Loon's
 own list unchanged, and the profile's pages wait for that before they load. An extension's worker may
-still run for the moment between. Meanwhile a tab can be closed, or an extension turned off in Loon > Extensions, which lists each one
+still run for the moment between. Meanwhile a tab can be closed, or an extension turned off in Settings > Extensions, which lists each one
 turned on as waiting for Continue Normally. Safe mode changes nothing saved, so the launch after one
 that stays up restores as usual. After Continue Normally, and after a click that loads a page, the file
 is written again as if two launches had failed, so a crash in what loaded brings safe mode back at the
@@ -983,11 +1164,12 @@ nor writes the file.
 ## App icon
 
 Loon has eight loon icons: Spring, Summer, Autumn and Winter, which follow the seasons, and Classic, Beanie,
-Sailor and Stargazer. By default the icon follows the season; **Loon > App Icon**, directly under About Loon,
-pins one instead. The submenu has Follow the Seasons, with "Now:" and today's icon under it while that is the
-choice, then the eight icons, each with its picture, and a checkmark on the choice. Choosing applies at once.
-The choice is one preference for the whole app (`appIconChoice` in Loon's defaults: `seasonal` or an icon's
-id, such as `stargazer`), not part of the library or of a profile; a missing or unknown value follows the
+Sailor and Stargazer. By default the icon is Beanie, the loon in a hat; **Loon > App Icon**, directly under
+About Loon, pins another or follows the seasons, and so does the [welcome](#welcome)'s third step. The submenu
+has Follow the Seasons, with "Now:" and today's icon under it while that is the choice, then the eight icons,
+each with its picture, and a checkmark on the choice. Choosing applies at once. The choice is one preference for
+the whole app (`appIconChoice` in Loon's defaults: `seasonal` or an icon's id, such as `stargazer`), not part of
+the library or of a profile; a missing or unknown value is Beanie. A stored `seasonal` keeps following the
 seasons.
 
 **Seasons** are the meteorological ones, by the calendar month on that day in the Mac's time zone:
@@ -1030,7 +1212,6 @@ Each tile on that sheet is about 385 pixels wide, so the largest sizes are enlar
 | In a little window: open in its space / choose the space | ⌘O / ⌥⌘O |
 | Open a link in a little window | ⌥⌘-click |
 | New private window | ⇧⌘N |
-| New easel | ⌃⇧E |
 | Open location (address field) | ⌘L |
 | Copy the page's address without tracking parameters (Copy Link) | ⇧⌘C |
 | Copy the page's title and address as a Markdown link, without tracking parameters | ⌥⇧⌘C |
@@ -1050,7 +1231,7 @@ Each tile on that sheet is about 385 pixels wide, so the largest sizes are enlar
 | Tab 1-8 / last tab | ⌘1-⌘8 / ⌘9 |
 | Next / previous space, space 1-9 | ⌥⌘→ / ⌥⌘← (or ⌃⌘→ / ⌃⌘←), ⌃1-⌃9 |
 | Customize space / Settings | ⌃⌘, / ⌘, |
-| Next / previous Settings pane, while Settings is in front | ⌃⇥ / ⌃⇧⇥ |
+| Next / previous Settings page, while Settings is in front | ⌃⇥ / ⌃⇧⇥, or ↓ / ↑ in its sidebar |
 | File Library / search it while open | ⇧⌘J or ⌥⌘L / ⌘F |
 | Capture the focused page as a PNG | ⇧⌘2 or ⇧⌘S |
 | Print the focused page, or save it as a PDF | ⌘P |
@@ -1059,7 +1240,10 @@ Each tile on that sheet is about 385 pixels wide, so the largest sizes are enlar
 | Back / forward, reload / stop | ⌘[ / ⌘], ⌘R / ⌘. |
 | Find in page / next / previous | ⌘F / ⌘G / ⇧⌘G |
 | Zoom in / out / actual size | ⌘= or ⌘+ / ⌘- / ⌘0 |
-| Toggle sidebar | ⌘S or ⌃⌘S |
+| Focus sidebar or return to page | ⌥⌘S or ⌃Space |
+| Open the focused sidebar item’s menu | ⌃Return |
+| Delete one focused kept item or folder in the sidebar | ⌘⌫ |
+| Toggle sidebar | ⌘S or ⌃⌘S, or the button beside the window controls |
 | Add a blank split pane / focus the pane left, right, above or below | ⌃⇧= / ⌃⇧⌘← ⌃⇧⌘→ ⌃⇧⌘↑ ⌃⇧⌘↓ |
 | Focus split pane 1-4 / remove the focused pane from the split | ⌃⇧1-⌃⇧4 / ⌃⇧- |
 
@@ -1095,7 +1279,8 @@ Forward or a listed page opens it in a new tab behind the current one (in front 
 on a link does. Chromium profiles do not list the pages yet.
 
 Tab organization actions are also in the row's (or favorite tile's) context menu, including Move to Space
-(any profile's spaces) and Move to Folder. Items extensions add for tabs follow below a line. Tab moves from the address field to the favorites' tiles,
+(any profile's spaces) and Move to Folder, which checks where the item is and shows only while the space has
+another place for it. Items extensions add for tabs follow below a line. Tab moves from the address field to the favorites' tiles,
 where the arrow keys move between tiles and Return or Space shows one, on to the list and then to the
 current space's button (with Keyboard Navigation on, the File Library button comes first), where the arrow
 keys switch spaces, and on to **+**, where Space opens its menu. Shift-Tab goes back the same way.
@@ -1141,9 +1326,9 @@ shows. The same completion works in the
 [command bar](command-bar.md) and the split picker. To remember sites, each profile keeps, in its
 library, the sites (scheme, host and port, never a page's path, query or user name) of the pages it
 showed in a tab or web app window, with how often each was visited, how often from typed text, and when last: at most
-500 sites, the least recently visited forgotten first. **History > Clear Site Suggestions** forgets
-the sites of the window's profile only (Settings > Privacy clears the profile chosen there),
-**History > Clear Browsing Data…** forgets those it last visited in a time range (see
+500 sites, the least recently visited forgotten first. **History > Clear Browsing Data…** with **Site
+suggestions** ticked forgets the sites of the window's profile only (Settings > Privacy clears the profile chosen
+there) that it last visited in a time range, all of them with **All time** (see
 [Clearing browsing data](library.md#clearing-browsing-data)), and deleting a profile forgets its sites with it. The sites
 are kept in a library table added by this version, so an earlier Loon refuses a library this one
 has upgraded with that table as too new. A library from the build just before site completion that cannot be
@@ -1153,15 +1338,16 @@ and adds the table. An older library that cannot be written is refused until it 
 one has upgraded as too new, and a library from just before it that cannot be written opens without history.
 
 Return in the address field opens the page and hands the keyboard to it, so scrolling keys and a
-site's own shortcuts work without a click; Escape restores the address and does the same. ⌘L, and a
+site's own shortcuts work without a click; on the page's address left as it was, it opens that full address,
+`https://` included, and never searches; Escape restores the address and does the same. ⌘L, and a
 blank tab from the launcher (⌘T, Return), show a hidden sidebar before focusing the address field; the
 launcher itself opens centered on the whole window and leaves a hidden sidebar hidden. Switching to a blank tab
 while the sidebar is hidden leaves it hidden and focuses nothing.
 
-⌘W, ⌘T, ⌘L and ⇧⌘A always reach Loon, even when the page has the keyboard and handles Command keys
+⌘W, ⌘T, ⌘L, ⇧⌘A and ⌥⌘S always reach Loon, even when the page has the keyboard and handles Command keys
 itself, as web editors and some other pages do. Every other shortcut, such as find, zoom, print and editing
 keys, goes to the page first, so a web app can use it for its own find, zoom or print. Web app windows have
-none of those four commands, so their pages keep those keys too.
+none of those five commands, so their pages keep those keys too. ⌃Space goes to the page first in both engines.
 
 **Page prompts** hang from the top of the page they belong to as a 400 pt sheet (narrower only when the
 page is). The header shows the asking site's icon and its name as host and port, with the scheme only when
@@ -1238,7 +1424,8 @@ host and port was reached through an opened tunnel, so it needs start URLs. It r
 as a start URL. `--stop-proxy-first`, which needs `--allow-host`, stops the proxy before launch, to
 check that once it is gone the requests fail and nothing reaches the check's servers.
 macOS sends loopback addresses such as `127.0.0.1` and `localhost` around any configured proxy, so a
-check's own servers must be named by hosts only the proxy resolves (`--resolve page.test=127.0.0.1`),
+check's own servers must be named by hosts only the proxy resolves (`--resolve page.test=127.0.0.1`, with `:PORT` to
+serve a name's usual port from another),
 and a page can still reach this Mac's loopback services directly. The proxy covers the checked profile's
 web content and icon reads, not connections macOS or WebKit's helper processes make on their own, such as fraudulent-site lookups and certificate checks, so it
 cannot promise that a check reaches only the allowed hosts.
@@ -1253,7 +1440,7 @@ normal launch then switches itself to a regular app. macOS does not give the act
 Dock or `open` launch to a UI element that turns regular, so a normal launch activates as if from the app
 that was in front, which brings its window (or the library error window) in front of that app. A background check sets the activation
 policy to *prohibited*, never orders a window in, refuses every page question, opens each URL as
-a tab (or, with no URLs, restores the library's selected tab or easel, which shows its canvas and no page; with
+a tab (or, with no URLs, restores the library's selected tab; with
 none to restore the hidden window opens its launcher, as any empty window does, which takes no focus), and writes a JSON receipt: the
 sidebar rows (section, kind, title, depth, selection, whether loaded), the space's customization,
 profiles and spaces, extensions, the [Library](library.md)'s archived tabs, deleted profiles whose data
@@ -1277,13 +1464,14 @@ there is nothing to move.
 | `--screenshot OUT.png` | Render the window offscreen. |
 | `--library-screenshot OUT.png` | Render the window offscreen with the Library open on Archived tabs; see [Library](library.md#hidden-checks). |
 | `--discard-profile` | Delete the library's WebKit data stores afterwards. Without it, a check keeps what its extensions saved, so a later check of the same library can read it. |
-| `--hold` | Stay running (still hidden) after the receipt, until killed. Used to test crash durability. |
+| `--hold` | Stay running (still hidden) after the receipt, until killed. Used to test crash durability. While held, `SIGUSR1` shows each opened tab after the first once in order and then the first again, and `SIGUSR2` closes every opened tab but the first; each ends with a flow log event (`CheckSwitchedAll`, `CheckClosedToOne`). `scripts/perf/realsites.py` uses them. |
 | `--find QUERY` | Search the shown page with the find bar; the receipt lists whether it stayed open, whether nothing matched and the text the page selected. |
 | `--command-bar QUERY` | Open the [command bar](command-bar.md) with this search typed in; the receipt lists its results and the screenshot shows it. |
 | `--check-extension DIR_OR_ZIP` | Install a test extension, allow what WebKit recognizes of its required requests, and turn it on before loading pages. |
 | `--split` | Show the first two to four URLs in a split view, the first one focused; the receipt's `splitView` lists the pages with each pane's frame, the focused one, the shares, and (as before) the first and last pages' titles and widths and the first's share. A check with no URLs restores the library's split and waits for all its pages. |
+| `--await-element SELECTOR` | Before the receipt, wait up to 15 minutes until every shown page has an element matching the CSS selector with text, and list that text (or null) under `awaited`. Used to read a benchmark's score. Pages in a hidden check get no animation frames, so a benchmark that needs them, such as Speedometer, never shows one. |
 | `--check-proxy PORT` | Hand the selected profile's page requests and icon reads to an HTTP CONNECT proxy on this Mac's loopback port, without falling back to a direct connection; loopback addresses and helper processes' own connections go around it. `scripts/background-check.sh --allow-host` runs one. |
-| `--app-icon CHOICE` | Resolve the [app icon](#app-icon) for this choice (`seasonal` or an icon's id) in place of the seasons. A check never reads or writes the stored choice. The receipt's `appIcon` lists the `choice`, the `icon` it resolved to, whether the region counted as `southern`, and whether that icon's artwork was found in the bundle and shown (`applied`), beside the bundle icon's `file` and `resource`. |
+| `--app-icon CHOICE` | Resolve the [app icon](#app-icon) for this choice (`seasonal` or an icon's id) in place of the default, Beanie. A check never reads or writes the stored choice. The receipt's `appIcon` lists the `choice`, the `icon` it resolved to, whether the region counted as `southern`, and whether that icon's artwork was found in the bundle and shown (`applied`), beside the bundle icon's `file` and `resource`. |
 | `--app-icon-date YYYY-MM-DD` | Resolve the app icon for this day in place of today. |
 | `--app-icon-region CC` | Take the hemisphere from this region code in place of the system's. |
 
@@ -1330,6 +1518,8 @@ Optional:
 LOON_BUILD_HYGIENE=1 scripts/test.sh --package-path macOS --filter BuildHygieneTests   # four builds from scratch
 LOON_TEST_ARTIFACTS=/tmp/loon-screens scripts/test.sh --package-path macOS   # also save screenshots
 LOON_TEST_ARTIFACTS=/tmp/loon-launcher scripts/test.sh --package-path macOS --filter LauncherScreensTests   # where the launcher sits
+LOON_TEST_ARTIFACTS=/tmp/loon-launcher scripts/test.sh --package-path macOS --filter LauncherSearchScreensTests   # a typed search; asks Google for suggestions
+LOON_LIVE_PRESETS=1 LOON_TEST_ARTIFACTS=/tmp/loon-presets scripts/test.sh --package-path macOS --filter BoostPresetLiveTests   # each ready-made Boost on its live site
 LOON_BENCHMARK_OUT=/tmp/loon-bench scripts/test.sh --package-path macOS -c release -Xswiftc -enable-testing \
   --filter ResponsivenessTests/testBenchmarkSmallLibrary   # time journeys; also Medium, MediumLibraryAmongUnrelatedItems, Large
 ```
@@ -1365,7 +1555,9 @@ predict what a person sees.
 `FlowTrace` (`macOS/Sources/LoonBrowser/FlowTrace.swift`) marks the shell's main-thread flows as
 signpost intervals in Instruments' Points of Interest: opening the library and a window, a window's
 redraw, tab switches, the page area's layout, sidebar reloads, store commits, session saves, web
-view creation, each page's load, opening a split view, and the File Library. They carry interval
+view creation, each page's load, opening a split view, the File Library, and the work some events may
+skip: telling page sleep what is on screen, pruning icon files, working out the sidebar's chrome,
+rebuilding the extension toolbar, and the launch's upkeep after its first window. They carry interval
 names, opaque identifiers and numbers, never an address or title. With `LOON_FLOW_LOG` set to a file,
 the app also appends each begin, end and event to it as one JSON object per line and runs a watchdog
 that reports every main-thread stall longer than 16.7 ms (`MainThreadStall`). Without it, each
@@ -1399,6 +1591,12 @@ half covers compositing, and the stall figures are a main-thread proxy, not the 
 hitches. With `LOON_BUILD_JOBS` set, `scripts/build-macos.sh` and `scripts/perf/run.sh` pass it to
 `swift build` and `swift test` as `-j`, so a busy machine can cap their parallel jobs.
 
+`scripts/perf/realsites.py` measures the same hidden app on twenty public pages instead: memory with
+one, ten and twenty pages and after closing back to one, idle CPU and wakeups, tab switches and
+launch to first page, and, through AppleScript, the same steps in Arc, Chrome, Brave or Safari
+(`--browser`). Real sites change, so it is a probe, not a check; its docstring gives the method
+and [docs/perf/versus-arc.md](perf/versus-arc.md) the results.
+
 `scripts/test.sh` runs `swift test` with `CFFIXED_USER_HOME` and `TMPDIR` set to a new run folder,
 `loon-test.XXXXXX` in your `TMPDIR`, whose path it prints when it starts and ends. That keeps the
 tests' WebKit stores and temporary files out of your home. The run folder keeps the receipts: the
@@ -1408,6 +1606,11 @@ status (`exit.txt`) and what the run left in the disposable home and temporary f
 (`leftovers.txt`), which are then removed. Nothing removes the receipts. Screenshots
 (`LOON_TEST_ARTIFACTS`) and extension receipts (`LOON_EXTENSIONS_RECEIPTS_DIR`) are saved only
 when their variable is set, and stay in that folder.
+
+For the macOS package it also names `scripts/test-runner.sh` as SwiftPM's test runner. Xcode's own records
+the newest SDK, for which macOS 26 draws Loon's windows in a design the app does not have: the sidebar as a
+glass panel 8 pt inside the window, its controls lower. The script runs a copy that records the SDK the built
+Loon does, so the tests and the pictures they save show the window people get. A plain `swift test` does not.
 
 A watchdog ends a run that prints nothing for `LOON_TEST_IDLE_LIMIT` seconds (600 by default): it
 prints the last test that started, saves a 5 second `sample` of the test process under the run
@@ -1444,7 +1647,13 @@ prompts, error and crash recovery, keyboard tab commands), they check:
   mute its clip, which stays muted on the next page of its site and when the page unmutes it, until Unmute
   Tab; a Web Audio page's speaker says muting can’t silence it; the strip shows a page out of view, pauses
   and plays it, shows the newest of two with a count, and Show brings it up; camera and microphone glyphs
-  follow the capture state, set through a test seam because WebKit holds camera requests in hidden windows;
+  follow the capture state, set through a test seam because WebKit holds camera requests in hidden windows.
+  The two WebKit clip checks, and page sleep's check of a page playing sound, skip while macOS keeps the Mac
+  running with its speaker off (dark wake: the lid closed, or a run that outlasts idle sleep), because WebKit
+  then plays no clip; a display that is only asleep does not matter;
+- a committed page whose head script never answers stops loading after it makes no progress, on WebKit and
+  Chromium, with no error; having drawn nothing it says it did not finish loading, and its Reload asks for the page
+  again and shows it once its script answers;
 - moving a live tab into nested folders, between sections, spaces and windows keeps the same web
   view and extension tab, its typed form value and JS state, with one request and one committed
   navigation;
@@ -1472,7 +1681,7 @@ prompts, error and crash recovery, keyboard tab commands), they check:
   extensions' `storage.local` and its folder, leaves another profile's data alone, and after a quit
   right away, or failed attempts, keeps only that profile's record until a later launch finishes;
 - a link from another app opens one little window with one new temporary tab at the top of the
-  most recent space's Tabs and no browser window change, or a new tab with Loon > Links' tick off (kept
+  most recent space's Tabs and no browser window change, or a new tab with that Settings > General tick off (kept
   across a relaunch); the same link twice gives one window; Open in <space>, ⌥⌘O's chosen space and a
   click on its row move the same web view into the browser window; closing archives it and ⇧⌘T brings
   it back; ⌥⌘N opens an empty one with the address field ready, ⌥⌘-click opens a link in one, an
@@ -1483,8 +1692,7 @@ prompts, error and crash recovery, keyboard tab commands), they check:
   two launches that never settled, or Shift at launch, opens the split's rows and the notice with no
   page created and no extension loaded, its enabled flag unchanged; one such launch restores as usual;
   a click creates only the page clicked, in a Chromium profile too, and writes the file again; a page
-  shown in place of one taken out of the split, closed, or closed among chosen rows, or in place of a
-  closed easel, waits for its own click; the selected tab can be closed and the extension, which Loon >
+  shown in place of one taken out of the split, closed, or closed among chosen rows, waits for its own click; the selected tab can be closed and the extension, which Settings >
   Extensions lists as waiting, turned off before Continue Normally, which loads the rest; a launch that
   settles or quits removes the file, and the launch after a settled safe-mode launch restores as usual;
 - quitting with two windows on two spaces reopens both on their spaces, at their frames and with their
@@ -1540,19 +1748,23 @@ prompts, error and crash recovery, keyboard tab commands), they check:
   columns shows the focused page alone and says so; VoiceOver names each pane, row badge and divider;
   and no page reloads or loses its typed text throughout;
 - the sidebar split chooser puts a loaded chat beside a loaded document, the divider tracks its grab
-  point, and Leave Split View retains both web views and the focused page;
+  point, and Tabs > Close Split View retains both web views and the focused page;
 - a tab's row menu offers one way to end a split, Close Split View, only while one is on screen, and
-  Leave Split View is unavailable without one;
+  Tabs > Split With Open Tab only lists pages to add, leaving Tabs > Close Split View the menu bar's one way to end it;
 - with Settings in front, File > Profiles lists the browser window's profiles with its own checked, and
   Tabs > Split With Open Tab lists its pages and opens the chosen one beside the selected page;
-- Settings (`SettingsWindowTests`): ⌘, through the menu bar opens it on General with General, Appearance, Privacy
-  and Extensions in its toolbar, and nothing else claims ⌘,; Loon > Extensions… has no key and opens the
-  Extensions pane; ⌃⇥ and ⌃⇧⇥ move between panes and ⌘W closes it; each General switch and Privacy's
-  blocking switch change the stored choice and their menu item's tick, and the menu item changes the switch
-  back; Appearance and Loon > Sidebar Settings… show and set one look; Privacy clears only the chosen profile's
-  site suggestions and, through Clear Browsing Data…, its History, and opens Clear History on it; the default browser row follows macOS and asks it as the menu
-  item does; the launcher finds Settings and each pane by name; with Keyboard Navigation off, Tab reaches every
-  control of every pane, Space presses a checkbox, and each control has a name VoiceOver reads;
+- Settings (`SettingsWindowTests`): ⌘, through the menu bar opens it on General with General, Appearance, Privacy, Boosts
+  and Extensions in its sidebar, and nothing else claims ⌘,; every page leaves the window at one size, 720 x 540 to
+  begin with, and at the size it was given; the launcher's Extensions opens the Extensions page; ⌃⇥ and ⌃⇧⇥ and the
+  sidebar's arrow keys move between pages and ⌘W closes it; each General switch changes its stored
+  choice, which the Loon menu does not repeat; Privacy's blocking switch changes the stored choice and its View
+  menu item's tick, and the menu item changes the switch back; Appearance and the space heading's look editor
+  show and set one look; General has a search tile for each profile and Privacy a profile menu only once there is a
+  second profile, and Tab reaches them then; Privacy's one clearing button clears only the chosen profile's History
+  and site suggestions; the default browser row follows macOS and asks it as the menu
+  item does; the launcher finds Settings and each page by name; with Keyboard Navigation off, Tab reaches every
+  control of every page, Space flips a switch, and each control has a name VoiceOver reads; Edit on a Boost shows the
+  tab open on its site with the Boost's panel, or opens the site in a new tab and shows the panel once a page loads;
 - split view with a document editor and a chat page: Tabs > Open in Split View, the launcher
   and a row's menu open it; typing goes to the focused side; a click (on the page or a blank side's
   start view) and Focus Left or Right Side move the focus, and the address field, back, reload, zoom and
@@ -1570,7 +1782,7 @@ prompts, error and crash recovery, keyboard tab commands), they check:
   ⌃⇧=, ⌃⇧⌘← and ⌃⇧⌘→ belong to one menu item each, none uses VoiceOver's
   Control-Option, and they reach the menu bar from a page;
 - customization controls persist and change the window (accent, width, compact, icon); the sidebar look
-  editor, from Loon > Sidebar Settings… and a space button's menu, sets Neutral or Tinted Glass and one hue
+  editor, from a click on the space's heading and a space button's menu, sets Neutral or Tinted Glass and one hue
   and strength that draw every space in every window at once, new spaces, a new profile's first space and an
   Arc import too, starting at hue 232 and 18 % in a new library, recolor the rows already on screen without a
   reload, rewrite no space's own tint, keep the solid fallback under reduced transparency and under
@@ -1579,9 +1791,13 @@ prompts, error and crash recovery, keyboard tab commands), they check:
   look reopens Tinted, drawing each space's own tint with its rows kept; and
   the extension buttons sit in the site panel, compact or not, every one with a tile, and none under the
   address field;
+- no line is drawn between the sidebar and the page, in Light and Dark and under several tints, and every part of the gap
+  shows the resize pointer, drags the sidebar and saves its width, beside one page, a split and in full screen, while the
+  page and the rows keep their clicks;
 - the sidebar stops at 320 pt and at two fifths of a narrow window, by the divider, the slider, a stored
   480 pt and a relaunch, without rewriting the stored width, and widens again with the window; the
-  narrowest is unchanged; a width dragged just before its window closes is saved then;
+  narrowest is unchanged, and a stored 180 or 160 pt stays as saved when the save that follows the
+  divider's move lands, while a move by the person is still saved; a width dragged just before its window closes is saved then;
 - the launcher's card is where `LauncherLayout` puts it for the window's measurements: centered on the
   whole window at every sidebar width, staying put while the divider moves or the sidebar hides and
   shows, following the window's size while open, its top staying put while the list grows and shrinks, with what was typed and the keyboard kept, inside a short window; in a split of
@@ -1622,31 +1838,35 @@ prompts, error and crash recovery, keyboard tab commands), they check:
   dot keeps its tooltip, VoiceOver label, button role and space menu, takes a drop and is reached by the
   arrow keys; the pointer gives +, the File Library button, a dot and the current space a 34 × 32 pt fill with 8 pt corners
   centred on it, darker while pressed and gone when the pointer leaves; the heading's icon and one-line name sit above the kept items;
-  +'s panel lists New Space and New Folder, New Easel, New Split and New Tab with the menu bar's
+  +'s panel lists New Space and New Folder, New Split and New Tab with the menu bar's
   shortcuts, and each acts; New Tab starts chosen, the arrows move, Return picks, Escape or a click outside
   or on + closes it and gives the keyboard back to +, which turns 45° over 0.2 s, or at once with Reduce
-  Motion; Tab reaches + after the current space's button, + draws its focus edge and Space opens its panel; a click on the heading opens the sidebar look editor, a double-click renames
-  without opening it, Escape keeps the old name and the name survives a relaunch; a space button's
+  Motion; Tab reaches + after the current space's button, + draws its focus edge and Space opens its panel; a click on the heading opens the sidebar look editor at once, a double-click puts it away and renames, Escape keeps the old name and the name survives a relaunch; a space button's
   Rename shows and names that space, a draft is saved to its own space when another space shows first, and
   Rename on an empty space keeps the keyboard until the name is done; New Space works from a space button's
-  menu; the menu bar's ⌘T, ⌃⇧=, ⌃⌥⌘N, ⌃⇧E and ⌃⌘N run the + entries, and New Easel from + or ⌃⇧E adds
-  one easel and shows its canvas; New Folder lands just after the selected
+  menu; the menu bar's ⌘T, ⌃⇧=, ⌃⌥⌘N and ⌃⌘N run the + entries; New Folder lands just after the selected
   kept tab, in its folder, opening a closed folder to name it;
 - with nine spaces and long titles at 160 (shown at 180), 180, 240 and 260 pt every space's button shows
-  whole between the File Library button and **+**, at least 16 pt wide as an icon or 9 pt as a dot, the navigation keeps clear of the window buttons, rows stay one
-  line with the full title in their tooltip and VoiceOver label, and favorites are tiles at least 44 pt wide;
+  whole between the File Library button and **+**, at least 16 pt wide as an icon or 9 pt as a dot, the navigation keeps clear of the window buttons and the sidebar button, rows stay one
+  line with the full title in their VoiceOver label, and favorites are tiles at least 44 pt wide;
 - favorites' tiles show the same live page without a reload, read as buttons to VoiceOver ("Title,
   favorite, closed"), reorder by drag, take tabs dragged from the list (the page keeps running), refuse
   folders with the reason, leave for the list or another space's button, offer an empty tile during a drag
-  when there are none, move by arrow keys and open with Return, and keep the row menu;
+  when there are none, move by arrow keys and open with Return, keep the row menu, and badge the unread count
+  their page's title gives, dropping it when the count goes or the page closes, and a click on the shown tile of a
+  favorite away from its home page takes it back there;
 - switching between Light and Dark, by the window or by the whole app as the system setting does,
   recolors the sidebar's New Tab row, buttons, row controls and address placeholder for the new
   appearance over a custom tint, readably, empty or with items, at 180, 200 and 260 pt, with no
   settings change, and in place: the same row views and heights, selection, keyboard focus and
-  half-typed address or inline rename;
+  half-typed address or inline rename, with the width's own save landing between the two appearances;
 - the address field at rest shows the site (a loopback page's host and port, an HTTPS host without `www.`)
   with the full address as its tooltip; a click and ⌘L show the full address all selected, Escape shows the
   site again, and the hover button and ⇧⌘C copy the address without user info or tracking parameters;
+- the Boosts button (`SitePanelTests`) shows without the pointer on a page that can have a Boost, and not on a blank
+  page, in safe mode or in a little window; one click opens the site's Boost and the next closes it; a new Boost
+  closed untouched, from the button, New Boost or Zap, saves nothing, and its first change saves one and lights the
+  button; coming back to the site opens that Boost;
 - Return and Escape in the address field give the page the keyboard, ⌘L and a blank tab from the launcher
   show a hidden sidebar first while the launcher leaves it hidden, and the placeholder uses the
   contrast-checked hint color;
@@ -1659,27 +1879,29 @@ prompts, error and crash recovery, keyboard tab commands), they check:
 - the command bar's sites, Return cues and notices and the suggestions' 11 pt details read at 4.5:1
   in Light and Dark; the entire New Tab row opens the launcher; the custom accent color, a row's loading spinner and the load progress have names for VoiceOver;
 - no title band appears with the sidebar shown or tucked. Tucked, a page shown alone reaches every edge of the window,
-  the window controls hide until the sidebar peeks, resting 0.15 s on the left edge or dragging a tab there
+  the window controls show only with the pointer in the window's top-left corner or in full screen and wait on the sidebar's peek while it is tucked, resting 0.15 s on the left edge below that corner or dragging a tab there
   brings the peek out over an unchanged page, menus, a rename, a drag, the launcher, the File Library and
-  popovers keep it out, it leaves 0.4 s after the pointer, ⌘S and its sidebar button dock it, and the window
+  popovers keep it out, it leaves 0.4 s after the pointer, ⌘S docks it, and the window
   menu retains its title; a web app whose address
   gives a file says so; a favorite's command bar detail does not repeat itself;
 - resting the pointer 0.3 s on the File Library button shows the four newest files, mixed and newest
-  first, across the sidebar down to the View Library pill at 180, 250 and 320 pt, with no heading, the
-  pill's label whole from 250 pt and its keys showing there, and the sidebar never widened; they stay
-  while the pointer is on the button, the list or the pill and go once it leaves them; a click opens the
-  Library instead, and so does the pill; rows are 56 pt with a 40 pt picture with 6 pt corners, a file
+  first, across the sidebar down to the top of the strip's buttons at 180, 250 and 320 pt, with no heading,
+  no View Library pill, the spaces uncovered and the sidebar never widened; they stay
+  while the pointer is on the button or the list and go once it leaves them; a click opens the
+  Library instead; rows are 56 pt with a 40 pt picture with 6 pt corners, a file
   under a minute old says its age in seconds, show a download's size, a running download's progress and Cancel, open on Return or a
-  double-click, drag their file and keep their menu; the rows a change redraws match a full reload;
+  double-click and keep their menu; a press and drag through the window on a screenshot's or download's row starts a
+  drag of its own file, and that file dropped on a page reaches the page as a file on WebKit and Chromium, with no
+  split; the rows a change redraws match a full reload;
 - the Library opens from the button, View > Show File Library and the launcher, one overlay at a time,
   widens from the sidebar's edge to 420 pt over the page at 180, 260 and 320 pt (and at the window's edge
-  with the sidebar hidden) while the page keeps its frame, counts and chooses All, Screenshots and
-  Downloads, groups tiles under Today, Yesterday and earlier dates, filters by name and date, says when each
-  collection is empty, reaches every control by Tab, ⌘F and the arrows, opens with Return, returns to the
+  with the sidebar hidden) while the page keeps its frame, lists screenshots, page captures and downloads
+  together, groups tiles under Today, Yesterday and earlier dates, filters by name and date, says when the
+  list is empty, reaches every control by Tab, ⌘F and the arrows, opens with Return, returns to the
   tabs on Escape or Back, cancels a running download from its tile or menu, refreshes a tile's picture when
   the file arrives, widens in 0.2 s unless Reduce Motion is on and is drawn solid with Reduce Transparency;
-  Capture Page saves a PNG through the save sheet (answered by the test) with the page's title as its name,
-  saves nothing when cancelled, puts nothing in the download folder, lists the capture with the top of the
+  Capture Page saves a PNG directly beside the screenshots with the page's title as its name,
+  keeps earlier captures of the same page intact, lists the capture with the top of the
   page as its picture, and is offered only with a page on screen;
 - the address field's suggestions list only the window's profile's web pages, make no request
   while typing or choosing, leave Return to open what is typed until one is chosen, show a chosen
@@ -1693,12 +1915,18 @@ prompts, error and crash recovery, keyboard tab commands), they check:
   first answer changed both, stops when the person keeps Arc and says nothing then, and says when links now
   open in Loon. The sidebar offer shows only once the launch starts it, in every window, goes from every window
   when dismissed or accepted, does not come back after a relaunch, is not made while Loon is the default or
-  cannot be chosen, and sits above What's New and the space bar with its title whole at 180, 220 and 260 pt.
+  cannot be chosen, and sits above What's New and the space bar in a card whose title and full-width
+  **Make Loon Default** button show whole at 180, 220 and 260 pt.
   Hidden runs refuse to ask macOS. No test reads or changes this Mac's default browser. A link handed over
   without a host, or a file, opens nothing and the sidebar says so. `AppCopyScriptTests` run
   `scripts/background-check.sh` on a stand-in bundle with Loon's Info.plist and check the copy claims no web
   links or documents, and run `scripts/install-macos.sh` into a scratch folder: it installs, replaces an
   earlier Loon, and leaves another app named Loon.app, a link and a running Loon alone;
+- the welcome (`FirstLaunchTests`) shows once per library and holds back the sidebar's offers until it closes, goes
+  through its five steps in order and asks macOS for `http` then `https` from the last; Make it yours sets the
+  sidebar color, the size of every space and a renamed, added space; the icon step starts on Beanie and keeps a
+  pick; another browser's bookmarks come over with their counts; Arc's import shows what came over in place of the
+  three choices, and its Undo restores the spaces (`ArcFolderImportTests`); Start fresh answers the Arc offer;
 - web apps open in their own window in the right profile, keep their row when closed, restore
   history, send other sites to tabs, and move between window and tab without reloading;
 - the command bar lists only the current profile, groups its list (recent tabs, other spaces and three
@@ -1712,16 +1940,16 @@ prompts, error and crash recovery, keyboard tab commands), they check:
   view, Toggle Sidebar) do what their menu items do;
 - Print… (⌘P), Share…, Copy Link as Markdown (⌥⇧⌘C) and Duplicate Tab are in the menu bar with their keys
   and in the launcher only while the page with the keyboard is loaded, off on a blank or failed page; Print
-  prints the focused side of a split to a PDF holding that page's text and not the other's, and ⌘P reaches a
-  page first, which may keep it; Copy Link as Markdown copies `[title](address)` with the title's brackets
+  prints the focused side of a split to a PDF holding that page's text and not the other's, a second Print chosen
+  from a menu that was open as the first ended prints too, and ⌘P reaches a page first, which may keep it; Copy Link as Markdown copies `[title](address)` with the title's brackets
   escaped and no `name:password@` or tracking parameters, from the key, a row's menu and the launcher; Duplicate Tab adds one
   temporary tab just below the original (at the top for a kept tab) with the same address while the
   original keeps its web view without a reload; Print, Share and Copy Link as Markdown work in a web app
   window, where Duplicate Tab is off;
-- ⌘W, ⌘T (the launcher), ⌘L and ⇧⌘A, pressed through WebKit's real key path with the menu bar installed, run once
+- ⌘W, ⌘T (the launcher), ⌘L, ⌥⌘S and ⇧⌘A, pressed through WebKit's real key path with the menu bar installed, run once
   in the window showing the page even when the focused page cancels Command keys, and from the
   address field, find bar and command bar; find, zoom, editing and every other shortcut still go to
-  the page first, plain typing stays typing, and web app windows leave all four keys to their page;
+  the page first, plain typing stays typing, and web app windows leave all five keys to their page;
 - a page's alert, confirm and prompt take the keyboard from the focused page in browser and web app
   windows: Return accepts (a confirm guarding a page button runs its action once, with no key
   replayed into the page afterwards), Escape cancels, the prompt answers with typed text, a Return
@@ -1802,7 +2030,7 @@ tools; see [release.md](release.md#tests).
   WebKit runs only extensions with private access there. The private browser accepts only commands on
   tabs in its one space, records no visits, history or zoom, and keeps icons in memory. It shares only the
   app-wide downloads, the default browser check, the ad blocker with its View menu switch, and the
-  Loon > Links settings; both settings stay in the opening library, while sites it allows ads on stay in its
+  link settings of Settings > General; both settings stay in the opening library, while sites it allows ads on stay in its
   in-memory store. Its data folder is a temporary folder name that nothing creates. The browser that
   opened it holds it until its window closes, then lets go of its pages, store and library.
 - **Web view lifetime.** A page is created on first display. Only the shown page is in a window;
@@ -1898,8 +2126,8 @@ copy has open or is moving, backup copies, and window frames.
 
 ## Known limitations
 
-- Loon opens web addresses only. Local files, `.html` files included, are not opened, even though Loon claims
-  HTML documents to be listed as a browser.
+- Loon opens web addresses, and Boost links and `.loonboost` files, only. Other local files, `.html` files
+  included, are not opened, even though Loon claims HTML documents to be listed as a browser.
 - No bookmarks sync: File > Import Bookmarks… reads another browser's exported file once
   ([import.md](import.md#importing-another-browsers-bookmarks)). The archive is reachable through Reopen Closed Tab and the
   [Library](library.md).
@@ -1918,7 +2146,7 @@ copy has open or is moving, backup copies, and window frames.
   drive the shell's permission handling with live frames rather than WebKit's own request path.
 - The site panel names the kinds of data a site keeps but not their size: WebKit's public API does not report
   it. Blocking the camera or microphone in the panel does not stop a capture already running.
-- Offscreen screenshots approximate the macOS 26 glass sidebar with a flat fill in the window's
+- Offscreen screenshots approximate the sidebar's material with a flat fill in the window's
   appearance; the layout and controls are real. The tests do not cover foreground focus, privacy
   (TCC) prompts, DRM media or sign-in to real sites.
 - Not a production security posture: releases are signed with a self-made certificate and not notarized

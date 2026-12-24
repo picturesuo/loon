@@ -1,8 +1,11 @@
 # Loon
 
-Loon is a browser for macOS built on the system WebKit, with
-a calm vertical-tab sidebar organized into spaces, nested folders, kept tabs and favorites, plus
-web apps in their own windows and WebExtensions.
+Loon is a macOS browser that keeps tabs in a vertical sidebar. Group pages into spaces and folders,
+keep favorites within reach, or bring your sidebar over from Arc. Each profile runs on WebKit or Chromium.
+
+[Download Loon for Mac](https://github.com/picturesuo/loon/releases/latest) · [Visit the Loon site](https://loonbrowser.com/) · [Installation guide](docs/install.md)
+
+![Loon’s tab sidebar beside an open page](site/clip-tabs.jpg)
 
 Loon is not affiliated with Arc or The Browser Company.
 
@@ -14,8 +17,9 @@ Loon is not affiliated with Arc or The Browser Company.
   and dialog prompts, error and crash recovery views.
 - **Chromium profiles**: File > Profiles > New Profile can run a profile's pages on Chromium, the engine
   Chrome uses, instead of WebKit. Its pages share the sidebar, windows, split views and launcher, with their
-  own cookies and site data; extensions, ad and tracker blocking, Peek, some link gestures, the sidebar's sound
-  and camera controls and H.264 or DRM video are not there yet ([docs/macos.md](docs/macos.md#using-loon)).
+  own cookies and site data. Peek, link gestures and sidebar sound and camera controls work on Chromium.
+  Ad and tracker blocking, H.264, AAC and DRM playback are not available there; see the
+  [Chromium profile guide](docs/macos.md#using-loon) for other differences.
 - **Organization**: profiles (each with its own sign-ins, site data and extensions), spaces,
   favorites shared across a profile's spaces, kept tabs and nested folders that survive closing,
   and temporary tabs that archive, idle or all at once with Clear (undoable for ten seconds). Drag tabs and folders anywhere in the sidebar, onto another
@@ -24,19 +28,28 @@ Loon is not affiliated with Arc or The Browser Company.
 - **Recent tabs** (⌃⇥): a tap goes back to the tab shown before; holding ⌃ shows up to nine recent tabs as
   pictures of their pages, to pick from without a reload ([docs/macos.md](docs/macos.md#keyboard)).
 - **Launcher** (⌘T or ⇧⌘A) to jump to any space, folder, tab or web app in the profile, run a command
-  (extensions, space settings, library, split view), or open a typed address or search the web.
-- **Spaces**: swipe left or right over tabs or favorites to switch. Drag the sidebar divider to
-  resize it; each space remembers its width, along with its name, icon, accent and compact mode. The
-  sidebar look, Neutral or Tinted Glass with one hue and strength, is one setting for every space.
+  (extensions, space settings, library, split view), or open a typed address or search the web, with the
+  search engine's suggestions as you type (Settings > Privacy turns them off).
+- **Spaces**: swipe left or right over the sidebar to switch, or push a mouse's horizontal wheel (or
+  Shift and an ordinary one). Drag the gap beside the page to resize it; each space remembers its width,
+  along with its name, icon, accent and compact mode. The sidebar look, Neutral or Tinted Glass with
+  one hue and strength, is one setting for every space.
 - **Favorite icons**: a visited site can supply its own artwork, from any HTTPS host the page names,
   fetched without cookies. In a profile with an enabled extension allowed to block requests
   (`declarativeNetRequest` or `declarativeNetRequestWithHostAccess`), only artwork on the page's own
   site is read, so its blocking rules still apply. A site without artwork of its own shows one kept for
   a parent site (a sign-in page on `accounts.example.com` shows `example.com`'s) until its own arrives,
-  or its initial when there is none. Loon keeps artwork in the profile and asks no icon service. Once per
+  or its initial when there is none. Loon keeps artwork in the profile, also for closed sites the launcher
+  suggests, and asks no icon service. Once per
   launch it fetches, without cookies and four sites at a time, the icon each kept tab and favorite with
   none declares on its home page, or its `/favicon.ico`, and does the same for rows an Arc or bookmarks
   import adds.
+- **Boosts**: click the wand at the end of the address on a WebKit page to restyle a site from a
+  small panel over the page: a tint, a font, text size and letter case, Zap to hide parts of the page, your
+  own CSS under Code, and Reset to put the page back. It changes as you go. Manage your library's Boosts in
+  Settings > Boosts, where six ready-made Boosts for sites such as YouTube and Hacker News wait off until you
+  turn one on. Share a Boost as a `.loonboost` file or a `loon://boost` link; opening one shows everything it
+  changes before you add it, and Loon refuses one that could load anything.
 - **Ad and tracker blocking**, on from the start: requests named by EasyList and EasyPrivacy are blocked in every
   WebKit profile (Chromium profiles do not block yet), with View > Block Ads and Trackers to turn it off and
   Allow Ads on This Site in the address field's menu or its site panel.
@@ -46,7 +59,6 @@ Loon is not affiliated with Arc or The Browser Company.
 - **Web apps** in their own windows, kept in the sidebar.
 - **Split view**: two, three or four pages of a space together in one window (Tabs > Split With Open Tab or
   Open in Split View), each page still running.
-- **Easels**: kept canvases in the sidebar for notes, pictures and snapshots of open tabs (File > New Easel).
 - **Sleeping tabs**: a page out of view for 30 minutes, or under memory pressure, saves its history and
   unloads; its row stays, and selecting it loads the page again. A page on screen, playing sound or typed
   into does not sleep.
@@ -59,9 +71,9 @@ Loon is not affiliated with Arc or The Browser Company.
 - **Private windows** (File > New Private Window, ⇧⌘N) keep cookies, site data and tabs only in memory and
   leave nothing behind when they close.
 - **Sound, camera and microphone** in the sidebar: a row whose page makes sound shows a speaker that mutes it,
-  and a page using the camera or microphone shows it there (WebKit profiles only).
+  and a page using the camera or microphone shows it there.
 - **Site completion**: typing the start of a site the profile visited completes it in the address field and
-  the launcher, from the profile's own visited sites; nothing is fetched while you type.
+  the launcher, from the profile's own visited sites; nothing is fetched for it.
 - **Page zoom** from 30% to 500%, remembered per site in each profile.
 - **Site panel**: the address field's site controls (or its lock) open Arc's site controls: Share, Capture
   Page, Copy Link as Markdown and Print, the window's extension buttons, and the site's zoom, Allow Ads, Camera
@@ -97,22 +109,27 @@ Loon is not affiliated with Arc or The Browser Company.
 
 ```sh
 scripts/run-macos.sh          # build Loon.app and open it
-scripts/test.sh --package-path macOS   # swift test with a disposable home, keeping receipts
+scripts/test.sh --package-path macOS --skip PackagedAppTests   # tests with a disposable home, keeping receipts
 scripts/release-macos.sh      # a release: disk image, ZIP, checksums, symbols, notes and Homebrew cask
 ```
 
-There is no hosted CI; [docs/macos.md](docs/macos.md#tests) lists the local checks.
+See the [GitHub workflow](.github/workflows/ci.yml) for hosted checks and
+[Testing Loon](docs/macos.md#tests) for the local checks.
 
 Requires macOS 15.4 or later on an Apple silicon Mac: the packaged app is built for `arm64` only, not as a
 universal binary, so it does not run on Intel Macs. See [docs/macos.md](docs/macos.md) for how to use it, the
 hidden background-check mode, what the tests prove and the current limitations,
 [docs/core.md](docs/core.md) for the organization model and its persistence,
 [docs/command-bar.md](docs/command-bar.md) for the command bar, and
-[docs/extensions.md](docs/extensions.md) for the extension host. Loon is an early, locally
-signed build, not a released browser; [docs/release.md](docs/release.md) describes how a release is made and
+[docs/extensions.md](docs/extensions.md) for the extension host. Loon signs releases with its own certificate;
+[docs/release.md](docs/release.md) describes how a release is made and
 what it needs before macOS opens it from a download.
 
-To install, update or completely remove Loon, see [docs/install.md](docs/install.md). Once a release is out,
+Signed releases with Sparkle check GitHub daily, verify and download updates in the background and apply
+those updates when you quit. Reopen Loon to use the new version. Turn this off in **Settings > General**
+or check manually with **Loon > Check for Updates…**. Older copies need one more manual update.
+
+To install, update or completely remove Loon, see [docs/install.md](docs/install.md).
 `brew install --cask picturesuo/tap/loon` installs it. Every connection Loon
 makes on its own, and what it keeps on your Mac, is in [docs/privacy.md](docs/privacy.md).
 

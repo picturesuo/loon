@@ -472,6 +472,9 @@ final class ArcImportJourneyTests: ShellTestCase {
         let bar = try XCTUnwrap(window.commandBar)
         bar.setQuery("needle")
         XCTAssertEqual(bar.results.map(\.title), ["Needle in the outline"])
+        // A tab of another space never takes the top row, so Return would search the words: ↓ chooses the tab.
+        bar.moveSelection(by: 1)
+        XCTAssertEqual(bar.selectedEntry?.title, "Needle in the outline")
         bar.activateSelection()
         XCTAssertEqual(window.spaceID, arc)
         XCTAssertEqual(window.selectedNodeID, needle.id)

@@ -176,6 +176,8 @@ class LoonBrowserApp : public CefApp, public CefBrowserProcessHandler {
         //   keeps reopening it in case a search follows; the two features are its older and newer switch.
         // - DnsOverHttpsUpgrade would move lookups from the DNS servers macOS uses, which WebKit's go to, to that
         //   provider's DNS over HTTPS address.
+        // - GlicActorUi, Chrome's AI agent overlay, crashes on CEF 158 when a Chrome-style page is made in a CEF Views
+        //   window, as the hidden chrome://extensions page is: it reads the page's tab before the page has one.
         commandLine->AppendSwitchWithValue("disable-features",
                                            "MediaRouter,DialMediaRouteProvider,"
                                            "NetworkTimeServiceQuerying,"
@@ -184,7 +186,8 @@ class LoonBrowserApp : public CefApp, public CefBrowserProcessHandler {
                                            "AutofillServerCommunication,"
                                            "TranslateRankerQuery,TranslateRankerEnforcement,"
                                            "PreconnectToSearch,SearchEnginePreconnect2,"
-                                           "DnsOverHttpsUpgrade");
+                                           "DnsOverHttpsUpgrade,"
+                                           "GlicActorUi");
         // Only the camera and microphone: pages still ask, and the person still answers.
         if (fakeMediaDevices_) commandLine->AppendSwitch("use-fake-device-for-media-stream");
         if (!netLogPath_.empty()) commandLine->AppendSwitchWithValue("log-net-log", netLogPath_);

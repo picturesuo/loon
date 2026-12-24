@@ -1,0 +1,8 @@
+{
+  "about" : "Lets GitHub’s repository, issue and pull request pages use the whole window.",
+  "by" : "Loon",
+  "css" : ".container-xl, .container-lg, [class*=\"PageLayout-Content\"], [class*=\"contentContainer__\"] { max-width: none !important; }",
+  "loonBoost" : 1,
+  "name" : "Wide Pages",
+  "site" : "github.com"
+}

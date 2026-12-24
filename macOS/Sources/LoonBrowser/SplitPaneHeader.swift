@@ -14,8 +14,8 @@ final class SplitPaneHeader: NSView {
     static let siteFont = NSFont.systemFont(ofSize: 13, weight: .semibold)
     let back = HistoryButton(.back, id: "pane.back", size: 26)
     let forward = HistoryButton(.forward, id: "pane.forward", size: 26)
-    let reload = SidebarViewController.iconButton("arrow.clockwise", "Reload Page", id: "pane.reload", size: 26)
-    let remove = SidebarViewController.iconButton("xmark", "Remove Pane from Split", id: "pane.remove", size: 26)
+    let reload = BarButton(symbol: "arrow.clockwise", label: "Reload Page", id: "pane.reload", side: 26)
+    let remove = BarButton(symbol: "xmark", label: "Remove Pane from Split", id: "pane.remove", side: 26)
     let link = NSImageView()
     let site = NSTextField(labelWithString: "")
     /// The page's top color; nil while the pane has no WebKit page, which shows the window's color.
@@ -94,7 +94,12 @@ final class SplitPaneHeader: NSView {
     }
 
     private func updatePageColor() {
-        let color: NSColor? = observedPage.flatMap { page -> NSColor? in page.themeColor ?? page.underPageBackgroundColor }
+        var color: NSColor?
+        if let page = observedPage {
+            // Until a page first paints, WebKit answers with a blank page's color in whichever appearance is current,
+            // which outside drawing need not be the window's: asked in the page's own, it matches the blank page below.
+            page.effectiveAppearance.performAsCurrentDrawingAppearance { color = page.themeColor ?? page.underPageBackgroundColor }
+        }
         guard color != pageColor else { return }
         pageColor = color
         updateInk()
@@ -103,6 +108,7 @@ final class SplitPaneHeader: NSView {
 
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
+        updatePageColor()
         updateInk()
     }
 

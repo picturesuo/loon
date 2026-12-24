@@ -150,9 +150,9 @@ final class LargeSidebarTests: ShellTestCase {
         ]
         for (index, (what, command)) in silentChanges.enumerated() {
             browser.perform([command], in: nil, refresh: false)
-            let before = sidebar.outlineView.reloadDataCount
+            let before = sidebar.reloadCount
             window.select(node: library.temporary[index % 2])
-            XCTAssertGreaterThan(sidebar.outlineView.reloadDataCount, before, "the switch after \(what) reloads the outline")
+            XCTAssertGreaterThan(sidebar.reloadCount, before, "the switch after \(what) reloads the sidebar")
             assertExpansionFollowsTheStore(library, "after \(what)")
             let selected = sidebar.row(of: library.temporary[index % 2])
             XCTAssertEqual(sidebar.outlineView.selectedRowIndexes, IndexSet(integer: selected), "after \(what): the switched-to row is selected")

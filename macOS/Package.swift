@@ -30,6 +30,7 @@ let package = Package(
         .executable(name: "LoonHelper", targets: ["LoonHelper"]),
     ],
     dependencies: [
+        .package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.11.0"),
         .package(path: "../Packages/LoonCore"),
         .package(path: "../Packages/LoonExtensions"),
         .package(path: "../Packages/LoonRuntime"),
@@ -41,6 +42,7 @@ let package = Package(
                 .product(name: "LoonCore", package: "LoonCore"),
                 .product(name: "LoonExtensions", package: "LoonExtensions"),
                 .product(name: "LoonRuntime", package: "LoonRuntime"),
+                .product(name: "Sparkle", package: "Sparkle"),
                 "LoonChromium",
             ],
             linkerSettings: [
@@ -57,10 +59,12 @@ let package = Package(
         // Every Chromium child process runs this program; the app bundles it as Loon Helper and its variants.
         .executableTarget(
             name: "LoonHelper",
-            cxxSettings: cefCxxSettings + [.headerSearchPath("../LoonChromium/include")],
+            cxxSettings: cefCxxSettings + [.headerSearchPath("../LoonChromium")],
             linkerSettings: cefLinkerSettings
         ),
-        .executableTarget(name: "Loon", dependencies: ["LoonBrowser"]),
+        .executableTarget(name: "Loon", dependencies: ["LoonBrowser"], linkerSettings: [
+            .unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"]),
+        ]),
         .testTarget(
             name: "LoonBrowserTests",
             dependencies: ["LoonBrowser", .product(name: "LoonCore", package: "LoonCore"),

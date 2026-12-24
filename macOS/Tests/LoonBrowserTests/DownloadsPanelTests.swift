@@ -41,7 +41,7 @@ final class DownloadsPanelTests: ShellTestCase {
     /// page, and the page keeps its frame underneath.
     func testTheLibraryWidensTheSidebarOverThePageWithoutMovingIt() async throws {
         _ = try await openTab("/page/guide", title: "Page guide")
-        browser.captureDestinationOverride = { [dataDirectory] _ in dataDirectory!.appending(path: "Guide.png") }
+        browser.captureFolderOverride = dataDirectory
         for width in [180.0, 260, 320] {
             setSidebarWidth(width)
             let page = window.content.view.convert(window.content.view.bounds, to: nil)
@@ -293,12 +293,12 @@ final class DownloadsPanelTests: ShellTestCase {
     /// Library lists both kinds newest first, and offers no choice of collection.
     func testDownloadsAndScreenshotsShareOneListNewestFirst() async throws {
         let tab = try await openTab("/page/notes", title: "Page notes")
-        browser.captureDestinationOverride = { [dataDirectory] _ in dataDirectory!.appending(path: "Outline.png") }
+        browser.captureFolderOverride = dataDirectory
         let web = try XCTUnwrap(tab.webView)
         let center = browser.downloads, profile = window.profileID
         func download(_ n: Int) async throws {
             web.startDownload(using: URLRequest(url: server.url("/file?name=notes-\(n).txt"))) { download in
-                MainActor.assumeIsolated { center.adopt(download, profileID: profile, pageURL: nil) }
+                _ = MainActor.assumeIsolated { center.adopt(download, profileID: profile, pageURL: nil) }
             }
             try await wait("download \(n)") { center.items.filter { $0.state == .finished }.count == n }
         }
@@ -309,7 +309,7 @@ final class DownloadsPanelTests: ShellTestCase {
         setSidebarWidth(180)
         window.sidebar.spaceBar.trayButton.performClick(nil)
         let overlay = shelf.overlay
-        let names = ["notes-5.txt", "notes-4.txt", "Outline.png", "notes-3.txt", "notes-2.txt", "notes-1.txt"]
+        let names = ["notes-5.txt", "notes-4.txt", "Page notes.png", "notes-3.txt", "notes-2.txt", "notes-1.txt"]
         XCTAssertEqual(shelf.items.map(\.name), names)
         XCTAssertEqual(shelf.sections.map(\.title), ["Today"])
         XCTAssertEqual(overlay.grid.numberOfItems(inSection: 0), names.count, "one grid shows both kinds")
@@ -344,40 +344,38 @@ final class DownloadsPanelTests: ShellTestCase {
         XCTAssertEqual(writer as URL, item.file)
     }
 
-    func testCapturePageSavesWhereThePersonChoosesAndListsIt() async throws {
+    /// The ask: Capture Page should make more sense, built as saving at once with no save sheet. The picture goes
+    /// into the folder macOS saves screenshots in, under the page's title, and the Library lists it.
+    func testCapturePageSavesAtOnceBesideTheScreenshotsAndListsIt() async throws {
         let tab = try await openTab("/page/capture", title: "Page capture")
-        let folder = dataDirectory.appending(path: "Chosen", directoryHint: .isDirectory)
+        let folder = dataDirectory.appending(path: "Screenshots", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        var asked: [String] = []
-        browser.captureDestinationOverride = { name in
-            asked.append(name)
-            return folder.appending(path: name)
-        }
-        try performMenu("File", "Capture Page…")
+        browser.captureFolderOverride = folder
+        try performMenu("File", "Capture Page")
         try await wait("capture saved") { !self.browser.captures.isEmpty }
-        XCTAssertEqual(asked, ["Page capture.png"], "the save sheet suggests the page's title")
         let file = try XCTUnwrap(browser.captures.first?.file)
-        XCTAssertEqual(file, folder.appending(path: "Page capture.png"))
+        XCTAssertEqual(file, folder.appending(path: "Page capture.png"), "named after the page, with nothing asked")
         let data = try Data(contentsOf: file)
         XCTAssertEqual(Array(data.prefix(4)), [0x89, 0x50, 0x4E, 0x47], "a PNG")
         XCTAssertNotNil(NSImage(data: data))
         XCTAssertEqual(tab.committedNavigationCount, 1, "the page was not reloaded")
         XCTAssertTrue(window.sidebar.spaceBar.trayButton.hasUnseen)
         XCTAssertEqual(shelfRows(), ["Page capture.png|Just now"])
+        XCTAssertEqual(window.sidebar.noticeView.label.stringValue, "Saved “Page capture.png” to Screenshots.",
+                       "with no sheet to name the place, the sidebar says where the picture went")
+        try await saveScreenshot("saved", appearance: .darkAqua)
         let downloadsFolder = (try? FileManager.default.contentsOfDirectory(atPath: downloadsDirectory.path(percentEncoded: false))) ?? []
         XCTAssertEqual(downloadsFolder, [], "nothing is put in the download folder")
 
-        // A cancelled save sheet saves nothing; a second capture is listed first and chosen.
-        browser.captureDestinationOverride = { _ in nil }
-        window.capturePage(nil)
-        try await Task.sleep(for: .milliseconds(300))
-        XCTAssertEqual(browser.captures.count, 1)
-        browser.captureDestinationOverride = { folder.appending(path: "second-\($0)") }
+        // A second capture of the same page keeps the first: it takes the next name, is listed first and chosen.
         window.showDownloads(nil)
         shelf.overlay.captureButton.performClick(nil)
         try await wait("second capture") { self.browser.captures.count == 2 }
-        XCTAssertEqual(shelf.items.first?.name, "second-Page capture.png", "newest first")
-        XCTAssertEqual(shelf.selectedItem?.name, "second-Page capture.png", "the new capture is chosen")
+        XCTAssertEqual(try Data(contentsOf: file), data, "the first picture is as it was")
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path(percentEncoded: false)).sorted(),
+                       ["Page capture 2.png", "Page capture.png"])
+        XCTAssertEqual(shelf.items.first?.name, "Page capture 2.png", "newest first")
+        XCTAssertEqual(shelf.selectedItem?.name, "Page capture 2.png", "the new capture is chosen")
         let first = try tile(0)
         XCTAssertTrue(first.accessibilityLabel()?.hasPrefix("\(first.nameLabel.stringValue), page capture, 127.0.0.1, Just now, ") == true,
                       first.accessibilityLabel() ?? "no label")
@@ -496,7 +494,7 @@ final class DownloadsPanelTests: ShellTestCase {
     /// not the whole page shrunk.
     func testACapturesPictureShowsTheTopOfThePage() async throws {
         let tab = try await openTab("/field-notes", title: "Atlas field notes")
-        browser.captureDestinationOverride = { [dataDirectory] in dataDirectory!.appending(path: $0) }
+        browser.captureFolderOverride = dataDirectory
         window.showDownloads(nil)
         shelf.overlay.captureButton.performClick(nil)
         try await wait("the capture") { self.browser.captures.count == 1 }

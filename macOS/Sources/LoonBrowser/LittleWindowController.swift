@@ -13,49 +13,21 @@ import WebKit
 /// is lost. Showing it in a browser window (its row, ⌘O, or Open in <space>) moves the same live page there and
 /// closes the little window; closing the little window closes the tab, which archives it like any temporary tab.
 @MainActor
-public final class LittleWindowController: NSWindowController {
+public final class LittleWindowController: PageWindowController {
     /// About the size Arc gives Little Arc.
     static let size = NSSize(width: 900, height: 640)
 
-    unowned let application: BrowserApplication
-    public let nodeID: NodeID
     /// The address another app asked for, so the same link again brings this window forward.
     let openedURL: URL?
-    let content = ContentViewController()
-    let bar = TintedView()
-    let backButton = SidebarViewController.iconButton("chevron.left", "Back", id: "little.back", size: 24)
-    let forwardButton = SidebarViewController.iconButton("chevron.right", "Forward", id: "little.forward", size: 24)
-    let reloadButton = SidebarViewController.iconButton("arrow.clockwise", "Reload", id: "little.reload", size: 24)
     let addressField = AddressField()
-    let copyLinkButton = SidebarViewController.iconButton("link", "Copy Link", id: "little.copyLink", size: 24)
+    let copyLinkButton = BarButton(symbol: "link", label: "Copy Link", id: "little.copyLink", side: 24)
     let openInSpaceButton = NSButton(title: "", target: nil, action: nil)
-    private(set) var extensionWindow: ExtensionWindow?
-    private var extensionProfile: ProfileID?
-    /// Set when the page went to a browser window or was unloaded, so closing the window does not close it again.
-    private(set) var released = false
 
     init(application: BrowserApplication, nodeID: NodeID, openedURL: URL?) {
-        self.application = application
-        self.nodeID = nodeID
         self.openedURL = openedURL
-        let window = NSWindow(contentRect: NSRect(origin: .zero, size: Self.size),
-                              styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
-                              backing: .buffered, defer: false)
-        window.titlebarAppearsTransparent = true
-        window.titleVisibility = .hidden
-        window.tabbingMode = .disallowed
-        window.isReleasedWhenClosed = false
-        window.minSize = NSSize(width: 480, height: 320)
-        window.identifier = NSUserInterfaceItemIdentifier("little")
-        super.init(window: window)
-        window.delegate = self
-        content.presenter = self
-        content.onReopen = { [weak self] in self?.showTab() }
-
-        bar.translatesAutoresizingMaskIntoConstraints = false
-        backButton.target = self; backButton.action = #selector(goBack(_:))
-        forwardButton.target = self; forwardButton.action = #selector(goForward(_:))
-        reloadButton.target = self; reloadButton.action = #selector(reloadPage(_:))
+        super.init(application: application, nodeID: nodeID, size: Self.size, minSize: NSSize(width: 480, height: 320),
+                   id: "little")
+        window?.identifier = NSUserInterfaceItemIdentifier("little")
         copyLinkButton.target = self; copyLinkButton.action = #selector(copyLink(_:))
         addressField.target = self
         addressField.action = #selector(addressCommitted)
@@ -81,85 +53,31 @@ public final class LittleWindowController: NSWindowController {
         openInSpaceButton.action = #selector(openInSpaceButtonPressed)
         openInSpaceButton.translatesAutoresizingMaskIntoConstraints = false
         openInSpaceButton.setContentCompressionResistancePriority(.required, for: .horizontal)
-        let buttons = NSStackView(views: [backButton, forwardButton, reloadButton])
-        buttons.spacing = 0
-        buttons.translatesAutoresizingMaskIntoConstraints = false
-        bar.addSubview(buttons)
         bar.addSubview(addressField)
         bar.addSubview(copyLinkButton)
         bar.addSubview(openInSpaceButton)
-
-        let root = NSView()
-        let contentView = content.view
-        contentView.translatesAutoresizingMaskIntoConstraints = false
-        root.addSubview(bar)
-        root.addSubview(contentView)
-        let fieldWidth = addressField.widthAnchor.constraint(equalToConstant: 460)
-        fieldWidth.priority = .defaultHigh
-        NSLayoutConstraint.activate([
-            bar.topAnchor.constraint(equalTo: root.topAnchor),
-            bar.leadingAnchor.constraint(equalTo: root.leadingAnchor),
-            bar.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-            bar.heightAnchor.constraint(equalToConstant: 40),
-            // Leave room for the window buttons.
-            buttons.leadingAnchor.constraint(equalTo: bar.leadingAnchor, constant: 76),
-            buttons.centerYAnchor.constraint(equalTo: bar.centerYAnchor),
+        installBar(height: 40) { buttons in [
             addressField.leadingAnchor.constraint(equalTo: buttons.trailingAnchor, constant: 8),
             addressField.centerYAnchor.constraint(equalTo: bar.centerYAnchor),
             addressField.heightAnchor.constraint(equalToConstant: 28),
-            fieldWidth,
+            addressField.widthAnchor.constraint(equalToConstant: 460).withPriority(.defaultHigh),
             copyLinkButton.leadingAnchor.constraint(equalTo: addressField.trailingAnchor, constant: 4),
             copyLinkButton.centerYAnchor.constraint(equalTo: bar.centerYAnchor),
             openInSpaceButton.leadingAnchor.constraint(greaterThanOrEqualTo: copyLinkButton.trailingAnchor, constant: 8),
             openInSpaceButton.trailingAnchor.constraint(equalTo: bar.trailingAnchor, constant: -10),
             openInSpaceButton.centerYAnchor.constraint(equalTo: bar.centerYAnchor),
-            contentView.topAnchor.constraint(equalTo: bar.bottomAnchor),
-            contentView.leadingAnchor.constraint(equalTo: root.leadingAnchor),
-            contentView.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-            contentView.bottomAnchor.constraint(equalTo: root.bottomAnchor),
-        ])
-        window.contentView = root
+        ] }
         // Centered on the screen the person is using; the frame is never saved, so each one opens the same way.
         let screen = NSScreen.main ?? NSScreen.screens.first
         if let visible = screen?.visibleFrame {
-            window.setFrameOrigin(NSPoint(x: visible.midX - Self.size.width / 2, y: visible.midY - Self.size.height / 2))
+            window?.setFrameOrigin(NSPoint(x: visible.midX - Self.size.width / 2, y: visible.midY - Self.size.height / 2))
         }
         syncWithState()
     }
 
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
-
-    var node: Node? { application.state.nodes[nodeID] }
     var profileID: ProfileID? { application.state.profileID(ofNode: nodeID) }
     /// The space whose Tabs list the page is in.
     var spaceID: SpaceID? { node?.container.spaceID }
-    public var tab: BrowserTab? { application.liveTabs[nodeID].flatMap { $0.host === self ? $0 : nil } }
-
-    /// Shows the page here, taking it from wherever it was shown.
-    func showTab() {
-        guard node != nil, let tab = application.liveTab(for: nodeID, host: self) else { return }
-        released = false
-        if tab.host !== self {
-            let previous = tab.host
-            tab.host = self
-            (previous as? TabPresenting)?.liveTabWillClose(tab)
-            if let extensionTab = tab.extensionTab, let host = tab.context.profile.extensions, extensionTab.window != nil {
-                try? host.moveTab(extensionTab, to: openExtensionWindow(for: tab), at: 0)
-            }
-            (previous as? BrowserWindowController)?.syncWithState()
-        }
-        tab.navigationScope = nil
-        content.show(tab)
-        refresh()
-    }
-
-    /// The page went to a browser window or was unloaded: close the window without closing the tab again.
-    func releaseTab() {
-        released = true
-        content.show(nil)
-        window?.close()
-    }
 
     func syncWithState() {
         guard node != nil else {
@@ -180,7 +98,7 @@ public final class LittleWindowController: NSWindowController {
         bar.tint = NSColor(application.shownTint(for: settings))
     }
 
-    private func refresh() {
+    override func refresh() {
         let tab = self.tab
         backButton.isEnabled = tab?.canGoBack ?? false
         forwardButton.isEnabled = tab?.canGoForward ?? false
@@ -202,21 +120,13 @@ public final class LittleWindowController: NSWindowController {
         addressField.revalidateSiteCompletion()
         if let site = addressField.completedSite {
             tab.load(site.homeURL, typed: true)
+        } else if let url = addressField.uneditedAddress {
+            tab.load(url, typed: true)
         } else if let destination = tab.context.addressInput.resolve(addressField.stringValue) {
             let typed = if case .url = destination { true } else { false }
             tab.load(destination.url, typed: typed)
         }
         refresh()
-    }
-
-    private func openExtensionWindow(for tab: BrowserTab) -> ExtensionWindow {
-        if let extensionWindow { return extensionWindow }
-        let profile = tab.context.profile.id
-        let window = ExtensionWindow(isPrivate: false, actions: application.extensionCoordinators[profile])
-        extensionWindow = window
-        extensionProfile = profile
-        try? tab.context.profile.extensions?.openWindow(window, focus: true)
-        return window
     }
 
     // MARK: Opening in a browser window
@@ -296,23 +206,15 @@ public final class LittleWindowController: NSWindowController {
         guard let profile = profileID else { return }
         application.reopenClosedTabInLittleWindow(profile: profile)
     }
-}
 
-extension LittleWindowController: TabHost, TabPresenting {
-    func tabDidChange(_ tab: BrowserTab) {
-        application.scheduleSessionSaveIfIdle(of: tab)
-        content.refresh(tab)
-        refresh()
+    // MARK: TabHost
+
+    override func tabDidChange(_ tab: BrowserTab) {
+        super.tabDidChange(tab)
         for window in application.windows where window.profileID == profileID { window.sidebar.refresh(tab) }
     }
 
-    func tabDidCreateWebView(_ tab: BrowserTab) {
-        guard let extensionTab = tab.extensionTab, let host = tab.context.profile.extensions else { return }
-        extensionTab.actions = application.extensionCoordinators[tab.context.profile.id]
-        try? host.openTab(extensionTab, in: openExtensionWindow(for: tab), activate: true)
-    }
-
-    func tabDidBecomeDownloadOnly(_ tab: BrowserTab) {
+    override func tabDidBecomeDownloadOnly(_ tab: BrowserTab) {
         // A temporary tab that only downloaded closes without an archive entry; so does its window.
         application.settleDownloadOnlyTab(tab, in: nil)
         if application.state.nodes[nodeID] != nil, !BrowserTab.isBlankURL(application.state.nodes[nodeID]?.url) {
@@ -323,42 +225,27 @@ extension LittleWindowController: TabHost, TabPresenting {
         }
     }
 
-    func liveTabWillClose(_ tab: BrowserTab) {
-        if content.shownTab === tab { content.show(nil) }
-    }
-
     /// Page-opened windows (sign-in popups and the like) and ⌘-clicked links open as tabs in a browser window of the
-    /// page's space, as in Little Arc.
-    func tab(_ tab: BrowserTab, openPopup source: BrowserTab.PopupSource, requestedURL: URL?) -> BrowserTab? {
-        browserWindow()?.tab(tab, openPopup: source, requestedURL: requestedURL)
-    }
-
-    func tab(_ tab: BrowserTab, openInNewTab url: URL, activate: Bool) {
-        guard let browser = browserWindow() else { return }
-        browser.newTab(url: url, activate: activate)
-        if activate, !application.isHidden { browser.showWindow(nil) }
-    }
-
-    func tab(_ tab: BrowserTab, openInLittleWindow url: URL) { application.openLittleWindow(url: url) }
-
-    func tabRequestsClose(_ tab: BrowserTab) { window?.close() }
-
-    func tab(_ tab: BrowserTab, runOpenPanel options: OpenPanelOptions,
-             completion: @escaping @MainActor ([URL]?) -> Void) {
-        guard let window, window.isVisible else { return completion(nil) }
-        let panel = NSOpenPanel()
-        panel.allowsMultipleSelection = options.allowsMultipleSelection
-        panel.canChooseDirectories = options.allowsDirectories
-        panel.beginSheetModal(for: window) { response in
-            MainActor.assumeIsolated { completion(response == .OK ? panel.urls : nil) }
-        }
-    }
-
-    /// A browser window on the page's space, else one of its profile, else a new one on the space.
-    private func browserWindow() -> BrowserWindowController? {
+    /// page's space, as in Little Arc: one on the space, else one of its profile, else a new one on the space.
+    override func browserWindow() -> BrowserWindowController? {
         guard let profile = profileID else { return nil }
         if let space = spaceID, let window = application.windows.first(where: { $0.spaceID == space }) { return window }
         return application.window(showing: profile) ?? application.openWindow(space: spaceID)
+    }
+
+    // MARK: NSWindowDelegate
+
+    public override func windowWillClose(_ notification: Notification) {
+        // Forgotten first, so the close below does not find this window and close it again.
+        application.littleWindowDidClose(self)
+        if !released, application.state.nodes[nodeID] != nil {
+            // Closing the window closes its tab as ⌘W would in a browser window: archived, unless it is a blank
+            // page nobody typed in, which goes without a trace.
+            application.saveSessionNow(nodeID)
+            let blank = BrowserTab.isBlankURL(node?.url)
+            application.perform([blank ? .deleteNode(nodeID) : .closeTab(nodeID)], in: nil)
+        }
+        super.windowWillClose(notification)
     }
 }
 
@@ -378,28 +265,5 @@ extension LittleWindowController: NSMenuItemValidation {
         case #selector(reopenClosedTab(_:)): return profileID.map { !application.state.archiveEntries(in: $0).isEmpty } ?? false
         default: return true
         }
-    }
-}
-
-extension LittleWindowController: NSWindowDelegate {
-    public func windowWillClose(_ notification: Notification) {
-        // Forgotten first, so the close below does not find this window and close it again.
-        application.littleWindowDidClose(self)
-        if !released, application.state.nodes[nodeID] != nil {
-            // Closing the window closes its tab as ⌘W would in a browser window: archived, unless it is a blank
-            // page nobody typed in, which goes without a trace.
-            application.saveSessionNow(nodeID)
-            let blank = BrowserTab.isBlankURL(node?.url)
-            application.perform([blank ? .deleteNode(nodeID) : .closeTab(nodeID)], in: nil)
-        }
-        if let extensionWindow, let profile = extensionProfile {
-            try? application.existingContext(for: profile)?.profile.extensions?.closeWindow(extensionWindow)
-        }
-        extensionWindow = nil
-    }
-
-    public func windowDidBecomeKey(_ notification: Notification) {
-        guard let extensionWindow, let profile = extensionProfile else { return }
-        application.existingContext(for: profile)?.profile.extensions?.focusWindow(extensionWindow)
     }
 }

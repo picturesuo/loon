@@ -13,8 +13,8 @@ own connections never reach it, so it records traffic rather than containing the
 Every request is one line in --log: "tunnel HOST:PORT" once the connection to an allowed host is open,
 "failed HOST:PORT" when it could not be opened, "refused HOST:PORT" for any other host, or
 "refused METHOD TARGET" for anything that is not CONNECT.
---resolve HOST=ADDRESS connects an allowed name to a fixed address instead of looking it up, for
-checks that stay on this Mac.
+--resolve HOST=ADDRESS[:PORT] connects an allowed name to a fixed IPv4 address, and port if one is given,
+instead of looking it up, for checks that stay on this Mac.
 """
 
 import argparse
@@ -61,7 +61,8 @@ def serve(client, allowed, resolve, log, lock):
             client.sendall(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
             return
         try:
-            upstream = socket.create_connection((resolve.get(host, host), int(port)), timeout=10)
+            address, _, fixed = resolve[host].partition(":") if host in resolve else (host, "", "")
+            upstream = socket.create_connection((address, int(fixed or port)), timeout=10)
         except OSError:
             record(log, lock, f"failed {host}:{port}")
             client.sendall(b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
@@ -85,7 +86,7 @@ def record(log, lock, line):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--allow", action="append", required=True, help="a host this proxy may open a tunnel to, exactly")
-    parser.add_argument("--resolve", action="append", default=[], help="HOST=ADDRESS")
+    parser.add_argument("--resolve", action="append", default=[], help="HOST=ADDRESS[:PORT]")
     parser.add_argument("--log", required=True)
     parser.add_argument("--port-file", required=True, help="where the chosen loopback port is written")
     args = parser.parse_args()

@@ -54,23 +54,23 @@ final class AddressSuggestionsController {
 
     /// Lists what matches the typed text, keeping the chosen suggestion while it is still listed.
     /// Hidden while the field is not being edited, nothing is typed or nothing matches.
-    func update() {
+    func update(iconsChanged: Bool = false) {
         guard field.isEditing, let browser = sidebar.browser else { return dismiss() }
         isActive = true
         let fresh = CommandBarSearch.addressSuggestions(in: browser.state, profile: browser.profileID,
                                                         currentSpace: browser.spaceID, query: field.typedText)
         guard !fresh.isEmpty else { return hideList() }
-        if fresh != entries || !isShown {
+        if iconsChanged || fresh != entries || !isShown {
             entries = fresh
-            view.show(entries, accent: sidebar.accent, state: browser.state)
+            view.show(entries, accent: browser.highlightColor, state: browser.state, artwork: field.artwork)
         }
         if let highlighted, !entries.contains(where: { $0.target == .node(highlighted) }) { self.highlighted = nil }
         view.highlight(highlighted)
     }
 
     /// Recomputes the list after the store or a page title changed, while it follows the field.
-    func reload() {
-        if isActive { update() }
+    func reload(iconsChanged: Bool = false) {
+        if isActive { update(iconsChanged: iconsChanged) }
     }
 
     /// Hides the list until the typed text changes again or Down is pressed.
@@ -225,14 +225,15 @@ final class AddressSuggestionsView: NSView {
     /// The rows, top first.
     var shownRows: [AddressSuggestionRow] { isHidden ? [] : rows }
 
-    func show(_ entries: [CommandBarEntry], accent: NSColor, state: BrowserState) {
+    func show(_ entries: [CommandBarEntry], accent: NSColor, state: BrowserState, artwork: ((URL) -> NSImage?)?) {
         for row in rows { row.removeFromSuperview() }
         rows = entries.compactMap { entry in
             guard case .node(let id) = entry.target else { return nil }
             let row = AddressSuggestionRow(id: id)
             let node = state.nodes[id]
-            row.configure(entry, icon: Theme.monogram(for: (node?.homeURL ?? node?.url)?.host(), size: 16,
-                                                      rounded: entry.kind == .webApp),
+            let url = node?.homeURL ?? node?.url
+            let icon = url.flatMap { artwork?($0) } ?? Theme.monogram(for: url?.host(), size: Theme.siteIconSize, rounded: entry.kind == .webApp)
+            row.configure(entry, icon: icon,
                           accessibilityText: accessibilityText(for: entry), accent: accent)
             row.detailLabel.textColor = detailColor
             row.onPress = { [weak self] in self?.onPress?(id) }
@@ -262,7 +263,7 @@ final class AddressSuggestionsView: NSView {
     }
 }
 
-/// One suggestion: a monogram, the page's title, and what it is with its address. It never takes
+/// One suggestion: a site icon or monogram, the page's title, and what it is with its address. It never takes
 /// the keyboard, so a click acts while the address field keeps editing.
 @MainActor
 final class AddressSuggestionRow: NSView {
@@ -308,8 +309,8 @@ final class AddressSuggestionRow: NSView {
             heightAnchor.constraint(equalToConstant: AddressSuggestionsView.rowHeight),
             icon.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 6),
             icon.centerYAnchor.constraint(equalTo: centerYAnchor),
-            icon.widthAnchor.constraint(equalToConstant: 16),
-            icon.heightAnchor.constraint(equalToConstant: 16),
+            icon.widthAnchor.constraint(equalToConstant: Theme.siteIconSize),
+            icon.heightAnchor.constraint(equalToConstant: Theme.siteIconSize),
             titleLabel.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 7),
             titleLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6),
             titleLabel.bottomAnchor.constraint(equalTo: centerYAnchor, constant: 1),

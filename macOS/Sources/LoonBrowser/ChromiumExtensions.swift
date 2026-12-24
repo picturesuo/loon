@@ -24,14 +24,19 @@ class ChromiumServicePage: NSObject, LCBrowserDelegate {
 
     var isLive: Bool { browser?.isLive == true }
 
-    /// Waits for the page's first document to finish loading.
-    func waitUntilLoaded(seconds: Double = 30) async throws {
+    /// How long a person who asked for something waits for a page before they are told it failed. Tests shorten it.
+    static var loadSeconds: Double = 30
+
+    /// Waits for the page's first document to finish loading, however long it takes when `seconds` is nil.
+    func waitUntilLoaded(seconds: Double? = ChromiumServicePage.loadSeconds) async throws {
         if loaded { return }
-        let timeout = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(seconds))
-            self?.finish(ChromiumExtensionError.engineRefused("its page did not load"))
+        let timeout = seconds.map { seconds in
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(seconds))
+                self?.finish(ChromiumExtensionError.engineRefused("its page did not load"))
+            }
         }
-        defer { timeout.cancel() }
+        defer { timeout?.cancel() }
         try await withCheckedThrowingContinuation { waiters.append($0) }
     }
 
@@ -197,11 +202,18 @@ final class ChromiumExtensionManager: ChromiumExtensionEngine {
         guard let context = context() else { throw ChromiumExtensionError.engineUnavailable }
         let page = ChromiumServicePage()
         let url = "chrome-extension://\(chromiumID)/\(ChromiumBridgePackage.folderName)/\(ChromiumBridgePackage.removePage)"
-        guard let browser = LCBrowser(hiddenWith: context, url: url, delegate: page) else {
+        // A plain page in a window off every screen, as the bridge page is, rather than a hidden Chrome-style
+        // window: when the extension goes, Chromium turns a Chrome-style window's only tab showing its page into the
+        // New Tab Page, which asks www.google.com for its doodle, account bar and suggestions.
+        let window = NSWindow(contentRect: NSRect(x: -30_000, y: -30_000, width: 200, height: 200), styleMask: [.borderless],
+                              backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        guard let view = window.contentView,
+              let browser = LCBrowser(context: context, parentView: view, url: url, delegate: page) else {
             throw ChromiumExtensionError.engineUnavailable
         }
         page.attach(browser)
-        defer { if page.isLive { page.browser?.close() } }
+        defer { if page.isLive { page.browser?.close() }; withExtendedLifetime(window) {} }
         let removed = try await run("const removed = await globalThis.loonRemovals[id]; delete globalThis.loonRemovals[id]; return removed;",
                                     ["id": chromiumID]) as? Bool
         guard removed == true else { throw ChromiumExtensionError.engineRefused("Chromium did not remove it") }
@@ -276,8 +288,14 @@ final class ChromiumExtensionManager: ChromiumExtensionEngine {
                 throw ChromiumExtensionError.engineUnavailable
             }
             page.attach(browser)
-            try await page.waitUntilLoaded()
-            _ = try await page.evaluate("await chrome.developerPrivate.updateProfileConfiguration({inDeveloperMode: true}); return null;")
+            do {
+                try await page.waitUntilLoaded()
+                _ = try await page.evaluate("await chrome.developerPrivate.updateProfileConfiguration({inDeveloperMode: true}); return null;")
+            } catch {
+                // The next try opens a page of its own, so this one would stay open and hidden until Loon quits.
+                page.browser?.close()
+                throw error
+            }
             return page
         }
         opening = task

@@ -115,7 +115,7 @@ final class AppIconShellTests: XCTestCase {
     }
 
     func testMenuListsFollowTheSeasonsThenTheEightIconsWithTheirPictures() throws {
-        let menu = try submenu(makeController())
+        let menu = try submenu(makeController(choice: .seasonal))
         XCTAssertEqual(menu.items.map(\.title),
                        ["Follow the Seasons", "Now: Autumn", "", "Spring", "Summer", "Autumn", "Winter",
                         "Classic", "Beanie", "Sailor", "Stargazer"])
@@ -139,7 +139,7 @@ final class AppIconShellTests: XCTestCase {
     }
 
     func testNowLineNamesTodaysIconAndShowsOnlyWhileFollowingTheSeasons() throws {
-        let controller = makeController()
+        let controller = makeController(choice: .seasonal)
         var menu = try submenu(controller)
         let now = try XCTUnwrap(menu.items.first { $0.title.hasPrefix("Now:") })
         XCTAssertEqual(menu.index(of: now), 1, "directly under Follow the Seasons")
@@ -164,8 +164,9 @@ final class AppIconShellTests: XCTestCase {
     func testOneCheckmarkAtATimeAndChoosingStoresTheChoiceAndAppliesIt() throws {
         let controller = makeController()
         XCTAssertNil(defaults.string(forKey: "appIconChoice"), "nothing is stored until something is chosen")
-        XCTAssertEqual(controller.choice, .seasonal, "the seasons are the default")
-        XCTAssertEqual(checked(try submenu(controller)), ["Follow the Seasons"])
+        // The owner asked for the loon in the hat from the start.
+        XCTAssertEqual(controller.choice, .pinned(.beanie), "Beanie is the default")
+        XCTAssertEqual(checked(try submenu(controller)), ["Beanie"])
 
         for icon in AppIcon.allCases {
             try click(icon.displayName, in: try submenu(controller))
@@ -180,7 +181,7 @@ final class AppIconShellTests: XCTestCase {
         XCTAssertEqual(checked(try submenu(controller)), ["Follow the Seasons"])
     }
 
-    func testStoredChoiceIsReadAtLaunchAndAnUnknownOneFollowsTheSeasons() throws {
+    func testStoredChoiceIsReadAtLaunchAndAnUnknownOneShowsBeanie() throws {
         defaults.set("sailor", forKey: "appIconChoice")
         let pinned = makeController()
         XCTAssertEqual(pinned.icon, .sailor)
@@ -188,8 +189,8 @@ final class AppIconShellTests: XCTestCase {
 
         defaults.set("toque", forKey: "appIconChoice")
         let unknown = makeController()
-        XCTAssertEqual(unknown.choice, .seasonal)
-        XCTAssertEqual(unknown.icon, .autumn)
+        XCTAssertEqual(unknown.choice, .pinned(.beanie))
+        XCTAssertEqual(unknown.icon, .beanie)
         XCTAssertEqual(defaults.string(forKey: "appIconChoice"), "toque", "reading the preference never rewrites it")
     }
 
@@ -203,8 +204,10 @@ final class AppIconShellTests: XCTestCase {
         standard.set("classic", forKey: "appIconChoice")
         let base = ["--background-check", "/tmp/r.json", "--data-dir", "/tmp/loon-x", "--app-icon-date", "2026-10-15",
                     "--app-icon-region", "US"]
-        let seasonal = AppIconController(hiddenRun: try LaunchOptions.parse(base), iconsDirectory: nil)
-        XCTAssertEqual(seasonal.choice, .seasonal, "the seasons, not the stored Classic")
+        let unset = AppIconController(hiddenRun: try LaunchOptions.parse(base), iconsDirectory: nil)
+        XCTAssertEqual(unset.choice, .pinned(.beanie), "the default, not the stored Classic")
+        XCTAssertEqual(unset.icon, .beanie)
+        let seasonal = AppIconController(hiddenRun: try LaunchOptions.parse(base + ["--app-icon", "seasonal"]), iconsDirectory: nil)
         XCTAssertEqual(seasonal.icon, .autumn)
         let pinned = AppIconController(hiddenRun: try LaunchOptions.parse(base + ["--app-icon", "sailor"]), iconsDirectory: nil)
         XCTAssertEqual(pinned.icon, .sailor, "the given choice, not the stored one")
@@ -217,7 +220,7 @@ final class AppIconShellTests: XCTestCase {
 
     func testLaunchAppliesTheResolvedIconAndADayZoneClockOrRegionChangeResolvesItAgain() async throws {
         guard Self.artwork != nil else { throw XCTSkip("this source copy has no icon artwork") }
-        let controller = makeController()
+        let controller = makeController(choice: .seasonal)
         XCTAssertNil(controller.image, "nothing is applied before launch")
         controller.start()
         await controller.settle()
@@ -304,7 +307,7 @@ final class AppIconShellTests: XCTestCase {
         try Data("not a png".utf8).write(to: broken.appending(path: "autumn.png"))
         for icons in [empty, broken, nil] as [URL?] {
             defaults.removeObject(forKey: "appIconChoice")
-            let controller = makeController(icons: icons)
+            let controller = makeController(icons: icons, choice: .seasonal)
             controller.start()
             await controller.settle()
             XCTAssertEqual(controller.icon, .autumn, "the choice still resolves")
@@ -390,7 +393,7 @@ final class AppIconShellTests: XCTestCase {
             await controller.settle()
             return BackgroundCheck.describeAppIcon(controller)
         }
-        let south = try await receipt(["--app-icon-date", "2026-12-10", "--app-icon-region", "AU"], icons: nil)
+        let south = try await receipt(["--app-icon-date", "2026-12-10", "--app-icon-region", "AU", "--app-icon", "seasonal"], icons: nil)
         XCTAssertEqual(south["choice"] as? String, "seasonal")
         XCTAssertEqual(south["icon"] as? String, "summer")
         XCTAssertEqual(south["southern"] as? Bool, true)
@@ -402,7 +405,7 @@ final class AppIconShellTests: XCTestCase {
         XCTAssertEqual(pinned["southern"] as? Bool, false)
 
         guard let icons = Self.artwork else { return }
-        let shown = try await receipt(["--app-icon-date", "2026-04-12", "--app-icon-region", "US"], icons: icons)
+        let shown = try await receipt(["--app-icon-date", "2026-04-12", "--app-icon-region", "US", "--app-icon", "seasonal"], icons: icons)
         XCTAssertEqual(shown["icon"] as? String, "spring")
         XCTAssertEqual(shown["applied"] as? Bool, true)
     }

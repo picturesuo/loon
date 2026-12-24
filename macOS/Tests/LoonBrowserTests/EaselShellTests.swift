@@ -11,14 +11,17 @@ import WebKit
 import XCTest
 @testable import LoonBrowser
 
-/// Easels in the real window, from the approved sidebar plan's piece 8: File › New Easel (⌃⇧E) adds an Easel
-/// row under the kept items and shows its canvas; notes, pasted or dropped pictures and snapshots of open tabs
-/// are added, moved and resized there, kept across a relaunch, and their picture files go with the item, the
-/// easel or the profile.
+/// Compatibility coverage for the old canvas and the data it wrote. Normal windows cannot open it;
+/// HiddenEaselTests covers their behavior when they encounter these libraries.
 @MainActor
 final class EaselShellTests: ShellTestCase {
     override var startsWithBlankTab: Bool { false }
     var state: BrowserState { browser.state }
+
+    override func openBrowser(persistsExtensionStorage: Bool = false) throws {
+        try super.openBrowser(persistsExtensionStorage: persistsExtensionStorage)
+        browser.testsLegacyCanvas = true
+    }
 
     var canvas: EaselViewController { window.easel! }
 
@@ -58,7 +61,7 @@ final class EaselShellTests: ShellTestCase {
 
     func newEasel(file: StaticString = #filePath, line: UInt = #line) throws -> NodeID {
         let before = Set(state.nodes.keys)
-        try performMenu("File", "New Easel", file: file, line: line)
+        window.newEasel(nil)
         let made = state.nodes.values.filter { !before.contains($0.id) }
         XCTAssertEqual(made.count, 1, "one node was made, and no tab", file: file, line: line)
         return try XCTUnwrap(made.first { $0.kind == .easel }, file: file, line: line).id
@@ -307,7 +310,7 @@ final class EaselShellTests: ShellTestCase {
 
         window.peek.show()
         finishRunLoopTurn()
-        window.sidebar.toggleButton.performClick(nil)
+        window.splitController.toggleSidebar(nil)
         try await wait("sidebar shown") { !self.window.sidebarItem.isCollapsed }
         XCTAssertFalse(window.peek.isShown)
         XCTAssertTrue(window.content.shownEasel === canvas.view, "the easel stays shown")
@@ -334,9 +337,9 @@ final class EaselShellTests: ShellTestCase {
         XCTAssertNotNil(state.nodes[easel])
         XCTAssertEqual(window.selectedNodeID, page.nodeID)
         XCTAssertNil(window.content.shownEasel, "a page took the easel's place")
-        // Its menu offers what fits an easel.
+        // Its menu offers what fits an easel; with no folder in the space there is no Move to Folder.
         let titles = window.contextMenuItems(for: easel).map(\.title).filter { !$0.isEmpty }
-        XCTAssertEqual(titles, ["Open", "Rename…", "Move to Space", "Move to Folder", "New Folder with Item", "Delete…"])
+        XCTAssertEqual(titles, ["Open", "Rename…", "Move to Space", "New Folder with Item", "Delete…"])
         // Rename… keeps the name you set on the easel's row, as it does for a page.
         window.rename(easel, to: "Garden plan")
         window.window?.contentView?.layoutSubtreeIfNeeded()
@@ -359,7 +362,7 @@ final class EaselShellTests: ShellTestCase {
         XCTAssertEqual(files(in: folder), ["\(second.rawValue.uuidString).png"])
 
         // Another easel's files stay when this one goes; deleting it asks first, as for kept work.
-        try performMenu("File", "New Easel")
+        window.newEasel(nil)
         let other = try XCTUnwrap(window.selectedEaselID)
         let kept = try XCTUnwrap(canvas.add(image: image))
         window.deleteNode(easel)
@@ -395,6 +398,8 @@ final class EaselShellTests: ShellTestCase {
         try FileManager.default.createSymbolicLink(at: linkedProfile.appending(path: "Easels"),
                                                    withDestinationURL: outside.deletingLastPathComponent())
         try relaunch()
+        // The sweep runs once the launch's first window is up.
+        try await wait("the launch's upkeep") { !self.browser.launchUpkeepIsPending }
         XCTAssertFalse(FileManager.default.fileExists(atPath: stray.path(percentEncoded: false)))
         XCTAssertEqual(files(in: easelFolder(other)), ["\(kept.rawValue.uuidString).png", "notes.txt"])
         XCTAssertTrue(FileManager.default.fileExists(atPath: outsideFile.path(percentEncoded: false)), "the link was not followed")

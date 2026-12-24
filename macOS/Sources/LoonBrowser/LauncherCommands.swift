@@ -7,128 +7,80 @@ import AppKit
 import LoonCore
 
 /// A command the launcher (the command bar, ⌘T or ⇧⌘A) offers next to the profile's spaces and pages.
-/// Each one is also a menu item with the same shortcut, so nothing is reachable only from here.
+/// Each also has a route through a menu or the site controls.
 enum LauncherCommand: String, CaseIterable, Hashable {
-    case newWindow, newSpace, newFolder, reopenClosedTab
+    case newWindow, newPrivateWindow, newLittleWindow, newSpace, newFolder, reopenClosedTab, closeTab
     case clearTabs
-    case openSplitView, closeSplitView
+    case openSplitView, removeFromSplitView, closeSplitView
     case downloads, capturePage
-    case printPage, sharePage, copyMarkdownLink, duplicateTab
-    case importFromArc
+    case printPage, sharePage, copyLink, copyMarkdownLink, duplicateTab
+    case newBoost, zap, importFromArc
     case customizeSpace
-    case settings, generalSettings, appearanceSettings, privacySettings, extensions
-    case library, toggleSidebar, about
+    case settings, generalSettings, appearanceSettings, privacySettings, boostSettings, extensions
+    case library, toggleSidebar, focusSidebar, about
 
-    var title: String {
+    /// What the launcher shows for the command and finds it by: its title, words that find it besides the title
+    /// (never shown), the menu bar shortcut that does the same as the launcher shows it, and its symbol.
+    private var entry: (title: String, keywords: String, shortcut: String?, symbol: String) {
         switch self {
-        case .newWindow: "New Window"
-        case .newSpace: "New Space"
-        case .newFolder: "New Folder"
-        case .reopenClosedTab: "Reopen Closed Tab"
-        case .clearTabs: "Clear Tabs"
-        case .openSplitView: "Open in Split View"
-        case .closeSplitView: "Close Split View"
-        case .downloads: "File Library"
-        case .capturePage: "Capture Page"
-        case .printPage: "Print"
-        case .sharePage: "Share"
-        case .copyMarkdownLink: "Copy Link as Markdown"
-        case .duplicateTab: "Duplicate Tab"
-        case .importFromArc: "Import from Arc"
-        case .customizeSpace: "Customize Space"
-        case .settings: "Settings"
-        case .generalSettings: "General Settings"
-        case .appearanceSettings: "Appearance Settings"
-        case .privacySettings: "Privacy Settings"
-        case .extensions: "Extensions"
-        case .library: "Library"
-        case .toggleSidebar: "Toggle Sidebar"
-        case .about: "About Loon"
+        case .newWindow: ("New Window", "window", "⌘N", "macwindow.badge.plus")
+        case .newPrivateWindow: ("New Private Window", "incognito window", "⇧⌘N", "hand.raised")
+        case .newLittleWindow: ("New Little Window", "little arc mini quick small window", "⌥⌘N", "macwindow")
+        case .newSpace: ("New Space", "space add create", "⌃⌘N", "plus.square.on.square")
+        case .newFolder: ("New Folder", "folder group", "⌃⌥⌘N", "folder.badge.plus")
+        case .reopenClosedTab: ("Reopen Closed Tab", "undo close restore archive", "⇧⌘T", "arrow.uturn.backward")
+        case .closeTab: ("Close Tab", "shut remove", "⌘W", "xmark")
+        case .clearTabs: ("Clear Tabs", "archive close", "⇧⌘K", "arrow.down.to.line")
+        case .openSplitView: ("Open in Split View", "split side by side pane add page", "⌃⇧=", "rectangle.split.2x1")
+        case .removeFromSplitView: ("Remove from Split View", "split unsplit pane close leave take out", "⌃⇧-", "rectangle.badge.minus")
+        case .closeSplitView: ("Close Split View", "split unsplit pane", nil, "rectangle")
+        case .downloads:
+            ("File Library", "downloads screenshots files saved captures tray", "⇧⌘J", "tray.and.arrow.down")
+        case .capturePage: ("Capture Page", "screenshot snapshot picture image save png", "⇧⌘2", "camera.viewfinder")
+        case .printPage: ("Print", "printer paper pdf", "⌘P", "printer")
+        case .sharePage: ("Share", "send airdrop messages mail", nil, "square.and.arrow.up")
+        case .copyLink: ("Copy Link", "url address current clipboard", "⇧⌘C", "link")
+        case .copyMarkdownLink: ("Copy Link as Markdown", "url address md", "⌥⇧⌘C", "link")
+        case .duplicateTab: ("Duplicate Tab", "clone again copy", nil, "square.on.square")
+        case .zap: ("Zap", "boost hide element", nil, "bolt")
+        case .newBoost: ("New Boost", "style css", nil, "wand.and.stars")
+        case .importFromArc:
+            ("Import from Arc",
+             "arc bring over import spaces tabs favorites switch move migrate",
+             nil, "square.and.arrow.down")
+        case .customizeSpace:
+            ("Customize Space",
+             "settings preferences theme color tint accent width icon compact profile name",
+             "⌃⌘,", "slider.horizontal.3")
+        case .settings: ("Settings", "preferences options choices", "⌘,", "gearshape")
+        case .generalSettings:
+            ("General Settings",
+             "preferences default browser links little window peek",
+             nil, SettingsPane.general.symbol)
+        case .appearanceSettings:
+            ("Appearance Settings",
+             "preferences sidebar look glass tint hue color",
+             nil, SettingsPane.appearance.symbol)
+        case .privacySettings:
+            ("Privacy Settings",
+             "preferences ads trackers blocking content clear browsing data",
+             nil, SettingsPane.privacy.symbol)
+        case .boostSettings: ("Boosts Settings", "manage style css", nil, SettingsPane.boosts.symbol)
+        case .extensions:
+            ("Extensions",
+             "extensions add-ons plugins manage permissions settings",
+             nil, SettingsPane.extensions.symbol)
+        case .library: ("Library", "library archive archived closed tabs restore history", "⇧⌘L", "archivebox")
+        case .focusSidebar: ("Focus Sidebar", "keyboard tabs folders", "⌥⌘S", "sidebar.left")
+        case .toggleSidebar: ("Toggle Sidebar", "sidebar hide show", "⌘S", "sidebar.left")
+        case .about: ("About Loon", "about version help credits", nil, "info.circle")
         }
     }
 
-    /// Words that find the command besides its title; never shown.
-    var keywords: String {
-        switch self {
-        case .newWindow: "window"
-        case .newSpace: "space add create"
-        case .newFolder: "folder group"
-        case .reopenClosedTab: "undo close restore archive"
-        case .clearTabs: "archive close"
-        case .openSplitView: "split side by side pane add page"
-        case .closeSplitView: "split unsplit pane"
-        case .downloads: "downloads screenshots files saved captures tray"
-        case .capturePage: "screenshot snapshot picture image save png"
-        case .printPage: "printer paper pdf"
-        case .sharePage: "send airdrop messages mail"
-        case .copyMarkdownLink: "url address md"
-        case .duplicateTab: "clone again copy"
-        case .importFromArc: "arc bring over import spaces tabs favorites switch move migrate"
-        case .customizeSpace: "settings preferences theme color tint accent width icon compact profile name"
-        case .settings: "preferences options choices"
-        case .generalSettings: "preferences default browser links little window peek"
-        case .appearanceSettings: "preferences sidebar look glass tint hue color"
-        case .privacySettings: "preferences ads trackers blocking content clear browsing data"
-        case .extensions: "extensions add-ons plugins manage permissions settings"
-        case .library: "library archive archived closed tabs restore history"
-        case .toggleSidebar: "sidebar hide show"
-        case .about: "about version help credits"
-        }
-    }
-
-    /// The menu bar shortcut that does the same, as the launcher shows it.
-    var shortcut: String? {
-        switch self {
-        case .newWindow: "⌘N"
-        case .newSpace: "⌃⌘N"
-        case .newFolder: "⌃⌥⌘N"
-        case .reopenClosedTab: "⇧⌘T"
-        case .clearTabs: "⇧⌘K"
-        case .openSplitView: "⌃⇧="
-        case .closeSplitView: nil
-        case .downloads: "⇧⌘J"
-        case .capturePage: "⇧⌘2"
-        case .printPage: "⌘P"
-        case .sharePage: nil
-        case .copyMarkdownLink: "⌥⇧⌘C"
-        case .duplicateTab: nil
-        case .importFromArc: nil
-        case .customizeSpace: "⌃⌘,"
-        case .settings: "⌘,"
-        case .generalSettings, .appearanceSettings, .privacySettings, .extensions: nil
-        case .library: "⇧⌘L"
-        case .toggleSidebar: "⌘S"
-        case .about: nil
-        }
-    }
-
-    var symbol: String {
-        switch self {
-        case .newWindow: "macwindow.badge.plus"
-        case .newSpace: "plus.square.on.square"
-        case .newFolder: "folder.badge.plus"
-        case .reopenClosedTab: "arrow.uturn.backward"
-        case .clearTabs: "arrow.down.to.line"
-        case .openSplitView: "rectangle.split.2x1"
-        case .closeSplitView: "rectangle"
-        case .downloads: "tray.and.arrow.down"
-        case .capturePage: "camera.viewfinder"
-        case .printPage: "printer"
-        case .sharePage: "square.and.arrow.up"
-        case .copyMarkdownLink: "link"
-        case .duplicateTab: "square.on.square"
-        case .importFromArc: "square.and.arrow.down"
-        case .customizeSpace: "slider.horizontal.3"
-        case .settings: "gearshape"
-        case .generalSettings: SettingsPane.general.symbol
-        case .appearanceSettings: SettingsPane.appearance.symbol
-        case .privacySettings: SettingsPane.privacy.symbol
-        case .extensions: SettingsPane.extensions.symbol
-        case .library: "archivebox"
-        case .toggleSidebar: "sidebar.left"
-        case .about: "info.circle"
-        }
-    }
+    var title: String { entry.title }
+    var keywords: String { entry.keywords }
+    var shortcut: String? { entry.shortcut }
+    var symbol: String { entry.symbol }
 }
 
 extension BrowserWindowController {
@@ -139,9 +91,16 @@ extension BrowserWindowController {
             case .reopenClosedTab: return hasClosedTabs
             case .clearTabs: return !clearableTabs.isEmpty
             case .openSplitView: return selectedTab != nil && (shownSplit?.members.count ?? 0) < SplitView.maximumPages
+            // The page with the keyboard, the one the menu item and ⌃⇧- take out, is a pane of the split on screen.
+            case .removeFromSplitView: return selectedNodeID.map { shownSplit?.contains($0) == true } ?? false
             case .closeSplitView: return state.splitViews[spaceID] != nil
+            case .newBoost, .zap: return boostURL != nil
             case .capturePage: return canCapturePage
             case .printPage, .sharePage, .copyMarkdownLink, .duplicateTab: return pageWithKeyboard != nil
+            // When their menu bar items are on: Copy Link copies the address field's link, which a page that failed
+            // to load still has, and Close Tab closes the selected row, loaded or not.
+            case .copyLink: return !sidebar.addressField.display.link.isEmpty
+            case .closeTab: return selectedNodeID != nil
             // Only a library that is the person's own has Arc's folder to read (`BrowserApplication.arcDirectory`).
             case .importFromArc: return application.arcDirectory != nil
             // A private window keeps no space, folder or archive of its own to manage.
@@ -158,16 +117,24 @@ extension BrowserWindowController {
             // From a private window, as ⌘N there: an ordinary window of the browser that opened it.
             if let parent = application.privateParent { parent.openWindow(space: parent.frontWindow?.spaceID) }
             else { application.openWindow(space: spaceID) }
+        case .newPrivateWindow: newPrivateWindow(nil)
+        // As ⌥⌘N, which the app's own browser answers, also from a private window.
+        case .newLittleWindow: (application.privateParent ?? application).openLittleWindow(url: nil)
         case .newSpace: newSpace(nil)
         case .newFolder: newFolder(nil)
         case .reopenClosedTab: reopenClosedTab()
+        case .closeTab: closeTab(nil)
         case .clearTabs: clearTabs()
         case .openSplitView: openSplitView()
+        case .removeFromSplitView: selectedNodeID.map(removeFromSplitView)
         case .closeSplitView: closeSplitView()
         case .downloads: showDownloads(nil)
+        case .newBoost: editBoost()
+        case .zap: startZap()
         case .capturePage: capturePage(nil)
         case .printPage: printPage(nil)
         case .sharePage: sharePage(nil)
+        case .copyLink: copyLink(nil)
         case .copyMarkdownLink: copyLinkAsMarkdown(nil)
         case .duplicateTab: duplicateTab(nil)
         case .importFromArc: importArcFolder(nil)
@@ -176,8 +143,10 @@ extension BrowserWindowController {
         case .generalSettings: showSettings(pane: .general)
         case .appearanceSettings: showSettings(pane: .appearance)
         case .privacySettings: showSettings(pane: .privacy)
+        case .boostSettings: showSettings(pane: .boosts)
         case .extensions: showExtensions(nil)
         case .library: showLibrary(nil)
+        case .focusSidebar: enterSidebar()
         case .toggleSidebar: splitController.toggleSidebar(nil)
         case .about: application.showAboutPanel()
         }

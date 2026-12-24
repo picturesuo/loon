@@ -26,7 +26,7 @@ final class NarrowSidebarTests: ShellTestCase {
 
     /// With nine spaces, long titles and the sidebar at its narrowest and wider, nothing is squeezed: every
     /// space's button shows whole without scrolling, in a slot wide enough to click, the navigation
-    /// keeps clear of the window buttons, no section needs words, rows stay one line with the full title in
+    /// keeps clear of the window buttons and the sidebar button, no section needs words, rows stay one line with the full title in
     /// the tooltip and for VoiceOver, and favorites are tiles big enough to click. A stored 160 pt (an older
     /// build allowed it) is shown at 180 and kept. Measurements and screenshots go to LOON_TEST_ARTIFACTS.
     func testTheNarrowSidebarKeepsEverythingReachable() async throws {
@@ -65,6 +65,7 @@ final class NarrowSidebarTests: ShellTestCase {
                 let zoom = try XCTUnwrap(window.window?.standardWindowButton(.zoomButton))
                 let lights = frameInWindow(zoom), back = frameInWindow(sidebar.backButton)
                 XCTAssertFalse(back.intersects(lights), "navigation keeps clear of the window buttons: \(context)")
+                XCTAssertFalse(back.intersects(frameInWindow(sidebar.sidebarButton)), "and of the sidebar button: \(context)")
 
                 // Every space's button shows whole between the File Library button and +, without scrolling.
                 let fullyVisible = bar.chips.filter(bar.showsWhole).count
@@ -82,8 +83,7 @@ final class NarrowSidebarTests: ShellTestCase {
                     if let cell = outline.view(atColumn: 0, row: row, makeIfNecessary: true) as? NodeCellView, cell.nodeID == longKept {
                         cell.layoutSubtreeIfNeeded()
                         XCTAssertEqual(cell.titleLabel.lineBreakMode, .byTruncatingTail)
-                        XCTAssertTrue(cell.toolTip?.hasPrefix(longTitle) == true, "the tooltip has the whole title: \(context)")
-                        XCTAssertTrue(cell.accessibilityLabel()?.hasPrefix(longTitle) == true, "so does VoiceOver: \(context)")
+                        XCTAssertTrue(cell.accessibilityLabel()?.hasPrefix(longTitle) == true, "VoiceOver has the whole title: \(context)")
                         XCTAssertGreaterThan(cell.titleLabel.frame.width, 40, "some of the title shows: \(context)")
                     }
                 }
@@ -125,49 +125,22 @@ final class NarrowSidebarTests: ShellTestCase {
         window.show(space: first)
         let list = try XCTUnwrap(window.sidebar.outlineView.enclosingScrollView)
         let grid = window.sidebar.favoritesGrid
-        // Synthetic gestures must not inherit the active desktop's modifier keys. The real handler
-        // intentionally rejects a modified swipe, including a modifier held only on its first event.
-        let source = try XCTUnwrap(CGEventSource(stateID: .privateState))
-        func wheel(_ target: NSView, _ phase: NSEvent.Phase, _ x: Int32, _ y: Int32 = 0,
-                   momentum: Int64 = 0, flags: CGEventFlags = []) throws {
-            func event(_ dx: Int32) throws -> NSEvent {
-                let cg = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: source, units: .pixel, wheelCount: 2,
-                                               wheel1: y, wheel2: dx, wheel3: 0))
-                cg.flags = flags
-                // CG and NSEvent have different phase bit layouts.
-                let cgPhase: CGScrollPhase? = switch phase {
-                case .began: .began; case .changed: .changed; case .ended: .ended; case .cancelled: .cancelled
-                default: nil
-                }
-                cg.setIntegerValueField(.scrollWheelEventScrollPhase, value: Int64(cgPhase?.rawValue ?? 0))
-                cg.setIntegerValueField(.scrollWheelEventMomentumPhase, value: momentum)
-                return try XCTUnwrap(NSEvent(cgEvent: cg))
-            }
-            let raw = try event(x)
-            let e = raw.isDirectionInvertedFromDevice ? raw : try event(-x)
-            XCTAssertTrue(e.hasPreciseScrollingDeltas)
-            XCTAssertEqual(e.modifierFlags.contains(.shift), flags.contains(.maskShift))
-            XCTAssertEqual(e.phase, phase)
-            XCTAssertEqual(e.momentumPhase.isEmpty, momentum == 0)
-            target.scrollWheel(with: e)
-        }
-        try wheel(list, .began, -3, flags: .maskShift); try wheel(list, .changed, -70); try wheel(list, .ended, 0)
+        try trackpadScroll(list, .began, -3, flags: .maskShift); try trackpadScroll(list, .changed, -70); try trackpadScroll(list, .ended, 0)
         XCTAssertEqual(window.spaceID, first, "a swipe begun with a modifier does not change spaces")
-        try wheel(list, .began, -3); try wheel(list, .changed, -20)
+        try trackpadScroll(list, .began, -3); try trackpadScroll(list, .changed, -20)
         XCTAssertEqual(window.spaceID, first)
-        try wheel(list, .changed, -45)
+        try trackpadScroll(list, .changed, -45)
         XCTAssertEqual(window.spaceID, second, "a fresh unmodified swipe switches at the threshold")
-        try wheel(list, .changed, -110); try wheel(list, .ended, 0)
-        try wheel(list, [], -100, momentum: 1); try wheel(list, [], -120, momentum: 2)
+        try trackpadScroll(list, .changed, -110); try trackpadScroll(list, .ended, 0)
+        try trackpadScroll(list, [], -100, momentum: 1); try trackpadScroll(list, [], -120, momentum: 2)
         XCTAssertEqual(window.spaceID, second)
-        try wheel(grid, .began, 3); try wheel(grid, .changed, 70); try wheel(grid, .ended, 0)
+        try trackpadScroll(grid, .began, 3); try trackpadScroll(grid, .changed, 70); try trackpadScroll(grid, .ended, 0)
         XCTAssertEqual(window.spaceID, first)
-        try wheel(list, .began, 2, 20); try wheel(list, .changed, 90); try wheel(list, .ended, 0)
-        try wheel(grid, .began, 1); try wheel(grid, .cancelled, 0); try wheel(grid, .changed, 90)
-        window.sidebar.sidebarDragDidBegin(); try wheel(grid, .began, 80); window.sidebar.sidebarDragDidEnd()
-        try wheel(grid, [], 100)
+        try trackpadScroll(list, .began, 2, 20); try trackpadScroll(list, .changed, 90); try trackpadScroll(list, .ended, 0)
+        try trackpadScroll(grid, .began, 1); try trackpadScroll(grid, .cancelled, 0); try trackpadScroll(grid, .changed, 90)
+        window.sidebar.sidebarDragDidBegin(); try trackpadScroll(grid, .began, 80); window.sidebar.sidebarDragDidEnd()
         XCTAssertEqual(window.spaceID, first)
-        try wheel(grid, .began, 1); try wheel(grid, .changed, 80); try wheel(grid, .ended, 0)
+        try trackpadScroll(grid, .began, 1); try trackpadScroll(grid, .changed, 80); try trackpadScroll(grid, .ended, 0)
         XCTAssertEqual(window.spaceID, state.spaces(in: window.profileID).last?.id)
     }
 

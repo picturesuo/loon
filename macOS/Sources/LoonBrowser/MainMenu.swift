@@ -11,6 +11,8 @@ import LoonCore
 enum MainMenu {
     static func make(appIcon: AppIconController = .shared) -> NSMenu {
         let main = NSMenu()
+        let services = submenu("Services", [])
+        NSApp.servicesMenu = services.submenu
 
         // About shows the icon the app shows now, so the icon's owner opens it.
         let about = item("About Loon", #selector(AppIconController.showAboutPanel(_:)))
@@ -20,14 +22,10 @@ enum MainMenu {
             appIcon.makeMenuItem(),
             .separator(),
             item("Settings…", #selector(AppDelegate.showSettings(_:)), ","),
+            item("Check for Updates…", #selector(AppDelegate.checkForUpdates(_:))),
             item("Make Loon the Default Browser…", #selector(AppDelegate.makeDefaultBrowser(_:))),
-            item("Sidebar Settings…", #selector(BrowserWindowController.showSidebarLook(_:))),
-            item("Extensions…", #selector(AppDelegate.showExtensionsSettings(_:))),
-            submenu("Links", [
-                item("Open Links from Other Apps in a Little Window", #selector(AppDelegate.toggleLittleWindowLinks(_:))),
-                item("Peek Other Sites from Favorites and Kept Tabs", #selector(BrowserWindowController.togglePeekOtherSites(_:))),
-                item("Shift-Click Opens Peek", #selector(BrowserWindowController.toggleShiftClickPeek(_:))),
-            ]),
+            .separator(),
+            services,
             .separator(),
             item("Hide Loon", #selector(NSApplication.hide(_:)), "h"),
             item("Hide Others", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option]),
@@ -42,7 +40,6 @@ enum MainMenu {
             item("New Little Window", #selector(AppDelegate.newLittleWindow(_:)), "n", [.command, .option]),
             item("New Private Window", #selector(BrowserWindowController.newPrivateWindow(_:)), "n", [.command, .shift]),
             item("New Folder", #selector(BrowserWindowController.newFolder(_:)), .newFolder),
-            item("New Easel", #selector(BrowserWindowController.newEasel(_:)), .newEasel),
             item("New Web App…", #selector(BrowserWindowController.newWebApp(_:))),
             item("New Space", #selector(BrowserWindowController.newSpace(_:)), .newSpace),
             windowSubmenu("Profiles", .profiles),
@@ -56,8 +53,8 @@ enum MainMenu {
             item("Import from Arc", #selector(BrowserWindowController.importArcFolder(_:))),
             item("Import Arc Export File…", #selector(BrowserWindowController.importFromArc(_:))),
             item("Import Bookmarks…", #selector(BrowserWindowController.importBookmarks(_:))),
-            item("Capture Page…", #selector(BrowserWindowController.capturePage(_:)), "2", [.command, .shift]),
-            hidden(item("Capture Page…", #selector(BrowserWindowController.capturePage(_:)), "s", [.command, .shift])),
+            item("Capture Page", #selector(BrowserWindowController.capturePage(_:)), "2", [.command, .shift]),
+            hidden(item("Capture Page", #selector(BrowserWindowController.capturePage(_:)), "s", [.command, .shift])),
             item("Share…", #selector(BrowserWindowController.sharePage(_:))),
             item("Print…", #selector(BrowserWindowController.printPage(_:)), "p"),
             .separator(),
@@ -103,6 +100,8 @@ enum MainMenu {
             .separator(),
             item("Block Ads and Trackers", #selector(BrowserWindowController.toggleContentBlocking(_:))),
             .separator(),
+            item("Focus Sidebar", #selector(BrowserWindowController.focusSidebar(_:)), "s", [.command, .option]),
+            hidden(item("Focus Sidebar", #selector(BrowserWindowController.focusSidebar(_:)), " ", [.control])),
             item("Toggle Sidebar", #selector(NSSplitViewController.toggleSidebar(_:)), "s"),
             hidden(item("Toggle Sidebar", #selector(NSSplitViewController.toggleSidebar(_:)), "s", [.command, .control])),
             item("Show File Library", #selector(BrowserWindowController.showDownloads(_:)), "j", [.command, .shift]),
@@ -117,10 +116,10 @@ enum MainMenu {
             item("Show History", #selector(BrowserWindowController.showHistory(_:)), "y"),
             item("Show Library", #selector(BrowserWindowController.showLibrary(_:)), "l", [.command, .shift]),
             .separator(),
-            item("Clear History…", #selector(BrowserWindowController.clearHistory(_:))),
+            // One item clears everything a profile keeps, by time range: history, site data, cached files, archived
+            // tabs and site suggestions; the History window keeps its own Clear History… button.
             item("Clear Browsing Data…", #selector(BrowserWindowController.clearBrowsingData(_:)),
                  String(Character(UnicodeScalar(NSBackspaceCharacter)!)), [.command, .shift]),
-            item("Clear Site Suggestions", #selector(BrowserWindowController.clearSiteSuggestions(_:)), ""),
         ]))
 
         // Arc's keys win where Arc and Loon differ: ⌥⌘ with an arrow walks tabs and spaces, and Loon's own
@@ -201,7 +200,7 @@ enum MainMenu {
         // The credits live in the standard About panel (the bundle's Credits.html), so this opens it as About does.
         let acknowledgements = item("Acknowledgements", #selector(AppIconController.showAboutPanel(_:)))
         acknowledgements.target = appIcon
-        let help = submenu("Help", (notes == nil ? [] : [
+        let help = submenu("Help", [item("Welcome to Loon", #selector(AppDelegate.showWelcome(_:)))] + (notes == nil ? [] : [
             item("What’s New in Loon", #selector(AppDelegate.showReleaseNotes(_:))),
         ]) + [acknowledgements])
         main.addItem(help)
@@ -262,7 +261,6 @@ struct Shortcut {
     static let newSpace = Shortcut(key: "n", modifiers: [.command, .control])
     /// ⌃⇧= on a US keyboard; "+" with Control alone, so layouts with their own + key match too.
     static let openInSplitView = Shortcut(key: "+", modifiers: [.control])
-    static let newEasel = Shortcut(key: "e", modifiers: [.control, .shift])
 }
 
 /// Resolves the active browser when the menu opens, never a stale window/profile captured at launch.
@@ -293,9 +291,6 @@ final class WindowMenu: NSMenu, NSMenuDelegate {
             } else if let message = source.items.first {
                 let entry = addItem(withTitle: message.title, action: nil, keyEquivalent: "")
                 entry.isEnabled = false
-            }
-            if let leave = source.items.last, leave.isEnabled {
-                addItem(.separator()); source.removeItem(leave); addItem(leave)
             }
         }
     }

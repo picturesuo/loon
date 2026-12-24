@@ -4,6 +4,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 import AppKit
+import IOKit.pwr_mgt
 import LoonCore
 import WebKit
 import XCTest
@@ -25,6 +26,9 @@ class ShellTestCase: XCTestCase {
     /// stands in for the real writer, which adds a record to the system's LaunchServices quarantine
     /// database that no fake home or temporary folder redirects.
     var quarantineCalls: [QuarantineCall] = []
+    /// The constraints AppKit reported it had to break, which XCTest records at warning severity: views asked for two
+    /// layouts at once, and AppKit chose one. XCTest records issues on the test's own thread, the main thread here.
+    nonisolated(unsafe) private var brokenConstraints: [String] = []
 
     var downloadsDirectory: URL { dataDirectory.appending(path: "Downloads", directoryHint: .isDirectory) }
 
@@ -33,11 +37,25 @@ class ShellTestCase: XCTestCase {
     var contentRules: URL? { nil }
     /// The Arc folder the browser may read: none, unless a test class writes an invented one.
     var arcDirectory: URL? { nil }
+    /// The ready-made Boosts' folder: none, unless a test class names the app's own.
+    var boostPresets: URL? { nil }
+
+    override func record(_ issue: XCTIssue) {
+        if issue.severity == .warning, issue.compactDescription.contains("Conflicting constraints") {
+            brokenConstraints.append(issue.compactDescription)
+        }
+        super.record(issue)
+    }
 
     override func setUp() async throws {
         try await super.setUp()
+        Self.configureChromiumStart()
         let app = NSApplication.shared
         app.setActivationPolicy(.prohibited)
+        // No test runs the app's event loop, so events one test leaves unread stay queued for the next. Past 1,000,
+        // macOS can drop a queued event when a new one arrives. Losing the release a test posted leaves the mouse
+        // loop that reads it waiting forever.
+        app.discardEvents(matching: .any, before: nil)
         server = try FixtureServer()
         dataDirectory = FileManager.default.temporaryDirectory
             .appending(path: "loon-tests-\(UUID().uuidString)", directoryHint: .isDirectory)
@@ -45,6 +63,16 @@ class ShellTestCase: XCTestCase {
         window = browser.openWindow()
         // A fresh library starts empty; most tests begin with one blank tab, as a new window used to.
         if startsWithBlankTab { window.newTab() }
+    }
+
+    /// What Chromium reads once, when it first starts in this test process, and keeps until the process ends. Any
+    /// suite may be the one that starts it, so every test sets the same values before it could: the stand-in camera
+    /// and microphone, the network log `ChromiumNetLog` reads, and an ad server's name sent to the fixture server for
+    /// the uBlock Origin Lite test.
+    static func configureChromiumStart() {
+        ChromiumEngine.usesFakeMediaDevices = true
+        ChromiumEngine.netLogPath = ChromiumNetLog.file.path
+        ChromiumEngine.hostResolverRules = "MAP ad.doubleclick.net 127.0.0.1"
     }
 
     /// The address searches go to, as `--search-template` gives it: the fixture server's search page, so no test search
@@ -56,7 +84,7 @@ class ShellTestCase: XCTestCase {
         browser = try BrowserApplication(dataDirectory: dataDirectory, downloadsDirectory: downloadsDirectory,
                                          searchTemplateOverride: searchTemplate,
                                          hidden: true, persistsExtensionStorage: persistsExtensionStorage,
-                                         contentRules: contentRules, arcDirectory: arcDirectory)
+                                         contentRules: contentRules, boostPresets: boostPresets, arcDirectory: arcDirectory)
         browser.downloads.quarantineWriteOverride = { [weak self] file, properties in
             self?.quarantineCalls.append(QuarantineCall(
                 file: file, properties: properties,
@@ -110,6 +138,7 @@ class ShellTestCase: XCTestCase {
         try? FileManager.default.removeItem(at: dataDirectory)
         XCTAssertFalse(visible, "a test window became visible")
         XCTAssertFalse(NSApp.isActive, "the test process became the active app")
+        XCTAssertEqual(brokenConstraints, [], "AppKit broke a constraint")
         try await super.tearDown()
     }
 
@@ -137,6 +166,18 @@ class ShellTestCase: XCTestCase {
     }
 
     // MARK: Helpers
+
+    /// With the lid closed, or once it would have idled to sleep, a Mac kept running for a test turns its speaker off
+    /// (dark wake). Starting an `<audio>` clip then hangs WebKit's media process for 15 seconds, and pages wait on it.
+    /// A display that is only asleep leaves the speaker on, and Web Audio does not hang.
+    func skipWhileTheSpeakerIsOff() throws {
+        let power = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOPMrootDomain"))
+        defer { IOObjectRelease(power) }
+        let property = IORegistryEntryCreateCFProperty(power, "System Capabilities" as CFString, nil, 0)
+        let capabilities = try XCTUnwrap(property?.takeRetainedValue() as? Int)
+        try XCTSkipIf(capabilities & kIOPMSystemCapabilityAudio == 0,
+                      "macOS has turned the speaker off (dark wake), so WebKit plays no clip")
+    }
 
     /// Lets the current run-loop turn finish (committing the window's pending layout and animation
     /// setup) without waiting any time, as the end of an event does before the next one is handled.
@@ -176,6 +217,18 @@ class ShellTestCase: XCTestCase {
     func waitForLoad(_ tab: BrowserTab, title: String? = nil, file: StaticString = #filePath, line: UInt = #line) async throws {
         try await wait("load of \(tab.url?.absoluteString ?? "tab")", file: file, line: line) {
             !tab.isLoading && tab.committedNavigationCount > 0 && (title == nil || tab.title == title)
+        }
+    }
+
+    /// Waits for a page to show, as a person does before typing in it or clicking it. A load can end before its page
+    /// paints, and Chromium throws away the keys and clicks it gets before a page's first contentful paint, for up to
+    /// about half a second, so nobody acts on what they cannot see yet. WebKit drops none.
+    func waitForPaint(_ tab: BrowserTab, file: StaticString = #filePath, line: UInt = #line) async throws {
+        guard tab.engine == .chromium else { return }
+        let page = try XCTUnwrap(tab.pageView, file: file, line: line)
+        try await waitAsync("the page to paint", file: file, line: line) {
+            let painted = "return performance.getEntriesByName('first-contentful-paint').length > 0"
+            return (try? await page.runScript(painted, arguments: [:])) as? Bool == true
         }
     }
 
@@ -235,6 +288,20 @@ class ShellTestCase: XCTestCase {
         }
     }
 
+    /// Clicks a button with the mouse. The release is queued first, because AppKit follows the press until it comes.
+    func click(_ button: NSButton, modifiers: NSEvent.ModifierFlags = []) throws {
+        let nsWindow = try XCTUnwrap(button.window)
+        nsWindow.layoutIfNeeded()
+        let point = button.convert(NSPoint(x: button.bounds.midX, y: button.bounds.midY), to: nil)
+        func event(_ type: NSEvent.EventType) throws -> NSEvent {
+            try XCTUnwrap(NSEvent.mouseEvent(with: type, location: point, modifierFlags: modifiers,
+                                             timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: nsWindow.windowNumber,
+                                             context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseDown ? 1 : 0))
+        }
+        NSApp.postEvent(try event(.leftMouseUp), atStart: false)
+        button.mouseDown(with: try event(.leftMouseDown))
+    }
+
     func artifactsDirectory() -> URL? {
         guard let path = ProcessInfo.processInfo.environment["LOON_TEST_ARTIFACTS"], !path.isEmpty else { return nil }
         let url = URL(filePath: path, directoryHint: .isDirectory)
@@ -272,6 +339,18 @@ class ShellTestCase: XCTestCase {
         rep.draw(in: NSRect(origin: .zero, size: view.bounds.size))
         NSGraphicsContext.restoreGraphicsState()
         try XCTUnwrap(output.representation(using: .png, properties: [:])).write(to: directory.appending(path: "\(name).png"))
+    }
+}
+
+// MARK: - Reading pictures
+
+extension NSBitmapImageRep {
+    /// The color the picture shows at a pixel, in sRGB. `colorAt` calls every pixel generic RGB, whatever color space
+    /// the picture records, so converting what it returns reads a dark grey of 50 as 65.
+    func shownColor(x: Int, y: Int) -> NSColor? {
+        guard let pixel = colorAt(x: x, y: y) else { return nil }
+        var components = [pixel.redComponent, pixel.greenComponent, pixel.blueComponent, pixel.alphaComponent]
+        return NSColor(colorSpace: colorSpace, components: &components, count: 4).usingColorSpace(.sRGB)
     }
 }
 
@@ -488,13 +567,15 @@ struct QuarantineCall {
     let draggingPasteboard: NSPasteboard
     let draggingSource: Any?
     let draggingLocation: NSPoint
-    init(pasteboard: NSPasteboard, source: Any?, location: NSPoint = .zero) {
+    /// What the source allows: a sidebar tab allows a move, a file from the recent files only a copy.
+    let draggingSourceOperationMask: NSDragOperation
+    init(pasteboard: NSPasteboard, source: Any?, location: NSPoint = .zero, operations: NSDragOperation = .move) {
         self.draggingPasteboard = pasteboard
         self.draggingSource = source
         self.draggingLocation = location
+        self.draggingSourceOperationMask = operations
     }
     var draggingDestinationWindow: NSWindow? { nil }
-    var draggingSourceOperationMask: NSDragOperation { .move }
     var draggedImageLocation: NSPoint { .zero }
     var draggedImage: NSImage? { nil }
     var draggingSequenceNumber: Int { 1 }

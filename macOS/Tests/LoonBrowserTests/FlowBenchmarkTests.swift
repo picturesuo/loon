@@ -252,8 +252,38 @@ final class FlowBenchmarkTests: ShellTestCase {
         try browser.tryPerform([.updateSpaceSettings(window.spaceID, settings)])
     }
 
+    /// Overflow used to grow the window on divider placement and materialize the entire imported tree.
+    func testOverflowingFavoritesLeaveTabsVisibleAndKeyboardCanReachTheLastTile() throws {
+        let host = try XCTUnwrap(window.window)
+        host.setContentSize(NSSize(width: 1280, height: 820))
+        let library = try makeLibrary(favorites: 48)
+        let outline = window.sidebar.outlineView
+        let grid = window.sidebar.favoritesGrid
+        for height: CGFloat in [820, 450] {
+            host.setContentSize(NSSize(width: 1280, height: height))
+            for width in [180.0, 260.0] {
+                try setSidebarWidth(width)
+                layout()
+                window.syncWithState()
+                layout()
+                XCTAssertEqual(host.contentView?.bounds.height, height)
+                XCTAssertGreaterThanOrEqual(outline.visibleRect.height, 3 * Theme.rowHeight)
+                var realized = 0
+                outline.enumerateAvailableRowViews { _, _ in realized += 1 }
+                XCTAssertGreaterThan(realized, 0)
+                XCTAssertLessThanOrEqual(realized, outline.rows(in: outline.visibleRect).length + 2)
+            }
+        }
+        XCTAssertTrue(host.makeFirstResponder(grid))
+        for _ in library.favorites.dropFirst() { grid.moveFocus(by: 1) }
+        let last = try XCTUnwrap(grid.tiles.last)
+        XCTAssertTrue(grid.visibleRect.contains(last.frame))
+        XCTAssertFalse(grid.visibleRect.intersects(try XCTUnwrap(grid.tiles.first).frame))
+    }
+
     func testSidebarManyFavoritesNarrow() async throws {
         try startFlow()
+        let initialSize = window.window?.contentView?.bounds.size
         let library = try makeLibrary(favorites: 48)
         try setSidebarWidth(180)
         layout()
@@ -272,6 +302,8 @@ final class FlowBenchmarkTests: ShellTestCase {
         for _ in 0..<iterations {
             for width in [260.0, 180.0] {
                 resizes.append(try measure { try setSidebarWidth(width) })
+                // Reject timings from an expanded window, which would measure hundreds of offscreen rows.
+                XCTAssertEqual(window.window?.contentView?.bounds.size, initialSize)
                 // As SidebarPressureTests reads it: the narrowest the sidebar column can be shown at.
                 let narrowest = window.sidebarItem.minimumThickness + window.sidebarWidth - window.sidebar.view.frame.width
                 XCTAssertEqual(window.sidebarWidth, max(width, narrowest), accuracy: 0.5)

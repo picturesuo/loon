@@ -107,13 +107,15 @@ import Testing
         #expect(!AppIcon.isSouthern(regionCode: nil), "an unknown region counts as northern")
     }
 
-    @Test("the stored choice: seasonal, an icon's id, and anything else as seasonal") func storedChoice() {
+    /// The owner asked that the loon in the hat be the icon from the start, with the others still a choice away.
+    @Test("the stored choice: seasonal, an icon's id, and anything else as Beanie") func storedChoice() {
         #expect(AppIcon.Choice.key == "appIconChoice")
-        #expect(AppIcon.Choice(stored: nil) == .seasonal)
+        #expect(AppIcon.Choice.default == .pinned(.beanie))
+        #expect(AppIcon.Choice(stored: nil) == .pinned(.beanie), "a person who never chose sees the loon in the hat")
         #expect(AppIcon.Choice(stored: "seasonal") == .seasonal)
-        #expect(AppIcon.Choice(stored: "") == .seasonal)
-        #expect(AppIcon.Choice(stored: "toque") == .seasonal)
-        #expect(AppIcon.Choice(stored: "Beanie") == .seasonal, "ids are exact")
+        #expect(AppIcon.Choice(stored: "") == .pinned(.beanie))
+        #expect(AppIcon.Choice(stored: "toque") == .pinned(.beanie))
+        #expect(AppIcon.Choice(stored: "Seasonal") == .pinned(.beanie), "ids are exact")
         for icon in AppIcon.allCases {
             #expect(AppIcon.Choice(stored: icon.id) == .pinned(icon))
             #expect(AppIcon.Choice.pinned(icon).stored == icon.id)

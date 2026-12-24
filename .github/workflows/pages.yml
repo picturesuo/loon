@@ -9,7 +9,7 @@ on:
   release:
     types: [published, deleted]
   workflow_dispatch:
-  # Notices within a day when loonbrowser.github.io starts serving, and then forwards to it.
+  # Notices within a day when loonbrowser.com starts serving, and then forwards to it.
   schedule:
     - cron: "41 6 * * *"
 
@@ -53,8 +53,8 @@ jobs:
           if gh api "repos/${{ github.repository }}/releases/latest" --silent 2>/dev/null; then flags="$flags --release"; fi
           if gh api repos/picturesuo/homebrew-tap/contents/Casks/loon.rb --silent 2>/dev/null; then flags="$flags --cask"; fi
           if [ -f .github/FUNDING.yml ]; then flags="$flags --sponsors"; fi
-          # Once the page serves from loonbrowser.github.io, this address only forwards there.
-          if curl -fsI https://loonbrowser.github.io/ >/dev/null; then flags="--forward-to https://loonbrowser.github.io"; fi
+          # Once the page serves from loonbrowser.com, this address only forwards there.
+          if curl -fsI https://loonbrowser.com/ >/dev/null; then flags="--forward-to https://loonbrowser.com"; fi
           site/build.sh _site $flags
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

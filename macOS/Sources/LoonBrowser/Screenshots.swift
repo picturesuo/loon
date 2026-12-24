@@ -18,15 +18,21 @@ struct Screenshot: Identifiable, Equatable {
 
 /// Where macOS saves screenshots: the folder chosen under Options > Save to in the Screenshot app, kept as
 /// `location` in the `com.apple.screencapture` defaults, or the Desktop when none was chosen.
+///
+/// The Desktop is the signed-in account's. macOS saves there whatever home folder this process was started with,
+/// and a launcher can start Loon with another (`CFFIXED_USER_HOME` moves Foundation's home, though not the
+/// defaults), so Foundation's home is asked only when the account's cannot be read.
 enum ScreenshotLocation {
     static let defaultsDomain = "com.apple.screencapture"
 
     static func folder(defaults: UserDefaults? = UserDefaults(suiteName: defaultsDomain),
-                       home: URL = FileManager.default.homeDirectoryForCurrentUser) -> URL {
-        if let path = defaults?.string(forKey: "location")?.trimmingCharacters(in: .whitespaces), !path.isEmpty {
-            return URL(filePath: (path as NSString).expandingTildeInPath, directoryHint: .isDirectory)
+                       home: URL = IdentifierMove.accountHome ?? FileManager.default.homeDirectoryForCurrentUser) -> URL {
+        guard let path = defaults?.string(forKey: "location")?.trimmingCharacters(in: .whitespaces), !path.isEmpty else {
+            return home.appending(path: "Desktop", directoryHint: .isDirectory)
         }
-        return home.appending(path: "Desktop", directoryHint: .isDirectory)
+        if path == "~" { return home }
+        if path.hasPrefix("~/") { return home.appending(path: String(path.dropFirst(2)), directoryHint: .isDirectory) }
+        return URL(filePath: path, directoryHint: .isDirectory)
     }
 }
 

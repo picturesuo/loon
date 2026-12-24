@@ -6,7 +6,7 @@
 import AppKit
 import LoonCore
 
-/// Which link clicks open in a Peek, chosen under Loon > Links. Both are on by default, as in Arc. Kept in the
+/// Which link clicks open in a Peek, chosen in Settings > General. Both are on by default, as in Arc. Kept in the
 /// library's folder, so each library (and each test run) has its own.
 struct LinkSettings: Codable, Equatable {
     /// A link to another site, clicked in a favorite or a kept tab, opens in a Peek.
@@ -128,6 +128,7 @@ final class LinkPeek: NSObject {
         }
         self.tab = nil
         origin = nil
+        browser.peek.followFullScreenPage()
         tab.close()
         view?.isHidden = true
         browser.focusShownPage()
@@ -249,6 +250,11 @@ extension LinkPeek: TabHost, TabPresenting {
         view?.refresh(tab)
     }
 
+    func tabFullScreenDidChange(_ tab: BrowserTab) { browser.tabFullScreenDidChange(tab) }
+
+    /// The Peek shows no progress line.
+    func tabProgressDidChange(_ tab: BrowserTab) {}
+
     /// Extensions meet the page if it becomes a tab (`BrowserWindowController.take`).
     func tabDidCreateWebView(_ tab: BrowserTab) {}
 
@@ -295,12 +301,12 @@ final class LinkPeekView: NSView {
     let bar = NSView()
     let pageContainer = NSView()
     let site = NSTextField(labelWithString: "")
-    let closeButton = SidebarViewController.iconButton("xmark", "Close Peek (Esc)", id: "linkPeek.close", size: 26)
-    let copyLinkButton = SidebarViewController.iconButton("link", "Copy Link", id: "linkPeek.copyLink", size: 26)
-    let splitButton = SidebarViewController.iconButton("rectangle.split.2x1", "Open in Split View",
-                                                       id: "linkPeek.split", size: 26)
-    let openAsTabButton = SidebarViewController.iconButton("arrow.up.left.and.arrow.down.right", "Open as Tab (⌘O)",
-                                                           id: "linkPeek.openAsTab", size: 26)
+    let closeButton = BarButton(symbol: "xmark", label: "Close Peek (Esc)", id: "linkPeek.close", side: 26)
+    let copyLinkButton = BarButton(symbol: "link", label: "Copy Link", id: "linkPeek.copyLink", side: 26)
+    let splitButton = BarButton(symbol: "rectangle.split.2x1", label: "Open in Split View",
+                                id: "linkPeek.split", side: 26)
+    let openAsTabButton = BarButton(symbol: "arrow.up.left.and.arrow.down.right", label: "Open as Tab (⌘O)",
+                                    id: "linkPeek.openAsTab", side: 26)
     var onDismiss: (() -> Void)?
     var onOpenAsTab: (() -> Void)?
     var onOpenInSplitView: (() -> Void)?

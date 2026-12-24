@@ -142,15 +142,19 @@ public final class BrowserProfile {
         return configuration
     }
 
+    static func installScripts(on controller: WKUserContentController) {
+        controller.addUserScript(PageSleep.textInputScript)
+        controller.addUserScript(PageMedia.script)
+        controller.addUserScript(PageContextMenu.script)
+    }
+
     /// A page's own user content controller, with the scripts every page of the profile runs. A popup's
     /// configuration comes from WebKit sharing its opener's, so it gets one of these too.
     func makeUserContentController() -> WKUserContentController {
         let controller = WKUserContentController()
-        controller.addUserScript(PageSleep.textInputScript)
+        Self.installScripts(on: controller)
         controller.add(PageSleep.TextInputMessages(), contentWorld: PageSleep.textInputWorld, name: PageSleep.textInputMessage)
-        controller.addUserScript(PageMedia.script)
         controller.addScriptMessageHandler(PageMedia.Messages(), contentWorld: PageMedia.world, name: PageMedia.message)
-        controller.addUserScript(PageContextMenu.script)
         controller.add(PageContextMenu.Messages(), contentWorld: PageContextMenu.world, name: PageContextMenu.message)
         return controller
     }

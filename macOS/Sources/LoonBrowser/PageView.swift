@@ -38,6 +38,18 @@ protocol PageView: NSView {
     var isCapturingMedia: Bool { get }
 }
 
+extension PageView {
+    /// Whether the page is full screen in a window of WebKit's own rather than in `window`, the browser window it
+    /// belongs to. WebKit puts it back when full screen ends; Chromium never takes it out.
+    func isFullScreen(outside window: NSWindow?) -> Bool {
+        isShowingFullScreen && self.window != nil && self.window !== window
+    }
+
+    func leaveFullScreen() {
+        Task { _ = try? await runScript("await document.exitFullscreen()", arguments: [:]) }
+    }
+}
+
 /// The error a page's script or picture returns when its page is gone or refused.
 struct PageViewError: Error {}
 

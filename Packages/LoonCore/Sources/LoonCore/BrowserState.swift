@@ -7,7 +7,8 @@ import Foundation
 
 /// The complete durable product state. A plain value: commands produce a new
 /// state, and the store persists the difference in one transaction.
-public struct BrowserState: Hashable, Codable, Sendable {
+public struct BrowserState: Hashable, Sendable {
+    public internal(set) var boosts: [Boost] = []
     public internal(set) var profiles: [ProfileID: Profile]
     public internal(set) var spaces: [SpaceID: Space]
     /// Changed only through `setNode` and `updateNode`, which record each id in `touched`.
@@ -22,7 +23,7 @@ public struct BrowserState: Hashable, Codable, Sendable {
     /// `updateEaselItem`, which record each id in `touched`.
     public private(set) var easelItems: [EaselItemID: EaselItem]
     /// The nodes and archive entries written since `applying` began. A record of the last change, not part
-    /// of the state: equality, hashing and coding leave it out.
+    /// of the state: equality and hashing leave it out.
     var touched = Touched()
 
     /// Ids a change wrote. A commit checks and saves only these rows instead of every node of the library,
@@ -34,17 +35,14 @@ public struct BrowserState: Hashable, Codable, Sendable {
         var easelItems = Set<EaselItemID>()
     }
 
-    enum CodingKeys: String, CodingKey {
-        case profiles, spaces, nodes, archive, selectedSpaceID, splitViews, easelItems
-    }
-
     /// Compares every stored property but `touched`.
     public static func == (a: BrowserState, b: BrowserState) -> Bool {
-        a.profiles == b.profiles && a.spaces == b.spaces && a.nodes == b.nodes && a.archive == b.archive
+        a.boosts == b.boosts && a.profiles == b.profiles && a.spaces == b.spaces && a.nodes == b.nodes && a.archive == b.archive
             && a.selectedSpaceID == b.selectedSpaceID && a.splitViews == b.splitViews && a.easelItems == b.easelItems
     }
 
     public func hash(into hasher: inout Hasher) {
+        hasher.combine(boosts)
         hasher.combine(profiles)
         hasher.combine(spaces)
         hasher.combine(nodes)
@@ -68,14 +66,15 @@ public struct BrowserState: Hashable, Codable, Sendable {
         self.easelItems = easelItems
     }
 
-    /// A state with one profile holding one space.
+    /// A state with one profile holding one space, Home with its loon icon unless named otherwise.
     public static func initial(
         profileID: ProfileID = ProfileID(), profileName: String = "Personal",
-        spaceID: SpaceID = SpaceID(), spaceName: String = "Home"
+        spaceID: SpaceID = SpaceID(), spaceName: String = Space.homeName
     ) -> BrowserState {
         BrowserState(
             profiles: [profileID: Profile(id: profileID, name: profileName, position: 0, lastSelectedSpaceID: spaceID)],
-            spaces: [spaceID: Space(id: spaceID, profileID: profileID, name: spaceName, position: 0)],
+            spaces: [spaceID: Space(id: spaceID, profileID: profileID, name: spaceName,
+                                    icon: spaceName == Space.homeName ? Space.homeIcon : nil, position: 0)],
             nodes: [:],
             archive: [:],
             selectedSpaceID: spaceID

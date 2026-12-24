@@ -55,6 +55,7 @@ final class CreationPanel: NSView {
         self.browser = browser
         colors = Theme.accentMenu(accent)
         super.init(frame: .zero)
+        trackPointer([.mouseMoved, .activeInKeyWindow])
         identifier = NSUserInterfaceItemIdentifier("spaces.createPanel")
         setAccessibilityElement(true)
         setAccessibilityRole(.menu)
@@ -216,12 +217,6 @@ final class CreationPanel: NSView {
 
     private func row(at point: NSPoint) -> Int? {
         rows.firstIndex { $0.frame.contains(point) }
-    }
-
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        for area in trackingAreas where area.owner === self { removeTrackingArea(area) }
-        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .activeInKeyWindow, .inVisibleRect], owner: self))
     }
 
     override func mouseMoved(with event: NSEvent) {

@@ -128,7 +128,8 @@ final class PackagedAppTests: XCTestCase {
     }
 
     /// The packaged bundle claims web links and HTML documents as a viewer, which macOS needs before it lists Loon as a
-    /// web browser in System Settings and lets it become the default.
+    /// web browser in System Settings and lets it become the default. It also claims `loon:` links and the
+    /// `.loonboost` files it exports the type of, which open as shared Boosts (Boost plan, share piece).
     func testPackagedAppClaimsWebLinksAndHTMLDocuments() throws {
         guard let appPath = ProcessInfo.processInfo.environment["LOON_APP_PATH"], !appPath.isEmpty else {
             throw XCTSkip("set LOON_APP_PATH to a built Loon.app to run this check")
@@ -138,7 +139,27 @@ final class PackagedAppTests: XCTestCase {
         let documents = try XCTUnwrap(info["CFBundleDocumentTypes"] as? [[String: Any]])
         let viewed = documents.filter { $0["CFBundleTypeRole"] as? String == "Viewer" }
             .flatMap { $0["LSItemContentTypes"] as? [String] ?? [] }
-        XCTAssertEqual(Set(viewed), ["public.html", "public.xhtml"])
+        XCTAssertEqual(Set(viewed), ["public.html", "public.xhtml", SharedBoost.typeIdentifier])
+        let schemes = (info["CFBundleURLTypes"] as? [[String: Any]] ?? []).flatMap { $0["CFBundleURLSchemes"] as? [String] ?? [] }
+        XCTAssertTrue(schemes.contains(SharedBoost.linkScheme), "\(schemes)")
+        let exported = (info["UTExportedTypeDeclarations"] as? [[String: Any]] ?? [])
+            .first { $0["UTTypeIdentifier"] as? String == SharedBoost.typeIdentifier }
+        let tags = try XCTUnwrap(exported?["UTTypeTagSpecification"] as? [String: Any])
+        XCTAssertEqual(tags["public.filename-extension"] as? [String], [SharedBoost.fileExtension])
+    }
+
+    /// The packaged app carries every ready-made Boost, each one passing the looks-only checks when read the way the
+    /// running app reads them: from the bundle's own Boosts resource folder.
+    func testPackagedAppCarriesEveryReadyMadeBoost() throws {
+        guard let appPath = ProcessInfo.processInfo.environment["LOON_APP_PATH"], !appPath.isEmpty else {
+            throw XCTSkip("set LOON_APP_PATH to a built Loon.app to run this check")
+        }
+        let folder = try XCTUnwrap(Bundle(url: URL(filePath: appPath))?.url(forResource: "Boosts", withExtension: nil))
+        let shipped = BoostPreset.load(from: folder)
+        let source = try FileManager.default.contentsOfDirectory(atPath: BoostPresetTests.appBoosts.path(percentEncoded: false))
+            .filter { $0.hasSuffix("." + SharedBoost.fileExtension) }
+        XCTAssertEqual(Set(shipped.map { $0.file + "." + SharedBoost.fileExtension }), Set(source), "each source preset ships and reads")
+        XCTAssertEqual(shipped.map(\.shared), BoostPreset.load(from: BoostPresetTests.appBoosts).map(\.shared))
     }
 
     /// The bundle is named Loon throughout, its identifier included (plan for renaming Crescent to Loon, part 1;
@@ -193,8 +214,8 @@ final class PackagedAppTests: XCTestCase {
         }
     }
 
-    /// A hidden run given a day and a region reports the icon the rule resolves to, and that the app found
-    /// that icon's artwork in its bundle and showed it; a pinned icon ignores the day.
+    /// A hidden run told to follow the seasons reports the icon its day and region resolve to, and that the app
+    /// found that icon's artwork in its bundle and showed it; a pinned icon ignores the day (docs/macos.md, "App icon").
     func testPackagedAppResolvesItsIconBySeasonRegionAndChoice() throws {
         guard let appPath = ProcessInfo.processInfo.environment["LOON_APP_PATH"], !appPath.isEmpty else {
             throw XCTSkip("set LOON_APP_PATH to a built Loon.app to run this check")
@@ -217,9 +238,9 @@ final class PackagedAppTests: XCTestCase {
             return try XCTUnwrap(receipt["appIcon"] as? [String: Any], "\(receipt)")
         }
         let expected: [(arguments: [String], choice: String, icon: String, southern: Bool)] = [
-            (["--app-icon-date", "2026-04-12", "--app-icon-region", "US"], "seasonal", "spring", false),
-            (["--app-icon-date", "2026-12-10", "--app-icon-region", "US"], "seasonal", "winter", false),
-            (["--app-icon-date", "2026-12-10", "--app-icon-region", "AU"], "seasonal", "summer", true),
+            (["--app-icon-date", "2026-04-12", "--app-icon-region", "US", "--app-icon", "seasonal"], "seasonal", "spring", false),
+            (["--app-icon-date", "2026-12-10", "--app-icon-region", "US", "--app-icon", "seasonal"], "seasonal", "winter", false),
+            (["--app-icon-date", "2026-12-10", "--app-icon-region", "AU", "--app-icon", "seasonal"], "seasonal", "summer", true),
             (["--app-icon-date", "2026-12-10", "--app-icon-region", "US", "--app-icon", "stargazer"], "stargazer", "stargazer", false),
         ]
         for row in expected {

@@ -329,9 +329,10 @@ final class CommandBarView: NSView {
         noticeLabel.isHidden = false
     }
 
-    /// How strongly the page under the card is shaded: enough to set the card apart, not a modal dim.
+    /// How strongly the page under the card is shaded. In Light none, as Arc's: the card's shadow sets it apart, and a
+    /// grey shade over a white page made the whole window look dull. In Dark enough to set the card apart, not a modal dim.
     static func scrimAlpha(for appearance: NSAppearance) -> CGFloat {
-        appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? 0.28 : 0.12
+        appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? 0.28 : 0
     }
 
     override var wantsUpdateLayer: Bool { true }
@@ -378,10 +379,10 @@ final class CommandBarView: NSView {
     }
 }
 
-/// The card: a rounded panel in the window's own colors with a hairline and a soft shadow.
+/// The card: a rounded panel on the chrome surface with a hairline and a soft shadow.
 @MainActor
 final class CommandBarCard: NSView {
-    init(shadow: NSShadow = Theme.cardShadow(), cornerRadius: CGFloat = 14) {
+    init(shadow: NSShadow, cornerRadius: CGFloat) {
         super.init(frame: .zero)
         wantsLayer = true
         layer?.cornerRadius = cornerRadius
@@ -391,11 +392,17 @@ final class CommandBarCard: NSView {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
+    // The fill is opaque, so the outline casts the same shadow the drawn card did; the launcher resizes on keystrokes.
+    override func layout() {
+        super.layout()
+        castShadowFromOutline(cornerRadius: layer?.cornerRadius ?? 0)
+    }
+
     override var wantsUpdateLayer: Bool { true }
 
     override func updateLayer() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
+            layer?.backgroundColor = Theme.chromeSurface.cgColor
             layer?.borderColor = NSColor.separatorColor.cgColor
         }
     }
@@ -410,7 +417,7 @@ final class CommandBarCard: NSView {
 @MainActor
 final class CommandBarCell: NSTableCellView {
     static let reuseID = NSUserInterfaceItemIdentifier("CommandBarCell")
-    static let iconSize: CGFloat = 16
+    static let iconSize = Theme.siteIconSize
     static let boxSize: CGFloat = 24
     /// The arrow box's right edge from the card's right.
     static let arrowEnd: CGFloat = 22.5

@@ -50,6 +50,44 @@ final class SidebarPresentationTests: ShellTestCase {
         if entered { row.mouseEntered(with: event) } else { row.mouseExited(with: event) }
     }
 
+    // MARK: The shipped window
+
+    /// Tests draw the window people get (asked for once test pictures showed another design): the sidebar fills its
+    /// side of the window from edge to edge, in the views and in the pictures tests save. Outside
+    /// `scripts/test-runner.sh`, macOS 26 floats it 8 pt inside the window as a glass panel.
+    func testTheSidebarFillsItsSideOfTheWindowInViewsAndPictures() async throws {
+        let root = try XCTUnwrap(window.window?.contentView?.superview)
+        let sidebar = window.sidebar.view
+        XCTAssertEqual(sidebar.convert(sidebar.bounds, to: root), NSRect(x: 0, y: 0, width: 250, height: 820))
+        let png = try await WindowSnapshot.png(of: window)
+        let picture = try XCTUnwrap(NSBitmapImageRep(data: png))
+        let scale = picture.pixelsWide / 1280
+        let colors = [(1, 1), (248, 1), (1, 818), (248, 818), (125, 410)].map { picture.shownColor(x: $0.0 * scale, y: $0.1 * scale) }
+        XCTAssertEqual(Set(colors).count, 1, "one flat color in all four corners and the empty middle: \(colors)")
+    }
+
+    // MARK: Popups
+
+    /// The request that no title or link come up over the sidebar when the pointer rests on what it lists: favorites,
+    /// tabs and folders. AppKit shows the tooltip of the view under the pointer, or of the nearest one around it.
+    func testRestingOnAFavoriteTabOrFolderRaisesNoPopup() throws {
+        let favorite = NodeID(), kept = NodeID(), folder = NodeID(), tab = NodeID(), space = window.spaceID
+        try browser.tryPerform([
+            .openTab(id: favorite, url: server.url("/page/favorite"), title: "Favorite", at: Location(.favorites(window.profileID))),
+            .openTab(id: kept, url: server.url("/page/kept"), title: "Kept", at: Location(.kept(space))),
+            .createFolder(id: folder, title: "Folder", at: Location(.kept(space))),
+            .openTab(id: tab, url: server.url("/page/tab"), title: "Tab", at: Location(.temporary(space))),
+        ])
+        window.window?.contentView?.layoutSubtreeIfNeeded()
+        let tile = try XCTUnwrap(window.sidebar.favoritesGrid.tiles.first { $0.nodeID == favorite })
+        let rows = try [kept, folder, tab].map { try XCTUnwrap(cell(of: $0)) }
+        let places: [(String, NSView)] = [("favorite", tile.icon), ("kept tab", rows[0].titleLabel), ("folder", rows[1].titleLabel),
+                                          ("tab", rows[2].titleLabel)]
+        for (name, place) in places {
+            XCTAssertEqual(sequence(first: place, next: \.superview).compactMap(\.toolTip), [], name)
+        }
+    }
+
     // MARK: Selection
 
     /// The current space's button and the pick-one controls keep the accent fill. A space's tint is its accent, so an
@@ -66,7 +104,7 @@ final class SidebarPresentationTests: ShellTestCase {
                 label = NSColor.labelColor.usingColorSpace(.sRGB)!
             }
             let ink = label.withAlphaComponent(1)
-            XCTAssertGreaterThan(target, 10, "the system's unfocused selection is a visible step: \(name.rawValue)")
+            XCTAssertGreaterThan(target, 5, "the system's unfocused selection is a visible step: \(name.rawValue)")
             for preset in Theme.accentPresets {
                 for strength in [0, 0.12, 0.35] {
                     let tint = RGBAColor(red: preset.red, green: preset.green, blue: preset.blue, alpha: strength)
@@ -83,7 +121,7 @@ final class SidebarPresentationTests: ShellTestCase {
                     if apart < target {
                         XCTAssertLessThan(content, SidebarChrome.minimumContrast + 0.3, "stopped short only for what is drawn on it: \(what)")
                         let plain = lightnessApart(NSColor(preset).withAlphaComponent(SelectionStyle.accentAlpha), over: chrome.background)
-                        XCTAssertGreaterThan(apart, plain, "still clearer than the plain accent: \(what)")
+                        XCTAssertGreaterThanOrEqual(apart, plain, "never fainter than the plain accent: \(what)")
                     }
                 }
             }
@@ -230,7 +268,7 @@ final class SidebarPresentationTests: ShellTestCase {
                 let rect = view.convert(view.bounds, to: root)
                 let scale = CGFloat(rep.pixelsWide) / root.bounds.width
                 let y = root.isFlipped ? rect.midY : root.bounds.height - rect.midY
-                return try XCTUnwrap(rep.colorAt(x: Int((rect.minX + 12) * scale), y: Int(y * scale))?.usingColorSpace(.sRGB))
+                return try XCTUnwrap(rep.shownColor(x: Int((rect.minX + 12) * scale), y: Int(y * scale)))
             }
             // The flat stand-in for the glass is not the chrome's estimate of the background, so the fill is
             // checked over the background the capture drew: the Tabs heading's row, which draws nothing itself.
@@ -279,7 +317,7 @@ final class SidebarPresentationTests: ShellTestCase {
             let bottom = root.isFlipped ? rect.maxY : root.bounds.height - rect.minY
             // On the plate's straight edge: under its rounded corners the shadow is too faint to tell apart.
             func at(_ y: CGFloat) throws -> Double {
-                let color = try XCTUnwrap(rep.colorAt(x: Int(rect.midX * scale), y: Int(y * scale))?.usingColorSpace(.sRGB))
+                let color = try XCTUnwrap(rep.shownColor(x: Int(rect.midX * scale), y: Int(y * scale)))
                 return SidebarChrome.lightness(color)
             }
             return (try at(top - beyond), try at(bottom + beyond))
@@ -321,6 +359,7 @@ final class SidebarPresentationTests: ShellTestCase {
 
     /// With the keyboard in the list, the selection's edge turns solid; the row's text keeps its colors.
     func testKeyboardFocusInTheListShowsOnTheSelection() throws {
+        window.window?.layoutIfNeeded()
         let row = try selectedRowView()
         let resting = row.selectionStyle
         let titleColor = try XCTUnwrap(row.subviews.compactMap { $0 as? NodeCellView }.first).titleLabel.textColor

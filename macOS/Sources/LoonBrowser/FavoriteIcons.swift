@@ -30,19 +30,32 @@ final class FavoriteIcons {
     private var entries: [String: Entry] = [:]
     private var recent: [String] = []
     private var memoryOnly: [String] = []
-    /// Only hashed, application-owned PNG names, including those left by earlier versions.
-    private var disk: [String]
+    /// Only hashed, application-owned PNG names, including those left by earlier versions, oldest first. Listed
+    /// when first needed (to store or to prune, never to read an icon), so a launch lists the folder after its
+    /// first window.
+    private var disk: [String] {
+        get {
+            if let listed { return listed }
+            listed = Self.savedNames(in: directory)
+            trimDisk()
+            return listed!
+        }
+        set { listed = newValue }
+    }
+    private var listed: [String]?
     var hasArtwork: Bool { !disk.isEmpty || !memoryOnly.isEmpty }
 
     init(directory: URL, writes: Bool = true) {
         self.directory = directory
         self.writes = writes
+    }
+
+    private static func savedNames(in directory: URL) -> [String] {
         let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
-        disk = files.filter { $0.lastPathComponent.range(of: #"^[0-9a-f]{64}\.png$"#, options: .regularExpression) != nil }
-            .sorted { (try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast <
-                      (try? $1.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast }
-            .map(\.lastPathComponent)
-        trimDisk()
+        return files.filter { $0.lastPathComponent.range(of: #"^[0-9a-f]{64}\.png$"#, options: .regularExpression) != nil }
+            .map { ($0.lastPathComponent, (try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast) }
+            .sorted { $0.1 < $1.1 }
+            .map(\.0)
     }
 
     private func remember(_ entry: Entry, for origin: String) {
@@ -97,12 +110,16 @@ final class FavoriteIcons {
             entries[origin] = nil
         }
     }
-    func retainArtwork(for origins: Set<String>) {
-        for origin in memoryOnly where !origins.contains(origin) { entries[origin] = nil }
-        memoryOnly.removeAll { !origins.contains($0) }
+    /// Keeps the artwork of `sites`, their own and what their addresses open, and deletes the rest.
+    func retainArtwork(for sites: Set<String>) {
+        let keys = sites.union(sites.map(Self.landingKey))
+        // By key, so clearing hundreds of sites at once does not hash every entry again for each file.
+        for (key, entry) in entries where entry.image != nil && !keys.contains(key) { entries[key] = nil }
+        memoryOnly.removeAll { !keys.contains($0) }
         guard !disk.isEmpty else { return }
-        let names = Set(origins.map { file($0).lastPathComponent })
-        for name in disk where !names.contains(name) { removeDisk(name) }
+        let names = Set(keys.map(Self.fileName))
+        for name in disk where !names.contains(name) { try? FileManager.default.removeItem(at: directory.appending(path: name)) }
+        disk.removeAll { !names.contains($0) }
     }
 
     nonisolated static func origin(_ url: URL?) -> String? {
@@ -112,10 +129,25 @@ final class FavoriteIcons {
         return components.string
     }
 
-    private func file(_ origin: String) -> URL {
-        let digest = SHA256.hash(data: Data(origin.utf8)).map { String(format: "%02x", $0) }.joined()
-        return directory.appending(path: digest + ".png")
+    /// The site `url`'s artwork is kept under: its origin, or an HTTP site's, which has no artwork of its own but
+    /// may open an HTTPS page that does.
+    nonisolated static func site(_ url: URL?) -> String? {
+        guard let url, !url.hasUserInfo else { return nil }
+        return origin(url) ?? SiteMemory.site(of: url)
     }
+
+    /// Where the artwork of the page `site`'s address opens is kept. Apart from the site's own, so a sign-in page
+    /// a site sends someone to for a while never replaces that site's icon. No origin holds a space.
+    private nonisolated static func landingKey(_ site: String) -> String { "opens " + site }
+
+    /// Hashed for up to 500 remembered sites each time files are pruned, so it formats no string per byte.
+    private nonisolated static func fileName(_ key: String) -> String {
+        let digits = Array("0123456789abcdef".utf8)
+        let hex = SHA256.hash(data: Data(key.utf8)).flatMap { [digits[Int($0 >> 4)], digits[Int($0 & 15)]] }
+        return String(decoding: hex, as: UTF8.self) + ".png"
+    }
+
+    private func file(_ key: String) -> URL { directory.appending(path: Self.fileName(key)) }
 
     /// Origins whose saved icon a page on `origin` may show until it has its own: the same host with or
     /// without `www.`, then each parent host down to two labels, each with and without `www.`, on the same
@@ -146,47 +178,64 @@ final class FavoriteIcons {
         return own == origin || lenders(of: own).contains(origin)
     }
 
-    /// What a row or tile draws for `url`: its own origin's icon, else the first lender's (`lenders`).
-    /// Nil leaves the site's letter.
+    /// The icon a row or tile shows for `url`: its own origin's, else that of the page its site's address last
+    /// opened (`storeLanding`), else the first lender's (`lenders`).
+    /// Nil leaves the site's letter. The sidebar, the Library, the History window and the recent tabs switcher draw
+    /// one too dark to see on `SiteIconPlate`'s plate.
     func artwork(for url: URL?) -> NSImage? {
+        if let own = image(for: url) { return own }
+        if let site = Self.site(url), let landing = image(forKey: Self.landingKey(site)) { return landing }
         guard let origin = Self.origin(url) else { return nil }
-        if let own = image(forOrigin: origin) { return own }
         for lender in Self.lenders(of: origin) {
-            if let image = image(forOrigin: lender) { return image }
+            if let image = image(forKey: lender) { return image }
         }
         return nil
     }
 
     /// The icon saved for `url`'s own origin only.
     func image(for url: URL?) -> NSImage? {
-        Self.origin(url).flatMap(image(forOrigin:))
+        Self.origin(url).flatMap(image(forKey:))
     }
 
-    private func image(forOrigin origin: String) -> NSImage? {
-        if let entry = entries[origin] { return entry.image }
-        let path = file(origin)
+    private func image(forKey key: String) -> NSImage? {
+        if let entry = entries[key] { return entry.image }
+        let path = file(key)
         var image: NSImage?
         if let size = try? path.resourceValues(forKeys: [.fileSizeKey]).fileSize, size <= Self.byteLimit,
            let bytes = try? Data(contentsOf: path), let thumb = Self.thumbnail(bytes) {
             image = NSImage(cgImage: thumb, size: NSSize(width: thumb.width, height: thumb.height))
         }
-        remember(Entry(image: image), for: origin)
+        remember(Entry(image: image), for: key)
         return image
     }
 
     func store(_ thumb: CGImage, origin: String, persistent: Bool) {
-        remember(Entry(image: NSImage(cgImage: thumb, size: NSSize(width: thumb.width, height: thumb.height))), for: origin)
+        store(NSImage(cgImage: thumb, size: NSSize(width: thumb.width, height: thumb.height)), thumb, key: origin, persistent: persistent)
+    }
+
+    /// Keeps the icon saved for `page` for `site` too, whose address opened it (gmail.com opens mail.google.com).
+    /// Whether that changed what is kept.
+    func storeLanding(_ page: URL, for site: String) -> Bool {
+        let key = Self.landingKey(site)
+        guard let image = image(for: page), entries[key]?.image !== image,
+              let thumb = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return false }
+        store(image, thumb, key: key, persistent: true)
+        return true
+    }
+
+    private func store(_ image: NSImage, _ thumb: CGImage, key: String, persistent: Bool) {
+        remember(Entry(image: image), for: key)
         if !persistent || !writes {
-            if !memoryOnly.contains(origin), !disk.contains(file(origin).lastPathComponent) { memoryOnly.append(origin) }
+            if !memoryOnly.contains(key), !disk.contains(Self.fileName(key)) { memoryOnly.append(key) }
             trimDisk()
             return
         }
         guard let data = NSBitmapImageRep(cgImage: thumb).representation(using: .png, properties: [:]) else { return }
-        let url = file(origin)
+        let url = file(key)
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             try data.write(to: url, options: .atomic)
-            memoryOnly.removeAll { $0 == origin }
+            memoryOnly.removeAll { $0 == key }
             disk.removeAll { $0 == url.lastPathComponent }; disk.append(url.lastPathComponent)
             trimDisk()
         } catch { /* Still usable in this profile's memory. */ }

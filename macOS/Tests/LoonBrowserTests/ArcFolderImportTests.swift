@@ -22,6 +22,9 @@ final class ArcFolderImportTests: ShellTestCase {
         ArcImportController.chooseArcFolderOverride = nil
         ArcImportController.savingRetryDelay = .seconds(1)
         ArcImportController.resetForTesting()
+        ArcMoveCheckIn.openOverride = nil
+        ArcMoveCheckIn.now = Date.init
+        ArcMoveCheckInController.current?.close()
         try await super.tearDown()
     }
 
@@ -30,8 +33,8 @@ final class ArcFolderImportTests: ShellTestCase {
          "data": ["tab": ["savedURL": server.url("/page/\(path)").absoluteString, "savedTitle": title, "timeLastActiveAt": 790_000_000.0]]]
     }
 
-    /// Two profiles, three spaces, favorites, a folder, Today tabs, an easel and an archived tab.
-    func writeArcFolder(extraPinned: [[String: Any]] = []) throws {
+    /// Two profiles, three spaces and any `extraSpaces`, favorites, a folder, Today tabs, an easel and an archived tab.
+    func writeArcFolder(extraPinned: [[String: Any]] = [], extraSpaces: [[String: Any]] = []) throws {
         let work: [String: Any] = ["custom": ["_0": ["directoryBasename": "Profile 1"]]]
         let spaces: [[String: Any]] = [
             ["id": "S1", "title": "Home", "profile": ["default": true], "containerIDs": ["pinned", "P1", "unpinned", "U1"],
@@ -39,7 +42,7 @@ final class ArcFolderImportTests: ShellTestCase {
             ["id": "S2", "title": "Reading", "profile": ["default": true],
              "newContainerIDs": [["pinned": [String: Any]()], "P2", ["unpinned": [String: Any]()], "U2"]],
             ["id": "S3", "title": "Clients", "profile": work, "containerIDs": ["pinned", "P3", "unpinned", "U3"]],
-        ]
+        ] + extraSpaces
         var items: [[String: Any]] = [
             ["id": "P1", "childrenIds": ["F1", "E1"] + extraPinned.map { $0["id"] as! String },
              "data": ["itemContainer": ["containerType": ["spaceItems": ["_0": "S1"]]]]],
@@ -101,8 +104,15 @@ final class ArcFolderImportTests: ShellTestCase {
         XCTAssertNil(window.sidebar.noticeView.text, "no offer without Arc's sidebar file")
         try writeArcFolder()
         try relaunch()
-        XCTAssertEqual(window.sidebar.noticeView.text, "Bring over your Arc spaces, tabs and favorites")
+        // The friendlier offer asked for on Dec 18: a card with a title and one line, not the grey one-line banner.
+        XCTAssertEqual(window.sidebar.noticeView.card,
+                       NoticeView.Card(mark: .offer, title: "Moving from Arc?",
+                                       message: "Bring your spaces, tabs and favorites over in one click."))
+        XCTAssertEqual(window.sidebar.noticeView.text, "Moving from Arc? Bring your spaces, tabs and favorites over in one click.")
         XCTAssertEqual(window.sidebar.noticeView.choiceTitles, ["Bring Over", "Not Now"])
+        window.commandBar?.close(restoringFocus: false)
+        try await saveScreenshot("arc-offer", appearance: .aqua)
+        try await saveScreenshot("arc-offer-dark", appearance: .darkAqua)
         let second = browser.openWindow()
         XCTAssertNil(second.sidebar.noticeView.text, "one window shows the offer at a time")
 
@@ -126,6 +136,66 @@ final class ArcFolderImportTests: ShellTestCase {
         XCTAssertNotEqual(window.sidebar.noticeView.text, ArcImportController.offerText)
     }
 
+    // MARK: The welcome
+
+    func testTheWelcomeBringsArcOverAndShowsWhatCameInPlaceOfTheChoices() async throws {
+        try writeArcFolder()
+        try relaunch()
+        window.sidebar.noticeView.hide()
+        let welcome = browser.showWelcome(in: window, appIcon: AppIconController(defaults: nil, iconsDirectory: nil))
+        defer { welcome.close() }
+        ArcImportController.offerIfNeeded(in: window)
+        XCTAssertNil(window.sidebar.noticeView.text, "the sidebar's offer waits for the welcome")
+        XCTAssertTrue(welcome.arcTile.isEnabled)
+        resetOutcome()
+        let before = browser.state
+
+        await welcome.bringArcOver(in: window)
+        XCTAssertTrue(welcome.showsResult)
+        XCTAssertEqual(welcome.resultTitle.stringValue, "Arc is here")
+        XCTAssertEqual(welcome.resultChips.titles, ["1 profile", "3 spaces", "2 favorites", "4 tabs", "1 folder", "1 archived"])
+        XCTAssertFalse(welcome.undoButton.isHidden)
+        XCTAssertEqual(window.spaceID, before.selectedSpaceID, "Home stays shown")
+        profileIDs.formUnion(browser.state.profiles.keys.map(\.rawValue))
+        let content = try XCTUnwrap(welcome.window?.contentView)
+        welcome.toggleDetails()
+        for (suffix, appearance) in [("", NSAppearance.Name.aqua), ("-dark", .darkAqua)] {
+            welcome.window?.appearance = NSAppearance(named: appearance)
+            try saveViewScreenshot("welcome-1-arc-is-here\(suffix)", view: content)
+        }
+
+        welcome.undoButton.performClick(nil)
+        try await wait("Undo") { !self.welcome(welcome, showsResult: true) }
+        XCTAssertEqual(browser.state.spaces, before.spaces)
+    }
+
+    func testTheWelcomesUndoGoesOnceItsTimeEnds() async throws {
+        try writeArcFolder()
+        try relaunch()
+        ArcImportController.undoSeconds = 1
+        let welcome = browser.showWelcome(in: window, appIcon: AppIconController(defaults: nil, iconsDirectory: nil))
+        defer { welcome.close() }
+        await welcome.bringArcOver(in: window)
+        profileIDs.formUnion(browser.state.profiles.keys.map(\.rawValue))
+        XCTAssertFalse(welcome.undoButton.isHidden)
+        try await wait("Undo's time to end") { welcome.undoButton.isHidden }
+        XCTAssertTrue(welcome.showsResult, "what came over stays shown")
+    }
+
+    private func welcome(_ welcome: WelcomeWindowController, showsResult: Bool) -> Bool { welcome.showsResult == showsResult }
+
+    func testStartFreshInTheWelcomeAnswersTheArcOffer() throws {
+        try writeArcFolder()
+        try relaunch()
+        window.sidebar.noticeView.hide()
+        let welcome = browser.showWelcome(in: window, appIcon: AppIconController(defaults: nil, iconsDirectory: nil))
+        welcome.freshTile.performClick(nil)
+        XCTAssertEqual(welcome.step, .makeItYours)
+        XCTAssertTrue(browser.store.answeredArcOffer)
+        welcome.close()
+        XCTAssertNil(window.sidebar.noticeView.text, "the sidebar does not ask again")
+    }
+
     // MARK: File > Import from Arc
 
     func testFileMenuBringsProfilesSpacesAndItemsOverWithASummaryAndUndo() async throws {
@@ -142,12 +212,17 @@ final class ArcFolderImportTests: ShellTestCase {
         XCTAssertEqual(server.requests.count, requests, "no page was loaded")
 
         let state = browser.state
-        // The space strip lists the new spaces after the profile's own, and the first imported one shows.
+        // The space strip lists the new spaces after the profile's own. The window stays on the space it showed,
+        // Home on a first run, instead of jumping to Arc's first space.
         XCTAssertEqual(state.spaces(in: home).map(\.name), before.spaces(in: home).map(\.name) + ["Home", "Reading"])
-        XCTAssertEqual(state.spaces[window.spaceID]?.name, "Home")
-        XCTAssertEqual(state.spaces[window.spaceID]?.icon, "🏠")
-        XCTAssertEqual(titles(.kept(window.spaceID)), ["Projects", "  Docs"])
-        XCTAssertEqual(titles(.temporary(window.spaceID)), ["Inbox"])
+        XCTAssertEqual(window.spaceID, before.selectedSpaceID)
+        let arcHome = state.spaces(in: home)[before.spaces(in: home).count]
+        XCTAssertEqual(arcHome.icon, "🏠")
+        XCTAssertEqual(titles(.kept(arcHome.id)), ["Projects", "  Docs"])
+        XCTAssertEqual(titles(.temporary(arcHome.id)), ["Inbox"])
+        // A space Arc gave no emoji gets a picture, never its name's first letter.
+        let reading = try XCTUnwrap(state.spaces(in: home).last)
+        XCTAssertTrue(ArcImportController.importedSpaceSymbols.contains(reading.icon ?? ""), "\(reading.icon ?? "none")")
         XCTAssertEqual(titles(.favorites(home)), ["Music"])
         XCTAssertEqual(state.archiveEntries(in: home).map(\.title), ["Closed"])
         // Arc's other profile is a Loon profile, in File > Profiles.
@@ -163,10 +238,24 @@ final class ArcFolderImportTests: ShellTestCase {
         let notice = try XCTUnwrap(window.sidebar.noticeView.text)
         XCTAssertEqual(notice, "Brought over 1 profile, 3 spaces, 2 favorites, 4 tabs and 1 folder, and 1 archived tab from Arc. "
                        + "Skipped 1 easel. Save easels in Arc with Library > Easels > Export All Easels.")
-        XCTAssertEqual(window.sidebar.noticeView.actionTitle, "Undo")
+        XCTAssertEqual(window.sidebar.noticeView.choiceTitles, ["Undo", ArcMoveCheckIn.buttonTitle])
+        // Drawn as a short card: the counts as chips, the rest and How Did It Go? folded under Details.
+        XCTAssertEqual(window.sidebar.noticeView.card,
+                       NoticeView.Card(mark: .done, title: "Arc is here", message: nil,
+                                       chips: ["1 profile", "3 spaces", "2 favorites", "4 tabs", "1 folder", "1 archived"],
+                                       details: "Skipped 1 easel. Save easels in Arc with Library > Easels > Export All Easels."))
+        XCTAssertFalse(window.sidebar.noticeView.detailsShown)
+        window.commandBar?.close(restoringFocus: false)
+        try await saveScreenshot("arc-summary", appearance: .aqua)
+        try await saveScreenshot("arc-summary-dark", appearance: .darkAqua)
+        window.sidebar.noticeView.detailsButton.performClick(nil)
+        XCTAssertTrue(window.sidebar.noticeView.detailsShown)
+        XCTAssertEqual(window.sidebar.noticeView.detailsButton.title, "Hide Details")
+        try await saveScreenshot("arc-summary-details", appearance: .aqua)
+        try await saveScreenshot("arc-summary-details-dark", appearance: .darkAqua)
 
         // Undo takes back everything in one change, and the window shows the space it showed before.
-        window.sidebar.noticeView.actionButton.performClick(nil)
+        XCTAssertTrue(window.sidebar.noticeView.choose("Undo"))
         try await wait("Undo") { self.window.sidebar.noticeView.text?.hasPrefix("Removed what Loon brought over from Arc.") == true }
         XCTAssertEqual(browser.state.profiles, before.profiles)
         XCTAssertEqual(browser.state.spaces, before.spaces)
@@ -199,6 +288,57 @@ final class ArcFolderImportTests: ShellTestCase {
         // The library's own first space is also called "Home"; the imported one comes after it.
         let home = try XCTUnwrap(browser.state.spaces(in: window.profileID).last { $0.name == "Home" })
         XCTAssertEqual(titles(.kept(home.id)), ["Projects", "  Docs", "New"])
+    }
+
+    /// Intent: a space with a sun in Arc shows a sun in Loon too, not a T. Arc saves its sun as `sunny`. A new
+    /// import brings it over; a library imported before that kept no icon gets it at its next launch, with no click;
+    /// an icon the person set stays.
+    func testArcsSymbolIconsComeOverAndReachALibraryImportedBefore() async throws {
+        func space(_ id: String, _ title: String, icon: String) -> [String: Any] {
+            ["id": id, "title": title, "profile": ["default": true], "containerIDs": [String](),
+             "customInfo": ["iconType": ["icon": icon]]]
+        }
+        try writeArcFolder(extraSpaces: [space("S4", "Garden", icon: "leaf"), space("S5", "Tasks", icon: "sunny")])
+        resetOutcome()
+        try performMenu("File", "Import from Arc")
+        guard case .imported = try await waitForOutcome() else { return XCTFail("imported") }
+        let spaces = browser.state.spaces(in: window.profileID)
+        let garden = try XCTUnwrap(spaces.first { $0.name == "Garden" }), tasks = try XCTUnwrap(spaces.first { $0.name == "Tasks" })
+        XCTAssertEqual(tasks.icon, "sun.max.fill", "a new import")
+
+        // As the earlier build's import left it, but for the icon the person has given Garden since.
+        try browser.tryPerform([.setSpaceIcon(tasks.id, icon: nil), .setSpaceIcon(garden.id, icon: "🌻")])
+        window.show(space: tasks.id)
+        window.sidebar.noticeView.hide()
+        window.commandBar?.close(restoringFocus: false)
+        try await saveScreenshot("arc-symbol-earlier", appearance: .aqua)
+        try await saveScreenshot("arc-symbol-earlier-dark", appearance: .darkAqua)
+        try relaunch()
+        try await wait("Arc's icon") { self.browser.state.spaces[tasks.id]?.icon != nil }
+        XCTAssertEqual(browser.state.spaces[tasks.id]?.icon, "sun.max.fill", "a library already imported")
+        XCTAssertEqual(browser.state.spaces[garden.id]?.icon, "🌻", "the person's own icon stays")
+        window.commandBar?.close(restoringFocus: false)
+        try await saveScreenshot("arc-symbol-after", appearance: .aqua)
+        try await saveScreenshot("arc-symbol-after-dark", appearance: .darkAqua)
+    }
+
+    /// Intent: a space with any of Arc's symbols shows a matching picture in Loon, never text. The names are the icons
+    /// of Arc's picker, in its order and as Arc's app spells them.
+    func testEveryIconInArcsPickerIsDrawnAsAPicture() throws {
+        let names = """
+            star bookmark heart flag flash triangle medical notifications bulb shapes grid apps layers server albums copy \
+            folder fileTrayFull calendar mail checkbox document book chatBubbleEllipses people terminal construction square \
+            egg ellipse moon sunny planet leaf cloud paw bag gift bed restaurant barbell airplane musicalNote colorPallete \
+            video bandage code baseball cloudOutline map bonfire pizza skull receipt thumbsUp train
+            """.split(separator: " ").map(String.init)
+        XCTAssertEqual(names.count, 56)
+        for name in names {
+            let space: [String: Any] = ["id": "S", "title": "Space", "customInfo": ["iconType": ["icon": name]]]
+            let file = try JSONSerialization.data(withJSONObject: ["sidebar": ["containers": [["spaces": ["S", space], "items": [Any]()]]]])
+            let icon = try XCTUnwrap(ArcSidebarImport.decodeSidebar(file).spaces.first?.icon, name)
+            let isEmoji = icon.count == 1 && icon.unicodeScalars.allSatisfy(\.properties.isEmoji)
+            XCTAssertTrue(Theme.isPictureIcon(icon) || isEmoji, "\(name) would be drawn as the text \(icon)")
+        }
     }
 
     func testTheLauncherCommandImports() async throws {
@@ -321,7 +461,7 @@ final class ArcFolderImportTests: ShellTestCase {
         // The site sees the sign-in.
         _ = try await openTab("/cookie", title: "Cookie arc_session=signed-in")
 
-        window.sidebar.noticeView.actionButton.performClick(nil)
+        XCTAssertTrue(window.sidebar.noticeView.choose("Undo"))
         try await wait("Undo") { self.window.sidebar.noticeView.text?.hasPrefix("Removed what Loon brought over from Arc.") == true }
         let afterUndo = try await cookies(in: home)
         XCTAssertEqual(afterUndo.map { "\($0.domain) \($0.name)=\($0.value)" }, [".example.test pref=loon-own"],
@@ -366,7 +506,7 @@ final class ArcFolderImportTests: ShellTestCase {
                        + "Google sign-ins stayed in Arc, so Google won’t sign you out there; sign in to Google once in Loon.")
         let allowedCookies = try await cookies(in: window.profileID)
         XCTAssertEqual(allowedCookies.count, 2)
-        window.sidebar.noticeView.actionButton.performClick(nil)
+        XCTAssertTrue(window.sidebar.noticeView.choose("Undo"))
         try await wait("Undo") { self.window.sidebar.noticeView.text?.hasPrefix("Removed what Loon brought over from Arc.") == true }
         let undoneCookies = try await cookies(in: window.profileID)
         XCTAssertEqual(undoneCookies, [])
@@ -437,6 +577,178 @@ final class ArcFolderImportTests: ShellTestCase {
     }
 
     // MARK: Never the person's own Arc folder
+
+    // MARK: How Did It Go? (only the person can send the message, never Loon)
+
+    /// A pasteboard of the test's own, so the person's clipboard is never touched, and a recorder for every link Loon
+    /// would hand macOS.
+    func recordHandOver() -> (NSPasteboard, () -> [URL]) {
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name("loon-test-\(UUID().uuidString)"))
+        pasteboard.clearContents()
+        browser.pasteboard = pasteboard
+        var opened: [URL] = []
+        ArcMoveCheckIn.openOverride = { opened.append($0) }
+        return (pasteboard, { opened })
+    }
+
+    func testHowDidItGoShowsTheSummarysCountsAndHandsOverOnlyWhatThePersonCopies() async throws {
+        try writeArcFolder()
+        resetOutcome()
+        let (pasteboard, opened) = recordHandOver()
+        let start = Date(timeIntervalSince1970: 1_797_033_600) // 2026-12-12 00:00 UTC
+        ArcMoveCheckIn.now = { start }
+        try performMenu("File", "Import from Arc")
+        guard case .imported = try await waitForOutcome() else { return XCTFail("imported") }
+        let requests = server.requests.count
+
+        XCTAssertTrue(window.sidebar.noticeView.choose(ArcMoveCheckIn.buttonTitle))
+        let checkIn = try XCTUnwrap(ArcMoveCheckInController.current)
+        XCTAssertNil(checkIn.reason)
+        XCTAssertEqual(window.sidebar.noticeView.choiceTitles, ["Undo", ArcMoveCheckIn.buttonTitle],
+                       "the summary keeps its Undo after the press")
+        XCTAssertEqual(checkIn.reminderBox.state, .off, "the reminder is opt-in")
+        XCTAssertEqual(checkIn.mailButton.keyEquivalent, "\r", "Open in Mail is the default button")
+        let untouched = "Brought over 1 profile, 3 spaces, 2 favorites, 4 tabs and 1 folder, and 1 archived tab from Arc. Skipped 1 easel.\n"
+            + "What brought me to Loon: not picked\n"
+            + "One reminder in 7 days asking whether I still use Loon: no\n\n"
+            + "Loon filled in the lines above and sent nothing. Change anything before you send it."
+        XCTAssertEqual(checkIn.messageLabel.stringValue, untouched)
+        XCTAssertEqual(pasteboard.string(forType: .string), nil, "opening the window hands nothing over")
+        XCTAssertEqual(opened(), [])
+
+        checkIn.reasonPopUp.selectItem(withTitle: "B: picking up where I left off")
+        checkIn.reasonPopUp.sendAction(checkIn.reasonPopUp.action, to: checkIn.reasonPopUp.target)
+        checkIn.reminderBox.performClick(nil)
+        let picked = "Brought over 1 profile, 3 spaces, 2 favorites, 4 tabs and 1 folder, and 1 archived tab from Arc. Skipped 1 easel.\n"
+            + "What brought me to Loon: B: picking up where I left off\n"
+            + "One reminder in 7 days asking whether I still use Loon: yes\n\n"
+            + "Loon filled in the lines above and sent nothing. Change anything before you send it."
+        XCTAssertEqual(checkIn.messageLabel.stringValue, picked)
+        XCTAssertNil(browser.store.arcMoveReminder, "nothing is kept before the person copies the message")
+        try saveViewScreenshot("arc-move-check-in", view: try XCTUnwrap(checkIn.window?.contentView))
+
+        checkIn.copyButton.performClick(nil)
+        XCTAssertEqual(pasteboard.string(forType: .string), picked)
+        XCTAssertEqual(opened(), [], "Copy Message opens nothing")
+        XCTAssertEqual(browser.store.arcMoveReminder, start.addingTimeInterval(7 * 86_400))
+        XCTAssertNil(ArcMoveCheckInController.current, "the window closes")
+        XCTAssertEqual(window.sidebar.noticeView.text, ArcMoveCheckIn.copiedText)
+        XCTAssertEqual(server.requests.count, requests, "Loon made no request")
+        pasteboard.releaseGlobally()
+    }
+
+    func testCancelKeepsNoReminderAndCopiesNothing() async throws {
+        try writeArcFolder()
+        resetOutcome()
+        let (pasteboard, opened) = recordHandOver()
+        try performMenu("File", "Import from Arc")
+        guard case .imported = try await waitForOutcome() else { return XCTFail("imported") }
+        XCTAssertTrue(window.sidebar.noticeView.choose(ArcMoveCheckIn.buttonTitle))
+        let checkIn = try XCTUnwrap(ArcMoveCheckInController.current)
+        checkIn.reminderBox.performClick(nil)
+        checkIn.cancelButton.performClick(nil)
+        XCTAssertNil(ArcMoveCheckInController.current)
+        XCTAssertNil(browser.store.arcMoveReminder)
+        XCTAssertEqual(pasteboard.string(forType: .string), nil)
+        XCTAssertEqual(opened(), [])
+        pasteboard.releaseGlobally()
+    }
+
+    func testOpenInMailHandsTheMessageToTheMailAppAddressedToSupport() async throws {
+        try writeArcFolder()
+        resetOutcome()
+        let (pasteboard, opened) = recordHandOver()
+        try performMenu("File", "Import from Arc")
+        guard case .imported = try await waitForOutcome() else { return XCTFail("imported") }
+        let requests = server.requests.count
+        XCTAssertTrue(window.sidebar.noticeView.choose(ArcMoveCheckIn.buttonTitle))
+        let checkIn = try XCTUnwrap(ArcMoveCheckInController.current)
+        checkIn.reasonPopUp.selectItem(withTitle: "A: keeping a project intact")
+        checkIn.reasonPopUp.sendAction(checkIn.reasonPopUp.action, to: checkIn.reasonPopUp.target)
+        let message = checkIn.messageLabel.stringValue
+        XCTAssertTrue(message.contains("\nWhat brought me to Loon: A: keeping a project intact\n"), message)
+        checkIn.mailButton.performClick(nil)
+        let url = try XCTUnwrap(opened().first)
+        XCTAssertEqual(opened().count, 1)
+        let parts = try XCTUnwrap(URLComponents(url: url, resolvingAgainstBaseURL: false))
+        XCTAssertEqual(parts.scheme, "mailto")
+        XCTAssertEqual(parts.path, "support@picturesuo.com")
+        XCTAssertEqual(parts.queryItems?.first { $0.name == "subject" }?.value, "How my move from Arc to Loon went")
+        XCTAssertEqual(parts.queryItems?.first { $0.name == "body" }?.value, message)
+        XCTAssertEqual(pasteboard.string(forType: .string), nil, "Open in Mail copies nothing")
+        XCTAssertNil(browser.store.arcMoveReminder)
+        XCTAssertNil(ArcMoveCheckInController.current)
+        XCTAssertEqual(server.requests.count, requests, "Loon made no request")
+        pasteboard.releaseGlobally()
+    }
+
+    func testTheMailLinkCarriesTheMessageWordForWord() throws {
+        let body = ArcMoveCheckIn.message(counts: "Brought over 2 spaces from Arc.", reason: .other, remind: false) + "\nA+B & C?"
+        let url = try XCTUnwrap(ArcMoveCheckIn.mailURL(to: "loon@example.test", subject: ArcMoveCheckIn.subject, body: body))
+        let parts = try XCTUnwrap(URLComponents(url: url, resolvingAgainstBaseURL: false))
+        XCTAssertEqual(parts.scheme, "mailto")
+        XCTAssertEqual(parts.path, "loon@example.test")
+        XCTAssertEqual(parts.queryItems?.map(\.name), ["subject", "body"])
+        XCTAssertEqual(parts.queryItems?.first { $0.name == "subject" }?.value, "How my move from Arc to Loon went")
+        XCTAssertEqual(parts.queryItems?.first { $0.name == "body" }?.value, body)
+        XCTAssertFalse(url.absoluteString.contains("+"), "a plus would reach the mail app as a space")
+    }
+
+    func testTheReminderAsksOnceSevenDaysLaterAndNeverAgain() async throws {
+        let start = Date(timeIntervalSince1970: 1_797_033_600) // 2026-12-12 00:00 UTC
+        ArcMoveCheckIn.now = { start }
+        try ArcMoveCheckIn.setReminder(true, application: browser)
+        XCTAssertEqual(browser.store.arcMoveReminder, start.addingTimeInterval(7 * 86_400))
+
+        ArcMoveCheckIn.now = { start.addingTimeInterval(6 * 86_400 + 23 * 3_600) }
+        try relaunch()
+        XCTAssertNil(window.sidebar.noticeView.text, "not before 7 days")
+        XCTAssertNotNil(browser.store.arcMoveReminder)
+
+        ArcMoveCheckIn.now = { start.addingTimeInterval(7 * 86_400) }
+        try relaunch()
+        let (pasteboard, opened) = recordHandOver()
+        XCTAssertEqual(window.sidebar.noticeView.text, ArcMoveCheckIn.reminderText)
+        XCTAssertEqual(window.sidebar.noticeView.choiceTitles, ["Yes", "No"])
+        XCTAssertNil(window.sidebar.noticeView.hideDate, "it stays until the person answers")
+        XCTAssertNil(browser.store.arcMoveReminder, "shown once, the date is forgotten")
+        let second = browser.openWindow()
+        XCTAssertNil(second.sidebar.noticeView.text, "one window asks")
+        XCTAssertEqual(pasteboard.string(forType: .string), nil, "showing the reminder hands nothing over")
+
+        XCTAssertTrue(window.sidebar.noticeView.choose("Yes"))
+        let answer = try XCTUnwrap(opened().first)
+        XCTAssertEqual(opened().count, 1)
+        let parts = try XCTUnwrap(URLComponents(url: answer, resolvingAgainstBaseURL: false))
+        XCTAssertEqual(parts.path, "support@picturesuo.com")
+        XCTAssertEqual(parts.queryItems?.first { $0.name == "body" }?.value,
+                       "Still using Loon a week after moving from Arc: yes\n\n"
+                       + "Loon filled in the lines above and sent nothing. Change anything before you send it.")
+        XCTAssertEqual(pasteboard.string(forType: .string), nil, "the answer goes to the mail app only")
+        pasteboard.releaseGlobally()
+
+        ArcMoveCheckIn.now = { start.addingTimeInterval(30 * 86_400) }
+        try relaunch()
+        XCTAssertNil(window.sidebar.noticeView.text, "never asked again")
+    }
+
+    func testCopyingWithTheBoxUntickedKeepsNoReminder() async throws {
+        try writeArcFolder()
+        resetOutcome()
+        let (pasteboard, _) = recordHandOver()
+        let start = Date(timeIntervalSince1970: 1_797_033_600)
+        ArcMoveCheckIn.now = { start }
+        try performMenu("File", "Import from Arc")
+        guard case .imported = try await waitForOutcome() else { return XCTFail("imported") }
+        XCTAssertTrue(window.sidebar.noticeView.choose(ArcMoveCheckIn.buttonTitle))
+        try XCTUnwrap(ArcMoveCheckInController.current).copyButton.performClick(nil)
+        XCTAssertEqual(pasteboard.string(forType: .string)?.contains("asking whether I still use Loon: no"), true)
+        XCTAssertNil(browser.store.arcMoveReminder)
+        pasteboard.releaseGlobally()
+        ArcMoveCheckIn.now = { start.addingTimeInterval(8 * 86_400) }
+        try relaunch()
+        XCTAssertNil(window.sidebar.noticeView.text)
+    }
 
     /// A library a test or a check opens never reaches the person's Arc folder: only a launch on the person's own
     /// library, or one naming `--arc-dir`, has one.

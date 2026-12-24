@@ -35,7 +35,7 @@ final class LinkPeekTests: ShellTestCase {
         XCTAssertFalse(RegistrableDomain.isSameSite(URL(string: "http://127.0.0.1:80/"), URL(string: "http://localhost:80/")))
     }
 
-    /// Meeting links never peek, whatever was held, and the two Loon > Links ticks govern the rest.
+    /// Meeting links never peek, whatever was held, and the two Peek ticks in Settings > General govern the rest.
     func testPolicyFollowsTheTicksAndSkipsMeetingLinks() {
         let page = URL(string: "https://docs.google.com/document/d/1")!
         let other = URL(string: "https://example.org/")!
@@ -231,13 +231,12 @@ final class LinkPeekTests: ShellTestCase {
     }
 
     func testTicksPersistAcrossRelaunchAndTurnPeekOff() async throws {
-        let menuItem = NSMenuItem(title: "", action: #selector(BrowserWindowController.togglePeekOtherSites(_:)), keyEquivalent: "")
-        XCTAssertTrue(window.validateMenuItem(menuItem))
-        XCTAssertEqual(menuItem.state, .on, "on by default, as in Arc")
-        window.togglePeekOtherSites(nil)
-        window.toggleShiftClickPeek(nil)
-        XCTAssertTrue(window.validateMenuItem(menuItem))
-        XCTAssertEqual(menuItem.state, .off)
+        let general = SettingsWindowController.show(for: browser, pane: .general).general
+        XCTAssertEqual(general.peekOtherSitesSwitch.state, .on, "on by default, as in Arc")
+        XCTAssertEqual(general.shiftClickPeekSwitch.state, .on)
+        general.peekOtherSitesSwitch.performClick(nil)
+        general.shiftClickPeekSwitch.performClick(nil)
+        XCTAssertEqual(general.peekOtherSitesSwitch.state, .off)
 
         try relaunch()
         XCTAssertEqual(browser.linkSettings, LinkSettings(peeksOtherSites: false, shiftClickPeeks: false))

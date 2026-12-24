@@ -30,7 +30,7 @@ final class EverydayAffordanceTests: ShellTestCase {
 
     /// With the sidebar hidden nothing stays above the page: no strip, no window buttons' row and no page bar, so
     /// the page reaches every edge of the window, as in Arc (the approved plan matching Arc's hidden sidebar), and the window buttons wait on the sidebar's peek (the
-    /// requested hidden state "Nothing": a hidden sidebar leaves no sidebar at all). The peek's sidebar button and the keyboard bring the
+    /// requested hidden state "Nothing": a hidden sidebar leaves no sidebar at all). The keyboard and the View menu bring the
     /// sidebar back.
     func testAHiddenSidebarLeavesThePageTheWholeWindow() async throws {
         let tab = try XCTUnwrap(window.selectedTab)
@@ -80,19 +80,17 @@ final class EverydayAffordanceTests: ShellTestCase {
             XCTAssertEqual(frame(area.grid), grid, "full screen keeps the page where it was (compact \(compact))")
             window.windowDidExitFullScreen(Notification(name: NSWindow.didExitFullScreenNotification, object: nsWindow))
 
-            // The peek carries the window buttons, and its sidebar button docks the sidebar.
+            // The peek carries the window buttons, and the View menu docks the sidebar.
             window.peek.show()
             XCTAssertTrue(lights.allSatisfy { !$0.isHidden }, "the window buttons show on the peek (compact \(compact))")
-            XCTAssertEqual(window.sidebar.toggleButton.accessibilityLabel(), "Show Sidebar")
             finishRunLoopTurn()
-            window.sidebar.toggleButton.performClick(nil)
+            XCTAssertTrue(NSApp.sendAction(#selector(NSSplitViewController.toggleSidebar(_:)), to: window.splitController, from: nil))
             try await wait("sidebar shown") { !self.window.sidebarItem.isCollapsed }
             try await wait("page area settled") {
                 self.root.layoutSubtreeIfNeeded()
                 return frame(content.webContainer) == pageFrame
             }
             XCTAssertTrue(lights.allSatisfy { !$0.isHidden }, "the window buttons stay with the docked sidebar")
-            XCTAssertEqual(window.sidebar.toggleButton.accessibilityLabel(), "Hide Sidebar")
         }
         setCompact(false)
 

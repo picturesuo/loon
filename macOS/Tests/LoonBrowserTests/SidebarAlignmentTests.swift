@@ -41,38 +41,48 @@ final class SidebarAlignmentTests: ShellTestCase {
             cell.layoutSubtreeIfNeeded()
             XCTAssertEqual(outlineX(of: cell.icon), 18 + 14 * CGFloat(level - 1), accuracy: 0.5,
                            "the icon at level \(level) is 18 pt in, 14 pt further per level")
+            // Arc sets a folder's name in bold and a tab's in regular (the approved Arc comparison), chosen or not.
+            for selected in [false, true] {
+                cell.setSelected(selected)
+                XCTAssertEqual(cell.titleLabel.font?.fontDescriptor.symbolicTraits.contains(.bold), id != inner,
+                               "level \(level), selected \(selected)")
+            }
         }
     }
 
-    /// The sidebar's top, as Arc lays it out (measured at 2x): 28 pt toolbar buttons centered 23.5 pt below the top,
-    /// reload's center 22 pt from the right edge and Forward and Back 34 pt apart to its left; a 36 pt address field 46 pt
-    /// below the top, 8 pt from each edge; three 47 pt tiles to a row, 8 pt apart and 8 pt in; the space heading's center
-    /// 26 pt below the tiles; and the line above New Tab 18 pt from both edges.
+    /// The sidebar from its top down, as Arc lays it out (measured from pictures of it at 2x, after the report that the
+    /// sidebar's spacing looked strange): 32 pt toolbar buttons centered 24 pt below the top, reload's center 22 pt
+    /// from the right edge and Forward and Back 34 pt apart to its left; the 32 pt sidebar button 77 pt in on the same
+    /// line; a 36 pt address field 46 pt below the top, 8 pt from each edge; three 47 pt tiles to a row, 8 pt under
+    /// it, 8 pt apart and 8 pt in, which fill it exactly; the space heading's center 26 pt below the tiles; the first
+    /// row's icon one 41 pt row below the heading's; and the line above New Tab 18 pt from both edges, 28.5 pt below
+    /// the last kept row's center, with New Tab's plus 58 pt below it.
     func testTheToolbarAddressFieldTilesHeadingAndLineSitWhereArcsDo() throws {
         let sidebar = window.sidebar
-        let ids = (0..<4).map { _ in NodeID() }
+        let ids = (0..<4).map { _ in NodeID() }, kept = NodeID()
         try browser.tryPerform(ids.enumerated().map { index, id in
             .openTab(id: id, url: server.url("/page/f\(index)"), title: "Pinned \(index)", at: Location(.favorites(window.profileID)))
-        } + [.openTab(url: server.url("/page/kept"), title: "Kept", at: Location(.kept(window.spaceID)))])
+        } + [.openTab(id: kept, url: server.url("/page/kept"), title: "Kept", at: Location(.kept(window.spaceID)))])
         window.window?.layoutIfNeeded()
         let root = sidebar.contentView!
+        XCTAssertEqual(root.bounds.width, 250, accuracy: 0.01, "a new space's sidebar, the width Arc was measured at")
         func frame(_ view: NSView) -> NSRect {
             let rect = view.convert(view.bounds, to: root)
             // From the top, whichever way the root counts.
             return root.isFlipped ? rect : NSRect(x: rect.minX, y: root.bounds.height - rect.maxY, width: rect.width, height: rect.height)
         }
-        XCTAssertEqual(window.sidebarWidth, 250, accuracy: 0.5, "a new space's sidebar")
         let width = root.bounds.width
 
         let back = frame(sidebar.backButton), forward = frame(sidebar.forwardButton), reload = frame(sidebar.reloadButton)
         for button in [back, forward, reload] {
-            XCTAssertEqual(button.size, NSSize(width: 28, height: 28))
-            XCTAssertEqual(button.midY, 23.5, accuracy: 0.5, "toolbar buttons centered 23.5 pt below the top")
+            XCTAssertEqual(button.size, NSSize(width: 32, height: 32))
+            XCTAssertEqual(button.midY, 24, accuracy: 0.01, "toolbar buttons centered 24 pt below the top")
         }
         XCTAssertEqual(width - reload.midX, 22, accuracy: 0.5)
         XCTAssertEqual(reload.midX - forward.midX, 34, accuracy: 0.5)
         XCTAssertEqual(forward.midX - back.midX, 34, accuracy: 0.5)
-        XCTAssertEqual(frame(sidebar.toggleButton).midY, 23.5, accuracy: 0.5)
+
+        XCTAssertEqual(frame(sidebar.sidebarButton), NSRect(x: 77, y: 8, width: 32, height: 32))
 
         let address = frame(sidebar.addressField)
         XCTAssertEqual(address.minY, 46, accuracy: 0.5)
@@ -83,14 +93,22 @@ final class SidebarAlignmentTests: ShellTestCase {
         let tiles = sidebar.favoritesGrid.tiles.map(frame)
         XCTAssertEqual(tiles.count, 4)
         XCTAssertEqual(tiles[0].minX, 8)
+        XCTAssertEqual(tiles[0].minY - address.maxY, 8, accuracy: 0.01, "the tiles start 8 pt under the address field")
         XCTAssertEqual(tiles[0].height, 47)
         XCTAssertEqual(tiles[1].minX - tiles[0].maxX, 8, accuracy: 0.5, "8 pt between tiles")
         XCTAssertEqual(tiles[3].minY - tiles[0].maxY, 8, accuracy: 0.5, "8 pt between rows, three to a row")
-        XCTAssertEqual(width - tiles[2].maxX, 8, accuracy: 1, "the third tile ends 8 pt from the edge, give or take rounding")
+        XCTAssertEqual(tiles[0].width, 72.67, accuracy: 0.01, "a third of what 250 pt leaves")
+        XCTAssertEqual(width - tiles[2].maxX, 8, accuracy: 0.01, "the third tile ends 8 pt from the edge")
         XCTAssertEqual(frame(sidebar.spaceHeading).midY - tiles[3].maxY, 26, accuracy: 0.5)
         let heading = sidebar.spaceHeading
         XCTAssertEqual(outlineX(of: heading.iconView, in: root), 18, accuracy: 0.5, "the heading's icon in the rows' icon column")
         XCTAssertEqual(outlineX(of: heading.nameField, in: root), 44.5, accuracy: 0.5, "its name where the titles start")
+
+        // The one kept row is both the first under the heading and the last above the line.
+        let keptCell = try XCTUnwrap(cell(of: kept))
+        keptCell.layoutSubtreeIfNeeded()
+        let keptIcon = frame(keptCell.icon).midY
+        XCTAssertEqual(keptIcon - frame(heading.iconView).midY, 41, accuracy: 0.01, "the first row's icon one row below the heading's")
 
         let newTab = try newTabRow()
         newTab.layoutSubtreeIfNeeded()
@@ -99,6 +117,8 @@ final class SidebarAlignmentTests: ShellTestCase {
         XCTAssertEqual(lineFrame.minX, 18, accuracy: 0.5)
         XCTAssertEqual(width - lineFrame.maxX, 18, accuracy: 0.5)
         XCTAssertEqual(lineFrame.height, 1)
+        XCTAssertEqual(lineFrame.minY - keptIcon, 28.5, accuracy: 0.01, "the line 28.5 pt below the last kept row's center")
+        XCTAssertEqual(frame(newTab.plus).midY - keptIcon, 58, accuracy: 0.01, "New Tab's plus 58 pt below it")
     }
 
     /// The New Tab row's hover pill starts left of its cell, where its button does not reach; a click there opens the

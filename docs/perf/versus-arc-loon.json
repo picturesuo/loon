@@ -1,0 +1,382 @@
+{
+  "cleanup": {
+    "leftover_stores": 0,
+    "problems": [],
+    "profiles": 13
+  },
+  "meta": {
+    "browser": {
+      "app": "Loon",
+      "binary_sha256": "de449a63194f2fd96efef8df9827f711223900459f2a16da7eb921a862c2ccc5",
+      "bundle_id": "io.github.picturesuo.loon",
+      "git_dirty": false,
+      "git_head": "7f42a520b1583bf65c77ffc1f087f28ac13e8aae",
+      "mode": "hidden background check (--hold), pages kept running"
+    },
+    "close_settle_s": 15,
+    "cpu_count": 8,
+    "date": "2026-12-11T18:19:38+00:00",
+    "hw_model": "MacBookAir10,1",
+    "idle_settle_s": 30,
+    "load_average_end": 10.7890625,
+    "load_average_start": 23.279296875,
+    "memory_gb": 16.0,
+    "os_version": "macOS 26.6.2",
+    "settle_s": 15,
+    "sites": [
+      "https://en.wikipedia.org/wiki/Common_loon",
+      "https://www.apple.com/macbook-air/",
+      "https://developer.mozilla.org/en-US/docs/Web/JavaScript",
+      "https://github.com/WebKit/WebKit",
+      "https://news.ycombinator.com/",
+      "https://www.bbc.com/news",
+      "https://www.theverge.com/",
+      "https://stackoverflow.com/questions",
+      "https://www.youtube.com/",
+      "https://docs.python.org/3/library/index.html",
+      "https://www.nytimes.com/",
+      "https://arstechnica.com/",
+      "https://www.weather.gov/",
+      "https://www.espn.com/",
+      "https://www.figma.com/",
+      "https://www.cnn.com/",
+      "https://webkit.org/blog/",
+      "https://www.reddit.com/r/macapps/",
+      "https://www.amazon.com/",
+      "https://www.google.com/maps"
+    ]
+  },
+  "scenarios": {
+    "idle": {
+      "complete": true,
+      "date": "2026-12-11T18:26:35+00:00",
+      "failed_runs": [],
+      "load_average_start": 11.31005859375,
+      "pages": 10,
+      "runs": [
+        {
+          "cpu_percent": 3.9548248888888895,
+          "load_average": 9.7939453125,
+          "page_state": {
+            "loaded": 10,
+            "not_loaded": [],
+            "opened": 10
+          },
+          "processes": 14,
+          "processes_ended": 2,
+          "processes_started": 1,
+          "run": 1,
+          "tab_switch_ms": [
+            36.941292,
+            8.85775,
+            29.73675,
+            3.629334,
+            4.181333,
+            12.346416,
+            3.852375,
+            42.618583,
+            4.732875,
+            7.409167
+          ],
+          "wakeups_per_s": 146.09
+        },
+        {
+          "cpu_percent": 3.5418837777777776,
+          "load_average": 5.4970703125,
+          "page_state": {
+            "loaded": 10,
+            "not_loaded": [],
+            "opened": 10
+          },
+          "processes": 16,
+          "processes_ended": 0,
+          "processes_started": 0,
+          "run": 2,
+          "tab_switch_ms": [
+            332.067292,
+            23.916333,
+            8.223333,
+            8.782958,
+            264.043791,
+            30.24175,
+            9.077625,
+            9.819,
+            53.61825,
+            52.927292
+          ],
+          "wakeups_per_s": 166.27333333333334
+        },
+        {
+          "cpu_percent": 5.825809708333335,
+          "load_average": 21.22314453125,
+          "page_state": {
+            "loaded": 10,
+            "not_loaded": [],
+            "opened": 10
+          },
+          "processes": 16,
+          "processes_ended": 0,
+          "processes_started": 0,
+          "run": 3,
+          "tab_switch_ms": [
+            148.585459,
+            4.260708,
+            37.653583,
+            4.312375,
+            8.087042,
+            4.751416,
+            9.043375,
+            7.29275,
+            63.673625,
+            4.215291
+          ],
+          "wakeups_per_s": 213.53333333333333
+        }
+      ],
+      "seconds": 300
+    },
+    "memory": {
+      "complete": true,
+      "counts": [
+        1,
+        10,
+        20
+      ],
+      "date": "2026-12-11T18:19:38+00:00",
+      "failed_runs": [],
+      "load_average_start": 23.279296875,
+      "runs": [
+        {
+          "by_name_mb": {
+            "Loon": 79.37841796875,
+            "com.apple.WebKit.GPU": 15.01751708984375,
+            "com.apple.WebKit.Networking": 10.78277587890625,
+            "com.apple.WebKit.WebContent": 75.377197265625,
+            "com.apple.audio.SandboxHelper": 5.12628173828125
+          },
+          "launch": {
+            "spawn_to_main_ms": 2230.287,
+            "spawn_to_pages_loaded_ms": 7706.939,
+            "spawn_to_window_ready_ms": 2944.237
+          },
+          "load_average": 22.97314453125,
+          "page_state": {
+            "loaded": 1,
+            "not_loaded": [],
+            "opened": 1
+          },
+          "pages": 1,
+          "processes": 5,
+          "run": 1,
+          "total_mb": 185.68218994140625
+        },
+        {
+          "by_name_mb": {
+            "Loon": 50.47265625,
+            "com.apple.WebKit.GPU": 33.00408935546875,
+            "com.apple.WebKit.Networking": 78.9398193359375,
+            "com.apple.WebKit.WebContent": 1688.7783813476562,
+            "com.apple.audio.SandboxHelper": 2.89190673828125
+          },
+          "load_average": 64.53759765625,
+          "page_state": {
+            "loaded": 10,
+            "not_loaded": [],
+            "opened": 10
+          },
+          "pages": 10,
+          "processes": 5,
+          "run": 1,
+          "total_mb": 1854.0868530273438
+        },
+        {
+          "after_close_by_name_mb": {
+            "Loon": 59.9725341796875,
+            "MTLCompilerService": 44.06494140625,
+            "com.apple.WebKit.GPU": 49.3492431640625,
+            "com.apple.WebKit.Networking": 44.95550537109375,
+            "com.apple.WebKit.WebContent": 76.2210693359375,
+            "com.apple.audio.SandboxHelper": 2.8450927734375
+          },
+          "after_close_mb": 277.40838623046875,
+          "after_close_processes": 6,
+          "by_name_mb": {
+            "Loon": 62.03546142578125,
+            "MTLCompilerService": 44.06494140625,
+            "com.apple.WebKit.GPU": 154.8060302734375,
+            "com.apple.WebKit.Networking": 95.5648193359375,
+            "com.apple.WebKit.WebContent": 3386.635498046875,
+            "com.apple.audio.SandboxHelper": 2.8450927734375
+          },
+          "load_average": 31.671875,
+          "page_state": {
+            "loaded": 20,
+            "not_loaded": [],
+            "opened": 20
+          },
+          "pages": 20,
+          "processes": 6,
+          "run": 1,
+          "total_mb": 3745.9518432617188
+        },
+        {
+          "by_name_mb": {
+            "Loon": 80.87841796875,
+            "com.apple.WebKit.GPU": 15.01751708984375,
+            "com.apple.WebKit.Networking": 11.12652587890625,
+            "com.apple.WebKit.WebContent": 75.6429443359375,
+            "com.apple.audio.SandboxHelper": 5.12628173828125
+          },
+          "launch": {
+            "spawn_to_main_ms": 39.246,
+            "spawn_to_pages_loaded_ms": 4270.312,
+            "spawn_to_window_ready_ms": 339.593
+          },
+          "load_average": 19.42041015625,
+          "page_state": {
+            "loaded": 1,
+            "not_loaded": [],
+            "opened": 1
+          },
+          "pages": 1,
+          "processes": 5,
+          "run": 2,
+          "total_mb": 187.79168701171875
+        },
+        {
+          "by_name_mb": {
+            "Loon": 90.36334228515625,
+            "com.apple.WebKit.GPU": 52.56622314453125,
+            "com.apple.WebKit.Networking": 43.377197265625,
+            "com.apple.WebKit.WebContent": 1170.543212890625,
+            "com.apple.audio.SandboxHelper": 5.14190673828125
+          },
+          "load_average": 13.2119140625,
+          "page_state": {
+            "loaded": 10,
+            "not_loaded": [],
+            "opened": 10
+          },
+          "pages": 10,
+          "processes": 5,
+          "run": 2,
+          "total_mb": 1361.9918823242188
+        },
+        {
+          "after_close_by_name_mb": {
+            "Loon": 60.37890625,
+            "com.apple.WebKit.GPU": 46.786865234375,
+            "com.apple.WebKit.Networking": 46.37750244140625,
+            "com.apple.WebKit.WebContent": 77.25225830078125,
+            "com.apple.audio.SandboxHelper": 2.81378173828125
+          },
+          "after_close_mb": 233.60931396484375,
+          "after_close_processes": 5,
+          "by_name_mb": {
+            "Loon": 62.86376953125,
+            "com.apple.WebKit.GPU": 142.16497802734375,
+            "com.apple.WebKit.Networking": 94.53375244140625,
+            "com.apple.WebKit.WebContent": 3318.1192016601562,
+            "com.apple.audio.SandboxHelper": 2.81378173828125
+          },
+          "load_average": 9.41015625,
+          "page_state": {
+            "loaded": 20,
+            "not_loaded": [],
+            "opened": 20
+          },
+          "pages": 20,
+          "processes": 5,
+          "run": 2,
+          "total_mb": 3620.4954833984375
+        },
+        {
+          "by_name_mb": {
+            "Loon": 80.51910400390625,
+            "com.apple.WebKit.GPU": 15.23638916015625,
+            "com.apple.WebKit.Networking": 11.09527587890625,
+            "com.apple.WebKit.WebContent": 75.7210693359375,
+            "com.apple.audio.SandboxHelper": 5.15753173828125
+          },
+          "launch": {
+            "spawn_to_main_ms": 47.275,
+            "spawn_to_pages_loaded_ms": 4166.62,
+            "spawn_to_window_ready_ms": 448.431
+          },
+          "load_average": 7.01953125,
+          "page_state": {
+            "loaded": 1,
+            "not_loaded": [],
+            "opened": 1
+          },
+          "pages": 1,
+          "processes": 5,
+          "run": 3,
+          "total_mb": 187.7293701171875
+        },
+        {
+          "by_name_mb": {
+            "Loon": 90.89447021484375,
+            "com.apple.WebKit.GPU": 31.70672607421875,
+            "com.apple.WebKit.Networking": 42.8460693359375,
+            "com.apple.WebKit.WebContent": 1139.073974609375,
+            "com.apple.audio.SandboxHelper": 5.1263427734375
+          },
+          "load_average": 5.8896484375,
+          "page_state": {
+            "loaded": 10,
+            "not_loaded": [],
+            "opened": 10
+          },
+          "pages": 10,
+          "processes": 5,
+          "run": 3,
+          "total_mb": 1309.6475830078125
+        },
+        {
+          "after_close_by_name_mb": {
+            "Loon": 60.84771728515625,
+            "com.apple.WebKit.GPU": 46.28680419921875,
+            "com.apple.WebKit.Networking": 44.84619140625,
+            "com.apple.WebKit.WebContent": 75.7366943359375,
+            "com.apple.audio.SandboxHelper": 2.84503173828125
+          },
+          "after_close_mb": 230.56243896484375,
+          "after_close_processes": 5,
+          "by_name_mb": {
+            "Loon": 63.25433349609375,
+            "com.apple.WebKit.GPU": 146.664794921875,
+            "com.apple.WebKit.Networking": 94.81494140625,
+            "com.apple.WebKit.WebContent": 3395.1976318359375,
+            "com.apple.audio.SandboxHelper": 2.84503173828125
+          },
+          "load_average": 9.10400390625,
+          "page_state": {
+            "loaded": 20,
+            "not_loaded": [],
+            "opened": 20
+          },
+          "pages": 20,
+          "processes": 5,
+          "run": 3,
+          "total_mb": 3702.7767333984375
+        }
+      ]
+    },
+    "speedometer": {
+      "complete": true,
+      "date": "2026-12-11T18:45:10+00:00",
+      "failed_runs": [
+        {
+          "load_average": 18.49462890625,
+          "run": 1,
+          "score": null,
+          "shown": null
+        }
+      ],
+      "load_average_start": 18.49462890625,
+      "runs": [],
+      "url": "https://browserbench.org/Speedometer3.1/?startAutomatically=true"
+    }
+  }
+}

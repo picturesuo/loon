@@ -7,8 +7,8 @@ import Foundation
 import Testing
 @testable import LoonCore
 
-/// Loon > Links > Open Links from Other Apps in a Little Window: on in a library that never set it, as in Arc, and
-/// the person's choice kept across launches.
+/// Loon > Links > Open Links from Other Apps in a Little Window and Settings > Privacy > Search suggestions: on in a
+/// library that never set them, as in Arc, and the person's choice kept across launches.
 @MainActor
 @Suite struct PreferenceSwitchTests {
     let dir: TempDirectory
@@ -18,6 +18,8 @@ import Testing
     @Test func aSwitchNeverSetIsOn() throws {
         let store = try LoonStore(url: dir.database)
         #expect(store.isOn(.linksFromOtherAppsInLittleWindow))
+        // Search suggestions start on, as the owner asked for the launcher to list them as Arc's bar does.
+        #expect(store.isOn(.searchSuggestions))
         store.close()
     }
 

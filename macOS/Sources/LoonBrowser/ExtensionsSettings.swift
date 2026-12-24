@@ -62,10 +62,6 @@ final class ExtensionsSettingsController: NSViewController, NSTableViewDataSourc
     let approveButton = SettingsButton(title: "Allow Selected and Turn On", target: nil, action: nil)
     let keepOffButton = SettingsButton(title: "Keep Turned Off", target: nil, action: nil)
 
-    /// The size the pane opens at in Settings; the person can make it larger or down to `minimumSize`.
-    static let size = NSSize(width: 760, height: 560)
-    static let minimumSize = NSSize(width: 640, height: 420)
-
     init(application: BrowserApplication) {
         self.application = application
         self.profileID = application.state.selectedProfile.id
@@ -78,7 +74,7 @@ final class ExtensionsSettingsController: NSViewController, NSTableViewDataSourc
     var window: NSWindow? { SettingsWindowController.shared(for: application)?.window }
 
     override func loadView() {
-        view = NSView(frame: NSRect(origin: .zero, size: Self.size))
+        view = NSView(frame: NSRect(origin: .zero, size: SettingsWindowController.pageSize))
         view.identifier = NSUserInterfaceItemIdentifier("settings.extensions")
         build()
     }
@@ -117,7 +113,11 @@ final class ExtensionsSettingsController: NSViewController, NSTableViewDataSourc
         table.setAccessibilityLabel("Extensions in this profile")
         let listScroll = ListContainerScrollView()
         listScroll.documentView = table
+        // The list's own white would be lost on the page's white card.
+        table.backgroundColor = .clear
+        listScroll.backgroundColor = BoostTile.fill
         listScroll.hasVerticalScroller = true
+        listScroll.autohidesScrollers = true
         listScroll.translatesAutoresizingMaskIntoConstraints = false
 
         detail.orientation = .vertical
@@ -130,6 +130,7 @@ final class ExtensionsSettingsController: NSViewController, NSTableViewDataSourc
         let detailScroll = NSScrollView()
         detailScroll.documentView = flipped
         detailScroll.hasVerticalScroller = true
+        detailScroll.autohidesScrollers = true
         detailScroll.drawsBackground = false
         detailScroll.translatesAutoresizingMaskIntoConstraints = false
 
@@ -152,16 +153,16 @@ final class ExtensionsSettingsController: NSViewController, NSTableViewDataSourc
 
         for view in [intro, topRow, listScroll, detailScroll] { root.addSubview(view) }
         NSLayoutConstraint.activate([
-            intro.topAnchor.constraint(equalTo: root.topAnchor, constant: 16),
+            intro.topAnchor.constraint(equalTo: root.topAnchor, constant: 6),
             intro.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 20),
             intro.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -20),
             topRow.topAnchor.constraint(equalTo: intro.bottomAnchor, constant: 12),
             topRow.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 20),
             topRow.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -20),
             listScroll.topAnchor.constraint(equalTo: topRow.bottomAnchor, constant: 12),
-            listScroll.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 16),
+            listScroll.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 20),
             listScroll.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -16),
-            listScroll.widthAnchor.constraint(equalToConstant: 230),
+            listScroll.widthAnchor.constraint(equalToConstant: 180),
             detailScroll.topAnchor.constraint(equalTo: listScroll.topAnchor),
             detailScroll.leadingAnchor.constraint(equalTo: listScroll.trailingAnchor, constant: 16),
             detailScroll.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -16),
@@ -645,11 +646,6 @@ final class ExtensionsSettingsController: NSViewController, NSTableViewDataSourc
         selectedID = id
         rebuildDetail()
     }
-}
-
-/// A document view that lays out from the top.
-final class FlippedView: NSView {
-    override var isFlipped: Bool { true }
 }
 
 /// The extensions list's container: a rounded well with a hairline edge, so the list stands apart from the

@@ -340,6 +340,7 @@ final class NavigationTests: ShellTestCase {
             XCTAssertEqual(placeholder?.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor, chrome.fieldHint, label)
             XCTAssertEqual(field.securityIcon.contentTintColor, chrome.fieldHint, label)
             XCTAssertGreaterThanOrEqual(chrome.contrast(of: chrome.fieldHint, over: chrome.field), SidebarChrome.minimumContrast, label)
+            XCTAssertEqual(field.fill, chrome.fieldFill, "the field draws the fill its hint was checked over: \(label)")
         }
         check("default tint")
         browser.setSidebarGlass(.tinted, in: window)
@@ -347,5 +348,14 @@ final class NavigationTests: ShellTestCase {
         browser.setSidebarTint(orange, in: window)
         assertSidebarIsDrawn(with: orange)
         check("strongest orange tint")
+        // The look editor's 175° hue at its strongest, in Dark: white at Arc's 10 % lifts the field too far for even
+        // white words to reach 4.5:1 over it, so the field draws a weaker fill there.
+        let dark = try XCTUnwrap(NSAppearance(named: .darkAqua))
+        window.window?.appearance = dark
+        let cyan = RGBAColor(sidebarHue: 175, alpha: SpaceSettings.tintStrengthRange.upperBound)
+        browser.setSidebarTint(cyan, in: window)
+        assertSidebarIsDrawn(with: cyan)
+        check("dark, strongest 175° tint")
+        XCTAssertLessThan(field.fill.alphaComponent, Theme.sidebarFillAlpha(dark))
     }
 }

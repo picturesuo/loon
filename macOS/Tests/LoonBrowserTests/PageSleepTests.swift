@@ -120,6 +120,25 @@ final class PageSleepTests: ShellTestCase {
         XCTAssertTrue(isAwake(shown), "the page on screen never sleeps")
     }
 
+    // Goal: the screen is told only of real selection changes. A page counts as seen until it leaves the screen,
+    // and selecting the page already shown changes nothing.
+    func testAPageCountsAsSeenUntilItLeavesTheScreen() async throws {
+        let left = try await show("/page/left")
+        advance(minutes: 20)
+        let shown = try await show("/page/shown")
+        advance(minutes: 5)
+        window.select(node: shown.nodeID)
+        advance(minutes: 6)
+        browser.pageSleep.sleepUnseenPages()
+        try await settleChecks()
+        XCTAssertTrue(isAwake(left), "31 minutes after it opened, it left the screen only 11 minutes ago")
+
+        advance(minutes: 20)
+        browser.pageSleep.sleepUnseenPages()
+        try await waitAsleep(left)
+        XCTAssertTrue(isAwake(shown), "the page on screen never sleeps")
+    }
+
     func testProtectedPagesStayLoadedUnderBothTriggers() async throws {
         // Typed into with a real key press while it was on screen.
         let typed = try await show("/long/typed")
@@ -143,11 +162,6 @@ final class PageSleepTests: ShellTestCase {
         // Text given without a key press to a frame from another site.
         let framed = try await show("/framed-input?\(server.port)")
         try await wait("the frame's text to be heard") { framed.hasTextInputSinceCommit }
-        // Playing sound, started by a click.
-        let sound = try await show("/sound")
-        try await click(elementID: "play", in: sound)
-        let soundView = try XCTUnwrap(sound.webView)
-        try await waitAsync("the tone to play", timeout: 10) { await soundView.requestMediaPlaybackState() == .playing }
         // Showing a script dialog.
         let prompting = try await show("/page/prompting")
         Task { _ = try? await prompting.webView?.callAsyncJavaScript("alert('wait')", contentWorld: .page) }
@@ -173,32 +187,49 @@ final class PageSleepTests: ShellTestCase {
         }
         window.select(node: panes[0].nodeID)
         try await wait("four panes") { self.window.pageArea.panes.count == 4 }
-        // One unprotected page shows that each trigger ran.
-        let control = try await show("/page/control")
-        window.select(node: panes[0].nodeID)
-        let protected = [typed, pasted, framed, sound, prompting, downloading, loading, secret] + panes
-
-        advance(minutes: 31)
-        browser.pageSleep.pressurePace = 0.1
-        browser.pageSleep.pressureChanged(underPressure: true)
-        try await waitAsleep(control)
-        try await Task.sleep(for: .seconds(1.5))
-        browser.pageSleep.pressureChanged(underPressure: false)
-        XCTAssertEqual(protected.filter { !isAwake($0) }.map(\.title), [], "no protected page slept under pressure")
-
-        let second = try await show("/page/control2")
-        window.select(node: panes[0].nodeID)
-        advance(minutes: 31)
-        browser.pageSleep.sleepUnseenPages()
-        try await waitAsleep(second)
-        try await settleChecks()
-        XCTAssertEqual(protected.filter { !isAwake($0) }.map(\.title), [], "no protected page slept on the timer")
+        try await checkStayLoadedUnderBothTriggers([typed, pasted, framed, prompting, downloading, loading, secret] + panes,
+                                                   showing: panes[0])
         let field = try await js("return document.getElementById('field').value", in: typed) as? String
         XCTAssertEqual(field, "x", "the typed text is still there")
 
         server.release("held.bin")
         server.release("slow-held")
         for prompt in prompting.prompts { prompting.answer(prompt, with: .ok) }
+    }
+
+    /// On its own, so the other protected pages are still checked while the speaker is off.
+    func testAPagePlayingSoundStaysLoadedUnderBothTriggers() async throws {
+        try skipWhileTheSpeakerIsOff()
+        let sound = try await show("/media-loop/sound")
+        try await click(elementID: "play", in: sound)
+        let webView = try XCTUnwrap(sound.webView)
+        try await waitAsync("the clip to play", timeout: 10) { await webView.requestMediaPlaybackState() == .playing }
+        try await checkStayLoadedUnderBothTriggers([sound], showing: try await show("/page/front"))
+    }
+
+    /// Runs each trigger with `shown` on screen and fails for any of `pages` it put to sleep. An unprotected page
+    /// opened after them shows that the trigger ran and had considered them all, the oldest first.
+    private func checkStayLoadedUnderBothTriggers(_ pages: [BrowserTab], showing shown: BrowserTab,
+                                                  file: StaticString = #filePath, line: UInt = #line) async throws {
+        let control = try await show("/page/control")
+        window.select(node: shown.nodeID)
+        advance(minutes: 31)
+        browser.pageSleep.pressurePace = 0.1
+        browser.pageSleep.pressureChanged(underPressure: true)
+        try await waitAsleep(control, file: file, line: line)
+        try await Task.sleep(for: .seconds(1.5))
+        browser.pageSleep.pressureChanged(underPressure: false)
+        XCTAssertEqual(pages.filter { !isAwake($0) }.map(\.title), [], "no protected page slept under pressure",
+                       file: file, line: line)
+
+        let second = try await show("/page/control2")
+        window.select(node: shown.nodeID)
+        advance(minutes: 31)
+        browser.pageSleep.sleepUnseenPages()
+        try await waitAsleep(second, file: file, line: line)
+        try await settleChecks()
+        XCTAssertEqual(pages.filter { !isAwake($0) }.map(\.title), [], "no protected page slept on the timer",
+                       file: file, line: line)
     }
 
     /// Shown windows keep WebKit's default, which suspends pages out of view. Suspended pages still sleep, and one

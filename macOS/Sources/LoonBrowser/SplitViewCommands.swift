@@ -84,8 +84,8 @@ extension BrowserWindowController {
     }
 
     /// Where a page sits in this space's split view, shown or remembered, for its sidebar row.
-    func splitPosition(of id: NodeID) -> SplitPosition? {
-        guard let split = state.splitViews[spaceID], let index = split.position(of: id) else { return nil }
+    func splitPosition(of id: NodeID, in space: SpaceID? = nil) -> SplitPosition? {
+        guard let split = state.splitViews[space ?? spaceID], let index = split.position(of: id) else { return nil }
         return SplitPosition(index: index, count: split.members.count)
     }
 
@@ -210,7 +210,7 @@ extension BrowserWindowController {
     }
 
     private func finishShowingPages() {
-        content.reloadExtensionActions()
+        content.followExtensionActionsTab()
         updateWindowMinimumSize()
         commandBar?.updatePlacement()
         shownPagesDidChange()
@@ -293,7 +293,7 @@ extension BrowserWindowController {
     /// Takes back the empty pane's growth and autosaves the frame again; while the window is zoomed or full screen,
     /// or on its way, both wait until it is back at its windowed frame, which still holds the growth.
     private func takeBackGrowth(of pending: PendingPane) {
-        guard let window else { return }
+        guard window != nil else { return }
         if nativeTransition != nil || isZoomedOrFullScreen {
             growthAwaitingWindowedFrame = pending
             return
@@ -338,7 +338,7 @@ extension BrowserWindowController {
     /// zoom, a drag, tiling) or it closes: taken back while the window is still at the frame that holds it, and the
     /// frame autosaved again either way.
     func settleAwaitingGrowth(closing: Bool = false) {
-        guard let window, let waiting = growthAwaitingWindowedFrame,
+        guard window != nil, let waiting = growthAwaitingWindowedFrame,
               closing || (nativeTransition == nil && !isZoomedOrFullScreen) else { return }
         growthAwaitingWindowedFrame = nil
         if !closing { unwindGrowth(of: waiting) }
@@ -903,23 +903,12 @@ extension BrowserWindowController {
             else { choose.title = "No Other Open Tabs to Add" }
         }
         menu.addItem(choose)
-        let leave = NSMenuItem(title: "Leave Split View", action: #selector(leaveShownSplit(_:)), keyEquivalent: "")
-        leave.identifier = .init("split.leave")
-        leave.target = self
-        leave.isEnabled = shownSplit != nil
-        leave.image = Theme.symbol("rectangle", "Single page")
-        leave.toolTip = "Keep the tabs open and show only the focused page"
-        menu.addItem(leave)
         return menu
     }
 
     @objc private func chooseSplitTab(_ item: NSMenuItem) {
         guard let id = item.representedObject as? NodeID, hostedTab(id) != nil, canAddToSplit(id) else { return }
         openSplitView(with: id)
-    }
-
-    @objc private func leaveShownSplit(_ sender: NSMenuItem) {
-        if shownSplit != nil { closeSplitView() }
     }
 
     /// Whether a split view command can run now, for menu validation.
@@ -942,7 +931,6 @@ extension BrowserWindowController {
             return (item.representedObject == nil ? shownSplit : split)?.members.count == 2
         case #selector(closeSplitView(_:)):
             return item.representedObject == nil ? shownSplit != nil : split != nil
-        case #selector(leaveShownSplit(_:)): return shownSplit != nil
         case #selector(removeFromSplitViewAction(_:)):
             return targetNode(item).map { split?.contains($0) == true } ?? false
         case #selector(movePaneEarlier(_:)), #selector(movePaneLater(_:)):

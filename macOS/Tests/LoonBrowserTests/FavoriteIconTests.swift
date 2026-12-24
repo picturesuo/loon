@@ -94,7 +94,8 @@ final class FavoriteIconTests: ShellTestCase {
             let calls = try? await self.js("return JSON.parse(document.documentElement.dataset.calls || '[]').map(x=>x[0])", in: tab) as? [String]
             return calls == ["/chunked", "/huge", "/favicon.ico"]
         }
-        XCTAssertNil(FavoriteIcons(directory: cache.directory).image(for: second), "navigation prunes the last open reference")
+        // Requested: a site already opened has its icon the second time around.
+        XCTAssertNotNil(FavoriteIcons(directory: cache.directory).image(for: second), "a visited site keeps its icon once its tab leaves it")
         XCTAssertNil(cache.image(for: failed)); XCTAssertNotNil(tile.icon.image)
         XCTAssertTrue(tile.accessibilityLabel()?.contains("limits") == true)
         XCTAssertEqual(server.requests.count, unchanged)
@@ -633,6 +634,214 @@ final class FavoriteIconTests: ShellTestCase {
         try await saveScreenshot("favorite-initial-compact")
     }
 
+    /// A mark in one color on a clear background, 32 pixels square: a disc covering `cover` of the picture.
+    private func mark(_ ink: NSColor, cover: Double) throws -> Data {
+        let rep = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 32, pixelsHigh: 32,
+            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+            colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+        let radius = (cover * 32 * 32 / .pi).squareRoot(), clear = NSColor(deviceRed: 0, green: 0, blue: 0, alpha: 0)
+        for y in 0..<32 { for x in 0..<32 {
+            let (dx, dy) = (Double(x) - 15.5, Double(y) - 15.5)
+            rep.setColor((dx * dx + dy * dy).squareRoot() < radius ? ink : clear, atX: x, y: y)
+        } }
+        return try XCTUnwrap(rep.representation(using: .png, properties: [:]))
+    }
+
+    /// Read from github.com's declared 32-pixel icon: every opaque pixel is #24292E, over 43 % of the picture.
+    private var gitHubInk: NSColor { NSColor(deviceRed: 0x24 / 255.0, green: 0x29 / 255.0, blue: 0x2E / 255.0, alpha: 1) }
+
+    // Requested: in dark appearance a site icon drawn in dark colors on a clear background (GitHub's,
+    // ChatGPT's) stays clearly visible. chatgpt.com's icon is black over 28 % of the picture.
+    func testGitHubsAndChatGPTsMarksAreLostOnADarkSidebarAndShowOnWhite() throws {
+        let sidebar = SidebarChrome.make(appearance: try XCTUnwrap(NSAppearance(named: .darkAqua))).background
+        for (site, ink, cover) in [("GitHub", gitHubInk, 0.43), ("ChatGPT", NSColor(deviceRed: 0, green: 0, blue: 0, alpha: 1), 0.28)] {
+            let picture = try XCTUnwrap(FavoriteIcons.thumbnail(try mark(ink, cover: cover)))
+            XCTAssertFalse(SiteIconPlate.shows(picture, on: sidebar), "\(site)'s mark on the dark sidebar")
+            XCTAssertTrue(SiteIconPlate.shows(picture, on: .white), "\(site)'s mark on the plate")
+        }
+        let twoTone = try XCTUnwrap(FavoriteIcons.thumbnail(try favoriteIconArtwork()))
+        XCTAssertTrue(SiteIconPlate.shows(twoTone, on: sidebar), "an icon with a light part needs no plate")
+    }
+
+    /// A tab on a site whose saved icon is GitHub's ink on a clear background, with the address the icon is kept for.
+    private func openDarkMarkSite() async throws -> (tab: BrowserTab, url: URL) {
+        let tab = try await openTab("/page/seed", title: "Page seed")
+        let art = try mark(gitHubInk, cover: 0.43).base64EncodedString()
+        stubPageFetch(try XCTUnwrap(tab.webView), answer: "return new Response(Uint8Array.from(atob('\(art)'), c => c.charCodeAt(0)));")
+        let harbor = try XCTUnwrap(URL(string: "https://harbor.invalid/"))
+        try await visit(harbor, in: tab, title: "Harbor")
+        try await wait("the site's icon") { self.window.context.favoriteIcons.image(for: harbor) != nil }
+        return (tab, harbor)
+    }
+
+    /// The top edge's middle is the plate, clear of the mark inset in it; the picture's middle is the mark, in the
+    /// color the saved icon `own` has there (reading a picture back shifts its colors a little, the same for both).
+    private func assertOnPlate(_ image: NSImage?, own: NSImage?, _ place: String, line: UInt = #line) throws {
+        let plate = try color(of: image, atX: 0.5, y: 0.03), ink = try color(of: image, atX: 0.5, y: 0.5)
+        let kept = try color(of: own, atX: 0.5, y: 0.5)
+        for part in [plate.redComponent, plate.greenComponent, plate.blueComponent, plate.alphaComponent] {
+            XCTAssertEqual(part, 1, accuracy: 0.02, "a white plate in the \(place)", line: line)
+        }
+        XCTAssertEqual(ink.redComponent, kept.redComponent, accuracy: 0.03, "the mark keeps its color in the \(place)", line: line)
+        XCTAssertEqual(ink.greenComponent, kept.greenComponent, accuracy: 0.03, "the mark keeps its color in the \(place)", line: line)
+        XCTAssertEqual(ink.blueComponent, kept.blueComponent, accuracy: 0.03, "the mark keeps its color in the \(place)", line: line)
+    }
+
+    // Requested: such an icon stays clearly visible in its sidebar row and favorite tile in dark appearance;
+    // the report that asked for it found both right in light appearance.
+    func testADarkMarkSitsOnAWhitePlateInItsRowAndFavoriteTileInDarkAppearanceOnly() async throws {
+        let (tab, harbor) = try await openDarkMarkSite()
+        let own = window.context.favoriteIcons.image(for: harbor)
+        defer { window.window?.appearance = nil }
+        func show(_ appearance: NSAppearance.Name) {
+            window.window?.appearance = NSAppearance(named: appearance)
+            window.window?.contentView?.layoutSubtreeIfNeeded()
+        }
+        func tileIcon() throws -> NSImage? { try XCTUnwrap(window.sidebar.favoritesGrid.tiles.first).icon.image }
+
+        show(.darkAqua)
+        try assertOnPlate(try rowIcon(tab.nodeID), own: own, "row")
+        try await saveScreenshot("dark-mark-row-dark", appearance: .darkAqua)
+        show(.aqua)
+        XCTAssertTrue(try rowIcon(tab.nodeID) === own, "in Light the row draws the icon as it is")
+        try await saveScreenshot("dark-mark-row-light", appearance: .aqua)
+
+        try performMenu("Tabs", "Add to Favorites")
+        XCTAssertTrue(try tileIcon() === own, "in Light the tile draws the icon as it is")
+        try await saveScreenshot("dark-mark-tile-light", appearance: .aqua)
+        show(.darkAqua)
+        try assertOnPlate(try tileIcon(), own: own, "tile")
+        try await saveScreenshot("dark-mark-tile-dark", appearance: .darkAqua)
+    }
+
+    // Requested: such an icon stays clearly visible in the History window in dark appearance.
+    func testADarkMarkSitsOnAWhitePlateInTheHistoryWindowInDarkAppearanceOnly() async throws {
+        let (_, harbor) = try await openDarkMarkSite()
+        let own = window.context.favoriteIcons.image(for: harbor)
+        try browser.store.recordHistoryVisit(to: harbor, title: "Harbor", in: window.profileID)
+        try performMenu("History", "Show History")
+        let history = try XCTUnwrap(browser.historyWindow), content = try XCTUnwrap(history.window?.contentView)
+        await history.settled()
+        func icon(in appearance: NSAppearance.Name) throws -> NSImage? {
+            history.window?.appearance = NSAppearance(named: appearance)
+            content.layoutSubtreeIfNeeded()
+            let row = try XCTUnwrap(history.rows.firstIndex { if case .visit(let visit) = $0 { visit.url == harbor } else { false } })
+            return try XCTUnwrap(history.table.view(atColumn: 0, row: row, makeIfNecessary: true) as? HistoryCellView).icon.image
+        }
+
+        try assertOnPlate(try icon(in: .darkAqua), own: own, "History window")
+        try saveViewScreenshot("dark-mark-history-dark", view: content)
+        XCTAssertTrue(try icon(in: .aqua) === own, "in Light the History window draws the icon as it is")
+        try saveViewScreenshot("dark-mark-history-light", view: content)
+    }
+
+    // Requested: such an icon stays clearly visible among the Library's archived tabs in dark appearance.
+    func testADarkMarkSitsOnAWhitePlateAmongArchivedTabsInDarkAppearanceOnly() async throws {
+        let (_, harbor) = try await openDarkMarkSite()
+        let own = window.context.favoriteIcons.image(for: harbor)
+        // The open tab keeps the site's icon; a second page of the site is closed into the archive.
+        let closed = NodeID()
+        try browser.tryPerform([
+            .openTab(id: closed, url: harbor.appending(path: "tides"), title: "Harbor tides", at: Location(.temporary(window.spaceID))),
+            .closeTab(closed),
+        ])
+        defer { window.window?.appearance = nil }
+        window.showLibrary(nil)
+        let archive = try XCTUnwrap(window.shelf).overlay.archive
+        func icon(in appearance: NSAppearance.Name) throws -> NSImage? {
+            window.window?.appearance = NSAppearance(named: appearance)
+            window.window?.contentView?.layoutSubtreeIfNeeded()
+            let row = try XCTUnwrap(archive.row(of: closed))
+            return try XCTUnwrap(archive.table.view(atColumn: 0, row: row, makeIfNecessary: true) as? ArchivedTabCellView).icon.image
+        }
+
+        try assertOnPlate(try icon(in: .darkAqua), own: own, "archived tabs")
+        try await saveScreenshot("dark-mark-archived-dark", appearance: .darkAqua)
+        XCTAssertTrue(try icon(in: .aqua) === own, "in Light an archived tab draws the icon as it is")
+        try await saveScreenshot("dark-mark-archived-light", appearance: .aqua)
+    }
+
+    // Requested: such an icon stays clearly visible in the recent tabs switcher in dark appearance. A card draws
+    // it twice: beside the card's name, and large on the space's accent when the page sleeps and has no picture.
+    func testADarkMarkSitsOnAWhitePlateInTheRecentTabsSwitcherInDarkAppearanceOnly() async throws {
+        let (tab, harbor) = try await openDarkMarkSite()
+        let own = window.context.favoriteIcons.image(for: harbor)
+        _ = try await openTab("/page/b", title: "Page b")
+        browser.sleep(tab.nodeID)
+        // Navy: GitHub's ink has 1.2:1 against it and white 17:1, whatever the appearance.
+        var settings = window.space.settings
+        settings.accent = RGBAColor(red: 0.05, green: 0.08, blue: 0.3)
+        browser.perform([.updateSpaceSettings(window.spaceID, settings)], in: window)
+        let switcher = window.recentTabs
+        switcher.isControlDown = { true }
+        switcher.holdDelay = 0
+        defer {
+            switcher.cancel()
+            window.window?.appearance = nil
+        }
+        /// The sleeping site's card as the switcher draws it once ⌃⇥ is held in `appearance`.
+        func card(in appearance: NSAppearance.Name) async throws -> RecentTabsView.Card {
+            switcher.cancel()
+            window.window?.appearance = NSAppearance(named: appearance)
+            window.window?.contentView?.layoutSubtreeIfNeeded()
+            switcher.begin(step: 1, holding: true)
+            try await wait("the cards after ⌃ is held") { switcher.isShowingCards }
+            let index = try XCTUnwrap(switcher.cards.firstIndex { $0.target == tab.nodeID })
+            return switcher.cardContents()[index]
+        }
+
+        let dark = try await card(in: .darkAqua)
+        try assertOnPlate(dark.icon, own: own, "card's name line")
+        try assertOnPlate(dark.panes.first?.icon, own: own, "sleeping page's pane on a dark accent")
+        try await saveScreenshot("dark-mark-switcher-dark", appearance: .darkAqua)
+        let light = try await card(in: .aqua)
+        XCTAssertTrue(light.icon === own, "in Light the card's name line draws the icon as it is")
+        try await saveScreenshot("dark-mark-switcher-light", appearance: .aqua)
+    }
+
+    // Requested: such an icon stays clearly visible in the page request bar (permission requests, alerts,
+    // confirms and prompts) in dark appearance, as it does in the sidebar.
+    func testADarkMarkSitsOnAWhitePlateInThePageRequestBarInDarkAppearanceOnly() async throws {
+        let (tab, harbor) = try await openDarkMarkSite()
+        let own = window.context.favoriteIcons.image(for: harbor)
+        let content = window.content, bar = content.promptBar
+        defer { window.window?.appearance = nil }
+        func show(_ appearance: NSAppearance.Name) {
+            window.window?.appearance = NSAppearance(named: appearance)
+            window.window?.contentView?.layoutSubtreeIfNeeded()
+        }
+        let asked: [(name: String, kind: PagePrompt.Kind, message: String)] = [
+            ("permission", .permission(.camera), ""),
+            ("alert", .alert, "The tide table was saved."),
+            ("confirm", .confirm, "Clear the tide table?"),
+            ("prompt", .textInput(defaultText: "Low tide"), "Name the tide table"),
+        ]
+        for (name, kind, message) in asked {
+            let prompt = PagePrompt(kind: kind, origin: SiteOrigin(url: harbor), embeddingOrigin: nil, message: message) { _ in }
+            // Each request arrives in Light, so the plate it gets next comes from the bar following the window.
+            show(.aqua)
+            tab.enqueue(prompt)
+            content.refresh(tab)
+            XCTAssertFalse(bar.isHidden, name)
+            XCTAssertTrue(bar.iconView.image === own, "in Light the \(name)'s bar draws the icon as it is")
+            if name == "permission" { try await saveScreenshot("dark-mark-request-light", appearance: .aqua) }
+            show(.darkAqua)
+            try assertOnPlate(bar.iconView.image, own: own, "\(name)'s bar once its window turns dark")
+            if name != "prompt" { try await saveScreenshot("dark-mark-request-\(name)-dark", appearance: .darkAqua) }
+            tab.answer(prompt, with: prompt.safeDefault)
+            content.refresh(tab)
+            XCTAssertTrue(bar.isHidden, "\(name) answered")
+        }
+        // The last one arrives in a window that is already dark.
+        let prompt = PagePrompt(kind: .textInput(defaultText: "Low tide"), origin: SiteOrigin(url: harbor), embeddingOrigin: nil,
+                                message: "Name the tide table") { _ in }
+        tab.enqueue(prompt)
+        content.refresh(tab)
+        try assertOnPlate(bar.iconView.image, own: own, "prompt's bar shown in a dark window")
+        try await saveScreenshot("dark-mark-request-prompt-dark", appearance: .darkAqua)
+        tab.answer(prompt, with: prompt.safeDefault)
+    }
+
     // Approved plan: reproduce why www.google.com fell back. A page can finish a first document and replace
     // it a moment later; the look cut short there must not count as a ten-minute miss.
     func testLookCutShortByThePageReplacingItselfIsTriedAgain() async throws {
@@ -779,6 +988,33 @@ final class FavoriteIconTests: ShellTestCase {
         XCTAssertNotNil(FavoriteIcons(directory: cache.directory).image(for: URL(string: "https://site-1000.invalid")))
         cache.retainArtwork(for: ["https://site-1.invalid"])
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: cache.directory.path).count, 1)
+    }
+
+    // Goal: icon files are pruned only when rows leave or addresses change. A saved icon file stays while a row
+    // names its site and goes once none does, unless the site was visited (these never load): a title change or a step within a site keeps every file.
+    func testAnIconFileGoesOnceNoRowNamesItsSite() throws {
+        let cache = window.context.favoriteIcons
+        let image = try XCTUnwrap(FavoriteIcons.thumbnail(favoriteIconArtwork()))
+        let alder = try XCTUnwrap(URL(string: "https://alder.invalid/grove"))
+        let birch = try XCTUnwrap(URL(string: "https://birch.invalid/bark"))
+        let cedar = try XCTUnwrap(URL(string: "https://cedar.invalid/cone"))
+        let first = NodeID(), second = NodeID()
+        // Open tabs, which keep no home address naming their first site.
+        try browser.tryPerform([.openTab(id: first, url: alder, title: "Alder", at: Location(.temporary(window.spaceID))),
+                                .openTab(id: second, url: birch, title: "Birch", at: Location(.temporary(window.spaceID)))])
+        for url in [alder, birch] { cache.store(image, origin: try XCTUnwrap(FavoriteIcons.origin(url)), persistent: true) }
+        func saved(_ url: URL) -> Bool { FavoriteIcons(directory: cache.directory).image(for: url) != nil }
+
+        try browser.tryPerform([.updatePage(second, url: birch, title: "Birch renamed")])
+        try browser.tryPerform([.updatePage(second, url: try XCTUnwrap(URL(string: "https://birch.invalid/leaf")), title: "Leaf")])
+        XCTAssertTrue(saved(alder) && saved(birch), "a title change and a step within a site keep both files")
+
+        try browser.tryPerform([.updatePage(second, url: cedar, title: "Cedar")])
+        XCTAssertTrue(saved(alder), "a row still names alder")
+        XCTAssertFalse(saved(birch), "no row names birch once its page moved to cedar")
+
+        try browser.tryPerform([.closeTab(first)])
+        XCTAssertFalse(saved(alder), "no row names alder once its tab is closed")
     }
 
     func testCacheIsProfileOwnedAndOnlyAcceptsBoundedRasterImages() async throws {
