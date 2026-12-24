@@ -251,18 +251,20 @@ final class EngineHarness {
         hiddenWindow.close()
         server.stop()
         try? FileManager.default.removeItem(at: root)
-        // Data stores can only be removed once nothing uses them; give WebKit a moment to let go.
+        // WebKit refuses to remove a store while a page's process still holds it, and that process lets go only once
+        // it has confirmed that the page closed, which took 18 seconds on a busy Mac. The limit is for a leaked store.
         for storeID in storeIDs {
-            var removed = false
-            for _ in 0..<20 where !removed {
-                do {
-                    try await WKWebsiteDataStore.remove(forIdentifier: storeID)
-                    removed = true
-                } catch {
-                    try? await Task.sleep(for: .milliseconds(250))
+            var refusal = "no answer"
+            do {
+                try await waitFor("WebKit to remove a test data store", timeout: .seconds(60)) {
+                    do { return try await WKWebsiteDataStore.remove(forIdentifier: storeID) } catch {
+                        refusal = error.localizedDescription
+                        return nil
+                    }
                 }
+            } catch {
+                XCTFail("test data store \(storeID) could not be removed (WebKit's last answer: \(refusal))")
             }
-            XCTAssertTrue(removed, "test data store \(storeID) could not be removed")
         }
     }
 }
