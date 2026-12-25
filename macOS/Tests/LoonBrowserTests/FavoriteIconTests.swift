@@ -128,6 +128,13 @@ final class FavoriteIconTests: ShellTestCase {
         try await waitForLoad(tab, title: title)
     }
 
+    /// Turns a blocker off and waits until WebKit has let it go. A page still loading when WebKit unloads the last
+    /// extension of its profile never shows, and these tests are about icons, not about that.
+    private func turnOff(_ blocker: ExtensionID, in host: ExtensionHost) async throws {
+        try host.disable(blocker)
+        await host.waitForUnloads()
+    }
+
     private func pageCalls(_ tab: BrowserTab) async -> [[String]]? {
         try? await js("return JSON.parse(document.documentElement.dataset.calls || '[]')", in: tab) as? [[String]]
     }
@@ -345,7 +352,7 @@ final class FavoriteIconTests: ShellTestCase {
         try await settled()
         XCTAssertEqual(assets.requests.map(\.path), ["/held.png"])
 
-        try host.disable(blocker)
+        try await turnOff(blocker, in: host)
         let looks = browser.iconLooksStarted
         try await visit(flat, in: tab, title: "Flat again")
         try await visit(quay, in: tab, head: "<link rel='icon' href='https://quay.invalid:25/a.png'>", title: "Quay again")
@@ -397,7 +404,7 @@ final class FavoriteIconTests: ShellTestCase {
         XCTAssertEqual(accounts.requests.map(\.path), [], "with a blocker allowed, the shell does not follow the redirect")
         XCTAssertNil(cache.image(for: signIn), "the site keeps its letter")
 
-        try host.disable(blocker)
+        try await turnOff(blocker, in: host)
         try await visit(signIn, in: tab, title: "Sign in again")
         try await wait("the icon the redirect leads to") { cache.image(for: signIn) != nil }
         XCTAssertTrue(try rowIcon(tab.nodeID) === cache.image(for: signIn), "the row shows it in place of the letter")
