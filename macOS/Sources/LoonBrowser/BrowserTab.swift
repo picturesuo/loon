@@ -429,7 +429,10 @@ public final class BrowserTab: NSObject {
             watch(\.canGoForward) { tab, webView in tab.webCanGoForward = webView.canGoForward; tab.redrawSoon() },
             watch(\.cameraCaptureState) { tab, _ in tab.redrawSoon() },
             watch(\.microphoneCaptureState) { tab, _ in tab.redrawSoon() },
-            watch(\.fullscreenState) { tab, _ in tab.host?.tabFullScreenDidChange(tab) },
+            watch(\.fullscreenState) { tab, webView in
+                if webView.fullscreenState == .enteringFullscreen { (webView as? PageWebView)?.didMoveToFullScreenWindow() }
+                tab.host?.tabFullScreenDidChange(tab)
+            },
         ]
     }
 

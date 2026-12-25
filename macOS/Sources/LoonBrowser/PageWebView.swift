@@ -46,23 +46,35 @@ final class PageWebView: WKWebView {
     /// greeting.
     var onMediaMessage: ((String, [String: Any], WKFrameInfo) -> Any?)?
 
-    private var fullScreenEnd: NSKeyValueObservation?
+    /// The view that was right above this one as it last left a superview.
+    private weak var viewAbove: NSView?
+    /// The still picture WebKit puts in the page's place in Loon for as long as the page is in full screen.
+    private weak var fullScreenStandIn: NSView?
+
+    override func viewWillMove(toSuperview newSuperview: NSView?) {
+        super.viewWillMove(toSuperview: newSuperview)
+        if let superview { viewAbove = superview.subviews.drop { $0 !== self }.dropFirst().first }
+    }
+
+    /// WebKit has just taken the page to its full screen window, having put the stand-in right above it first.
+    func didMoveToFullScreenWindow() { fullScreenStandIn = viewAbove }
 
     /// Takes the page out of its window for good. A page taken from WebKit's full screen window would leave that window
-    /// on the screen, empty, so it leaves full screen first.
+    /// on the screen, empty, so it leaves full screen first. WebKit then puts it back under the stand-in, which it takes
+    /// away only after the page's next redraw: were the page gone by then, the stand-in would stay for good. What
+    /// `fullscreenState` says is no guide to any of this: it can say out while the page is still in WebKit's window.
     func removeOnceOutOfFullScreen() {
-        guard isShowingFullScreen else { return removeFromSuperview() }
-        // WebKit says it is out twice: before it puts the page back, and after.
-        fullScreenEnd = observe(\.fullscreenState) { [weak fullScreenWindow = window] page, _ in
-            MainActor.assumeIsolated {
-                guard !page.isShowingFullScreen, page.window !== fullScreenWindow else { return }
-                DispatchQueue.main.async {
-                    page.fullScreenEnd = nil
-                    page.removeFromSuperview()
-                }
+        if isShowingFullScreen { leaveFullScreen() }
+        guard let fullScreenStandIn, fullScreenStandIn.superview != nil else { return removeFromSuperview() }
+        // Another page may have taken its place already, and then only the watcher keeps this one until WebKit is done.
+        // Any other time the watcher must not: if Loon's window goes first, WebKit never ends, and both would stay for good.
+        fullScreenStandIn.addSubview(RemovalWatcher { [weak self, kept = superview == nil ? self : nil] in
+            // WebKit is not done with the page this turn: it gives the page's window the keyboard next.
+            DispatchQueue.main.async {
+                self?.removeFromSuperview()
+                _ = kept
             }
-        }
-        leaveFullScreen()
+        })
     }
 
     // MARK: The right-click menu
@@ -240,5 +252,25 @@ final class PageWebView: WKWebView {
         }
         if let delegate = view.window?.delegate, delegate.responds(to: action) { return delegate }
         return nil
+    }
+}
+
+/// Runs `onRemoval` once the view it was added to has been taken out of its window and its superview.
+private final class RemovalWatcher: NSView {
+    private var onRemoval: (() -> Void)?
+
+    init(onRemoval: @escaping () -> Void) {
+        self.onRemoval = onRemoval
+        super.init(frame: .zero)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        guard window == nil, superview?.superview == nil else { return }
+        onRemoval?()
+        onRemoval = nil
     }
 }
