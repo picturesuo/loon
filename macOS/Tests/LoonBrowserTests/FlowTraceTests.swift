@@ -127,6 +127,9 @@ final class FlowTraceTests: XCTestCase {
         XCTAssertEqual(stalls.map(\.durationNanos), [], "no stall while the main thread is idle")
 
         events = []
+        // A stall is reported from the watchdog's ping, which a busy Mac can hold back for half the block, so the
+        // 80 ms start once a ping waits. The watchdog pings every 4 ms; one that skips 50 such pauses misses stalls.
+        for _ in 0..<50 where FlowTrace.watchdog?.isPingWaiting != true { blockMainThread(seconds: 0.004) }
         blockMainThread(seconds: 0.08)
         try await idle(milliseconds: 30)
         XCTAssertGreaterThanOrEqual(stalls.count, 1, "the blocked main thread was reported")
