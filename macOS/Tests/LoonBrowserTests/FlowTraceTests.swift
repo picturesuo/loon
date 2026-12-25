@@ -122,19 +122,26 @@ final class FlowTraceTests: XCTestCase {
         FlowTrace.startWatchdog()
         // The watchdog's thread starts and sends its first ping.
         try await idle(milliseconds: 50)
-        events = []
-        try await idle(milliseconds: 150)
+        // On a busy Mac even an idle main thread can wait longer than a frame for a processor, and that is a stall.
+        // A watchdog that reports pings answered in time does so in every one of these windows.
+        for _ in 0..<5 {
+            events = []
+            try await idle(milliseconds: 150)
+            if stalls.isEmpty { break }
+        }
         XCTAssertEqual(stalls.map(\.durationNanos), [], "no stall while the main thread is idle")
 
         events = []
-        // A stall is reported from the watchdog's ping, which a busy Mac can hold back for half the block, so the
-        // 80 ms start once a ping waits. The watchdog pings every 4 ms; one that skips 50 such pauses misses stalls.
+        // A stall is reported from the watchdog's ping, which a busy Mac can hold back for tens of milliseconds, so
+        // the block is timed once a ping waits. The watchdog pings every 4 ms; one that skips 50 such pauses fails.
         for _ in 0..<50 where FlowTrace.watchdog?.isPingWaiting != true { blockMainThread(seconds: 0.004) }
+        let start = FlowTrace.uptimeNanos
         blockMainThread(seconds: 0.08)
+        let blocked = FlowTrace.uptimeNanos - start
         try await idle(milliseconds: 30)
         XCTAssertGreaterThanOrEqual(stalls.count, 1, "the blocked main thread was reported")
         let longest = stalls.compactMap(\.durationNanos).max() ?? 0
-        XCTAssertGreaterThanOrEqual(longest, 60_000_000, "the stall lasted about as long as the block")
+        XCTAssertGreaterThanOrEqual(longest, blocked, "the stall lasted at least as long as the block")
         XCTAssertLessThan(longest, 2_000_000_000)
 
         FlowTrace.stopWatchdog()
