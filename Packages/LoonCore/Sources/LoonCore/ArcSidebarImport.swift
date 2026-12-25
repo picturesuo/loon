@@ -3,7 +3,6 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-import CryptoKit
 import Foundation
 
 /// Reads the files Arc keeps in its own folder (`~/Library/Application Support/Arc`) and plans bringing its
@@ -47,8 +46,9 @@ public enum ArcSidebarImport {
         /// The item holding the space's pinned tree, and the one holding its Today tabs.
         public var pinnedContainerID: String?
         public var unpinnedContainerID: String?
-        /// The space's emoji; nil for a symbol icon or none, which Loon draws as the name's first letter.
-        public var emoji: String?
+        /// Its emoji, or the match for its symbol (`symbolIcons`); nil for neither, for which `plan`'s `spaceIcon`
+        /// gives one.
+        public var icon: String?
         /// The theme's first color, opaque.
         public var color: RGBAColor?
     }
@@ -198,18 +198,7 @@ extension ArcSidebarImport {
     /// history is copied into `scratch` and read from the copy, which is then deleted, because Arc may hold
     /// the original open.
     public static func read(folder root: URL, scratch: URL, access: FileAccess = .disk) throws(Rejection) -> Library {
-        let sidebarURL = root.appending(path: sidebarFile)
-        let data: Data
-        do {
-            guard let size = try access.size(sidebarURL) else { throw Rejection.noSidebar }
-            guard size <= maximumFileSize else { throw Rejection.tooLarge }
-            data = try access.contents(sidebarURL)
-        } catch let rejection as Rejection {
-            throw rejection
-        } catch {
-            throw isPermissionError(error) ? .accessDenied : .notReadable
-        }
-        var library = Library(sidebar: try decodeSidebar(data))
+        var library = Library(sidebar: try readSidebar(folder: root, access: access))
 
         func optional(_ path: String) -> Data? {
             let url = root.appending(path: path)
@@ -242,6 +231,22 @@ extension ArcSidebarImport {
             }
         }
         return library
+    }
+
+    /// Reads only the sidebar file in Arc's folder `root`.
+    public static func readSidebar(folder root: URL, access: FileAccess = .disk) throws(Rejection) -> Sidebar {
+        let sidebarURL = root.appending(path: sidebarFile)
+        let data: Data
+        do {
+            guard let size = try access.size(sidebarURL) else { throw Rejection.noSidebar }
+            guard size <= maximumFileSize else { throw Rejection.tooLarge }
+            data = try access.contents(sidebarURL)
+        } catch let rejection as Rejection {
+            throw rejection
+        } catch {
+            throw isPermissionError(error) ? .accessDenied : .notReadable
+        }
+        return try decodeSidebar(data)
     }
 
     /// A profile folder named in the sidebar file is used in a path only when it is one plain folder name.
@@ -346,7 +351,7 @@ extension ArcSidebarImport {
             spaces.append(Space(id: id, title: title?.isEmpty == false ? title! : "Space",
                                 profile: profile(object["profile"]),
                                 pinnedContainerID: pinned ?? fallback.pinned, unpinnedContainerID: unpinned ?? fallback.unpinned,
-                                emoji: emoji(object["customInfo"]), color: themeColor(object["customInfo"])))
+                                icon: icon(object["customInfo"]), color: themeColor(object["customInfo"])))
         }
         let order = orderedSpaceIDs(root) ?? orderedSpaceIDs(sidebar ?? [:]) ?? []
         if !order.isEmpty {
@@ -410,19 +415,6 @@ extension ArcSidebarImport {
             }
         }
         return (pinned, unpinned)
-    }
-
-    /// `customInfo.iconType`: `{"emoji_v2": "🦊"}`, `{"emoji": "🦊"}` or `{"emoji": 129418}` give the emoji;
-    /// `{"icon": "star"}`, a symbol Loon does not have, gives none.
-    private static func emoji(_ customInfo: Any?) -> String? {
-        guard let icon = (customInfo as? [String: Any])?["iconType"] as? [String: Any] else { return nil }
-        for key in ["emoji_v2", "emoji"] {
-            if let text = icon[key] as? String, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return text }
-            if let number = icon[key] as? NSNumber, let scalar = Unicode.Scalar(number.uint32Value), scalar.properties.isEmoji {
-                return String(Character(scalar))
-            }
-        }
-        return nil
     }
 
     private static func decodeItem(_ object: [String: Any]) -> Item? {
@@ -603,15 +595,22 @@ extension ArcSidebarImport {
         return ProfileID(stableID(["profile", directory, profile.description]))
     }
 
+    /// The Loon space `arcSpace` becomes in the Loon profile its Arc profile goes into.
+    static func spaceID(for arcSpace: Space, in loon: ProfileID) -> SpaceID {
+        SpaceID(stableID(["space", arcSpace.id, loon.description]))
+    }
+
     /// Plans bringing `library` into the library `state`. Arc's default profile goes into `profile`; each other
     /// Arc profile becomes a Loon profile named as in Arc. Every profile, space, folder, tab and archive entry
     /// gets an ID made from Arc's own ID and the Loon profile, so importing again adds only what is new, under
     /// its Arc parent's counterpart wherever that now is, and never removes, moves or renames anything. Profiles
     /// in `reservedProfiles` (deleted, their data not yet removed) are left out. `spaceSettings` dresses a new
-    /// space given its position in its profile.
+    /// space given its position in its profile. `spaceIcon` gives a new space without an Arc icon one, given
+    /// its position among the spaces this plan makes; nil leaves it without one.
     public static func plan(_ library: Library, into profile: ProfileID, state: BrowserState,
                             reservedProfiles: Set<ProfileID> = [],
-                            spaceSettings: (Int) -> SpaceSettings = { _ in SpaceSettings() }) throws(CoreError) -> Plan {
+                            spaceSettings: (Int) -> SpaceSettings = { _ in SpaceSettings() },
+                            spaceIcon: (Int) -> String? = { _ in nil }) throws(CoreError) -> Plan {
         guard state.profiles[profile] != nil else { throw .notFound("profile \(profile)") }
         var plan = Plan(undo: Undo(selectedSpaceID: state.selectedSpaceID))
         var nodes: [NewNode] = []
@@ -730,14 +729,14 @@ extension ArcSidebarImport {
                 skippedProfiles.insert(arcSpace.profile)
                 continue
             }
-            let spaceID = SpaceID(stableID(["space", arcSpace.id, loon.description]))
+            let spaceID = spaceID(for: arcSpace, in: loon)
             if let existing = state.spaces[spaceID] {
                 guard existing.profileID == loon else { continue }
             } else if !profileExists(loon), case .custom(let directory) = arcSpace.profile {
                 let name = library.profileNames[directory] ?? directory
                 setup.append(.createProfile(id: loon, name: name, firstSpaceID: spaceID, firstSpaceName: arcSpace.title))
                 setup.append(.updateSpaceSettings(spaceID, dressed(spaceSettings(0), arcSpace)))
-                if let emoji = arcSpace.emoji { setup.append(.setSpaceIcon(spaceID, icon: emoji)) }
+                if let icon = arcSpace.icon ?? spaceIcon(plan.counts.spaces) { setup.append(.setSpaceIcon(spaceID, icon: icon)) }
                 plan.createdProfiles.append(loon)
                 plan.undo.profiles.append(loon)
                 plan.counts.profiles += 1
@@ -745,7 +744,8 @@ extension ArcSidebarImport {
                 spacesPerProfile[loon] = 1
             } else {
                 let position = state.spaces(in: loon).count + spacesPerProfile[loon, default: 0]
-                setup.append(.createSpace(id: spaceID, profileID: loon, name: arcSpace.title, icon: arcSpace.emoji,
+                setup.append(.createSpace(id: spaceID, profileID: loon, name: arcSpace.title,
+                                          icon: arcSpace.icon ?? spaceIcon(plan.counts.spaces),
                                           settings: dressed(spaceSettings(position), arcSpace)))
                 spacesPerProfile[loon, default: 0] += 1
                 if !plan.createdProfiles.contains(loon) { plan.undo.spaces.append(spaceID) }
@@ -819,19 +819,6 @@ extension ArcSidebarImport {
         return plan
     }
 
-
-    /// A UUID (RFC 9562 version 8) from the SHA-256 of length-prefixed parts under this import's own seed, so
-    /// its IDs never meet those of the export-file import (`ArcImport.stableID`).
-    static func stableID(_ parts: [String]) -> UUID {
-        var hash = SHA256()
-        for part in ["loon.arc-sidebar.v1"] + parts {
-            let bytes = Data(part.utf8)
-            withUnsafeBytes(of: UInt64(bytes.count).bigEndian) { hash.update(bufferPointer: $0) }
-            hash.update(data: bytes)
-        }
-        var b = Array(hash.finalize().prefix(16))
-        b[6] = (b[6] & 0x0F) | 0x80
-        b[8] = (b[8] & 0x3F) | 0x80
-        return UUID(uuid: (b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7], b[8], b[9], b[10], b[11], b[12], b[13], b[14], b[15]))
-    }
+    /// An ID under this import's own seed, so its IDs never meet those of the export-file import.
+    static func stableID(_ parts: [String]) -> UUID { ArcImport.stableID(parts, seed: "loon.arc-sidebar.v1") }
 }

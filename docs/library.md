@@ -107,10 +107,10 @@ history". A list longer than 1,000 visits reads the next 1,000 as you scroll nea
   window of the profile (one already showing it, else a new one on its last space), which comes to the front.
 - Delete removes the selected visit from the library and selects the next.
 - Escape clears the search first, then closes the window.
-- **Clear History…**, a button in the window and an item in the History menu, asks which visits to remove:
+- **Clear History…**, a button in the window, asks which visits to remove:
   the last hour, today, today and yesterday, or all history. Days start at midnight in the Mac's time zone.
-  All history also clears the profile's site suggestions, as **History > Clear Site Suggestions** does. Every
-  range removes this profile's visits only.
+  All history also clears the profile's site suggestions. Every range removes this profile's visits only.
+  From any window, **History > Clear Browsing Data…** clears History too (see below).
 
 What is recorded: each page that commits in the main frame of a tab or a web app's window, if it is an `http`
 or `https` page, with its address (without any user name or password), its title (which follows the page's
@@ -149,7 +149,8 @@ it are five ticks:
   storage, databases, service workers and the like. Clearing it signs you out of most sites.
 - **Cached files**: the copies of pages and pictures the profile kept in the range to load faster.
 - **Archived tabs**: the tabs archived in the range, with their saved back and forward history.
-- **Site suggestions**: the sites the address field completes whose last visit falls in the range.
+- **Site suggestions**: the sites the address field completes whose last visit falls in the range, with their
+  saved icons unless a tab, favorite or app is on the site.
 
 History, Cookies and site data, and Cached files start ticked. Archived tabs and Site suggestions, which are
 Loon's own organization rather than traces sites leave, start unticked. **Clear** is offered only while

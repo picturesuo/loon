@@ -113,7 +113,9 @@ final class NowPlayingStrip: NSView {
         titleLabel.stringValue = title
         titleLabel.textColor = .labelColor
         let url = node.kind == .webApp ? node.homeURL ?? node.url : tab.iconURL ?? node.url
-        icon.image = browser.context.favoriteIcons.artwork(for: url) ?? Theme.monogram(for: url?.host(), size: Theme.siteIconSize)
+        var artwork = browser.context.favoriteIcons.artwork(for: url)
+        if let own = artwork, let chrome { artwork = SiteIconPlate.image(own, on: chrome.background) }
+        icon.image = artwork ?? Theme.monogram(for: url?.host(), size: Theme.siteIconSize)
         countLabel.isHidden = othersCount == 0
         countLabel.stringValue = "+\(othersCount)"
         countLabel.textColor = chrome?.secondary ?? .secondaryLabelColor

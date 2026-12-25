@@ -10,7 +10,7 @@ import XCTest
 
 /// The sidebar's bottom strip, its + panel and the space heading, as the approved sidebar plan asked: the File
 /// Library button at the left, the spaces in the middle and + at the right, a + panel of New Tab, New Split, New
-/// Folder, New Easel and New Space, and the space's icon and name above its kept items.
+/// Folder and New Space, and the space's icon and name above its kept items.
 @MainActor
 final class SpaceStripTests: ShortcutTestCase {
     var bar: SpaceBar { window.sidebar.spaceBar }
@@ -87,17 +87,6 @@ final class SpaceStripTests: ShortcutTestCase {
         XCTAssertNil(bar.creationPanel, "picking closes the panel")
     }
 
-    /// Exactly one easel was added since `before`, it is selected, and the canvas shown in the page area is its own.
-    func assertShowsOneNewEasel(since before: Set<NodeID>, _ how: String) throws {
-        let added = state.nodes.values.filter { !before.contains($0.id) }
-        XCTAssertEqual(added.map(\.kind.rawValue), ["easel"], "\(how) adds one easel")
-        let id = try XCTUnwrap(added.first?.id)
-        XCTAssertEqual(window.selectedNodeID, id, "\(how) selects the new easel")
-        let canvas = try XCTUnwrap(window.easel, "\(how) mounts an easel canvas")
-        XCTAssertEqual(canvas.easelID, id, "\(how): the mounted canvas belongs to the new easel")
-        XCTAssertTrue(window.content.shownEasel === canvas.view, "\(how): that canvas is the one shown")
-    }
-
     // MARK: Layout
 
     /// The plan's layout at the widths it names: the File Library button at the left, the space buttons between,
@@ -142,9 +131,8 @@ final class SpaceStripTests: ShortcutTestCase {
     /// the strip's width at that sidebar width.
     func testEverySpaceStaysInViewAtEveryWidthInLightAndDark() async throws {
         try makeSpaces()
-        // [sidebar width: [spaces: (rows, dots)]]. The sidebar shows 180, 252 and 312 pt wide (a 180 pt setting is its
-        // narrowest; wider ones lose 8 pt to the window's inset), the bar 16 pt less, and the strip the bar less 66 pt
-        // for the two 32 pt buttons and their 1 pt gaps: 98, 170 and 230 pt. Icons fit while 16 pt each
+        // [sidebar width: [spaces: (rows, dots)]]. The bar is 16 pt narrower than the sidebar, and the strip the
+        // bar less 66 pt for the two 32 pt buttons and their 1 pt gaps: 98, 178 and 238 pt. Icons fit while 16 pt each
         // does, dots while 9 pt each plus the current space's 16 pt does.
         let expected: [Double: [Int: (rows: Int, dots: Bool)]] = [
             180: [1: (1, false), 4: (1, false), 9: (1, true), 14: (2, true)],
@@ -165,7 +153,7 @@ final class SpaceStripTests: ShortcutTestCase {
             for width in [180.0, 260, 320] {
                 setSidebarWidth(width)
                 let context = "\(count) spaces at \(Int(width)) pt"
-                XCTAssertEqual(bar.stripWidth, [180: 98, 260: 170, 320: 230][width], "the strip's width: \(context)")
+                XCTAssertEqual(bar.stripWidth, [180: 98, 260: 178, 320: 238][width], "the strip's width: \(context)")
                 let want = try XCTUnwrap(expected[width]?[count])
                 for chip in bar.chips {
                     XCTAssertTrue(bar.showsWhole(chip), "\(chip.toolTip ?? "") shows whole: \(context)")
@@ -188,7 +176,7 @@ final class SpaceStripTests: ShortcutTestCase {
                 XCTAssertEqual(order.map(\.spaceID), state.spaces(in: window.profileID).map(\.id), "in order, row by row: \(context)")
                 XCTAssertLessThanOrEqual(frame(bar.trayButton).maxX, frame(bar.chipStrip).minX, context)
                 XCTAssertLessThanOrEqual(frame(bar.chipStrip).maxX, frame(bar.createButton).minX, context)
-                XCTAssertEqual(window.sidebar.view.frame.width, [180: 180, 260: 252, 320: 312][width],
+                XCTAssertEqual(window.sidebar.view.frame.width, width,
                                "the spaces never widen the sidebar: \(context)")
                 try await saveScreenshot("strip-\(count)-\(Int(width))-L", appearance: .aqua)
                 try await saveScreenshot("strip-\(count)-\(Int(width))-D", appearance: .darkAqua)
@@ -307,7 +295,7 @@ final class SpaceStripTests: ShortcutTestCase {
         bar.createButton.performClick(nil)
         let panel = try XCTUnwrap(bar.creationPanel)
         let titles = panel.groups.map { $0.map(\.title).joined(separator: ", ") }
-        XCTAssertEqual(titles, ["New Space, New Folder", "New Easel", "New Split, New Tab"])
+        XCTAssertEqual(titles, ["New Space, New Folder", "New Split, New Tab"])
 
         // The shortcuts the menu bar gives the same commands, each acting on this window.
         let shown = Dictionary(uniqueKeysWithValues: panel.rows.map { ($0.entry.title, $0.shortcutLabel.stringValue) })
@@ -316,7 +304,6 @@ final class SpaceStripTests: ShortcutTestCase {
         XCTAssertEqual(shown["New Split"], ["⌃", "⇧", "="].joined(separator: thin), "⌃⇧= on a US keyboard")
         XCTAssertEqual(shown["New Folder"], ["⌃", "⌥", "⌘", "N"].joined(separator: thin), "⌥⌘N is New Little Window")
         XCTAssertEqual(shown["New Space"], ["⌃", "⌘", "N"].joined(separator: thin))
-        XCTAssertEqual(shown["New Easel"], ["⌃", "⇧", "E"].joined(separator: thin))
         for entry in panel.entries {
             XCTAssertTrue(panel.menuItem(for: entry).target === window, "\(entry.title) acts on this window")
         }
@@ -338,11 +325,6 @@ final class SpaceStripTests: ShortcutTestCase {
         XCTAssertNotNil(window.sidebar.renamingNodeID, "the new folder is named in place")
         window.window?.makeFirstResponder(window.sidebar.outlineView)
 
-        let beforeEasel = Set(state.nodes.keys)
-        try create("New Easel")
-        try assertShowsOneNewEasel(since: beforeEasel, "+ › New Easel")
-        try await saveScreenshot("easel-from-plus")
-
         let spaces = state.spaces(in: window.profileID).count
         try create("New Space")
         XCTAssertEqual(state.spaces(in: window.profileID).count, spaces + 1)
@@ -353,6 +335,7 @@ final class SpaceStripTests: ShortcutTestCase {
     /// either end, Return creates the chosen one, and Escape or a click elsewhere closes it. While it is open the +
     /// is turned 45 degrees into an x, over 0.2 s, or at once with Reduce Motion on; it turns back when it closes.
     func testThePlusPanelKeyboardAndItsTurningPlus() async throws {
+        try answerTabAndSpaceAsTheActiveApp()
         try makeSpaces()
         let page = try await openTab("/page/c", title: "Page c")
         window.select(node: page.nodeID)
@@ -377,10 +360,9 @@ final class SpaceStripTests: ShortcutTestCase {
             try key(up, keyCode: 126)
             walked.append(panel.selectedIndex.map { panel.entries[$0].title } ?? "none")
         }
-        XCTAssertEqual(walked, ["New Split", "New Easel", "New Folder", "New Space", "New Space"], "↑ walks up and stops at the top")
+        XCTAssertEqual(walked, ["New Split", "New Folder", "New Space", "New Space", "New Space"], "↑ walks up and stops at the top")
         try key(down, keyCode: 125)
-        try key(down, keyCode: 125)
-        XCTAssertEqual(panel.selectedIndex.map { panel.entries[$0].title }, "New Easel")
+        XCTAssertEqual(panel.selectedIndex.map { panel.entries[$0].title }, "New Folder")
         try key(down, keyCode: 125)
         XCTAssertEqual(panel.selectedIndex.map { panel.entries[$0].title }, "New Split")
         try key("\r", keyCode: 36)
@@ -442,12 +424,6 @@ final class SpaceStripTests: ShortcutTestCase {
         XCTAssertEqual(state.nodes.values.filter { $0.kind == .folder }.count, folders + 1)
         window.window?.makeFirstResponder(window.sidebar.outlineView)
 
-        let beforeEasel = Set(state.nodes.keys)
-        try await expectPress(eKey, [.maskControl, .maskShift], performs: ["New Easel"])
-        try assertShowsOneNewEasel(since: beforeEasel, "⌃⇧E")
-        let fileEasels = NSApp.mainMenu?.item(withTitle: "File")?.submenu?.items.filter { $0.title == "New Easel" } ?? []
-        XCTAssertEqual(fileEasels.count, 1, "the File menu has one New Easel")
-
         let spaces = state.spaces(in: window.profileID).count
         try await expectPress(nKey, [.maskCommand, .maskControl], performs: ["New Space"])
         XCTAssertEqual(state.spaces(in: window.profileID).count, spaces + 1)
@@ -456,6 +432,7 @@ final class SpaceStripTests: ShortcutTestCase {
 
     /// Tab reaches + after the space buttons, it shows that it has the keyboard, and Space opens its panel.
     func testTabReachesThePlusAndSpaceOpensItsMenu() async throws {
+        try answerTabAndSpaceAsTheActiveApp()
         try makeSpaces()
         let nsWindow = try XCTUnwrap(window.window)
         nsWindow.contentView?.layoutSubtreeIfNeeded()
@@ -500,14 +477,15 @@ final class SpaceStripTests: ShortcutTestCase {
 
     // MARK: Heading
 
-    /// A click on the heading opens the sidebar look editor; a double-click renames in place without opening it, Return
+    /// A click on the heading opens the sidebar look editor at once ("there is a lot of lag in loom between button clicks
+    /// that needs to be fast"); a double-click renames in place, putting the editor its first click opened away, Return
     /// keeps the name, Escape keeps the old one, and the name survives a relaunch.
     func testTheHeadingOpensTheLookAndRenamesTheSpaceOnDoubleClick() async throws {
         let (home, _, _) = try makeSpaces()
         window.window?.contentView?.layoutSubtreeIfNeeded()
         XCTAssertNil(window.sidebarLook)
         try press(heading, clickCount: 1)
-        try await wait("a click opens the look editor") { self.window.sidebarLook != nil }
+        XCTAssertNotNil(window.sidebarLook, "a click opens the look editor without waiting to see whether a second one comes")
         XCTAssertNil(window.customization, "the heading opens the look editor, not Customize Space")
         window.sidebarLook?.dismiss?()
         window.sidebarLook = nil
@@ -515,6 +493,7 @@ final class SpaceStripTests: ShortcutTestCase {
         try press(heading, clickCount: 1)
         try press(heading, clickCount: 2)
         XCTAssertTrue(heading.isRenaming, "a double-click starts the rename")
+        XCTAssertNil(window.sidebarLook, "a double-click leaves no look editor open")
         let editor = try XCTUnwrap(window.window?.firstResponder as? NSTextView)
         editor.selectAll(nil)
         editor.insertText("Errands", replacementRange: editor.selectedRange())
@@ -522,8 +501,6 @@ final class SpaceStripTests: ShortcutTestCase {
         XCTAssertEqual(state.spaces[home]?.name, "Errands")
         XCTAssertFalse(heading.isRenaming)
         XCTAssertEqual(heading.nameField.stringValue, "Errands")
-        XCTAssertFalse(heading.hasPendingClick, "the double-click's first press no longer waits to open the look")
-        XCTAssertNil(window.sidebarLook, "a double-click does not also open the look editor")
 
         heading.beginRename()
         let second = try XCTUnwrap(window.window?.firstResponder as? NSTextView)
@@ -704,7 +681,8 @@ final class SpaceStripTests: ShortcutTestCase {
         heading.layoutSubtreeIfNeeded()
         // An editable field's frame reaches past its text by its alignment insets; the constraint sets the alignment rect.
         let editing = heading.nameField.alignmentRect(forFrame: heading.nameField.frame)
-        XCTAssertEqual(editing.maxX, heading.bounds.maxX - 8, accuracy: 0.5, "the field runs to the heading's end")
+        // The heading keeps the rows' inset at both ends, so its end is that far in from the sidebar's edge.
+        XCTAssertEqual(editing.maxX, heading.bounds.maxX - Theme.rowIconX, accuracy: 0.5, "the field runs to the heading's end")
         // An editable field has no width of its own, so without a set width its end is left to chance.
         XCTAssertFalse(heading.nameField.hasAmbiguousLayout, "the field's width is set while renaming")
         XCTAssertGreaterThan(heading.nameField.frame.width, resting.width * 4)
@@ -733,5 +711,155 @@ extension SpaceBar {
             view = parent
         }
         return false
+    }
+}
+
+extension SpaceStripTests {
+    /// Home should show a small loon, not H, including in a new profile. Removing it is a lasting choice.
+    func testHomeShowsALoonUntilThePersonChangesIt() async throws {
+        let home = window.spaceID
+        XCTAssertEqual(window.space.name, "Home")
+        XCTAssertEqual(bar.chips.first?.image?.accessibilityDescription, "Loon")
+        try await saveScreenshot("home", appearance: .darkAqua)
+        try browser.tryPerform([.setSpaceIcon(home, icon: nil)])
+        try relaunch()
+        XCTAssertNil(state.spaces[home]?.icon)
+        _ = try XCTUnwrap(window.createProfile())
+        XCTAssertEqual(window.space.name, "Home")
+        XCTAssertEqual(bar.chips.first?.image?.accessibilityDescription, "Loon")
+    }
+
+    /// Upgrading an existing Home replaces its initial exactly once, without replacing a custom icon.
+    func testEarlierHomesGetTheLoonOnlyOnce() throws {
+        let file = dataDirectory.appending(path: "Earlier.sqlite")
+        let earlier = try LoonStore(url: file)
+        let home = earlier.state.selectedSpaceID, custom = SpaceID(), named = SpaceID()
+        try earlier.perform([
+            .setSpaceIcon(home, icon: nil),
+            .createProfile(name: "Work", firstSpaceID: custom),
+            .setSpaceIcon(custom, icon: "leaf"),
+            .createProfile(name: "Travel", firstSpaceID: named, firstSpaceName: "Trips"),
+        ])
+        earlier.close()
+        let library = try LoonStore(url: file)
+        try library.giveHomeSpacesTheirIcon()
+        XCTAssertEqual(library.state.spaces[home]?.icon, "loon")
+        XCTAssertEqual(library.state.spaces[custom]?.icon, "leaf")
+        XCTAssertNil(library.state.spaces[named]?.icon)
+        try library.perform(.setSpaceIcon(home, icon: nil))
+        library.close()
+        let reopened = try LoonStore(url: file)
+        defer { reopened.close() }
+        try reopened.giveHomeSpacesTheirIcon()
+        XCTAssertNil(reopened.state.spaces[home]?.icon)
+    }
+
+    /// A tab dragged into a folder should show a quiet insertion mark rather than AppKit's blue line.
+    func testTabDropUsesTheSidebarInk() async throws {
+        let folder = NodeID(), trail = NodeID(), map = NodeID(), home = window.spaceID
+        try browser.tryPerform([
+            .createFolder(id: folder, title: "Trip", at: Location(.kept(home))),
+            .openTab(id: trail, url: server.url("/page/trail"), title: "Trail guide", at: Location(.kept(home), parent: folder)),
+            .openTab(id: map, url: server.url("/page/map"), title: "Map", at: Location(.kept(home))),
+        ])
+        // The mark takes its ink as the drag moves, so the window has the picture's appearance before the drag starts.
+        window.window?.appearance = NSAppearance(named: .darkAqua)
+        let outline = window.sidebar.outlineView, target = window.sidebar.item(.node(folder))
+        let drag = try dragPasteboard(for: [map])
+        XCTAssertEqual(validateDrop(drag, item: target, index: 0), .move)
+        XCTAssertEqual(outline.draggingDestinationFeedbackStyle, .none)
+        try await saveScreenshot("drop", appearance: .darkAqua)
+        let mark = outline.dropMark
+        XCTAssertEqual(mark.ink, window.sidebar.chrome.secondary)
+        XCTAssertFalse(mark.isHidden)
+        XCTAssertEqual(mark.frame.midY, outline.rect(ofRow: window.sidebar.row(of: trail)).minY, accuracy: 1)
+        XCTAssertTrue(acceptDrop(drag, item: target, index: 0))
+        XCTAssertTrue(mark.isHidden)
+        XCTAssertEqual(state.children(of: .kept(home), parent: folder).map(\.id), [map, trail])
+    }
+}
+
+extension SpaceStripTests {
+    /// The outline's rows by title, top to bottom, and the New Tab row as "New Tab".
+    func rowTitles(in target: BrowserWindowController? = nil) -> [String] {
+        (target ?? window).sidebar.rowSummaries().compactMap { row in
+            if row["section"] as? String == "temporary", row["row"] as? String == "section" { return "New Tab" }
+            return row["title"] as? String
+        }
+    }
+
+    func hover(_ inside: Bool) throws {
+        let nsWindow = try XCTUnwrap(window.window)
+        let event = try XCTUnwrap(NSEvent.enterExitEvent(
+            with: inside ? .mouseEntered : .mouseExited, location: .zero, modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: nsWindow.windowNumber, context: nil,
+            eventNumber: 0, trackingNumber: 0, userData: nil))
+        if inside { heading.mouseEntered(with: event) } else { heading.mouseExited(with: event) }
+    }
+
+    /// The caret after the space's name hides and shows its kept items, as Arc's caret hides pinned tabs (asked for as
+    /// "should be able to collapse this as well" about a space's kept tabs). It shows under the pointer and stays while
+    /// the items are hidden; the line, New Tab and the tabs stay; the heading's own click still opens the look; each
+    /// space keeps its own choice, through a relaunch; revealing a kept tab shows the items again.
+    func testTheCaretHidesAndShowsTheKeptItemsOfEachSpace() async throws {
+        let (home, research, _) = try makeSpaces()
+        let kept = ["Coffee Chats", "Z Fellows 2026", "Ambition Tutorial"]
+        try browser.tryPerform(kept.map { .openTab(id: NodeID(), url: server.url("/page/a"), title: $0, at: Location(.kept(home))) }
+            + [.openTab(id: NodeID(), url: server.url("/page/b"), title: "Flights", at: Location(.temporary(home)))])
+        window.show(space: home)
+        let second = browser.openWindow()
+        second.show(space: home)
+        window.window?.contentView?.layoutSubtreeIfNeeded()
+        let shown = ["Reading", "Page a", "Page b"] + kept + ["New Tab", "Flights"]
+        XCTAssertEqual(rowTitles(), shown)
+        XCTAssertTrue(heading.caretButton.isHidden, "the caret waits for the pointer")
+
+        try hover(true)
+        XCTAssertFalse(heading.caretButton.isHidden, "the pointer over the heading shows the caret")
+        XCTAssertEqual(heading.caretButton.accessibilityLabel(), "Hide Kept Tabs")
+        window.window?.contentView?.layoutSubtreeIfNeeded()
+        let caret = heading.caretButton.convert(heading.caretButton.bounds, to: heading)
+        let name = heading.nameField.alignmentRect(forFrame: heading.nameField.frame)
+        XCTAssertGreaterThanOrEqual(caret.minX, name.maxX, "the caret sits after the name")
+        XCTAssertLessThanOrEqual(caret.maxX, heading.bounds.maxX, "and inside the heading")
+        try await saveScreenshot("kept-hover-L", appearance: .aqua)
+
+        let point = heading.convert(NSPoint(x: caret.midX, y: caret.midY), to: heading.superview)
+        XCTAssertTrue(heading.hitTest(point) === heading.caretButton, "a click there goes to the caret, not the heading")
+        heading.caretButton.performClick(nil)
+        XCTAssertEqual(state.spaces[home]?.keptCollapsed, true)
+        XCTAssertEqual(rowTitles(), ["New Tab", "Flights"], "the kept items go; New Tab and the tabs stay")
+        XCTAssertEqual(rowTitles(in: second), ["New Tab", "Flights"], "another window on the space hides them too")
+        XCTAssertNil(window.sidebarLook, "the caret does not open the look editor")
+        try hover(false)
+        XCTAssertFalse(heading.caretButton.isHidden, "the caret stays while the kept items are hidden")
+        XCTAssertEqual(heading.caretButton.accessibilityLabel(), "Show Kept Tabs")
+        window.window?.contentView?.layoutSubtreeIfNeeded()
+        let line = try XCTUnwrap(window.sidebar.outlineView.view(atColumn: 0, row: window.sidebar.outlineView.row(
+            forItem: window.sidebar.item(.section(.temporary))), makeIfNecessary: false) as? NewTabRowView)
+        XCTAssertTrue(line.showsLine, "the line under the hidden kept items stays")
+        try await saveScreenshot("kept-hidden-L", appearance: .aqua)
+        try await saveScreenshot("kept-hidden-D", appearance: .darkAqua)
+        window.window?.appearance = nil
+
+        window.show(space: research)
+        XCTAssertEqual(state.spaces[research]?.keptCollapsed, false, "another space keeps its own choice")
+        XCTAssertTrue(heading.caretButton.isHidden, "a space without kept items has no caret")
+        window.show(space: home)
+        XCTAssertEqual(rowTitles(), ["New Tab", "Flights"], "coming back, the items are still hidden")
+
+        try relaunch()
+        window.show(space: home)
+        XCTAssertEqual(rowTitles(), ["New Tab", "Flights"], "hidden kept items stay hidden after a relaunch")
+        XCTAssertFalse(heading.caretButton.isHidden)
+
+        heading.caretButton.performClick(nil)
+        XCTAssertEqual(rowTitles(), shown, "the caret shows them again, the folder still open")
+
+        heading.caretButton.performClick(nil)
+        let coffee = try XCTUnwrap(state.children(of: .kept(home)).first { $0.title == "Coffee Chats" })
+        window.reveal(coffee.id)
+        XCTAssertEqual(state.spaces[home]?.keptCollapsed, false, "revealing a kept tab, as the launcher does, shows the items")
+        XCTAssertEqual(rowTitles(), shown)
     }
 }

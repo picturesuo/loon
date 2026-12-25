@@ -33,9 +33,9 @@ import Testing
 
     @Test("T2") func t2() {
         check(F.state(.noView(pending: a, restoresSession: false)), .show(rememberedZoom: 1.5),
-              F.state(current: F.shell(a), zoom: 1.5), [.createWebView(initialZoom: 1.5), .load(a)])
+              F.state(current: F.shell(a), zoom: 1.5), [.createWebView(initialZoom: 1.5), .load(a), .redraw])
         check(F.state(.noView(pending: a, restoresSession: true)), .show(rememberedZoom: nil),
-              F.state(current: F.shell(a)), [.createWebView(initialZoom: nil), .restoreSession])
+              F.state(current: F.shell(a)), [.createWebView(initialZoom: nil), .restoreSession, .redraw])
     }
 
     @Test("T3") func t3() {
@@ -375,7 +375,7 @@ import Testing
     }
 
     @Test("T48") func t48() {
-        check(F.state(committed: pageA), .progressChanged(0.5), F.state(committed: pageA, progress: 0.5), [.redraw])
+        check(F.state(committed: pageA), .progressChanged(0.5), F.state(committed: pageA, progress: 0.5), [.redrawProgress])
     }
 
     @Test("T50") func t50() {
@@ -408,7 +408,7 @@ import Testing
               F.state(zoom: 2, chosenZoom: 2), [.createWebView(initialZoom: 2)])
         // With a pending address it is .show (T2).
         check(F.state(.noView(pending: a, restoresSession: false)), .attachView(rememberedZoom: nil),
-              F.state(current: F.shell(a)), [.createWebView(initialZoom: nil), .load(a)])
+              F.state(current: F.shell(a)), [.createWebView(initialZoom: nil), .load(a), .redraw])
         let live = F.state(committed: pageA)
         check(live, .attachView(rememberedZoom: 2), live, [])
     }

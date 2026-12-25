@@ -62,7 +62,8 @@ final class HistoryWindowTests: ShellTestCase {
         let item = try XCTUnwrap(historyMenu.item(withTitle: "Show History"))
         XCTAssertEqual(item.keyEquivalent, "y")
         XCTAssertEqual(item.keyEquivalentModifierMask, [.command])
-        XCTAssertNotNil(historyMenu.item(withTitle: "Clear History…"))
+        XCTAssertEqual(historyMenu.items.map(\.title).filter { $0.hasPrefix("Clear") }, ["Clear Browsing Data…"],
+                       "one item clears what a profile keeps; History has its own Clear History… button")
         var onCommandY: [String] = []
         func collect(_ menu: NSMenu) {
             for entry in menu.items {
@@ -181,9 +182,10 @@ final class HistoryWindowTests: ShellTestCase {
         try record([("/page/kept", "Kept")])
         browser.rememberVisit(to: server.url("/page/kept"), typed: true, in: profile)
         XCTAssertNotNil(browser.store.siteVisits[profile])
-        try performMenu("History", "Clear History…")
+        try performMenu("History", "Show History")
         let history = try XCTUnwrap(browser.historyWindow)
-        let prompt = try XCTUnwrap(history.clearPrompt, "Clear History… asks which range")
+        history.clearButton.performClick(nil)
+        let prompt = try XCTUnwrap(history.clearPrompt, "its Clear History… button asks which range")
         let ranges = try XCTUnwrap(prompt.accessoryView as? NSPopUpButton)
         XCTAssertEqual(ranges.itemTitles, ["The last hour", "Today", "Today and yesterday", "All history"])
         XCTAssertEqual(prompt.buttons.map(\.title), ["Clear History", "Cancel"])
@@ -195,11 +197,16 @@ final class HistoryWindowTests: ShellTestCase {
         XCTAssertNotNil(browser.store.siteVisits[profile], "a range short of all keeps site suggestions")
 
         try record([("/page/again", "Again")])
+        // Approved: a closed site's icon stays until its suggestion is cleared.
+        let closed = try XCTUnwrap(URL(string: "https://closed.example/")), icons = window.context.favoriteIcons
+        browser.rememberVisit(to: closed, typed: false, in: profile)
+        icons.store(try XCTUnwrap(FavoriteIcons.thumbnail(favoriteIconArtwork())), origin: "https://closed.example", persistent: true)
         history.clearHistory(nil)
         history.confirmClear(.all)
         await history.settled()
         XCTAssertEqual(titles(history), [])
         XCTAssertNil(browser.store.siteVisits[profile], "all history also clears site suggestions")
+        XCTAssertNil(FavoriteIcons(directory: icons.directory).image(for: closed), "and their icons")
     }
 
     func testEachWindowListsOnlyItsOwnProfilesHistory() async throws {

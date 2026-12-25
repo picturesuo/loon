@@ -182,9 +182,7 @@ extension BrowserApplication {
         if !library.isEmpty {
             // Deleting archive entries ends no live page, so its effects need no carrying out; the windows redraw.
             try store.clearBrowsingData(library, from: range, in: profile)
-            if library.contains(.siteSuggestions) {
-                for other in windows where other.profileID == profile { other.revalidateSiteCompletions() }
-            }
+            if library.contains(.siteSuggestions) { siteSuggestionsCleared(in: profile) }
             refreshWindows()
         }
         var types: Set<String> = []

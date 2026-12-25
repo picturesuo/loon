@@ -9,8 +9,8 @@ import LoonRuntime
 
 /// The command bar of one browser window, also its launcher (⌘T): a search field over at most five rows, as
 /// in Arc. With nothing typed it lists the tabs most recently active in any space; typing lists the top hit, a
-/// row that opens the typed text as an address or searches the web for it, then the best matching tabs, kept
-/// items and favorites, spaces and commands (`CommandBarSearch`). Return
+/// row that opens the typed text as an address or searches the web for it, the searches the profile's engine
+/// suggests, then the best matching tabs, kept items and favorites, spaces and commands (`CommandBarSearch`). Return
 /// does what clicking the entry in the sidebar (or the command's menu item) does, and every entry is looked
 /// up again at that moment. Return with nothing typed and nothing chosen opens a blank tab with the address
 /// field ready.
@@ -25,6 +25,14 @@ final class CommandBarController: NSObject {
     private(set) var action: CommandBarEntry?
     /// The row of the visited site completed in the field; nil while none is.
     private(set) var site: CommandBarEntry?
+    /// The engine's suggestions listed for `query`: its own answer, or while that is on its way, those of an
+    /// earlier answer that still start with what is typed.
+    private(set) var suggestions: [String] = []
+    /// The engine's answers while the bar is open, by the typed text they answer, so typing back over text asks
+    /// nothing again.
+    private var suggestionAnswers: [String: [String]] = [:]
+    /// The request for `query`'s suggestions under way.
+    private var suggestionRequest: Task<Void, Never>?
     /// Completes a visited site of the window's profile as it is typed.
     let siteCompletion = InlineSiteCompletion()
     /// The entry the selection follows when the results change.
@@ -82,6 +90,9 @@ final class CommandBarController: NSObject {
 
     func show(adding placement: SplitPlacement? = nil) {
         guard !isOpen, let window = browser.window else { return }
+        guard browser.fullScreenPage == nil else {
+            return browser.afterFullScreen { [weak self] _ in self?.show(adding: placement) }
+        }
         browser.closeOverlays(except: overlay)
         addingPane = placement
         overlay.setAddingPane(placement != nil)
@@ -148,6 +159,10 @@ final class CommandBarController: NSObject {
         rows = []
         action = nil
         site = nil
+        suggestionRequest?.cancel()
+        suggestionRequest = nil
+        suggestions = []
+        suggestionAnswers = [:]
         siteCompletion.reset()
         selectedTarget = nil
         placement = nil
@@ -229,7 +244,10 @@ final class CommandBarController: NSObject {
         query = text
         overlay.setNotice(nil)
         site = siteCompletion.completion.map(CommandBarSearch.siteEntry(for:))
+        let typed = CommandBarSearch.fold(text.trimmingCharacters(in: .whitespacesAndNewlines))
+        suggestions = suggestionAnswers[text] ?? suggestions.filter { CommandBarSearch.fold($0).hasPrefix(typed) }
         (rows, action) = computeRows()
+        requestSuggestions()
         // Nothing typed chooses nothing, so Return opens a blank tab; typing chooses the first row, the top hit.
         // Adding a pane, nothing typed chooses the first tab, the one shown last, so Return puts it in the split.
         if Self.isBlank(text) {
@@ -273,12 +291,46 @@ final class CommandBarController: NSObject {
         let all = CommandBarSearch.entries(in: state, profile: browser.profileID, currentSpace: browser.spaceID,
                                            commands: browser.launcherCommands)
         let visited = siteCompletion.completion?.site.site
-        let rows = CommandBarSearch.typedRows(all, query: query, site: site, action: action,
+        let suggested = suggestsSearches(for: action) ? CommandBarSearch.suggestionEntries(suggestions, query: query) : []
+        let rows = CommandBarSearch.typedRows(all, query: query, site: site, action: action, suggestions: suggested,
                                               shown: browser.selectedTab?.nodeID) { entry in
             guard let visited, case .node(let id) = entry.target else { return false }
             return SiteMemory.site(of: state.nodes[id]?.url) == visited
         }
         return (rows, action)
+    }
+
+    /// Whether the engine is asked for searches to suggest for the typed text, whose row is `action`: only for text
+    /// that is searched rather than opened as an address, so no address typed here leaves the Mac before Return, and
+    /// only while Settings > Privacy allows it. Not while choosing a pane's tab, where the list is the tabs that can join.
+    private func suggestsSearches(for action: CommandBarEntry?) -> Bool {
+        addingPane == nil && action?.kind == .searchWeb && browser.application.showsSearchSuggestions
+    }
+
+    /// Asks the engine for suggestions for the typed text, unless an answer for it is already here. An answer
+    /// for text no longer typed is kept for when it is typed again but not shown. While the person has chosen
+    /// another row than the first, the rows stay as they are, so the row they chose never moves under them; the
+    /// answer shows with the next change of the typed text.
+    private func requestSuggestions() {
+        suggestionRequest?.cancel()
+        suggestionRequest = nil
+        let asked = query
+        guard suggestsSearches(for: action), suggestionAnswers[asked] == nil else { return }
+        let input = browser.context.addressInput
+        let source = browser.application.searchSuggestions
+        suggestionRequest = Task { [weak self] in
+            let found = await source(asked, input)
+            guard !Task.isCancelled, let self, isOpen, query == asked else { return }
+            suggestionRequest = nil
+            suggestionAnswers[asked] = found
+            guard selectedTarget == nil || selectedTarget == rows.first?.target else { return }
+            suggestions = found
+            let (fresh, freshAction) = computeRows()
+            guard fresh != rows else { return }
+            (rows, action) = (fresh, freshAction)
+            if selectedTarget != nil { selectedTarget = rows.first?.target }
+            render()
+        }
     }
 
     /// Recomputes the results after the store or a page title changed, keeping the selection on
@@ -309,7 +361,9 @@ final class CommandBarController: NSObject {
     }
 
     /// Short names arrived: the rows in view show them, keeping the selection.
-    func displayNamesArrived() {
+    func displayNamesArrived() { reloadVisibleRows() }
+
+    private func reloadVisibleRows() {
         guard isOpen else { return }
         let table = overlay.table
         let visible = table.rows(in: table.visibleRect)
@@ -317,9 +371,34 @@ final class CommandBarController: NSObject {
         table.reloadData(forRowIndexes: IndexSet(integersIn: visible.location..<NSMaxRange(visible)), columnIndexes: [0])
     }
 
+    private var typedAddress: URL? {
+        guard action?.kind == .openAddress, case .url(let url) = browser.context.addressInput.resolve(query) else { return nil }
+        return url
+    }
+
+    private var fieldArtwork: NSImage? {
+        if let url = completedSite?.homeURL { return siteIcon(for: url) }
+        return artwork(for: typedAddress)
+    }
+
+    private func artwork(for url: URL?) -> NSImage? {
+        browser.context.favoriteIcons.artwork(for: url).map { SiteIconPlate.image($0, on: overlay.ink.background) }
+    }
+
+    private func siteIcon(for url: URL?, rounded: Bool = false) -> NSImage {
+        artwork(for: url) ?? Theme.monogram(for: url?.host(), size: CommandBarCell.iconSize, rounded: rounded)
+    }
+
+    /// An icon arriving changes no row's identity. Do not retype a completion or move the keyboard selection.
+    func siteIconsArrived() {
+        guard isOpen else { return }
+        overlay.setSiteIcon(fieldArtwork)
+        reloadVisibleRows()
+    }
+
     private func render() {
-        overlay.accent = browser.sidebar.accent
-        overlay.setSiteIcon(site == nil ? nil : Theme.monogram(for: completedSite?.homeURL.host(), size: CommandBarCell.iconSize))
+        overlay.accent = browser.highlightColor
+        overlay.setSiteIcon(fieldArtwork)
         overlay.table.reloadData()
         overlay.showResults(rows: rows.count, query: query)
         syncSelection()
@@ -339,7 +418,7 @@ final class CommandBarController: NSObject {
         })
     }
 
-    /// The rows in view show which one is chosen: filled with the space's accent, its words white.
+    /// The rows in view show which one is chosen: filled with the highlight color, its words white.
     private func showSelectedCue() {
         let table = overlay.table
         let selected = table.selectedRow
@@ -519,6 +598,8 @@ final class CommandBarController: NSObject {
         let state = browser.state
         let profile = browser.profileID
         switch target {
+        case .action(.searchSuggestion(let words)):
+            return { [self] in open(browser.context.addressInput.search(words).url, typed: false) }
         case .action(.openSite):
             guard let completion = completedSite else { return nil }
             return { [self] in openSite(completion) }
@@ -549,10 +630,7 @@ final class CommandBarController: NSObject {
                     restoreFocus(previous)
                 }
             case .easel:
-                return { [self] in
-                    close(restoringFocus: false)
-                    browser.showFound(node: id)
-                }
+                return nil
             case .webApp where node.displayMode == .window:
                 return { [self] in
                     close(restoringFocus: false)
@@ -574,7 +652,7 @@ final class CommandBarController: NSObject {
     private func reveal(folder id: NodeID) {
         guard let folder = browser.state.nodes[id], let space = folder.container.spaceID else { return }
         if space != browser.spaceID { browser.show(space: space) }
-        if browser.sidebarItem.isCollapsed { browser.sidebarItem.isCollapsed = false }
+        browser.showSidebar()
         browser.reveal(id)
     }
 
@@ -624,11 +702,15 @@ extension CommandBarController: NSTableViewDataSource, NSTableViewDelegate {
         guard rows.indices.contains(row) else { return nil }
         let cell = (tableView.makeView(withIdentifier: CommandBarCell.reuseID, owner: nil) as? CommandBarCell) ?? CommandBarCell()
         let entry = rows[row]
-        let tint: NSColor? = entry.kind.isAction ? browser.sidebar.accent
-            : entry.kind == .folder || entry.kind == .easel || entry.kind == .command ? overlay.ink.secondary : nil
+        let addressIcon = entry.kind == .openAddress ? artwork(for: typedAddress) : nil
+        let tint: NSColor? = switch entry.kind {
+        case .openAddress, .searchWeb: addressIcon == nil ? browser.highlightColor : nil
+        case .folder, .command, .searchSuggestion: overlay.ink.secondary
+        default: nil
+        }
         let isOpenTab = isOpenTab(entry)
         cell.configure(entry, title: shortName(of: entry) ?? entry.rowTitle, domain: isOpenTab ? nil : domain(of: entry),
-                       cue: actionLabel(for: entry), isOpenTab: isOpenTab, icon: icon(for: entry), tint: tint,
+                       cue: actionLabel(for: entry), isOpenTab: isOpenTab, icon: addressIcon ?? icon(for: entry), tint: tint,
                        ink: overlay.ink, accent: chosenFill, selected: row == selectedIndex)
         return cell
     }
@@ -639,8 +721,8 @@ extension CommandBarController: NSTableViewDataSource, NSTableViewDelegate {
         return rowView
     }
 
-    /// The chosen row's fill: the space's accent, deepened only as far as its white words need.
-    private var chosenFill: NSColor { SidebarChrome.readableUnderWhite(browser.sidebar.accent) }
+    /// The chosen row's fill: the highlight color, deepened only as far as its white words need.
+    var chosenFill: NSColor { SidebarChrome.readableUnderWhite(browser.highlightColor) }
 
     /// Whether `entry` is a tab open in this window's profile, which Return switches to: a space's temporary tab,
     /// or a kept tab, favorite or web app that has a page.
@@ -668,7 +750,7 @@ extension CommandBarController: NSTableViewDataSource, NSTableViewDelegate {
         let state = browser.state
         switch entry.target {
         case .action(.openSite):
-            return Theme.monogram(for: completedSite?.homeURL.host(), size: CommandBarCell.iconSize, rounded: false)
+            return siteIcon(for: completedSite?.homeURL)
         case .action(let action):
             let name = action == .openAddress ? "globe" : "magnifyingglass"
             return Theme.symbol(name, entry.title, pointSize: 13, weight: .medium) ?? NSImage()
@@ -682,11 +764,8 @@ extension CommandBarController: NSTableViewDataSource, NSTableViewDelegate {
             if entry.kind == .folder {
                 return Theme.symbol("folder", "Folder", pointSize: 13) ?? NSImage()
             }
-            if entry.kind == .easel {
-                return Theme.symbol("easel", "Easel", pointSize: 13) ?? NSImage()
-            }
-            let host = (node?.homeURL ?? node?.url)?.host()
-            return Theme.monogram(for: host, size: CommandBarCell.iconSize, rounded: entry.kind == .webApp)
+            let url = node?.kind == .webApp ? node?.homeURL ?? node?.url : browser.application.liveTabs[id]?.iconURL ?? node?.url
+            return siteIcon(for: url, rounded: entry.kind == .webApp)
         }
     }
 }

@@ -134,11 +134,16 @@ final class ArcExtensionsImportTests: ShellTestCase {
         guard case .imported = try await importFromArc() else { return XCTFail("imported") }
         let work = try workProfile()
         XCTAssertEqual(window.sidebar.noticeView.text?.hasSuffix(" 4 extensions found."), true, window.sidebar.noticeView.text ?? "")
-        XCTAssertEqual(window.sidebar.noticeView.choiceTitles, ["Undo", "Review…"])
+        XCTAssertEqual(window.sidebar.noticeView.choiceTitles, ["Undo", "Review…", ArcMoveCheckIn.buttonTitle])
         XCTAssertTrue(try host(home).installedExtensions.isEmpty, "nothing is installed before Bring Over")
+        XCTAssertTrue(window.sidebar.noticeView.choose(ArcMoveCheckIn.buttonTitle))
+        XCTAssertEqual(window.sidebar.noticeView.choiceTitles, ["Undo", "Review…", ArcMoveCheckIn.buttonTitle],
+                       "How Did It Go? keeps the summary's Undo and Review…")
+        try XCTUnwrap(ArcMoveCheckInController.current).close()
 
         let review = try await review()
-        XCTAssertEqual(window.sidebar.noticeView.actionTitle, "Undo", "choosing Review… keeps the import's Undo")
+        XCTAssertEqual(window.sidebar.noticeView.choiceTitles, ["Undo", ArcMoveCheckIn.buttonTitle],
+                       "choosing Review… keeps the import's Undo and its check-in")
         XCTAssertEqual(window.sidebar.noticeView.text?.hasSuffix(" 4 extensions found."), true)
         try saveViewScreenshot("arc-extensions-review", view: try XCTUnwrap(review.window?.contentView))
         XCTAssertEqual(review.rows.map { ArcExtensionsReviewController.title($0) },
@@ -158,7 +163,7 @@ final class ArcExtensionsImportTests: ShellTestCase {
         XCTAssertEqual(outcome.installed.count, 3)
         XCTAssertNil(ArcExtensionsReviewController.current, "the list closes")
         XCTAssertEqual(window.sidebar.noticeView.text,
-                       "Brought over 3 extensions from Arc, turned off with nothing allowed. Turn each on in Loon > Extensions.")
+                       "Brought over 3 extensions from Arc, turned off with nothing allowed. Turn each on in Settings > Extensions.")
         XCTAssertEqual(window.sidebar.noticeView.choiceTitles, ["Undo", "Open Extensions"], "Undo lasts its 30 seconds")
         XCTAssertEqual(server.requests.count, requests, "nothing was fetched")
 
@@ -261,7 +266,7 @@ final class ArcExtensionsImportTests: ShellTestCase {
         XCTAssertEqual(outcome.updated, [blocker.id], "the update replaces the copy brought over before, under the same id")
         XCTAssertEqual(outcome.installed, [])
         XCTAssertEqual(window.sidebar.noticeView.text,
-                       "Brought over 1 extension from Arc, turned off with nothing allowed. 1 replaced an older copy. Turn each on in Loon > Extensions.")
+                       "Brought over 1 extension from Arc, turned off with nothing allowed. 1 replaced an older copy. Turn each on in Settings > Extensions.")
         let items = try host(home).installedExtensions
         XCTAssertEqual(items.filter { $0.displayName == "Quiet Pages" }.map(\.version), ["1.11.0"], "no second copy")
         try await assertOffWithNothingAllowed(blocker.id, in: home)

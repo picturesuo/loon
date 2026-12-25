@@ -78,6 +78,49 @@ final class IslandShellTests: ShellTestCase {
         }
     }
 
+    /// Asked for as Loon being brighter, set beside Arc in Light: Arc's sidebar reads (247, 248, 250), the frame around
+    /// its page (250, 250, 250) and its search card (248, 248, 248), with no shade over the page while it searches;
+    /// Loon's read 233, 220 and 236. The sidebar and card are now within 4 levels of Arc's in every channel, and the
+    /// frame within 12: it keeps standing apart from a white page, which `testTheRoundedPageStaysVisibleInNeutralGlass`
+    /// owns. That nothing shades the page in Light is `CommandBarTests.testTheBarShadesTheWindowAndKeepsItsKeys`'s.
+    func testTheLightWindowAndLauncherAreAsBrightAsArcs() async throws {
+        defer { window.window?.appearance = nil }
+        _ = try await openTab("/page/one", title: "Page one")
+        let light = try XCTUnwrap(NSAppearance(named: .aqua))
+        window.window?.appearance = light
+        await Task.yield()
+        let root = try XCTUnwrap(window.window?.contentView?.superview)
+        root.layoutSubtreeIfNeeded()
+        func levels(_ color: NSColor?, _ what: String) throws -> [Int] {
+            let c = try XCTUnwrap(color?.usingColorSpace(.sRGB), "\(what) has a color")
+            return [c.redComponent, c.greenComponent, c.blueComponent].map { Int(($0 * 255).rounded()) }
+        }
+        func assertNear(_ loon: [Int], _ arc: [Int], _ what: String, within: Int = 4, line: UInt = #line) {
+            XCTAssertTrue(zip(loon, arc).allSatisfy { abs($0 - $1) <= within }, "\(what): Loon \(loon), Arc \(arc)", line: line)
+        }
+
+        // The sidebar's fills (the near-white wash, then the look's tint, none under Neutral Glass) drawn over macOS's
+        // light glass, which drew Loon's sidebar 233 on its own.
+        let glass = NSColor(srgbRed: 233 / 255.0, green: 233 / 255.0, blue: 233 / 255.0, alpha: 1)
+        let sidebar = [window.sidebar.lightWash.tint, window.sidebar.background.tint].reduce(glass) { SidebarChrome.composite($1, over: $0) }
+        assertNear(try levels(sidebar, "sidebar"), [247, 248, 250], "sidebar")
+
+        var frame: NSColor?
+        light.performAsCurrentDrawingAppearance { frame = (window.pageArea.view as? TintedView)?.tint.usingColorSpace(.sRGB) }
+        assertNear(try levels(frame, "frame"), [250, 250, 250], "frame around the page", within: 12)
+
+        window.showCommandBar(nil)
+        let bar = try XCTUnwrap(window.commandBar)
+        bar.setQuery("page")
+        root.layoutSubtreeIfNeeded()
+        // A hidden window draws only when pictured; the picture gives the card its fill.
+        _ = try await WindowSnapshot.png(of: window, appearance: light)
+        let card = bar.overlay.card.layer?.backgroundColor.flatMap { NSColor(cgColor: $0) }
+        assertNear(try levels(card, "card"), [248, 248, 248], "launcher card")
+
+        bar.close(restoringFocus: false)
+    }
+
     func testBrowserFullscreenDelegatePreservesTheReveal() async throws {
         _ = try await openTab("/page/one", title: "Page one")
         try performMenu("Tabs", "Open in Split View")
@@ -124,14 +167,12 @@ final class IslandShellTests: ShellTestCase {
         XCTAssertEqual(right.view.frame.minX - left.view.frame.maxX, 10, accuracy: 0.5, "10 pt between the panes")
 
         let leftHeader = try XCTUnwrap(left.paneHeader), rightHeader = try XCTUnwrap(right.paneHeader)
-        try await wait("headers take their pages' colors") { leftHeader.pageColor != nil && rightHeader.pageColor != nil }
-        func rgb(_ color: NSColor) throws -> [Double] {
-            let c = try XCTUnwrap(color.usingColorSpace(.sRGB))
-            return [c.redComponent, c.greenComponent, c.blueComponent].map { Double($0 * 255).rounded() }
-        }
         for (header, expected, ink) in [(leftHeader, [20.0, 20, 20], NSColor.white), (rightHeader, [246.0, 247, 249], NSColor.black)] {
+            // A page can finish loading before it first paints, and until then WebKit gives the header a blank page's color.
+            try await wait("the header to take its page's color, \(expected)") {
+                (try? self.rgb(header.fill)).map { zip($0, expected).allSatisfy { abs($0 - $1) <= 2 } } ?? false
+            }
             XCTAssertEqual(header.frame.height, 32)
-            for (channel, want) in zip(try rgb(header.fill), expected) { XCTAssertEqual(channel, want, accuracy: 2) }
             XCTAssertEqual(try rgb(header.site.textColor ?? .clear), try rgb(ink))
             XCTAssertEqual(try rgb(header.reload.contentTintColor ?? .clear), try rgb(ink))
             XCTAssertEqual(header.site.font, NSFont.systemFont(ofSize: 13, weight: .semibold))
@@ -159,5 +200,34 @@ final class IslandShellTests: ShellTestCase {
         root.layoutSubtreeIfNeeded()
         XCTAssertTrue(area.focusGlow.isHidden, "a page shown alone has no glow")
         XCTAssertEqual(area.grid.frame, root.bounds, "and reaches every edge with the sidebar hidden")
+    }
+
+    /// A white header flashed over the dark blank page of a page newly opened in a split, until the page first painted.
+    /// The header and the blank page are one color in the window's own appearance, and the header then follows the page.
+    func testASplitPanesHeaderMatchesItsBlankPageAndThenFollowsThePage() async throws {
+        let first = try await openTab("/page/one", title: "Page one")
+        let opening = try XCTUnwrap(window.newTab(url: server.url("/slow-page?header")))
+        try browser.tryPerform([.setSplitView(window.spaceID, SplitView(members: [first.nodeID, opening.nodeID]))])
+        window.select(opening)
+        let header = try XCTUnwrap(window.pageArea.panes[1].paneHeader), page = try XCTUnwrap(opening.webView)
+        for (name, ink) in [(NSAppearance.Name.darkAqua, NSColor.white), (.aqua, .black), (.darkAqua, .white)] {
+            window.window?.appearance = NSAppearance(named: name)
+            window.pageArea.view.layoutSubtreeIfNeeded()
+            // AppKit has a shown window's page fill itself like this; a hidden window never does.
+            page.effectiveAppearance.performAsCurrentDrawingAppearance { page.updateLayer() }
+            let blank = try XCTUnwrap(page.layer?.backgroundColor.flatMap { NSColor(cgColor: $0) }, "WebKit fills the blank page")
+            XCTAssertEqual(try rgb(header.fill), try rgb(blank), "\(name.rawValue): the header matches the blank page")
+            XCTAssertEqual(try rgb(header.site.textColor ?? .clear), try rgb(ink), name.rawValue)
+        }
+
+        try await wait("the page's response to be held") { self.server.isHolding("slow-header") }
+        server.release("slow-header")
+        try await wait("the header to take the painted page's #fbfbfa") { (try? self.rgb(header.fill)) == [251, 251, 250] }
+        XCTAssertEqual(try rgb(header.site.textColor ?? .clear), try rgb(.black))
+    }
+
+    private func rgb(_ color: NSColor) throws -> [Double] {
+        let c = try XCTUnwrap(color.usingColorSpace(.sRGB))
+        return [c.redComponent, c.greenComponent, c.blueComponent].map { Double($0 * 255).rounded() }
     }
 }

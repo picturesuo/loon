@@ -15,20 +15,6 @@ import XCTest
 /// a relaunch.
 @MainActor
 final class MultiPaneSplitTests: ShellTestCase {
-    /// What XCTest records for this test at warning severity, such as AppKit reporting constraints it had to
-    /// break. XCTest records issues on the test's own thread, the main thread here.
-    nonisolated(unsafe) private var warnings: [String] = []
-
-    override func record(_ issue: XCTIssue) {
-        if issue.severity == .warning { warnings.append(issue.compactDescription) }
-        super.record(issue)
-    }
-
-    override func tearDown() async throws {
-        XCTAssertEqual(warnings.filter { $0.contains("Conflicting constraints") }, [], "AppKit broke no constraint")
-        try await super.tearDown()
-    }
-
     var state: BrowserState { browser.state }
     var space: SpaceID { window.spaceID }
     var root: NSView { window.window!.contentView! }

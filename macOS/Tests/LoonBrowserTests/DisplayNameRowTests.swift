@@ -10,8 +10,8 @@ import XCTest
 
 /// Short names in the sidebar, the launcher and the File Library, from the approved sidebar plan (piece 5):
 /// rows draw at once with today's text and take their short names from a background queue; the original title,
-/// address or file name stays in tooltips, search and the library; a name you set always wins; names are worked
-/// out once a session and nothing is saved. Hidden window; the kept tabs are unloaded rows with invented titles
+/// address or file name stays in VoiceOver's help or tooltips, search and the library; a name you set always wins;
+/// names are worked out once a session and nothing is saved. Hidden window; the kept tabs are unloaded rows with invented titles
 /// and addresses, so no page outside the local fixture server is ever requested.
 @MainActor
 final class DisplayNameRowTests: ShellTestCase {
@@ -70,8 +70,8 @@ final class DisplayNameRowTests: ShellTestCase {
         // The icon shows the site; VoiceOver hears the site a short name left out instead.
         XCTAssertEqual(row(inbox)?.accessibilityLabel?.hasPrefix("Inbox, mail.example.com"), true)
         XCTAssertEqual(row(workInbox)?.accessibilityLabel?.contains("work.example.org"), false)
-        // The original title and address stay in the tooltip, the store and launcher search.
-        XCTAssertEqual(try cell(inbox).toolTip, "(3) Inbox - Example Mail\nhttps://mail.example.com/inbox")
+        // The original title and address stay in VoiceOver's help, the store and launcher search.
+        XCTAssertEqual(try cell(inbox).accessibilityHelp(), "(3) Inbox - Example Mail\nhttps://mail.example.com/inbox")
         XCTAssertEqual(browser.state.nodes[inbox]?.title, "(3) Inbox - Example Mail")
         XCTAssertEqual(browser.state.nodes[inbox]?.url, URL(string: "https://mail.example.com/inbox"))
         window.showCommandBar(nil)
@@ -126,7 +126,7 @@ final class DisplayNameRowTests: ShellTestCase {
         // Until the page's og:site_name is read the row keeps "Atlas Journal".
         try await wait("the row to leave out the site's own name") { self.row(tab.nodeID)?.title == "Tide tables for March" }
         XCTAssertEqual(try shownTexts(tab.nodeID), ["Tide tables for March"], "the row shows no site in its place")
-        browser.captureDestinationOverride = { [dataDirectory] name in dataDirectory!.appending(path: name) }
+        browser.captureFolderOverride = dataDirectory
         window.capturePage(nil)
         try await wait("capture saved") { !self.browser.captures.isEmpty }
         XCTAssertEqual(browser.captures.first?.file.lastPathComponent, "Tide tables for March - Atlas Journal.png")
@@ -155,7 +155,7 @@ final class DisplayNameRowTests: ShellTestCase {
         components.queryItems = [URLQueryItem(name: "name", value: name)] + query
         let path = "/file?" + (components.percentEncodedQuery ?? "")
         try XCTUnwrap(host.webView).startDownload(using: URLRequest(url: server.url(path))) { download in
-            MainActor.assumeIsolated { center.adopt(download, profileID: profile, pageURL: nil) }
+            _ = MainActor.assumeIsolated { center.adopt(download, profileID: profile, pageURL: nil) }
         }
         try await wait("\(name) to finish", timeout: 60) {
             center.items.count == before + 1 && center.items.last?.state == .finished
@@ -216,6 +216,10 @@ final class DisplayNameRowTests: ShellTestCase {
         // One bulk append, as an Arc import adds a large library; 5,000 single inserts each re-sort the space's rows.
         try browser.tryPerform([.appendNodes(items)])
         window.window?.contentView?.layoutSubtreeIfNeeded()
+        // The resize above, and the window's opening, scheduled the open-windows record a second later
+        // (`BrowserApplication.windowsDidChange`). Saved now, it is in the baseline instead of landing mid-test,
+        // where under load it grew the folder; naming must then save nothing.
+        browser.saveWindowsNow()
         let folderBefore = try folderSize(dataDirectory)
         let sidebar = window.sidebar
         let kept = Set(ids)

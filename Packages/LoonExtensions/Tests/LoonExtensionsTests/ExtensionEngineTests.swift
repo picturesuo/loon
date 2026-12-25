@@ -355,6 +355,38 @@ final class ExtensionEngineTests: XCTestCase {
         XCTAssertTrue(context(host, id) === loaded, "the same loaded context throughout: nothing was reloaded")
     }
 
+    // The whole process ended with signal 11 when a request blocker was unloaded within milliseconds of loading,
+    // while WebKit still had reads of its saved rules queued (https://bugs.webkit.org/show_bug.cgi?id=305585).
+    // An early unload only sometimes loses that race, so this checks that WebKit still holds the blocker right
+    // after each way a person can unload it: revoking its permission, which reloads it, and turning it off.
+    func testUnloadingARequestBlockerAsItLoadsWaitsForItsSavedRules() async throws {
+        let profile = try harness.makeProfile(), host = profile.host
+        let id = try await host.install(from: EngineHarness.fixture("blocker")).id
+        func assertHeld(_ outgoing: WKWebExtensionContext, _ change: String) {
+            XCTAssertEqual(host.installedExtension(id)?.isLoaded, false, "\(change): off for the person at once")
+            XCTAssertFalse(host.mayBlockRequests, change)
+            XCTAssertTrue(context(host, id) === outgoing, "\(change): WebKit keeps it while it may still read its rules")
+        }
+        for round in 1...5 {
+            try await host.setPermission("declarativeNetRequest", .grant(), for: id)
+            try await host.enable(id)
+            let revoked = try XCTUnwrap(context(host, id))
+            let reload = Task { try await host.setPermission("declarativeNetRequest", .reset, for: id) }
+            // Runs right behind the task's first step, which unloads, and before any answer from WebKit.
+            for _ in 0..<100 where host.installedExtension(id)?.isLoaded == true { await Task.yield() }
+            assertHeld(revoked, "round \(round), revoked")
+            try await reload.value
+            XCTAssertEqual(host.controller.extensionContexts.count, 1, "round \(round): only the reloaded blocker is left")
+
+            try await host.setPermission("declarativeNetRequest", .grant(), for: id)
+            let disabled = try XCTUnwrap(context(host, id))
+            try host.disable(id)
+            assertHeld(disabled, "round \(round), turned off")
+        }
+        await host.waitForUnloads()
+        XCTAssertTrue(host.controller.extensionContexts.isEmpty, "WebKit lets the blocker go once it has read its rules")
+    }
+
     private func waitForScript(_ tab: ExtensionTab, _ expected: String, description: String) async throws {
         _ = try await harness.waitFor(description, timeout: .seconds(30), interval: .milliseconds(250)) { () -> Bool? in
             try await self.harness.load(tab, "/dnr.html")

@@ -10,7 +10,7 @@ import Foundation
 /// app) of the profile the window shows. Built from the store on demand; nothing is persisted.
 struct CommandBarEntry: Equatable {
     enum Kind: Equatable {
-        case space, folder, easel, tab, keptTab, favorite, webApp
+        case space, folder, tab, keptTab, favorite, webApp
         /// The typed text as an address, or as a web search; the row after the top hit.
         case openAddress, searchWeb
         /// The visited site the typed text is the start of, completed in the field; the top hit, or the row
@@ -18,14 +18,15 @@ struct CommandBarEntry: Equatable {
         case visitedSite
         /// Something Loon does, such as opening Extensions or a new space (`LauncherCommand`).
         case command
+        /// A search the profile's engine suggests for the typed text, listed under the typed text's row.
+        case searchSuggestion
 
-        var isAction: Bool { self == .openAddress || self == .searchWeb }
+        var isAction: Bool { self == .openAddress || self == .searchWeb || self == .searchSuggestion }
 
         var label: String {
             switch self {
             case .space: "Space"
             case .folder: "Folder"
-            case .easel: "Easel"
             case .tab: "Tab"
             case .keptTab: "Kept tab"
             case .favorite: "Favorite"
@@ -34,6 +35,7 @@ struct CommandBarEntry: Equatable {
             case .searchWeb: "Search the web"
             case .visitedSite: "Visited site"
             case .command: "Command"
+            case .searchSuggestion: "Search suggestion"
             }
         }
 
@@ -41,10 +43,10 @@ struct CommandBarEntry: Equatable {
         var actionLabel: String {
             switch self {
             case .tab: "Switch to Tab"
-            case .keptTab, .favorite, .webApp, .easel, .visitedSite, .openAddress: "Open"
+            case .keptTab, .favorite, .webApp, .visitedSite, .openAddress: "Open"
             case .folder: "Show Folder"
             case .space: "Go to Space"
-            case .searchWeb: "Search"
+            case .searchWeb, .searchSuggestion: "Search"
             case .command: "Run"
             }
         }
@@ -66,6 +68,8 @@ struct CommandBarEntry: Equatable {
         case openAddress, searchWeb
         /// Opens the home page of the site completed in the field.
         case openSite
+        /// Searches the suggested words with the profile's engine.
+        case searchSuggestion(String)
     }
 
     var target: Target
@@ -79,10 +83,13 @@ struct CommandBarEntry: Equatable {
     var isCurrentSpace: Bool
     /// Other words that find the entry, matched like the address and never shown.
     var keywords = ""
-    /// When a page, folder or easel was last shown or changed (`Node.lastActiveAt`); nil for everything else.
+    /// When a page or folder was last shown or changed (`Node.lastActiveAt`); nil for everything else.
     var lastActiveAt: Date?
     /// One of the recent tabs listed with nothing typed, where `location` is the tab's space alone.
     var isRecent = false
+    /// A page or folder kept or open in a space other than the window's, which Return would switch to. Favorites
+    /// belong to every space and spaces are where they are, so neither is.
+    var isInOtherSpace = false
 
     /// The row's title as drawn: the typed text's rows say what they open or search, and with which engine.
     var rowTitle: String {
@@ -99,7 +106,7 @@ struct CommandBarEntry: Equatable {
         switch kind {
         case .space: return isCurrentSpace ? "Space · Current" : "Space"
         // Their titles carry the typed text.
-        case .openAddress, .searchWeb: return ""
+        case .openAddress, .searchWeb, .searchSuggestion: return ""
         case .visitedSite: return kind.label
         // "Favorite · Favorites" would say the same thing twice; a favorite shows in every space.
         case .favorite: return "Favorite · every space"
@@ -173,7 +180,7 @@ enum CommandBarSearch {
         switch node.kind {
         case .folder: kind = .folder
         case .webApp: kind = .webApp
-        case .easel: kind = .easel
+        case .easel: return nil
         case .tab:
             if node.url == nil || node.url?.absoluteString == "about:blank" { return nil }
             kind = switch node.container {
@@ -185,7 +192,8 @@ enum CommandBarSearch {
         let address = node.kind.isPage ? addressText(node.url) : nil
         let title = node.displayTitle.isEmpty ? (node.url?.host() ?? "New Tab") : node.displayTitle
         return CommandBarEntry(target: .node(node.id), kind: kind, title: title, location: location, address: address,
-                               isCurrentSpace: space == currentSpace, lastActiveAt: node.lastActiveAt)
+                               isCurrentSpace: space == currentSpace, lastActiveAt: node.lastActiveAt,
+                               isInOtherSpace: space.map { $0 != currentSpace } ?? false)
     }
 
     // MARK: The launcher's rows
@@ -224,19 +232,28 @@ enum CommandBarSearch {
     /// contains every typed word, or only the address (a command's keywords) matches.
     private enum Tier: Int { case titleStart, wordPrefix, contains, addressOnly }
 
+    /// Rows the best other matches keep when the engine's suggestions would fill the list, so a match, such as a
+    /// tab in another space that no longer takes the top, stays one arrow away.
+    static let matchRowsBesideSuggestions = 2
+
     /// The launcher's list for a typed `query` over `entries` (those of `entries(in:)`), at most `rowLimit` rows.
     ///
     /// The top hit comes first: an open tab on the visited site completed in the field (`site` is that site's
     /// row and `isOnSite` says whether a tab's page is on it), else that site, else the best match. The site's
-    /// row follows a tab that took the top, then `action`, the row that opens or searches the typed text. The
-    /// best other matches fill the rest: titles that start with the first typed word, then titles in which a
-    /// later word starts with it, then titles that only contain the words, then address-only matches, and
-    /// within those the most recently active first.
+    /// row follows a tab that took the top, then `action`, the row that opens or searches the typed text, then
+    /// `suggestions`, the engine's (`suggestionEntries`). The best other matches fill the rest, at least
+    /// `matchRowsBesideSuggestions` of them when there are that many: titles that start with the first typed word,
+    /// then titles in which a later word starts with it, then titles that only contain the words, then
+    /// address-only matches, and within those the most recently active first.
     /// The tab the window shows (`shown`) is the most recently active by definition and the one tab nobody
     /// is looking for, so it ranks after the others of its tier and never takes the top from its site.
+    /// A page or folder in another space never takes the top: Return would carry the person into that space
+    /// when they most likely meant to search. A match of the best tier in this space takes the top in its place,
+    /// else the typed text's row leads, and the page stays listed below it.
     /// Text with no searchable word in it, such as a bare `http://`, matches nothing.
     static func typedRows(_ entries: [CommandBarEntry], query: String, site: CommandBarEntry?, action: CommandBarEntry?,
-                          shown: NodeID? = nil, isOnSite: (CommandBarEntry) -> Bool) -> [CommandBarEntry] {
+                          suggestions: [CommandBarEntry] = [], shown: NodeID? = nil,
+                          isOnSite: (CommandBarEntry) -> Bool) -> [CommandBarEntry] {
         let shownTarget = shown.map(CommandBarEntry.Target.node)
         let words = searchWords(query)
         var ranked: [(entry: CommandBarEntry, tier: Tier, index: Int)] = []
@@ -267,16 +284,31 @@ enum CommandBarSearch {
         }
         var top: [CommandBarEntry] = []
         if let site {
-            if let tab = ranked.firstIndex(where: { $0.entry.kind == .tab && $0.entry.target != shownTarget && isOnSite($0.entry) }) {
+            if let tab = ranked.firstIndex(where: {
+                $0.entry.kind == .tab && !$0.entry.isInOtherSpace && $0.entry.target != shownTarget && isOnSite($0.entry)
+            }) {
                 top = [ranked.remove(at: tab).entry, site]
             } else {
                 top = [site]
             }
-        } else if !ranked.isEmpty {
-            top = [ranked.removeFirst().entry]
+        } else if let best = ranked.first?.tier,
+                  let hit = ranked.firstIndex(where: { $0.tier == best && !$0.entry.isInOtherSpace }) {
+            top = [ranked.remove(at: hit).entry]
         }
         let first = top + (action.map { [$0] } ?? [])
-        return Array((first + ranked.lazy.map(\.entry)).prefix(rowLimit))
+        let room = max(rowLimit - first.count, 0)
+        let matchRows = min(max(min(ranked.count, matchRowsBesideSuggestions), room - suggestions.count), room)
+        return first + suggestions.prefix(room - matchRows) + ranked.prefix(matchRows).map(\.entry)
+    }
+
+    /// The rows for the engine's `suggestions` for `query`, leaving out the one that only repeats the typed text,
+    /// which the search row already searches.
+    static func suggestionEntries(_ suggestions: [String], query: String) -> [CommandBarEntry] {
+        let typed = fold(query.trimmingCharacters(in: .whitespacesAndNewlines))
+        return suggestions.filter { fold($0) != typed }.map { text in
+            CommandBarEntry(target: .action(.searchSuggestion(text)), kind: .searchSuggestion, title: text, location: text,
+                            address: nil, isCurrentSpace: false)
+        }
     }
 
     /// A page address as the bar shows and searches it: without scheme or trailing slash.
@@ -339,10 +371,16 @@ enum CommandBarSearch {
         query.split(whereSeparator: \.isWhitespace).compactMap { addressText(String($0)).map(fold) }
     }
 
-    /// Whether every word appears in the entry's folded `title` or in its address.
+    /// Whether every word appears in the entry's folded `title` or in its address. A command's words must each start
+    /// a word of its title or keywords: a command can be the top hit, and text that only falls inside its words, such
+    /// as "loc" in "blocking" or "ark" in "Markdown", is far more likely a search, which Return would otherwise skip.
     private static func matches(_ entry: CommandBarEntry, title: String, words: [String]) -> Bool {
-        // A command's shortcut is not something to search for; its keywords are.
-        let address = entry.kind == .command ? fold(entry.keywords) : entry.address.map(fold) ?? ""
+        guard entry.kind != .command else {
+            // A command's shortcut is not something to search for; its keywords are.
+            let starts = (title + " " + fold(entry.keywords)).split { !$0.isLetter && !$0.isNumber }
+            return words.allSatisfy { word in starts.contains { $0.hasPrefix(word) } }
+        }
+        let address = entry.address.map(fold) ?? ""
         return words.allSatisfy { title.contains($0) || address.contains($0) }
     }
 

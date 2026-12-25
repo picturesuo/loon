@@ -14,17 +14,22 @@ public struct AddressInput: Sendable {
     /// The name of the engine `searchTemplate` searches, which the launcher's search row shows; nil for an address
     /// given with `--search-template`, which names no engine.
     public var searchEngineName: String?
+    /// Where the launcher asks for searches to suggest (`SearchEngine.suggestionTemplate`); nil when the engine has
+    /// none, and for an address given with `--search-template`.
+    public var suggestionTemplate: String?
 
     public static let defaultSearchTemplate = SearchEngine.default.template
 
-    public init(searchTemplate: String = AddressInput.defaultSearchTemplate, searchEngineName: String? = nil) {
+    public init(searchTemplate: String = AddressInput.defaultSearchTemplate, searchEngineName: String? = nil,
+                suggestionTemplate: String? = nil) {
         self.searchTemplate = searchTemplate
         self.searchEngineName = searchEngineName
+        self.suggestionTemplate = suggestionTemplate
     }
 
-    /// Searches go to `engine`, under its name.
+    /// Searches go to `engine`, under its name, and its suggestions come from it too.
     public init(engine: SearchEngine) {
-        self.init(searchTemplate: engine.template, searchEngineName: engine.name)
+        self.init(searchTemplate: engine.template, searchEngineName: engine.name, suggestionTemplate: engine.suggestionTemplate)
     }
 
     public enum Destination: Equatable, Sendable {
@@ -53,34 +58,60 @@ public struct AddressInput: Sendable {
 
         if text.lowercased() == "about:blank" { return .url(URL(string: "about:blank")!) }
 
-        if let schemeEnd = text.range(of: "://") {
+        // A path or query may hold a whole other address (web.archive.org, a sign-in's redirect) or a space, so only
+        // what comes before it tells an address from a search.
+        if let schemeEnd = text.range(of: "://"), !text[..<schemeEnd.lowerBound].contains(where: { "/?#".contains($0) }) {
             let scheme = text[..<schemeEnd.lowerBound].lowercased()
+            let hostEnd = text[schemeEnd.upperBound...].firstIndex { "/?#".contains($0) } ?? text.endIndex
             if Self.typeableSchemes.contains(scheme),
-               !text.contains(where: \.isWhitespace),
-               let url = URL(string: text), Self.isWebAddress(url) {
+               let address = Self.encodingSpaces(in: text, after: hostEnd),
+               let url = URL(string: address), Self.isWebAddress(url) {
                 return .url(url)
             }
             return search(text)
         }
 
-        guard !text.contains(where: \.isWhitespace) else { return search(text) }
+        // Without a scheme only a slash ends the host here: "node.js? is it good" is a question, not an address.
+        guard let address = Self.encodingSpaces(in: text, after: text.firstIndex(of: "/") ?? text.endIndex) else {
+            return search(text)
+        }
 
-        if let hostKind = Self.hostKind(ofSchemelessInput: text) {
+        if let hostKind = Self.hostKind(ofSchemelessInput: address) {
             let scheme = hostKind == .local ? "http" : "https"
-            if let url = URL(string: "\(scheme)://\(text)"), url.host() != nil {
+            if let url = URL(string: "\(scheme)://\(address)"), url.host() != nil {
                 return .url(url)
             }
         }
         return search(text)
     }
 
+    /// `text` with the whitespace from `hostEnd` on percent-encoded; nil when there is some before it.
+    private static func encodingSpaces(in text: String, after hostEnd: String.Index) -> String? {
+        guard !text[..<hostEnd].contains(where: \.isWhitespace) else { return nil }
+        return text[hostEnd...].addingPercentEncoding(withAllowedCharacters: .whitespacesAndNewlines.inverted)
+            .map { String(text[..<hostEnd]) + $0 }
+    }
+
     func search(_ query: String) -> Destination {
-        var allowed = CharacterSet.urlQueryAllowed
-        allowed.remove(charactersIn: "&+=?#")
-        let encoded = query.addingPercentEncoding(withAllowedCharacters: allowed) ?? ""
+        let encoded = Self.encodedQuery(query)
         let url = URL(string: searchTemplate.replacingOccurrences(of: "%s", with: encoded))
             ?? URL(string: Self.defaultSearchTemplate.replacingOccurrences(of: "%s", with: encoded))!
         return .search(query: query, url: url)
+    }
+
+    /// The address that asks the engine for searches to suggest for `query`; nil without a suggestion address, or
+    /// when it would not be https.
+    func suggestionURL(for query: String) -> URL? {
+        guard let suggestionTemplate,
+              let url = URL(string: suggestionTemplate.replacingOccurrences(of: "%s", with: Self.encodedQuery(query))),
+              url.scheme?.lowercased() == "https" else { return nil }
+        return url
+    }
+
+    private static func encodedQuery(_ query: String) -> String {
+        var allowed = CharacterSet.urlQueryAllowed
+        allowed.remove(charactersIn: "&+=?#")
+        return query.addingPercentEncoding(withAllowedCharacters: allowed) ?? ""
     }
 
     enum HostKind { case local, publicDomain }

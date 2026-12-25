@@ -208,7 +208,7 @@ import Testing
         first.close()
         let raw = try RawDatabase(dir.database)
         #expect(raw.execute("DROP TABLE history_visits") == SQLITE_OK)
-        #expect(raw.removeProfileEngines() == SQLITE_OK)
+        #expect(raw.removeBoostsAndProfileEngines() == SQLITE_OK)
         #expect(raw.execute("PRAGMA user_version = 3") == SQLITE_OK)
         let dump = try logicalDump(dir.database)
 

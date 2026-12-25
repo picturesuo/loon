@@ -28,6 +28,7 @@ public final class BrowserContext {
     /// searches to the engine it chose (`BrowserApplication.addressInput(for:)`).
     public var addressInput: AddressInput
     public var promptPolicy: PromptPolicy
+    weak var boostLibrary: BrowserApplication?
     /// The app's ad and tracker blocker; nil in a context made outside an application.
     var contentBlocking: ContentBlocking?
     /// Whether ads are allowed on a site for this context's pages, when its profile's allowed sites are not in the

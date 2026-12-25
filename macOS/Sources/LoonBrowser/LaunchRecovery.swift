@@ -101,7 +101,7 @@ final class LaunchRecovery {
         case .unsettledLaunches: "Loon quit unexpectedly twice in a row while reopening."
         case .shiftHeld: "Shift was held as Loon opened."
         }
-        return cause + " Tabs load only when clicked, and extensions don’t start. You can close a tab or turn off an extension in Loon > Extensions first."
+        return cause + " Tabs load only when clicked, and extensions don’t start. You can close a tab or turn off an extension in Settings > Extensions first."
     }
 }
 
@@ -133,6 +133,7 @@ extension BrowserApplication {
     func continueNormally() {
         guard let recovery = launchRecovery, recovery.holdsRestore else { return }
         recovery.release()
+        refreshBoosts()
         for id in extensionCoordinators.keys { restoreExtensions(of: id) }
         for id in chromiumExtensionCoordinators.keys { restoreChromiumExtensions(of: id) }
         for window in windows { window.sidebar.safeModeNotice.hide() }

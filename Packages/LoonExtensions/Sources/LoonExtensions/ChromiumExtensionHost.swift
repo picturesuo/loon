@@ -205,7 +205,7 @@ public final class ChromiumExtensionHost: ProfileExtensions {
         let fileManager = FileManager.default
         do {
             try await serially { [self] in
-                let old = try record(id)
+                let old = try self.record(id)
                 if let chromiumID = old.chromiumID, running.contains(id) || old.isEnabled {
                     guard let engine else { throw ChromiumExtensionError.engineUnavailable }
                     try await engine.setEnabled(false, chromiumID: chromiumID)

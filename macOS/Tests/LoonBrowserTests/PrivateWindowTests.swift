@@ -265,7 +265,7 @@ final class PrivateWindowTests: ShellTestCase {
                                        ("File", "New Web App…"), ("File", "New Space"), ("File", "New Folder"),
                                        ("File", "Import from Arc"), ("File", "Import Arc Export File…"), ("File", "Import Bookmarks…"),
                                        ("History", "Show Library"),
-                                       ("History", "Show History"), ("History", "Clear History…"),
+                                       ("History", "Show History"),
                                        ("History", "Clear Browsing Data…")] {
             let item = try XCTUnwrap(menu.item(withTitle: menuTitle)?.submenu?.item(withTitle: itemTitle), itemTitle)
             XCTAssertFalse(privateWindow.validateMenuItem(item), "\(itemTitle) is not offered")
@@ -281,9 +281,9 @@ final class PrivateWindowTests: ShellTestCase {
 
     // MARK: Links
 
-    /// The brief's "nothing is written" beside little windows and Loon > Links: ⌥⌘-clicking a link in a
-    /// private window opens a private tab, not a little window of the profile's library, and a Links setting changed
-    /// there is the library's, saved in its folder and nowhere beside the private window.
+    /// The brief's "nothing is written" beside little windows and the link choices: ⌥⌘-clicking a link in a
+    /// private window opens a private tab, not a little window of the profile's library, and a link choice changed
+    /// from there, in Settings > General, is the library's, saved in its folder and nowhere beside the private window.
     func testAPrivateWindowsLinksStayInItAndItsLinkSettingsAreTheLibrarys() async throws {
         let privateWindow = try openPrivateWindow()
         let tab = try await openTab("/page/one", title: "Page one", in: privateWindow)
@@ -297,14 +297,16 @@ final class PrivateWindowTests: ShellTestCase {
         XCTAssertEqual(privateWindow.state.nodes.count, 2, "both pages are the private window's tabs")
 
         let peeks = browser.linkSettings.peeksOtherSites
-        privateWindow.togglePeekOtherSites(nil)
+        // A private window's Settings… is the opening library's.
+        let general = SettingsWindowController.show(for: privateWindow.application, pane: .general).general
+        general.peekOtherSitesSwitch.performClick(nil)
         XCTAssertEqual(browser.linkSettings.peeksOtherSites, !peeks, "the library's setting changed")
         XCTAssertEqual(privateWindow.application.linkSettings, browser.linkSettings)
         XCTAssertEqual(LinkSettings.load(from: browser.dataDirectory).peeksOtherSites, !peeks, "saved in the library's folder")
         XCTAssertFalse(FileManager.default.fileExists(atPath: privateWindow.application.dataDirectory.path),
                        "nothing is saved beside the private window")
-        // A change in a profile window reaches the private window too.
-        window.togglePeekOtherSites(nil)
+        // A change made for the library reaches the private window too.
+        browser.linkSettings.peeksOtherSites.toggle()
         XCTAssertEqual(privateWindow.application.linkSettings.peeksOtherSites, peeks)
     }
 

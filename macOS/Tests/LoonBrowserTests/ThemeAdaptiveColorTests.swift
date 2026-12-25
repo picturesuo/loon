@@ -82,3 +82,21 @@ final class ThemeImageThreadingTests: XCTestCase {
         }
     }
 }
+
+/// A bug fix: a site without an icon showed its host's first letter, so app.slack.com read A and open.spotify.com O.
+final class SiteInitialTests: XCTestCase {
+    func testASiteShowsItsNamesLetterPastAPrefixThatNamesNoSite() {
+        XCTAssertEqual(Theme.monogramLetter(for: "app.slack.com"), "S")
+        XCTAssertEqual(Theme.monogramLetter(for: "open.spotify.com"), "S")
+        XCTAssertEqual(Theme.monogramLetter(for: "www.figma.com"), "F")
+        XCTAssertEqual(Theme.monogramLetter(for: "m.youtube.com"), "Y")
+    }
+
+    func testOtherSubdomainsKeepTheirOwnLetter() {
+        XCTAssertEqual(Theme.monogramLetter(for: "mail.google.com"), "M")
+        XCTAssertEqual(Theme.monogramLetter(for: "jira.example.com"), "J")
+        XCTAssertEqual(Theme.monogramLetter(for: "app.com"), "A", "a site named app keeps its letter")
+        XCTAssertEqual(Theme.monogramLetter(for: "127.0.0.1"), "1")
+        XCTAssertEqual(Theme.monogramLetter(for: nil), "•")
+    }
+}

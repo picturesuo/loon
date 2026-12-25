@@ -32,7 +32,7 @@ public enum AppIcon: String, CaseIterable, Hashable, Sendable {
         }
     }
 
-    /// The app-wide preference: follow the seasons, or always show one icon.
+    /// The app-wide preference: always show one icon (Beanie unless the person picks another), or follow the seasons.
     public enum Choice: Hashable, Sendable {
         case seasonal
         case pinned(AppIcon)
@@ -40,9 +40,17 @@ public enum AppIcon: String, CaseIterable, Hashable, Sendable {
         /// The preference's key.
         public static let key = "appIconChoice"
 
-        /// A missing value, and one that is neither `seasonal` nor an icon's id, follows the seasons.
+        /// The choice before the person makes one: Beanie, the loon in the hat, which is also the bundle's own icon,
+        /// so the Dock shows the same loon before and after Loon starts.
+        public static let `default`: Choice = .pinned(.beanie)
+
+        /// `seasonal`, or an icon's id; a missing value, and any other, is `default`.
         public init(stored: String?) {
-            self = stored.flatMap(AppIcon.init(rawValue:)).map(Choice.pinned) ?? .seasonal
+            if stored == Choice.seasonal.stored {
+                self = .seasonal
+            } else {
+                self = stored.flatMap(AppIcon.init(rawValue:)).map(Choice.pinned) ?? .default
+            }
         }
 
         public var stored: String {

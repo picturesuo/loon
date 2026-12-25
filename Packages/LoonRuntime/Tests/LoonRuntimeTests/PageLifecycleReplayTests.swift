@@ -204,7 +204,7 @@ import Testing
     func restore() {
         var replay = Replay(Fixture.state(.noView(pending: pageA, restoresSession: true)))
         replay.send(.show(rememberedZoom: nil), address: pageA, records: [])
-        #expect(replay.lastEffects == [.createWebView(initialZoom: nil), .restoreSession])
+        #expect(replay.lastEffects == [.createWebView(initialZoom: nil), .restoreSession, .redraw])
         replay.send(.issued(nil), address: pageA, records: [])
         replay.send(.urlChanged(pageA, loading: true), address: pageA, records: [])
         replay.send(.loadingChanged(true), address: pageA, records: [])

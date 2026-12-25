@@ -41,6 +41,8 @@ public final class LoonStore {
     /// changed in the sidebar look editor. Nil in a library an earlier build made where none was chosen yet, which
     /// draws each space's own stored tint.
     public private(set) var sidebarTint: RGBAColor?
+    /// The color the launcher fills its chosen row with, for every space; nil uses each space's accent.
+    public private(set) var launcherHighlight: RGBAColor?
     /// The sites each profile visited, by site (see `SiteMemory`), at most `SiteMemory.capacity` per profile.
     public private(set) var siteVisits: [ProfileID: [String: SiteVisit]]
     /// The library's preference switches that were set; `isOn(_:)` gives every switch's value.
@@ -59,6 +61,13 @@ public final class LoonStore {
     /// Whether this library has brought over Arc's sidebar or turned down the offer to, so the offer is not
     /// shown again. One `meta` row records it.
     public private(set) var answeredArcOffer: Bool
+    /// Whether this library's first launch showed the welcome (import, looks, icon, tour and default browser), so it
+    /// is shown once. One `meta` row records it.
+    public private(set) var seenWelcome: Bool
+    /// When to ask once whether the person still uses Loon after moving from Arc, if they asked for that reminder in
+    /// the import summary's "How Did It Go?" window; nil otherwise. One `meta` row holds it, and nothing else
+    /// about the move is kept.
+    public private(set) var arcMoveReminder: Date?
     /// The browser windows that were open when the shell last recorded them (`setOpenWindows`), front to back, so the
     /// next launch reopens them. Empty when none were recorded or open, or the record is in a form this build cannot
     /// read. A window's space may have been deleted since.
@@ -148,7 +157,11 @@ public final class LoonStore {
                                               profiles: state.profiles.keys)
         }
         self.sidebarTint = try Persistence.loadSidebarTint(database)
+        self.launcherHighlight = try Persistence.loadLauncherHighlight(database)
         self.answeredArcOffer = try Persistence.metaValue(Self.arcOfferKey, in: database) != nil
+        self.seenWelcome = try Persistence.metaValue(Self.welcomeKey, in: database) != nil
+        self.arcMoveReminder = try Persistence.metaValue(Self.arcMoveReminderKey, in: database)
+            .flatMap(TimeInterval.init).map(Date.init(timeIntervalSince1970:))
         self.openWindows = try Persistence.loadOpenWindows(database)
         self.state = state
         self.sidebarGlass = storedGlass ?? .neutral
@@ -347,6 +360,16 @@ public final class LoonStore {
         sidebarTint = tint
     }
 
+    /// Sets the color the launcher fills its chosen row with, for every space; nil goes back to each space's accent.
+    public func setLauncherHighlight(_ color: RGBAColor?) throws(CoreError) {
+        guard !isClosed else { throw .closed }
+        if let color, !color.isValid || color.alpha < 1 { throw .invalidState("invalid launcher highlight") }
+        try Persistence.transaction(database) { () throws(CoreError) in
+            try Persistence.writeLauncherHighlight(color, in: database)
+        }
+        launcherHighlight = color
+    }
+
     // MARK: Preference switches
 
     /// The switch's saved value, or its default when the library never saved one.
@@ -370,6 +393,32 @@ public final class LoonStore {
         guard !isClosed else { throw .closed }
         try Persistence.writeDefaultBrowserOfferEnded(in: database)
         defaultBrowserOfferEnded = true
+    }
+
+    // MARK: Welcome
+
+    static let welcomeKey = "welcome"
+
+    /// Records that the welcome was shown, however far the person went through it, so it is not shown again.
+    public func finishWelcome() throws(CoreError) {
+        guard !isClosed else { throw .closed }
+        try Persistence.setMeta(Self.welcomeKey, to: "seen", in: database)
+        seenWelcome = true
+    }
+
+    // MARK: Home space icon
+
+    /// Gives the loon icon (`Space.homeIcon`) to each profile's first space that is still named Home and has no icon,
+    /// once per library: a library from a build before the icon existed drew that space's initial instead. The
+    /// `meta` row `home_space_icon` then records it, so a person who later removes the icon keeps their choice.
+    public func giveHomeSpacesTheirIcon() throws(CoreError) {
+        guard !isClosed else { throw .closed }
+        guard try Persistence.metaValue(Persistence.homeSpaceIconKey, in: database) == nil else { return }
+        let homes = state.spaces.values.filter { $0.position == 0 && $0.icon == nil && $0.name == Space.homeName }
+            .sorted { $0.id.description < $1.id.description }
+        _ = try perform(homes.map { .setSpaceIcon($0.id, icon: Space.homeIcon) }) { _ throws(CoreError) in
+            try Persistence.setMeta(Persistence.homeSpaceIconKey, to: "given", in: self.database)
+        }
     }
 
     // MARK: Open windows
@@ -564,6 +613,39 @@ public final class LoonStore {
         guard !isClosed else { throw .closed }
         try Persistence.setMeta(Self.arcOfferKey, to: "declined", in: database)
         answeredArcOffer = true
+    }
+
+    static let arcSpaceIconsKey = "arc_space_icons"
+
+    /// Whether this library brought Arc over and still has a space without an icon, which builds that dropped Arc's
+    /// symbol icons may have left so, and `giveArcSpacesTheirIcons` has not run yet.
+    public func awaitsArcSpaceIcons() throws(CoreError) -> Bool {
+        guard !isClosed else { throw .closed }
+        guard state.spaces.values.contains(where: { $0.icon == nil }),
+              try Persistence.metaValue(Self.arcOfferKey, in: database) == "imported" else { return false }
+        return try Persistence.metaValue(Self.arcSpaceIconsKey, in: database) == nil
+    }
+
+    /// Gives the spaces brought over from `sidebar` without an icon Arc's icon for them, once per library: the `meta`
+    /// row `arc_space_icons` then records it, so a space that still has none never has Arc's file read at each launch.
+    public func giveArcSpacesTheirIcons(from sidebar: ArcSidebarImport.Sidebar) throws(CoreError) {
+        guard try awaitsArcSpaceIcons() else { return }
+        _ = try perform(ArcSidebarImport.missingIcons(from: sidebar, state: state)) { _ throws(CoreError) in
+            try Persistence.setMeta(Self.arcSpaceIconsKey, to: "given", in: self.database)
+        }
+    }
+
+    static let arcMoveReminderKey = "arc_move_reminder"
+
+    /// Keeps the date of the one reminder asking whether the person still uses Loon, or forgets it with nil.
+    public func setArcMoveReminder(_ date: Date?) throws(CoreError) {
+        guard !isClosed else { throw .closed }
+        if let date {
+            try Persistence.setMeta(Self.arcMoveReminderKey, to: String(date.timeIntervalSince1970), in: database)
+        } else {
+            try Persistence.deleteMeta(Self.arcMoveReminderKey, in: database)
+        }
+        arcMoveReminder = date
     }
 
     /// Applies an Arc import's commands and merges its visited sites into each profile's site completion, as one

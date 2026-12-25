@@ -235,17 +235,17 @@ final class TabTests: ShellTestCase {
     }
 
     func testOpenedURLsWithoutAHostAreIgnored() async throws {
-        // With Loon > Links > Open Links from Other Apps in a Little Window off, links open as tabs.
+        // With Settings > General > Open links from other apps in a little window off, links open as tabs.
         browser.setOpensLinksInLittleWindow(false)
         let delegate = AppDelegate(options: LaunchOptions.defaults(home: dataDirectory))
         delegate.browser = browser
         delegate.application(NSApp, open: [URL(string: "https:x")!, URL(string: "file:///etc/hosts")!])
         XCTAssertEqual(temporaryNodes.count, 1)
-        XCTAssertEqual(window.sidebar.noticeView.text, "Loon opens web addresses only, so it didn’t open “https:x”.")
+        XCTAssertEqual(window.sidebar.noticeView.text, "Loon didn’t open “https:x”. It opens web addresses and Boosts.")
         // Loon claims HTML documents to be listed as a browser, so macOS can hand it a file it does not open.
         delegate.application(NSApp, open: [dataDirectory.appending(path: "index.html")])
         XCTAssertEqual(temporaryNodes.count, 1)
-        XCTAssertEqual(window.sidebar.noticeView.text, "Loon opens web addresses only, so it didn’t open “index.html”.")
+        XCTAssertEqual(window.sidebar.noticeView.text, "Loon didn’t open “index.html”. It opens web addresses and Boosts.")
         try await saveScreenshot("opened-file-refused", appearance: .aqua)
         delegate.application(NSApp, open: [URL(string: "https:x")!, server.url("/page/opened")])
         // The untouched blank tab the window started with gives way to the opened page.

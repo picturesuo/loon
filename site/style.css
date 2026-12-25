@@ -1,69 +1,120 @@
-/* Loon's page wears the same paper, ink and book face as picturesuo.com (its src/styles/studio-tokens.css):
-   black ink on yellow-white paper by day, one red ink on black by night. Iowan Old Style ships with macOS and
-   iOS; Palatino and Charter stand in elsewhere, and nothing is downloaded. The night colours follow the system
-   unless the page's Dark mode button saved a choice on <html data-theme>. */
+/* Loon's page: a lake at the edge of a pine wood. The window sits on a sky-and-water wash whose colours change
+   with the open tab, the way a browser's space tints its sidebar; the open section is a white card with round
+   corners, and rings spread like ripples around Loon's own window. Nunito (fonts/, SIL Open Font License) is the
+   one typeface and ships with the page, so nothing is fetched from another site. Night is the same lake after
+   dark. The colours follow the system unless the page's Dark mode button saved a choice on <html data-theme>. */
+@font-face {
+  font-family: 'Nunito';
+  font-style: normal;
+  font-weight: 200 1000;
+  font-display: swap;
+  src: url(fonts/Nunito.woff2) format('woff2');
+}
+/* Registered so the wash fades from one tab's colours to the next instead of cutting. */
+@property --sky-a { syntax: '<color>'; inherits: true; initial-value: #a6d6ea; }
+@property --sky-b { syntax: '<color>'; inherits: true; initial-value: #b3dfc3; }
+
 :root {
-  --bg: #f8f2dc;
-  --ink: #141311;
-  --ink-2: #3d3a33;
-  --ink-3: #5a554b;
-  --rule: #ddd3b5;
-  --ring: #ddd3b5;
-  --acc: #141311;
-  --acc-ink: #f8f2dc;
-  --raise: #fcf8ea;
-  --shadow: rgba(60, 48, 20, .16);
-  --font: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Charter, 'Bitstream Charter', Georgia, serif;
-  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-  /* Paper by day: a fine speckle drawn here (no image file). Night is plain black. */
-  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .35 0 0 0 0 .3 0 0 0 0 .2 0 0 0 .9 -.5'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
+  --ink: #0d2430;
+  --ink-2: #36505b;
+  --ink-3: #587079;
+  --card: #fdfefd;
+  --well: #f1f6f4;
+  --rule: #dbe7e4;
+  --lake: #1d6e8f;
+  --lake-2: #3a9cc4;
+  --pine: #1f5a44;
+  --moss: #8bbd8a;
+  --acc: #0f4c64;
+  --acc-ink: #ffffff;
+  --glass: rgba(255, 255, 255, .42);
+  --glass-2: rgba(255, 255, 255, .7);
+  --ring: rgba(29, 110, 143, .34);
+  --shadow: rgba(13, 52, 68, .16);
+  --sky-a: #a6d6ea;
+  --sky-b: #b3dfc3;
+  --bad: #a8322b;
+  --font: 'Nunito', ui-rounded, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  /* A fine grain over the wash, drawn here (no image file). */
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .05 0 0 0 0 .2 0 0 0 0 .25 0 0 0 .55 -.3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
+  /* A ridge of pines, used as a mask so it takes the colour it is painted with. */
+  --pines: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 40'%3E%3Cpath d='M0 40V31l8-9 4 5 7-14 7 13 5-7 8 12 6-11 9-15 9 17 5-8 7 12 8-15 8 13 5-6 6 9 9-20 9 18 5-7 8 11 7-12 9 15 6-8 8 10 9-18 9 16 5-6 6 8 8-13 7 12V40Z'/%3E%3C/svg%3E");
   color-scheme: light;
 }
+/* Each tab's sky and water. The start tab is the lake at noon. */
+:root[data-space='tabs'] { --sky-a: #9fcdee; --sky-b: #74b2d8; }
+:root[data-space='split'] { --sky-a: #abd8b6; --sky-b: #6dab8a; }
+:root[data-space='arc'] { --sky-a: #c9bde9; --sky-b: #f2b9a2; }
+:root[data-space='built-in'] { --sky-a: #d0e4a4; --sky-b: #8fc287; }
+:root[data-space='free'] { --sky-a: #eee0ba; --sky-b: #b2d9c6; }
+:root[data-space='download'] { --sky-a: #f8cc9a; --sky-b: #9fd2e6; }
+:root[data-space='join'] { --sky-a: #f4c9c6; --sky-b: #a9d3e6; }
+
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
-    --bg: #000; --ink: #ff5a50; --ink-2: #ff5a50; --ink-3: #ff5a50; --rule: #4a1f1c; --ring: #ff5a50;
-    --acc: #ff5a50; --acc-ink: #000; --raise: #1b1817; --shadow: rgba(0, 0, 0, .5); --grain: none;
+    --ink: #e4f1ef; --ink-2: #aac3c6; --ink-3: #87a3a8; --card: #0c1d25; --well: #12272f; --rule: #1f3a44;
+    --lake: #6fcbe6; --lake-2: #8fd9ee; --pine: #8fd0a8; --moss: #7fb98a; --acc: #7fd3ea; --acc-ink: #06202b;
+    --glass: rgba(255, 255, 255, .07); --glass-2: rgba(255, 255, 255, .13); --ring: rgba(127, 211, 234, .28);
+    --shadow: rgba(0, 0, 0, .45); --sky-a: #0f2a38; --sky-b: #11332b; --bad: #ff9d92;
     color-scheme: dark;
   }
+  :root:not([data-theme='light'])[data-space='tabs'] { --sky-a: #0c2738; --sky-b: #123f55; }
+  :root:not([data-theme='light'])[data-space='split'] { --sky-a: #0d2b22; --sky-b: #184331; }
+  :root:not([data-theme='light'])[data-space='arc'] { --sky-a: #211d3b; --sky-b: #3a2532; }
+  :root:not([data-theme='light'])[data-space='built-in'] { --sky-a: #1a2c18; --sky-b: #23402a; }
+  :root:not([data-theme='light'])[data-space='free'] { --sky-a: #25251c; --sky-b: #17302b; }
+  :root:not([data-theme='light'])[data-space='download'] { --sky-a: #2e2318; --sky-b: #10303b; }
+  :root:not([data-theme='light'])[data-space='join'] { --sky-a: #3a2230; --sky-b: #10303b; }
 }
 :root[data-theme='dark'] {
-  --bg: #000; --ink: #ff5a50; --ink-2: #ff5a50; --ink-3: #ff5a50; --rule: #4a1f1c; --ring: #ff5a50;
-  --acc: #ff5a50; --acc-ink: #000; --raise: #1b1817; --shadow: rgba(0, 0, 0, .5); --grain: none;
+  --ink: #e4f1ef; --ink-2: #aac3c6; --ink-3: #87a3a8; --card: #0c1d25; --well: #12272f; --rule: #1f3a44;
+  --lake: #6fcbe6; --lake-2: #8fd9ee; --pine: #8fd0a8; --moss: #7fb98a; --acc: #7fd3ea; --acc-ink: #06202b;
+  --glass: rgba(255, 255, 255, .07); --glass-2: rgba(255, 255, 255, .13); --ring: rgba(127, 211, 234, .28);
+  --shadow: rgba(0, 0, 0, .45); --sky-a: #0f2a38; --sky-b: #11332b; --bad: #ff9d92;
   color-scheme: dark;
 }
+:root[data-theme='dark'][data-space='tabs'] { --sky-a: #0c2738; --sky-b: #123f55; }
+:root[data-theme='dark'][data-space='split'] { --sky-a: #0d2b22; --sky-b: #184331; }
+:root[data-theme='dark'][data-space='arc'] { --sky-a: #211d3b; --sky-b: #3a2532; }
+:root[data-theme='dark'][data-space='built-in'] { --sky-a: #1a2c18; --sky-b: #23402a; }
+:root[data-theme='dark'][data-space='free'] { --sky-a: #25251c; --sky-b: #17302b; }
+:root[data-theme='dark'][data-space='download'] { --sky-a: #2e2318; --sky-b: #10303b; }
+:root[data-theme='dark'][data-space='join'] { --sky-a: #3a2230; --sky-b: #10303b; }
 
 * { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
+html { background: var(--sky-b); -webkit-text-size-adjust: 100%; scroll-behavior: smooth; transition: --sky-a .6s ease, --sky-b .6s ease; }
 body {
   margin: 0;
-  background: var(--bg) var(--grain) fixed;
-  background-size: 240px;
+  min-height: 100vh;
+  background: var(--grain), linear-gradient(160deg, var(--sky-a), var(--sky-b));
+  background-size: 200px, auto;
   color: var(--ink);
   font: 400 18px/1.55 var(--font);
   -webkit-font-smoothing: antialiased;
 }
-::selection { background: var(--acc); color: var(--acc-ink); }
-a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 3px; }
-a:hover { color: var(--acc); }
+::selection { background: var(--lake-2); color: #fff; }
+a { color: inherit; text-decoration-thickness: 1.5px; text-underline-offset: 3px; text-decoration-color: var(--ring); }
+a:hover { color: var(--lake); text-decoration-color: currentColor; }
 [hidden] { display: none !important; }
 .sr-only, .sr-status {
   position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
   overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0;
 }
-a:focus-visible, button:focus-visible, video:focus-visible { outline: 2px solid var(--acc); outline-offset: 3px; border-radius: 4px; }
-/* A key cap, as on picturesuo.com's contents: a thick bottom edge, pressed in ink when lit. */
+a:focus-visible, button:focus-visible, input:focus-visible, video:focus-visible { outline: 2.5px solid var(--lake-2); outline-offset: 3px; border-radius: 10px; }
+/* A key cap: round, with a thick bottom edge, filled with the lake when lit. */
 kbd {
-  display: inline-grid; place-items: center; min-width: 1.7em; height: 1.7em; padding: 0 .3em; margin: 0 1px;
-  border: 1.5px solid currentColor; border-bottom-width: 3px; border-radius: 6px;
-  background: var(--raise); font: 600 .8em/1 var(--font); font-variant-numeric: tabular-nums; vertical-align: .05em;
+  display: inline-grid; place-items: center; min-width: 1.75em; height: 1.75em; padding: 0 .35em; margin: 0 1px;
+  border: 1.5px solid color-mix(in srgb, currentColor 55%, transparent); border-bottom-width: 3px; border-radius: 8px;
+  background: var(--card); font: 800 .78em/1 var(--font); font-variant-numeric: tabular-nums; vertical-align: .05em;
 }
 
 /* --- The page: Loon's own window ------------------------------------------------------------------------------
    Without JavaScript it is one scrolling page in this order: the start tab's words and Loon's window, the tabs as
-   contents, every section under a rule, then the favourites and the colophon. The sidebar and the card take no
-   box of their own there (display: contents), so their parts can be put in that order. The window chrome needs
-   the script, so it shows only with it. */
-.win { display: flex; flex-direction: column; max-width: 1080px; margin: 0 auto; padding: 0 28px; }
+   contents, every section on a card of its own, then the favourites and the colophon. The sidebar and the card
+   take no box of their own there (display: contents), so their parts can be put in that order. The window chrome
+   needs the script, so it shows only with it. */
+.win { display: flex; flex-direction: column; max-width: 1080px; margin: 0 auto; padding: 24px 28px 0; }
 .side, .card { display: contents; }
 .chrome, .addr, .tab.start { display: none; }
 .pane { order: 3; }
@@ -72,73 +123,103 @@ kbd {
 .favs { order: 4; }
 .foot { order: 5; }
 
-.home { border-top: 0; text-align: center; }
+.home { text-align: center; }
 .home .brand { display: flex; flex-direction: column; align-items: center; }
 .name {
-  display: flex; flex-direction: column; align-items: center; gap: 6px; margin: 0;
-  font-size: clamp(3.2rem, 7vw, 5.4rem); font-weight: 600; line-height: .95; letter-spacing: -.035em;
+  display: flex; flex-direction: column; align-items: center; gap: 8px; margin: 0;
+  font-size: clamp(3.4rem, 7.4vw, 5.6rem); font-weight: 950; line-height: .92; letter-spacing: -.045em;
 }
-.mark { display: block; width: 64px; height: 64px; filter: drop-shadow(0 8px 18px var(--shadow)); }
-.pitch { margin: 14px auto 0; max-width: 18em; font-size: clamp(1.45rem, 2.4vw, 1.85rem); font-weight: 600; line-height: 1.2; letter-spacing: -.01em; }
-.line { margin: 8px 0 0; color: var(--ink-2); font-size: 1.1rem; font-style: italic; }
-.brand .cta { margin-top: 24px; }
-.shot { margin-top: 36px; }
+.mark { display: block; width: 64px; height: 64px; border-radius: 16px; box-shadow: 0 10px 24px var(--shadow), 0 0 0 4px var(--glass-2); }
+.pitch { margin: 16px auto 0; max-width: 17em; font-size: clamp(1.5rem, 2.5vw, 1.95rem); font-weight: 850; line-height: 1.15; letter-spacing: -.02em; }
+.line { margin: 10px 0 0; color: var(--ink-2); font-size: 1.12rem; font-weight: 600; }
+.brand .cta { margin-top: 26px; }
+/* Clear of the outer ripple, which reaches 11% of the clip's height above it. */
+.shot { margin-top: 84px; }
 .home .shot figcaption { text-align: center; }
+
+/* Ripples: rings spreading from Loon's window, as on a lake where a loon has just dived. */
+.pond { position: relative; isolation: isolate; }
+.ripples { position: absolute; inset: -11% -8%; z-index: -1; pointer-events: none; }
+/* The caption sits clear of the outer ring. */
+.shot figcaption { position: relative; margin-top: 44px; }
+.ripples i {
+  position: absolute; inset: calc(var(--n) * 5.5%) calc(var(--n) * 4.5%); border: 2px solid var(--ring);
+  border-radius: 50%; opacity: calc(1 - var(--n) * .22);
+  animation: ripple 5.5s cubic-bezier(.2, .6, .3, 1) calc(var(--n) * -1.2s) 3 both;
+}
+.ripples i:nth-child(1) { --n: 0; }
+.ripples i:nth-child(2) { --n: 1; }
+.ripples i:nth-child(3) { --n: 2; }
+.ripples i:nth-child(4) { --n: 3; }
+@keyframes ripple {
+  0% { transform: scale(.94); }
+  60% { transform: scale(1.03); }
+  100% { transform: scale(1); }
+}
 
 /* The tabs, read as contents: each section's number drawn as the key that opens it, then its name. */
 .tablist ol { margin: 0; padding: 0; list-style: none; }
-.tab { display: flex; align-items: center; gap: 12px; padding: 7px 8px; border-radius: 8px; color: var(--ink); text-decoration: none; }
-.tab .key { flex: none; min-width: 26px; height: 26px; margin: 0; font-size: .72rem; color: var(--ink-2); transition: transform .08s ease-out; }
+.tab { display: flex; align-items: center; gap: 12px; padding: 7px 9px; border-radius: 12px; color: var(--ink); text-decoration: none; }
+.tab .key { flex: none; min-width: 26px; height: 26px; margin: 0; font-size: .74rem; color: var(--ink-2); transition: transform .08s ease-out; }
 .tab-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tab:hover { color: var(--acc); }
+.tab:hover { color: var(--ink); }
 .tab:hover .key, .tab[aria-current] .key { border-color: var(--acc); background: var(--acc); color: var(--acc-ink); }
 .tab:active .key { transform: translateY(1.5px); }
-.tablist { width: min(100%, 26rem); margin: 0 auto 40px; font-size: 1.12rem; font-weight: 600; }
-
-/* The favourites: Download, the source, the Arc guide and the support address, each an icon on a tile. */
-.favs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 32px 0 0; list-style: none; border-top: 1px solid var(--rule); }
-.fav {
-  position: relative; display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 42px; padding: 0 10px;
-  border-radius: 9px; background: color-mix(in srgb, var(--ink) 7%, transparent); color: var(--ink); text-decoration: none; font-size: .9rem;
+.tablist {
+  width: min(100%, 28rem); margin: 32px auto 32px; padding: 10px; border-radius: 22px;
+  background: var(--glass); font-size: 1.1rem; font-weight: 750;
 }
-.fav:hover { background: color-mix(in srgb, var(--ink) 13%, transparent); color: var(--ink); }
-.fav svg { flex: none; }
 
-.foot { display: flex; flex-direction: column; align-items: center; margin-top: 24px; padding-bottom: 40px; color: var(--ink-3); font-size: .82rem; text-align: center; }
+/* The favourites: Download, the source, the Arc guide and the support address, each an icon on a round tile. */
+.favs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 24px 0 0; list-style: none; }
+.fav {
+  position: relative; display: flex; align-items: center; justify-content: center; gap: 10px; min-width: 0; min-height: 44px; padding: 0 12px;
+  border-radius: 14px; background: var(--glass); color: var(--ink); text-decoration: none; font-size: .9rem; font-weight: 700;
+}
+.fav:hover { background: var(--glass-2); color: var(--ink); }
+.fav svg { flex: none; }
+.fav-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.foot { position: relative; display: flex; flex-direction: column; align-items: center; margin-top: 24px; padding-bottom: 40px; color: var(--ink-2); font-size: .84rem; text-align: center; }
 .theme {
   display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 2px; border: 0;
-  background: transparent; color: var(--ink-2); font: inherit; cursor: pointer; user-select: none;
+  background: transparent; color: var(--ink-2); font: inherit; font-weight: 700; cursor: pointer; user-select: none;
 }
-.theme:hover { color: var(--acc); }
+.theme:hover { color: var(--lake); }
 .theme .sun, .theme[aria-pressed='true'] .moon { display: none; }
 .theme[aria-pressed='true'] .sun { display: inline; }
 .colophon p { margin: 4px 0 0; }
 
 .cta { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 10px; }
 .button {
-  display: inline-flex; align-items: center; gap: 8px;
-  padding: 9px 20px; border: 1.5px solid var(--acc); border-radius: 8px;
-  background: var(--acc); color: var(--acc-ink);
-  font-size: 1rem; font-weight: 600; text-decoration: none;
+  display: inline-flex; align-items: center; gap: 9px;
+  padding: 11px 22px; border: 0; border-radius: 999px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--acc) 82%, #fff), var(--acc)); color: var(--acc-ink);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, .35) inset, 0 6px 16px var(--shadow);
+  font-size: 1.02rem; font-weight: 800; text-decoration: none; transition: transform .12s ease-out, box-shadow .12s ease-out;
 }
-a.button:hover { color: var(--acc-ink); transform: translateY(-1px); }
-.button.ghost { background: transparent; color: var(--ink); border-color: var(--ink); }
-a.button.ghost:hover { color: var(--acc); border-color: var(--acc); }
-.button.soon { background: transparent; color: var(--ink-2); border-color: var(--rule); border-style: dashed; }
-.fine { margin: 12px 0 0; color: var(--ink-3); font-size: .9rem; }
-.arc-note { margin: 18px 0 0; max-width: 30em; color: var(--ink-2); font-size: .95rem; font-style: italic; }
-.arc-note a { color: var(--ink); font-style: normal; font-weight: 600; }
+a.button:hover { color: var(--acc-ink); transform: translateY(-2px); box-shadow: 0 1px 0 rgba(255, 255, 255, .35) inset, 0 10px 22px var(--shadow); }
+a.button:active { transform: translateY(0); }
+.button.ghost { background: var(--glass-2); color: var(--ink); box-shadow: 0 0 0 1.5px var(--ring) inset; }
+a.button.ghost:hover { color: var(--ink); box-shadow: 0 0 0 1.5px var(--lake) inset, 0 8px 18px var(--shadow); }
+.button.soon { background: transparent; color: var(--ink-2); box-shadow: 0 0 0 1.5px var(--ring) inset; }
+.fine { margin: 14px 0 0; color: var(--ink-2); font-size: .9rem; }
+.home-note { margin: 20px 0 0; max-width: 30em; color: var(--ink-2); font-size: .95rem; }
+.home-note a { color: var(--ink); font-weight: 800; }
 
-/* The sections. In the scrolling page each follows the last under a rule. */
-.pane { padding: 56px 0; border-top: 1px solid var(--rule); scroll-margin-top: 12px; }
-.home.pane { padding-top: clamp(32px, 7vh, 72px); border-top: 0; }
+/* The sections. In the scrolling page each is a card of its own on the wash. */
+.pane {
+  margin: 0 0 20px; padding: 48px clamp(22px, 4vw, 48px); border-radius: 28px;
+  background: var(--card); box-shadow: 0 1px 2px var(--shadow), 0 18px 40px -18px var(--shadow); scroll-margin-top: 12px;
+}
+.home.pane { padding-top: clamp(36px, 7vh, 72px); background: transparent; box-shadow: none; }
 .section-head { max-width: 40em; margin-bottom: 28px; }
-h2 { margin: 0 0 12px; font-size: clamp(2rem, 3.4vw, 2.6rem); font-weight: 700; line-height: 1.1; letter-spacing: -.02em; }
+h2 { margin: 0 0 12px; font-size: clamp(2.1rem, 3.6vw, 2.8rem); font-weight: 950; line-height: 1.05; letter-spacing: -.035em; }
 .section-head p { margin: 0 0 10px; color: var(--ink-2); font-size: 1.08rem; }
-.section-head .lede { color: var(--ink); font-size: 1.2rem; }
+.section-head .lede { color: var(--ink); font-size: 1.2rem; font-weight: 600; }
 /* A section's heading takes focus when it opens, for screen readers; it is not a control, so no ring. */
 .pane h2:focus { outline: none; }
-h3 { margin: 0 0 8px; font-size: 1.12rem; font-weight: 700; }
+h3 { margin: 0 0 8px; font-size: 1.14rem; font-weight: 850; letter-spacing: -.01em; }
 
 figure { margin: 0; }
 .clips { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 24px; }
@@ -150,114 +231,134 @@ figure { margin: 0; }
 /* The scrolling page shows the tabs clip on the start tab just above the Tabs section, so that section repeats
    it only in the window, where one tab shows at a time. */
 .repeat { display: none; }
+/* Loon's window in a round frame, like a photo on the shore. */
 .clip {
-  display: block; width: 100%; height: auto; border: 1px solid var(--rule); border-radius: 8px;
-  background: var(--raise); box-shadow: 0 14px 34px var(--shadow);
+  display: block; width: 100%; height: auto; border: 6px solid var(--glass-2); border-radius: 22px;
+  background: var(--card); box-shadow: 0 0 0 1px var(--rule), 0 24px 48px -16px var(--shadow);
 }
-figcaption { margin-top: 10px; color: var(--ink-2); font-size: .95rem; }
-figcaption strong { color: var(--ink); }
+figcaption { margin-top: 12px; color: var(--ink-2); font-size: .95rem; }
+figcaption strong { color: var(--ink); font-weight: 850; }
 
-.ticks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 40px; margin: 0; padding: 0; list-style: none; }
-.ticks li { position: relative; padding-left: 26px; }
+.ticks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 40px; margin: 0; padding: 0; list-style: none; }
+.ticks li { position: relative; padding-left: 34px; font-weight: 600; }
 .ticks li::before {
-  content: ""; position: absolute; left: 2px; top: .5em; width: 11px; height: 6px;
-  border: solid var(--acc); border-width: 0 0 2px 2px; transform: rotate(-45deg);
+  content: ""; position: absolute; left: 0; top: .2em; width: 22px; height: 22px; border-radius: 50%;
+  background: color-mix(in srgb, var(--moss) 35%, transparent);
 }
-.note { margin: 24px 0 0; max-width: 42em; color: var(--ink-2); font-size: .98rem; font-style: italic; }
+.ticks li::after {
+  content: ""; position: absolute; left: 6px; top: .52em; width: 9px; height: 5px;
+  border: solid var(--pine); border-width: 0 0 2.2px 2.2px; transform: rotate(-45deg);
+}
+.note { margin: 26px 0 0; max-width: 42em; padding: 14px 18px; border-radius: 16px; background: var(--well); color: var(--ink-2); font-size: .98rem; }
 
-.list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 40px; margin: 0; }
-.list dt { margin-bottom: 4px; font-weight: 700; }
+.list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin: 0; }
+.list > div { padding: 18px 20px; border-radius: 18px; background: var(--well); }
+.list dt { margin-bottom: 4px; font-weight: 850; }
 .list dd { margin: 0; color: var(--ink-2); font-size: .98rem; }
 
-.free table { width: 100%; max-width: 760px; border-collapse: collapse; }
-.free th, .free td { padding: 12px 0; text-align: left; vertical-align: top; border-bottom: 1px solid var(--rule); }
-.free thead th { padding-top: 0; color: var(--ink-3); font-size: .82rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
-.free tbody th { width: 38%; padding-right: 24px; font-weight: 600; }
-.free td strong { font-size: 1.12rem; }
+.free table { width: 100%; max-width: 760px; border-collapse: separate; border-spacing: 0; border-radius: 18px; background: var(--well); overflow: hidden; }
+.free th, .free td { padding: 14px 18px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--rule); }
+.free tbody tr:last-child > * { border-bottom: 0; }
+.free thead th { color: var(--ink-3); font-size: .78rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+.free tbody th { width: 38%; padding-right: 24px; font-weight: 800; }
+.free td strong { color: var(--pine); font-size: 1.14rem; font-weight: 900; }
 
-.ways { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
-.way { padding: 20px 22px; border: 1px solid var(--rule); border-radius: 8px; background: var(--raise); }
+.ways { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.way { padding: 20px 22px; border-radius: 20px; background: var(--well); }
 .way p { margin: 0; color: var(--ink-2); font-size: .98rem; }
 .way .brew + p { margin-top: 12px; }
-.brew { display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 14px; border: 1px solid var(--rule); border-radius: 8px; background: var(--bg); }
+.brew { display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 14px; border-radius: 14px; background: var(--card); box-shadow: 0 0 0 1px var(--rule) inset; }
 .brew code { flex: 1; min-width: 0; font: 14px var(--mono); overflow-wrap: anywhere; }
 .brew button {
-  flex: none; padding: 5px 12px; border: 1.5px solid var(--ink); border-radius: 8px; cursor: pointer;
-  background: transparent; color: var(--ink); font: 600 .9rem var(--font);
+  flex: none; padding: 6px 14px; border: 0; border-radius: 999px; cursor: pointer;
+  background: var(--acc); color: var(--acc-ink); font: 800 .9rem var(--font);
 }
-.brew button:hover { color: var(--acc); border-color: var(--acc); }
-.sponsor { max-width: 40em; margin-top: 44px; scroll-margin-top: 64px; }
+.brew button:hover { background: var(--lake); }
+.sponsor { max-width: 40em; margin-top: 40px; padding: 24px 26px; border-radius: 22px; background: var(--well); scroll-margin-top: 64px; }
 .sponsor p { margin: 0 0 14px; color: var(--ink-2); }
 .pane .cta { justify-content: flex-start; }
 .download > .cta { margin-bottom: 24px; }
 .sponsor .fine { margin: 12px 0 0; }
 
 /* --- The window (with JavaScript) ------------------------------------------------------------------------------
-   One section at a time. On a wide screen the sidebar sits on the paper at the left and the open section in a
-   raised card that scrolls on its own; on a narrow one the address and a strip of numbered tabs sit above the
-   card and the page scrolls. */
+   One section at a time. On a wide screen the sidebar sits on the wash at the left and the open section in a
+   white card that scrolls on its own; on a narrow one the address and a strip of numbered tabs sit above the card
+   and the page scrolls. */
 .js .win { display: grid; max-width: none; padding: 0; }
 .js .home, .js .tablist, .js .pane, .js .favs, .js .foot { order: 0; }
 .js .chrome { display: flex; align-items: center; gap: 2px; }
-.js .dots { display: flex; gap: 7px; margin-right: auto; padding-left: 2px; }
-.js .dots i { width: 11px; height: 11px; border: 1px solid var(--ink-3); border-radius: 50%; opacity: .55; }
+.js .dots { display: flex; gap: 7px; margin-right: auto; padding-left: 4px; }
+.js .dots i { width: 12px; height: 12px; border-radius: 50%; background: #f0695f; box-shadow: 0 0 0 .5px rgba(0, 0, 0, .12) inset; }
+.js .dots i:nth-child(2) { background: #f5bf4f; }
+.js .dots i:nth-child(3) { background: #5ec26a; }
 .nav-b {
-  display: grid; place-items: center; width: 28px; height: 26px; padding: 0; border: 0; border-radius: 6px;
+  display: grid; place-items: center; width: 30px; height: 28px; padding: 0; border: 0; border-radius: 9px;
   background: transparent; color: var(--ink-2); cursor: pointer;
 }
-.nav-b:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 8%, transparent); color: var(--ink); }
+.nav-b:hover:not(:disabled) { background: var(--glass); color: var(--ink); }
 .nav-b:disabled { opacity: .35; cursor: default; }
 .js .addr {
-  display: block; margin: 0; padding: 7px 10px; border-radius: 8px; background: color-mix(in srgb, var(--ink) 7%, transparent);
-  color: var(--ink-2); font: 12px/1.3 var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  display: block; margin: 0; padding: 8px 12px; border-radius: 12px; background: var(--glass);
+  color: var(--ink-2); font: 600 12.5px/1.3 var(--font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.addr b { color: var(--ink); font-weight: 600; }
+.addr b { color: var(--ink); font-weight: 850; }
 .js .tab.start { display: flex; }
-.tab.start img { width: 26px; height: 26px; border-radius: 6px; }
-.js .tablist { width: auto; margin: 0; }
-.js .tab:hover { color: var(--ink); background: color-mix(in srgb, var(--ink) 6%, transparent); }
-/* The open tab is raised like the card, ringed in ink at night where a shadow would not show. */
-.js .tab[aria-current] { background: var(--raise); box-shadow: 0 1px 4px var(--shadow), 0 0 0 1px var(--ring); }
-.js .card { display: block; min-width: 0; background: var(--raise); }
-.js .pane { display: none; padding: clamp(28px, 5vh, 48px) clamp(22px, 4.5vw, 64px) 56px; border-top: 0; scroll-margin-top: 0; }
+.tab.start img { width: 26px; height: 26px; border-radius: 8px; }
+.js .tablist { width: auto; margin: 0; padding: 0; background: none; }
+.js .tab:hover { background: var(--glass); }
+/* The open tab is a white pill on the wash, as a browser marks the page you are on. */
+.js .tab[aria-current] { background: var(--card); box-shadow: 0 1px 2px var(--shadow), 0 4px 12px -4px var(--shadow); }
+.js .card { display: block; min-width: 0; background: var(--card); }
+.js .pane { display: none; margin: 0; padding: clamp(28px, 5vh, 52px) clamp(22px, 4.5vw, 64px) 56px; border-radius: 0; background: none; box-shadow: none; scroll-margin-top: 0; }
 .js .pane.on { display: block; }
 .js .pane > * { max-width: 980px; }
 .js .pane .repeat { display: block; }
 /* In the window an old #address opens its whole tab, so its mark takes no box the browser could scroll to. */
 .js .was { display: none; }
-.js .way { background: var(--bg); }
 .js .home { text-align: left; }
 .js .home .brand { align-items: flex-start; }
-.js .home .name { flex-direction: row; gap: 16px; font-size: clamp(2.8rem, 5vw, 3.6rem); }
-.js .home .mark { width: 56px; height: 56px; }
+.js .home .name { flex-direction: row; gap: 18px; font-size: clamp(3rem, 5.4vw, 4.2rem); }
+.js .home .mark { width: 60px; height: 60px; }
 .js .home .pitch { margin-left: 0; }
-.js .home .brand .cta { justify-content: flex-start; margin-top: 22px; }
-.js .home .shot { margin-top: 32px; }
+.js .home .brand .cta { justify-content: flex-start; margin-top: 24px; }
+.js .home .shot { margin-top: 44px; }
 .js .home .shot figcaption { text-align: left; }
+/* The start tab: a lake beneath the words, with a ridge of pines along its far shore. */
+.js .card:has(.home.on) {
+  background:
+    radial-gradient(120% 70% at 85% 100%, color-mix(in srgb, var(--lake-2) 16%, transparent), transparent 70%),
+    var(--card);
+}
 
 @media (min-width: 900px) {
-  .js .win { grid-template-columns: 248px minmax(0, 1fr); height: 100vh; height: 100svh; min-height: 520px; }
-  .js .side { display: flex; flex-direction: column; gap: 12px; min-height: 0; overflow-y: auto; padding: 12px 10px 12px 14px; }
-  .js .favs { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; padding: 2px 0 0; border-top: 0; }
-  .js .fav { min-height: 40px; padding: 0; }
+  .js .win { grid-template-columns: 268px minmax(0, 1fr); height: 100vh; height: 100svh; min-height: 540px; }
+  .js .side { display: flex; flex-direction: column; gap: 12px; min-height: 0; overflow-y: auto; padding: 14px 10px 14px 14px; }
+  .js .addr { flex: none; }
+  .js .favs { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; padding: 2px 0 0; }
+  .js .fav { min-height: 42px; padding: 0; border-radius: 12px; }
   /* A tile's name shows as a tip under it while pointed at or focused, as a browser's favourite does. */
   .js .fav-name {
-    position: absolute; top: calc(100% + 4px); left: 50%; z-index: 3; transform: translateX(-50%); display: none;
-    padding: 2px 7px; border-radius: 4px; background: var(--ink); color: var(--bg); font-size: 12px; white-space: nowrap; pointer-events: none;
+    position: absolute; top: calc(100% + 5px); left: 50%; z-index: 3; transform: translateX(-50%); display: none; overflow: visible;
+    padding: 3px 9px; border-radius: 8px; background: var(--ink); color: var(--card); font-size: 12px; font-weight: 700; pointer-events: none;
   }
   .js .favs li:first-child .fav-name { left: 0; transform: none; }
   .js .favs li:last-child .fav-name { left: auto; right: 0; transform: none; }
   .js .fav:hover .fav-name, .js .fav:focus-visible .fav-name { display: block; }
-  .js .tablist { display: flex; flex-direction: column; gap: 2px; font-size: 1rem; font-weight: 500; }
-  .js .tab { padding: 6px 8px; }
-  .js .tablist ol { display: flex; flex-direction: column; gap: 2px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--rule); }
-  .js .foot { align-items: flex-start; margin-top: auto; padding: 12px 4px 0; text-align: left; font-size: .76rem; }
+  .js .tablist { display: flex; flex-direction: column; gap: 2px; font-size: 1rem; font-weight: 700; }
+  .js .tab { padding: 7px 9px; }
+  .js .tablist ol { display: flex; flex-direction: column; gap: 2px; margin-top: 8px; padding-top: 10px; border-top: 1.5px solid var(--glass-2); }
+  .js .foot { align-items: flex-start; margin-top: auto; padding: 56px 4px 0; text-align: left; font-size: .78rem; }
+  /* The sidebar's far shore: a row of pines above the colophon. */
+  .js .foot::before {
+    content: ""; position: absolute; top: 0; left: -18px; width: calc(100% + 32px); height: 44px; background: var(--pine); opacity: .22;
+    -webkit-mask: var(--pines) bottom / 100% 100% no-repeat; mask: var(--pines) bottom / 100% 100% no-repeat;
+  }
   .js .theme { min-height: 32px; }
-  .js .card { margin: 8px 8px 8px 0; border-radius: 12px; box-shadow: 0 1px 3px var(--shadow), 0 0 0 1px var(--rule); overflow-y: auto; }
+  .js .card { margin: 10px 10px 10px 0; border-radius: 20px; box-shadow: 0 1px 2px var(--shadow), 0 20px 50px -20px var(--shadow), 0 0 0 1px var(--glass); overflow-y: auto; }
 }
 /* With room for both, the start tab sets its words beside Loon's window. */
 @media (min-width: 1240px) {
-  .js .home .hero { display: grid; grid-template-columns: minmax(0, 26rem) minmax(0, 1fr); column-gap: clamp(36px, 4vw, 64px); align-items: center; max-width: 1180px; min-height: calc(100svh - 160px); }
+  .js .home .hero { display: grid; grid-template-columns: minmax(0, 26rem) minmax(0, 1fr); column-gap: clamp(44px, 5vw, 80px); align-items: center; max-width: 1180px; min-height: calc(100svh - 160px); }
   .js .home .shot { margin: 0; }
 }
 
@@ -272,60 +373,110 @@ figcaption strong { color: var(--ink); }
   /* The tabs become a strip of numbered keys that stays at the top; only the open tab shows its name. */
   .js .tablist {
     grid-area: tabs; position: sticky; top: 0; z-index: 2; display: flex; gap: 4px; padding: 8px 10px;
-    overflow-x: auto; background: var(--bg) var(--grain) fixed; background-size: 240px; font-size: .95rem;
+    overflow-x: auto; background: var(--sky-a); font-size: .95rem;
   }
   .js .tablist ol { display: flex; gap: 4px; }
-  .js .tab { flex: none; gap: 8px; padding: 5px 7px; }
+  .js .tab { flex: none; gap: 8px; padding: 6px 8px; }
+  /* Seven keys and the start tab fit a 390-point phone only when set closer. */
+  .js .tablist:has([data-when='sign-up']:not([hidden])) :is(ol, .tab) { gap: 2px; }
+  .js .tablist:has([data-when='sign-up']:not([hidden])) .tab { gap: 7px; padding: 6px 5px; }
   .js .tab .tab-name { display: none; }
   .js .tab[aria-current] .tab-name { display: inline; }
-  .js .card { grid-area: card; margin: 0 8px; border-radius: 12px; box-shadow: 0 1px 3px var(--shadow), 0 0 0 1px var(--rule); }
-  .js .favs { grid-area: favs; margin: 24px 16px 0; padding-top: 0; border-top: 0; }
+  .js .card { grid-area: card; margin: 0 8px; border-radius: 22px; box-shadow: 0 1px 2px var(--shadow), 0 18px 40px -18px var(--shadow); }
+  .js .favs { grid-area: favs; margin: 24px 16px 0; padding-top: 0; }
   .js .foot { grid-area: foot; }
 }
 
-/* --- Back up Arc guide: a long-form article on the same paper ---------------------------------------------------- */
+/* --- Sign up: the last step of Loon's first launch, with an email field --------------------------------------------- */
+.join { display: flex; flex-direction: column; align-items: center; text-align: center; }
+.js .join.on { display: flex; justify-content: center; min-height: 100%; }
+.pane.join > form { max-width: 430px; }
+.pane.join > .maker { max-width: 490px; }
+.join-mark { position: relative; isolation: isolate; margin: 24px 0 44px; }
+.join-mark img { display: block; border-radius: 22px; box-shadow: 0 10px 24px var(--shadow); }
+.join-mark::before, .join-mark::after { content: ""; position: absolute; z-index: -1; inset: -10px -34px; border: 2px solid var(--ring); border-radius: 50%; }
+.join-mark::after { inset: -20px -64px; opacity: .55; }
+.join h2 { margin: 0; }
+.join-line { margin: 10px 0 0; color: var(--ink-2); font-size: 1.12rem; overflow-wrap: anywhere; }
+.join form { display: flex; gap: 8px; width: 100%; margin-top: 24px; }
+.join input[type='email'] {
+  flex: 1; min-width: 0; height: 48px; padding: 0 20px; border: 0; border-radius: 999px; background: var(--well);
+  box-shadow: 0 0 0 1.5px var(--rule) inset; color: var(--ink); font: 600 1rem var(--font);
+}
+.join input[type='email']:focus-visible { border-radius: 999px; }
+.join input::placeholder { color: var(--ink-3); opacity: 1; }
+.join input[aria-invalid='true'] { box-shadow: 0 0 0 2px var(--bad) inset; }
+.join-trap { position: absolute; left: -9999px; }
+.join .button { justify-content: center; height: 48px; padding: 0 26px; font-family: inherit; cursor: pointer; }
+.join .button:focus-visible { border-radius: 999px; }
+.join [aria-disabled='true'] { opacity: .65; cursor: default; }
+.join-done { display: flex; flex-direction: column; align-items: center; margin-top: 24px; }
+.join-done .button { min-width: 260px; }
+.join-error { margin: 12px 0 0; color: var(--bad); font-size: .92rem; font-weight: 700; }
+.join-error:empty { display: none; }
+.join .link { padding: 0; border: 0; background: none; color: var(--ink); font: inherit; font-weight: 700; text-decoration: underline; text-decoration-color: var(--ring); text-underline-offset: 3px; cursor: pointer; }
+.join .link:hover { color: var(--lake); text-decoration-color: currentColor; }
+.quiet { margin-top: 8px; padding: 8px 14px; border: 0; background: none; color: var(--ink-2); font: 700 .92rem var(--font); text-decoration: none; cursor: pointer; }
+.quiet:hover { color: var(--lake); }
+.maker { display: flex; gap: 14px; width: 100%; margin-top: 24px; padding: 16px 18px; border-radius: 18px; background: color-mix(in srgb, var(--moss) 24%, var(--card)); text-align: left; }
+.maker svg { flex: none; color: var(--pine); }
+.maker h3 { margin: 0; font-size: .92rem; line-height: 1.35; }
+.maker p { margin: 2px 0 0; color: var(--ink-2); font-size: .88rem; line-height: 1.45; }
+
+/* --- The Arc guide: a long-form article on a white card over the same lake ------------------------------------ */
 .top {
   display: flex; align-items: center; gap: 16px;
   max-width: 1080px; margin: 0 auto; padding: 18px 28px;
 }
-.top .brand { display: flex; align-items: center; gap: 10px; margin-right: auto; font-size: 1.3rem; font-weight: 600; letter-spacing: -.01em; text-decoration: none; }
-.top .brand::after { content: none; }
-.top nav { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 22px; font-size: .98rem; }
-.top nav a { color: var(--ink-2); }
-.top nav a[aria-current] { color: var(--ink); text-decoration: none; }
-.guide { max-width: 720px; margin: 0 auto; padding: 40px 24px 24px; }
-.guide h1 { margin: 0 0 24px; font-size: clamp(2rem, 4.6vw, 2.8rem); font-weight: 700; line-height: 1.1; letter-spacing: -.02em; }
-.guide h2 { margin: 44px 0 12px; font-size: 1.5rem; letter-spacing: -.01em; }
+.top .brand { display: flex; align-items: center; gap: 10px; margin-right: auto; font-size: 1.4rem; font-weight: 950; letter-spacing: -.03em; text-decoration: none; }
+.top .brand img { border-radius: 8px; }
+.top nav { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; font-size: .98rem; font-weight: 750; }
+.top nav a { padding: 6px 14px; border-radius: 999px; color: var(--ink-2); text-decoration: none; }
+.top nav a:hover { background: var(--glass); color: var(--ink); }
+.top nav a[aria-current] { background: var(--card); color: var(--ink); box-shadow: 0 1px 2px var(--shadow); }
+.guide {
+  max-width: 780px; margin: 8px auto 0; padding: 48px clamp(22px, 5vw, 56px) 32px; border-radius: 28px;
+  background: var(--card); box-shadow: 0 1px 2px var(--shadow), 0 24px 56px -24px var(--shadow);
+}
+.guide h1 { margin: 0 0 24px; font-size: clamp(2.1rem, 4.6vw, 2.9rem); font-weight: 950; line-height: 1.06; letter-spacing: -.035em; }
+.guide h2 { margin: 44px 0 12px; font-size: 1.55rem; font-weight: 900; letter-spacing: -.02em; }
 .guide p, .guide li { margin: 0 0 12px; }
 .guide ol, .guide ul { padding-left: 24px; margin: 0 0 16px; }
 .guide li { padding-left: 4px; }
+.guide li::marker { color: var(--lake); font-weight: 800; }
 .guide .note { max-width: none; font-size: inherit; }
-.guide code { font: .82em var(--mono); padding: 1px 5px; border-radius: 4px; background: var(--raise); border: 1px solid var(--rule); overflow-wrap: anywhere; }
-.table { overflow-x: auto; margin: 0 0 16px; border: 1px solid var(--rule); border-radius: 8px; background: var(--raise); }
+.guide code { font: .82em var(--mono); padding: 2px 6px; border-radius: 6px; background: var(--well); overflow-wrap: anywhere; }
+.table { overflow-x: auto; margin: 0 0 16px; border-radius: 18px; background: var(--well); }
 .guide table { width: 100%; border-collapse: collapse; font-size: .95rem; }
-.guide th, .guide td { padding: 10px 14px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--rule); }
+.guide th, .guide td { padding: 12px 16px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--rule); }
 .guide tbody tr:last-child > * { border-bottom: 0; }
-.guide thead th { color: var(--ink-3); font-size: .8rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
-.guide tbody th { font-weight: 600; min-width: 140px; }
-.guide .th-note { display: block; font-weight: 400; color: var(--ink-2); font-size: .85rem; }
+.guide thead th { color: var(--ink-3); font-size: .78rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+.guide tbody th { font-weight: 800; min-width: 140px; }
 body > footer {
-  max-width: 720px; margin: 24px auto 0; padding: 24px 24px 48px;
-  border-top: 1px solid var(--rule); color: var(--ink-3); font-size: .88rem;
+  max-width: 780px; margin: 0 auto; padding: 28px 24px 48px; color: var(--ink-2); font-size: .88rem;
 }
 body > footer p { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 6px; }
+body > footer img { border-radius: 5px; }
 
 @media (max-width: 640px) {
   body { font-size: 17px; }
   .clips, .ticks, .list, .ways { grid-template-columns: 1fr; }
-  .win { padding: 0 20px; }
-  .pane { padding: 44px 0; }
+  .win { padding: 16px 14px 0; }
+  .pane { padding: 36px 20px; border-radius: 22px; }
+  .favs { grid-template-columns: 1fr; }
+  .ripples { inset: -12% -3%; }
+  .maker { gap: 10px; padding: 14px; }
+  .maker h3 { font-size: .87rem; }
+  .join form { flex-direction: column; }
+  .join input[type='email'] { flex: none; }
   .free tbody th { width: 44%; }
+  .free th, .free td { padding: 12px 14px; }
   .top { flex-direction: column; align-items: flex-start; padding: 16px 20px; }
-  .top nav { justify-content: flex-start; gap: 4px 14px; }
-  .guide { padding: 28px 20px 16px; }
-  .guide th, .guide td { padding: 8px 10px; }
+  .top nav { justify-content: flex-start; margin-left: -14px; }
+  .guide { margin: 0 10px; padding: 30px 20px 20px; border-radius: 22px; }
+  .guide th, .guide td { padding: 9px 11px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  html { scroll-behavior: auto; }
-  .win, .win * { transition: none !important; }
+  html { scroll-behavior: auto; transition: none; }
+  .win, .win * { transition: none !important; animation: none !important; }
 }

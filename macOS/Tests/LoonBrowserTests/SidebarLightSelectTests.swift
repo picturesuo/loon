@@ -37,6 +37,8 @@ final class SidebarLightSelectTests: ShellTestCase {
                                "\(what()): exactly the selected node's row is selected", file: file, line: line)
             }
         }
+        // The sidebar's own reload keeps the rows that stay; the outline's makes every row again.
+        sidebar.outlineView.reloadData()
         sidebar.reload()
         layout()
         let reloadedRows = sidebar.rowStates(), reloadedTiles = sidebar.favoritesGrid.tileStates()
@@ -155,6 +157,31 @@ final class SidebarLightSelectTests: ShellTestCase {
         assertMatchesAFullReload("a tab while an untouched blank tab was selected")
     }
 
+    /// Found by a random journey: with the list scrolled 0.5 pt past the kept tree's unprinted drop target (its
+    /// first row), the rows shown counted that row and a full reload's did not, though it was out of sight in both.
+    func testATabAtTheListsEndDrawsWhatAFullReloadDrawsWithTheFirstRowJustOutOfSight() throws {
+        let library = try makeLibrary(name: "End", favorites: true)
+        let last = NodeID()
+        try browser.tryPerform([.openTab(id: last, url: server.url("/page/end-last"), title: "End last", at: Location(.temporary(library.space)))])
+        sidebar.reload()
+        layout()
+        let outline = sidebar.outlineView
+        let clip = try XCTUnwrap(outline.enclosingScrollView?.contentView)
+        let past = outline.rect(ofRow: 0).maxY + 0.5
+        let size = try XCTUnwrap(window.window?.contentView?.frame.size)
+        window.window?.setContentSize(NSSize(width: size.width, height: size.height + outline.frame.height - clip.bounds.height - past))
+        layout()
+        window.select(node: library.temporary[0])
+        outline.scrollRowToVisible(0)
+        layout()
+        XCTAssertEqual(outline.visibleRect.minY, 0, "the list starts at its top, the first row in sight")
+
+        window.select(node: last)
+        layout()
+        XCTAssertEqual(outline.visibleRect.minY, past, "showing the last tab scrolls the list 0.5 pt past its first row")
+        assertMatchesAFullReload("a tab at the list's end")
+    }
+
     // MARK: Random journeys
 
     /// How long one journey (one seed's 60 steps in its own space) may take: several times the 5 to 21 seconds
@@ -193,14 +220,17 @@ final class SidebarLightSelectTests: ShellTestCase {
 
     /// The tabs and web apps of the window's space with a visible row, and the profile's favorites.
     private func visibleLeaves() -> [NodeID] {
-        let rows = state.nodes.values.filter { node in
-            node.kind != .folder && node.container.spaceID == window.spaceID && sidebar.row(of: node.id) >= 0
-        }.map(\.id)
+        let rows = spaceNodes(window.spaceID).filter { $0.kind != .folder && sidebar.row(of: $0.id) >= 0 }.map(\.id)
         return rows + sidebar.favoritesGrid.tiles.map(\.nodeID)
     }
 
+    /// The space's kept tree, each folder before what it holds, then its tabs. A step picks from this by index,
+    /// so the order must be the same on every run for a seed to replay its journey; node IDs are new on each run.
     private func spaceNodes(_ space: SpaceID) -> [Node] {
-        state.nodes.values.filter { $0.container.spaceID == space }.sorted { $0.id.description < $1.id.description }
+        func listed(_ container: Container, in folder: NodeID? = nil) -> [Node] {
+            state.children(of: container, parent: folder).flatMap { [$0] + listed(container, in: $0.id) }
+        }
+        return listed(.kept(space)) + listed(.temporary(space))
     }
 
     private func takeRandomStep(_ random: inout SplitMix64, in space: SpaceID) async throws -> String {
@@ -209,8 +239,7 @@ final class SidebarLightSelectTests: ShellTestCase {
         let folders = nodes.filter { $0.kind == .folder }
         switch random.next(9) {
         case 0:
-            let leaves = visibleLeaves().sorted { $0.description < $1.description }
-            guard let id = random.pick(leaves) else { return "select nothing" }
+            guard let id = random.pick(visibleLeaves()) else { return "select nothing" }
             window.select(node: id)
             return "select \(state.nodes[id]?.title ?? "?")"
         case 1:
@@ -326,10 +355,10 @@ final class SidebarLightSelectTests: ShellTestCase {
 
         window.newTab()
         let blank = try XCTUnwrap(window.selectedNodeID)
-        let withBlank = sidebar.outlineView.reloadDataCount
+        let withBlank = sidebar.reloadCount
         window.select(node: first)
         XCTAssertNil(state.nodes[blank])
-        XCTAssertGreaterThan(sidebar.outlineView.reloadDataCount, withBlank, "removing the blank tab's row reloads the outline")
+        XCTAssertGreaterThan(sidebar.reloadCount, withBlank, "removing the blank tab's row reloads the sidebar")
         assertMatchesAFullReload("after the blank tab's row went")
     }
 }

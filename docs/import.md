@@ -13,28 +13,52 @@ Bookmarks from Chrome, Brave, Edge, Vivaldi, Safari and Firefox come in with **F
 Bookmarks…**, from the bookmarks file each of those browsers exports
 ([below](#importing-another-browsers-bookmarks)).
 
-Arc for macOS and Windows stops working on December 22, 2026 (The Browser Company's
-[Arc Sunset: Key Dates](https://resources.arc.net/hc/en-us/articles/44412972248471)). Arc's own files
-stay on disk when the app stops, so the one-click import should keep working after that date, but
-nobody has published that, so import before then if you can.
+Arc for macOS and Windows stopped working on December 22, 2026. The Browser Company says the data Arc
+stored on your computer stays there
+([Arc Sunset: Key Dates](https://resources.arc.net/hc/en-us/articles/44412972248471)), and the one-click
+import reads only that folder, so it does not need Arc to open. Keep the folder until you have imported.
+
+Loon 0.1.1's import code was run on a real Arc folder last saved after the shutdown, and it still works: the
+spaces, favorites, tabs, archived web pages and most visited sites came over. That run did not cover sign-ins
+or the app's own import button. Opening Arc after the shutdown and then importing is untested.
 
 ## One click from Arc's folder
 
-Loon offers it once per library: when Arc's sidebar file is on this Mac and the library has never
-brought Arc over, the sidebar says "Bring over your Arc spaces, tabs and favorites", with **Bring
-Over** and **Not Now**. Either answer is kept, and the offer never comes back. The same import is in
-**File > Import from Arc** and in the launcher (type "Import from Arc"), with no file to pick.
+Loon offers it once per library: when Arc's sidebar file is on this Mac and the library has never brought Arc
+over, the sidebar shows a card, "Moving from Arc? Bring your spaces, tabs and favorites over in one click.",
+with **Bring Over** and **Not Now**. Either answer is kept, and the offer never comes back. On a library's
+first launch the offer waits for the [welcome window](macos.md#welcome), whose first step makes the same
+import or answers the offer with Start fresh. The same import is in **File > Import from Arc** and in the
+launcher (type "Import from Arc"), with no file to pick.
 
-The click imports at once, with no preview, as Arc's own import from Chrome does. Loon then shows
-the first imported space and says under the address field what came over (profiles, spaces,
-favorites, tabs and folders, archived tabs, and the sites whose sign-ins came over) and what it
-skipped, with **Undo** for 30 seconds. Undo removes every sign-in that import set, then, in one change,
-every profile, space, folder, tab, favorite and archived tab it added, wherever they now are. Visited
-sites stay; History > Clear Site Suggestions clears them.
+The click imports at once, with no preview, as Arc's own import from Chrome does. The window stays on the
+space it was showing, and a card under the address field says "Arc is here" with a chip for each count that
+came over (profiles, spaces, favorites, tabs, folders and archived tabs) and how many sites' sign-ins came
+over, with **Undo** for 30 seconds. **Details** unfolds the full summary, what was already there and what was
+skipped, with the summary's other buttons. Undo removes every sign-in that import set, then, in one change,
+every profile, space, folder, tab, favorite and archived tab it added, wherever they now are. Visited sites
+stay; History > Clear Browsing Data… clears them with Site suggestions ticked.
+
+### How Did It Go?
+
+When the import brought something over, the summary also offers **How Did It Go?**, under Details and
+for as long as Undo is offered. It opens a window with a message Loon fills in, for you to read and
+send yourself to Loon's maker: the summary's counts (what came over, what was already there and what
+was skipped, never a name or an address), which reason brought you (A, keeping a project intact; B,
+picking up where you left off; C, being able to export again; or something else), and whether you
+want one reminder. The reminder box starts unticked. **Copy Message** puts the message on the
+clipboard to paste in a reply or message; **Open in Mail** opens it in your mail app addressed to
+support@picturesuo.com, where you press Send. Cancel keeps nothing.
+
+Ticking the reminder keeps one date, 7 days on, in the library. The first window opened after that
+date shows one notice asking whether you still use Loon, with **Yes** and **No**, and the date is
+forgotten, so it never asks again. Yes and No open a one-line answer in your mail app, addressed the
+same way, which you send yourself. Loon sends nothing for any of it ([privacy.md](privacy.md#how-did-it-go-after-an-arc-import)).
 
 ### What Loon reads
 
-Only these files in `~/Library/Application Support/Arc`, and only when you click:
+Only these files in `~/Library/Application Support/Arc`, and only when you click, but for
+[one read of the first](#spaces-an-earlier-loon-brought-over):
 
 | File | What Loon takes from it |
 | --- | --- |
@@ -58,9 +82,10 @@ describe; anything else is skipped and counted, never a reason to fail:
 - Favorites come from `topAppsContainerIDs`: each profile's tag followed by its favorites' list.
 - A tab is `data.tab` (`savedURL`, `savedTitle`); a folder is `data.list`; a split is
   `data.splitView`, its tabs its children; an easel is `data.easel`.
-- A space's emoji is `customInfo.iconType.emoji_v2`, or the older `emoji` code point. A symbol icon
-  is not brought over; Loon shows the space's first letter. Its theme's first color
-  (`customInfo.windowTheme`) becomes the space's accent.
+- A space's emoji is `customInfo.iconType.emoji_v2`, or the older `emoji` code point. One of Arc's
+  symbols is `customInfo.iconType.icon`, by Arc's own name for it (`sunny`), which
+  `ArcSidebarImport.symbolIcons` matches to a system symbol (`sun.max.fill`), or to 🪐, 🍕 or 💀 for the three
+  macOS has no symbol for. Its theme's first color (`customInfo.windowTheme`) becomes the space's accent.
 
 If Arc is saving its sidebar at that moment, Loon waits a second and reads it again, then says
 "Arc is saving its sidebar; try again in a moment." A sidebar file over 32 MB, or with more than
@@ -119,7 +144,7 @@ that ties its sign-in to the browser it was made in.
 | --- | --- |
 | The Default profile | The window's profile |
 | Another profile | A new Loon profile with Arc's name for it |
-| A space | A space with Arc's title, emoji and color, after the profile's own spaces, in Arc's order |
+| A space | A space with Arc's title, icon and color, after the profile's own spaces, in Arc's order. Arc's symbols become the matching ones here; a space with no icon in Arc, or a GitHub, Linear or Figma logo, gets one of ten symbols (briefcase, star, leaf and so on), never a letter |
 | Favorites | That profile's favorites, in order |
 | Pinned tabs and folders | The space's kept tree, folders nested to any depth; a tab's home page is its pinned address, and a name you gave it in Arc is its custom title |
 | Today tabs | The space's Tabs, in Arc's order |
@@ -142,6 +167,16 @@ you deleted in Loon comes back if its folder or space is still there (or comes b
 profile you just removed is left out until Loon has finished removing its data. A library holding an
 earlier export-file import keeps its "Arc" space; the summary names it so you can delete it.
 
+### Spaces an earlier Loon brought over
+
+Earlier builds left out Arc's symbol icons, so those spaces show a letter. The first launch of this build
+reads Arc's sidebar file once more and gives each such space its Arc icon. It does this only in a library that
+brought Arc over and still has a space without an icon, changes nothing else, and never replaces an icon. The
+`meta` row `arc_space_icons` then records it, so it happens once; when the file is missing or Arc is saving it,
+the next launch tries again.
+
+### Speed
+
 Decoding and planning happen away from the main thread; only the one commit blocks Loon: under 3
 seconds for a 10,000-item sidebar, which takes under half a second to read and plan (measured
 on an M1 MacBook Air with other tests running; see Tests).
@@ -159,13 +194,13 @@ parts left behind:
 - `nativeMessaging`, talking to an app on the Mac, is named; Loon has no native messaging.
 - `update_url`, updates from the Chrome Web Store, is named; Loon never downloads an extension.
 
-**Bring Over** copies each ticked one, its newest version only, through the same importer as Loon >
+**Bring Over** copies each ticked one, its newest version only, through the same importer as Settings >
 Extensions > Add Extension…, into the Loon profile its Arc profile went to. Each arrives turned off
-with nothing allowed, exactly as one added by hand: select it in Loon > Extensions, tick what it may
+with nothing allowed, exactly as one added by hand: select it in Settings > Extensions, tick what it may
 have and click Allow Selected and Turn On. Nothing runs before that. The import's Undo stays offered
 for its 30 seconds through Review… and Bring Over. Undo removes the profiles the import made, with
 the extensions brought into them, but leaves extensions brought into a profile that was already
-there; uninstall those in Loon > Extensions.
+there; uninstall those in Settings > Extensions.
 
 An Arc profile whose extensions go into a Chromium profile (Arc's default one, when you import from
 a Chromium profile's window) gets them copied as Arc ran them, without converting anything, and
@@ -296,7 +331,14 @@ Arc's export holds only links. Passwords, history, cookies and sign-ins, open-ta
 views, Easels and Boosts are not in it, so this import cannot bring them; File > Import from Arc
 brings history, sign-ins, open tabs and split views from Arc's own folder. No import reads Arc's saved
 passwords. Arc saves Easels separately (Library > Easels > Export All Easels, a ZIP of
-web pages); Loon does not import that file.
+web pages); Loon does not import that file. To recreate a Boost manually in a WebKit profile,
+open its site, choose New Boost in the launcher, then choose Code and enter the CSS.
+
+On a Mac, write down your Boosts while Arc still opens. Then quit Arc and back up
+`~/Library/Application Support/Arc` and, if present, the separate cache at
+`~/Library/Application Support/firestore/Arc/bcny-arc-server/main`. Keep both copies private.
+Tools that understand Arc's cache can read the Boosts in the copy, but it may not contain every
+Boost. Loon does not import that cache.
 
 ## Importing another browser's bookmarks
 
@@ -382,12 +424,18 @@ both container forms, favorites in each profile, folders five deep, custom title
 icons, two splits in one space, Today tabs, an easel, an unknown kind, a sidebar cut off mid-write,
 an archive and a small History database. They check the decoding, the result item by item, that a
 repeat import adds nothing, that a newer folder adds only new items under moved and renamed
-folders, that Undo restores the library exactly, that a failed write leaves the file as it was, and
+folders, that spaces an earlier build left without an icon get Arc's once and an icon set since stays,
+that Undo restores the library exactly, that a failed write leaves the file as it was, and
 that a 10,000-item sidebar comes over whole; that test prints each step's time (`ARC-SIDEBAR-TIMING`)
 for the figure above. `ArcFolderImportTests` (the hidden browser) check the offer showing once and staying
-dismissed across a relaunch, File > Import from Arc and the launcher, the summary and Undo, the new
+dismissed across a relaunch, File > Import from Arc and the launcher, the window staying on Home, the summary
+card's chips and Details, and Undo, Arc's symbol icons on a new import and at the next launch of a library
+imported before, that Loon can draw every symbol Arc offers, the new
 profile in File > Profiles, a sidebar Arc is saving, and that a library a test or check opens never
-has an Arc folder unless `--arc-dir` names one.
+has an Arc folder unless `--arc-dir` names one. They also check How Did It Go?: the message word for
+word before and after picking a reason and ticking the reminder, that nothing is copied or opened
+until Copy Message or Open in Mail, that Cancel and an unticked box keep no reminder, the mail link
+carrying the message unchanged to the support address, that Loon makes no request for any of it, and the reminder showing once at 7 days, not at 6, and never again.
 
 `ArcExtensionsImportTests` (LoonCore) read invented extension folders through a file access that
 fails the test outside the fixture: a manifest v3 extension with a service worker and `_metadata`, a
@@ -399,7 +447,7 @@ hidden browser) check the summary, the list, that Bring Over copies only ticked 
 version only and without `_metadata`, into the mapped profiles, each turned off with nothing
 granted, Undo staying through Review… and Bring Over, a repeat import, an update replacing a copy
 that was turned on under the same id, which comes back off with nothing granted, the review in
-Loon > Extensions, and a Chromium profile getting the Manifest V3 ones byte for byte, off with nothing
+Settings > Extensions, and a Chromium profile getting the Manifest V3 ones byte for byte, off with nothing
 granted, with the Manifest V2 one left unticked.
 
 `ArcSignInsTests` (LoonCore) read invented `Cookies` databases encrypted with a made-up password: both

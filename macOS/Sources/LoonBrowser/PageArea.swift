@@ -32,11 +32,15 @@ final class PageAreaController: NSViewController {
     /// With the sidebar hidden a page shown alone reaches every edge of the window, as in Arc, and the window's own
     /// corners round it; a split keeps its margins. The window buttons show only on the peek (`SidebarPeek`).
     private(set) var isSidebarHidden = false
+    /// How far the page reaches past the page area's right edge while the sidebar slides (`SidebarSlide`), where it
+    /// keeps the size it has with the sidebar hidden; 0 at rest.
+    var overhang: CGFloat = 0 { didSet { if overhang != oldValue { updateIslandAppearance() } } }
+    private var fillsWindow: Bool { isSidebarHidden || overhang > 0 }
     /// The page card's distances from the page area's edges.
     var insets: NSEdgeInsets {
-        if isSidebarHidden && !isSplit { return NSEdgeInsetsZero }
+        if fillsWindow && !isSplit { return NSEdgeInsetsZero }
         let inset = Self.islandInset
-        return NSEdgeInsets(top: inset, left: isSidebarHidden ? inset : Self.sidebarGap, bottom: inset, right: inset)
+        return NSEdgeInsets(top: inset, left: fillsWindow ? inset : Self.sidebarGap, bottom: inset, right: inset)
     }
     var horizontalInset: CGFloat { insets.left + insets.right }
     var verticalInset: CGFloat { insets.top + insets.bottom }
@@ -47,7 +51,9 @@ final class PageAreaController: NSViewController {
     private(set) var extraPanes: [ContentViewController] = []
     let grid = PaneGridView()
     /// The pages' layout and shares while a split is shown.
-    private(set) var shownLayout: SplitView?
+    private(set) var shownLayout: SplitView? { didSet { if (oldValue == nil) != (shownLayout == nil) { onSplitChange?() } } }
+    /// Called when a split takes the place of a page shown alone, and the other way around.
+    var onSplitChange: (() -> Void)?
     /// Called while the person drags a divider, with the split's new shares.
     var onUserResize: ((_ widths: [Double], _ topShare: Double) -> Void)?
     /// Configures a newly made pane the way the window configures the first one.
@@ -161,7 +167,8 @@ final class PageAreaController: NSViewController {
             if gridPins.top.constant != insets.top { gridPins.top.constant = insets.top }
             if gridPins.leading.constant != insets.left { gridPins.leading.constant = insets.left }
             if gridPins.bottom.constant != insets.bottom { gridPins.bottom.constant = insets.bottom }
-            if gridPins.trailing.constant != insets.right { gridPins.trailing.constant = insets.right }
+            let trailing = insets.right - overhang
+            if gridPins.trailing.constant != trailing { gridPins.trailing.constant = trailing }
         }
         let edgeToEdge = insets.top == 0
         grid.layer?.cornerRadius = edgeToEdge ? 0 : Self.islandRadius

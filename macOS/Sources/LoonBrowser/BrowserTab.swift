@@ -13,6 +13,10 @@ import WebKit
 @MainActor
 protocol TabHost: AnyObject {
     func tabDidChange(_ tab: BrowserTab)
+    /// Only the tab's load progress changed: its progress line is all there is to redraw.
+    func tabProgressDidChange(_ tab: BrowserTab)
+    /// The page is entering, in, leaving or out of full screen in a window of WebKit's own.
+    func tabFullScreenDidChange(_ tab: BrowserTab)
     /// The tab just created its page view; register a WebKit page with the profile's extensions.
     func tabDidCreateWebView(_ tab: BrowserTab)
     /// A page called `window.open` (or a link targeted a new window) during a user gesture. Returns the popup's
@@ -39,6 +43,7 @@ protocol TabHost: AnyObject {
 }
 
 extension TabHost {
+    func tabFullScreenDidChange(_ tab: BrowserTab) {}
     func tabDidBecomeDownloadOnly(_ tab: BrowserTab) {}
     func tab(_ tab: BrowserTab, peeks url: URL, shift: Bool) -> Bool { false }
     /// A window without split views opens the link as a new tab.
@@ -138,12 +143,34 @@ public final class BrowserTab: NSObject {
     var typedTarget: URL?
     /// Chromium only: the shell's navigation waiting for Chromium to start it, and whether it is a typed address.
     var chromiumIssued: (typed: Bool, target: URL?)?
-    /// Chromium only: the main-frame navigation under way, and whether its commit counts as typed.
-    var chromiumNavigation: (token: NavigationToken, typed: Bool)?
+    /// Chromium only: the main-frame navigation under way, whether its commit counts as typed, and the address
+    /// first asked for once a redirect has replaced it.
+    var chromiumNavigation: (token: NavigationToken, typed: Bool, redirectedFrom: URL?)?
+    /// The address that redirected to the committed document; nil when it opened with no redirect.
+    var redirectedFrom: URL?
     /// Events raised while another is being reduced or its effects run (W8), delivered in order after it.
     private var pending: [PageEvent] = []
     private var isDraining = false
-    private var needsNotify = false
+    /// What the host is told once the events in hand are reduced: everything, or the progress line alone.
+    private enum Redraw: Comparable { case progress, all }
+    private var pendingRedraw: Redraw?
+    /// How long a committed page may go on loading without any progress before Loon stops its load. WebKit and
+    /// Chromium give a request no time limit while its connection never connects, so a page whose blocking script
+    /// waits on one would stay blank and loading for good; stopped, its progress line goes and Reload asks anew.
+    static var stallLimit: Duration = .seconds(20)
+    /// The navigation and progress the running stall watch started from, and the watch.
+    private var stallWatch: (token: NavigationToken?, progress: Double, task: Task<Void, Never>)?
+    /// The load the stall watch stopped, until the engine reports it ended: the stop is only asked for, and the
+    /// page is looked at once it has ended.
+    private var stallStopped: (token: NavigationToken?, commit: Int)?
+    /// The commit whose document the stall watch stopped with nothing drawn.
+    private var stalledBlankCommit: Int?
+    /// The shown document's load was stopped for making no progress while it had drawn nothing, as a page whose
+    /// head waits on a script does: the shell says so and offers Reload instead of a blank page. A new load or
+    /// commit ends it.
+    public var isStalledBlank: Bool {
+        stalledBlankCommit == page.commitCount && page.current == nil && page.overlay == .none && !isClosed
+    }
     /// The committed document that last finished loading, for a background check to tell a settled page.
     var finishedDocument: Int?
     var iconAttemptedForDocument: Int?
@@ -179,6 +206,8 @@ public final class BrowserTab: NSObject {
         /// Issued for a typed address: only this navigation's own commit counts as typed, whatever other
         /// navigations start or commit meanwhile (W19). Redirects keep the navigation, and so the mark.
         var typed = false
+        /// The address first asked for, once a redirect has replaced it as the navigation's target.
+        var redirectedFrom: URL?
         init(_ token: NavigationToken) { self.token = token }
     }
 
@@ -192,6 +221,7 @@ public final class BrowserTab: NSObject {
         case chromium
     }
     private let popup: PopupSource?
+    private var boostPage: BoostPage?
     /// This page's share of the ad and tracker blocker, created with a WebKit page's view. Chromium pages have
     /// no blocker yet.
     private(set) var contentRules: ContentBlocking.Page?
@@ -348,6 +378,10 @@ public final class BrowserTab: NSObject {
         let webViewCreate = FlowTrace.begin("WebViewCreate")
         defer { FlowTrace.end(webViewCreate) }
         let webView = PageWebView(frame: .zero, configuration: configuration)
+        if let library = context.boostLibrary {
+            boostPage = BoostPage(webView, library: library)
+            boostPage?.show(page.current?.target)
+        }
         webView.onKeyInput = { [weak self] in self?.hasKeyInputSinceCommit = true }
         webView.onTextInput = { [weak self] in self?.hasTextInputSinceCommit = true }
         webView.onMediaMessage = { [weak self, weak webView] frame, body, info in
@@ -395,6 +429,7 @@ public final class BrowserTab: NSObject {
             watch(\.canGoForward) { tab, webView in tab.webCanGoForward = webView.canGoForward; tab.redrawSoon() },
             watch(\.cameraCaptureState) { tab, _ in tab.redrawSoon() },
             watch(\.microphoneCaptureState) { tab, _ in tab.redrawSoon() },
+            watch(\.fullscreenState) { tab, _ in tab.host?.tabFullScreenDidChange(tab) },
         ]
     }
 
@@ -414,7 +449,7 @@ public final class BrowserTab: NSObject {
         host?.tabDidChange(self)
     }
 
-    func redrawSoon() { if isDraining { needsNotify = true } else { notify() } }
+    func redrawSoon() { if isDraining { pendingRedraw = .all } else { notify() } }
 
     // MARK: The page lifecycle
 
@@ -452,16 +487,63 @@ public final class BrowserTab: NSObject {
             }
         }
         isDraining = false
+        watchForStall()
         // An icon read belongs to the document that named it; a page change can end that document.
         context.favoriteIcons.stopStaleShellReads()
         // A commit starts the document's icon look, which reads once the head is parsed rather than waiting
         // for slow images to finish the page. A navigation stopped before it committed, or Back past one
         // that failed, shows the earlier document again and starts a look for it the same way.
         if !couldShowIcon, showsCommittedDocument { context.documentMayShowIcon(self) }
-        if needsNotify {
-            needsNotify = false
-            notify()
+        let redraw = pendingRedraw
+        pendingRedraw = nil
+        switch redraw {
+        case .all: notify()
+        case .progress: if !isClosed { host?.tabProgressDidChange(self) }
+        case nil: break
         }
+    }
+
+    /// Starts the stall watch again whenever a committed page's load moves on, and ends it once the load ends; a load
+    /// it stopped is then looked at for having drawn nothing.
+    private func watchForStall() {
+        guard !isClosed, let current = page.current, current.phase == .committed else {
+            stallWatch?.task.cancel()
+            stallWatch = nil
+            if let stopped = stallStopped, page.current == nil {
+                stallStopped = nil
+                guard stopped.commit == page.commitCount else { return }
+                Task { @MainActor [weak self] in await self?.noteIfStalledBlank(stopped.commit) }
+            }
+            return
+        }
+        if let stopped = stallStopped, stopped.token != current.token { stallStopped = nil }
+        let progress = page.progress
+        if let stallWatch, stallWatch.token == current.token, stallWatch.progress == progress { return }
+        stallWatch?.task.cancel()
+        stallWatch = (current.token, progress, Task { @MainActor [weak self] in
+            // Time the Mac sleeps does not count, so a load caught by sleep is not stopped the moment the Mac wakes,
+            // before the network is back.
+            guard (try? await Task.sleep(for: Self.stallLimit, clock: .suspending)) != nil, let self, !self.isClosed,
+                  let now = self.page.current, now.phase == .committed, now.token == current.token,
+                  self.page.progress == progress else { return }
+            FlowTrace.event("PageLoadStalled")
+            self.stallStopped = (current.token, self.page.commitCount)
+            self.stopLoading()
+        })
+    }
+
+    /// After a stalled load is stopped: whether its document drew nothing a person can use, no text and no
+    /// picture, field or frame. A parser stopped in the head leaves no body at all.
+    private func noteIfStalledBlank(_ commit: Int) async {
+        guard page.current == nil, page.commitCount == commit, let view = pageView else { return }
+        let script = """
+            const body = document.body;
+            return !body || (body.innerText.trim() === '' && !body.querySelector('img, svg, canvas, video, iframe, input, button, textarea, select'));
+            """
+        guard (try? await view.runScript(script, arguments: [:])) as? Bool == true,
+              !isClosed, page.commitCount == commit, page.current == nil else { return }
+        stalledBlankCommit = commit
+        notify()
     }
 
     /// Once nothing is in flight and the view is idle, the URL it shows if that is not the committed one.
@@ -531,8 +613,9 @@ public final class BrowserTab: NSObject {
             observations.removeAll()
             webView?.navigationDelegate = nil
             webView?.uiDelegate = nil
-            webView?.removeFromSuperview()
+            (webView as? PageWebView)?.removeOnceOutOfFullScreen()
             webView = nil
+            boostPage = nil
             contentRules = nil
             chromiumView?.close()
             chromiumView = nil
@@ -543,7 +626,8 @@ public final class BrowserTab: NSObject {
             mediaFrames = [:]
             webKitPlaying = false
             makesUnmutableSound = false
-        case .redraw: needsNotify = true
+        case .redraw: pendingRedraw = .all
+        case .redrawProgress: pendingRedraw = max(pendingRedraw ?? .progress, .progress)
         }
     }
 
@@ -906,7 +990,10 @@ extension BrowserTab: WKNavigationDelegate {
         guard webView === self.webView else { return decision }
         switch decision.0 {
         case .allow:
-            if navigationAction.targetFrame?.isMainFrame == true { contentRules?.show(navigationAction.request.url) }
+            if navigationAction.targetFrame?.isMainFrame == true {
+                contentRules?.show(navigationAction.request.url)
+                boostPage?.show(navigationAction.request.url)
+            }
             // A cross-document navigation of this page: its KVO url change is not a same-document one (W17).
             if navigationAction.targetFrame?.isMainFrame == true, let url = navigationAction.request.url,
                !Self.isSameDocument(url, as: webView.url) {
@@ -926,7 +1013,7 @@ extension BrowserTab: WKNavigationDelegate {
     /// Where a link to a web page, clicked in this page's main frame, opens when not here, as Loon decides it for
     /// both engines: with ⌥ in a split (as in Arc, rather than downloading it as Safari does), with ⌥⌘ in a little
     /// window, with ⌘ or the middle button in a new tab (in front with ⇧), from a web app to another site in a tab,
-    /// and in a Peek where Loon > Links says so. Returns whether it opened the link elsewhere.
+    /// and in a Peek where Settings > General says so. Returns whether it opened the link elsewhere.
     func opensLinkElsewhere(_ url: URL, modifiers: NSEvent.ModifierFlags, button: LinkButton) -> Bool {
         if button == .left, modifiers.intersection([.command, .shift, .option, .control]) == .option {
             host?.tab(self, openInSplit: url)
@@ -980,6 +1067,15 @@ extension BrowserTab: WKNavigationDelegate {
             // Pages may not put a data: document at the top level (a classic spoofing trick).
             if scheme == "data", isMainFrame { return (.cancel, preferences) }
             return (.allow, preferences)
+        }
+
+        // A Boost link the person clicked asks to add its Boost, in this Loon, before anything changes. WebKit keeps
+        // a click's navigation type through a server redirect and offers no public sign of one here, so a clicked
+        // link that redirects to a Boost address asks too; nothing is added without Add.
+        if isMainFrame, navigationAction.navigationType == .linkActivated, let url = navigationAction.request.url,
+           SharedBoost.isLink(url), let library = context.boostLibrary {
+            library.askToAdd(from: url, in: pageView?.window)
+            return (.cancel, preferences)
         }
 
         // file:, mailto:, custom app schemes: never handed to another app in this milestone.
@@ -1052,7 +1148,10 @@ extension BrowserTab: WKNavigationDelegate {
 
     public func webView(_ webView: WKWebView, didReceiveServerRedirectForProvisionalNavigation navigation: WKNavigation!) {
         guard webView === self.webView else { return }
-        send(.didRedirect(token(for: navigation), url: webView.url))
+        let token = token(for: navigation)
+        if let current = page.current, current.token == token, let box = navigation.flatMap({ tokens.object(forKey: $0) }),
+           box.redirectedFrom == nil { box.redirectedFrom = current.target }
+        send(.didRedirect(token, url: webView.url))
     }
 
     public func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
@@ -1071,11 +1170,13 @@ extension BrowserTab: WKNavigationDelegate {
         let box = navigation.flatMap { tokens.object(forKey: $0) }
         let typed = box?.typed ?? false
         box?.typed = false
+        redirectedFrom = box?.redirectedFrom
         // Recorded before the commit is sent: sending it reloads this tab's window's launcher, and that first
         // reload must see the visit too, or a site this visit pushes out still shows while the launcher's
         // rows change under the person's choice.
         context.rememberVisit(url, typed)
         contentRules?.show(url)
+        boostPage?.show(url, commit: true)
         context.recordHistory(url, document.title)
         send(.didCommit(committed, document: document, rememberedZoom: rememberedZoom(for: url)))
     }
@@ -1099,7 +1200,10 @@ extension BrowserTab: WKNavigationDelegate {
         send(.didFailProvisional(token(for: navigation), Self.failure(from: error)))
         // The blocker followed the failed navigation's site; with nothing else under way the page on screen is
         // still the committed one, whose later loads follow its own site.
-        if page.current == nil { contentRules?.show(committedURL) }
+        if page.current == nil {
+            contentRules?.show(committedURL)
+            boostPage?.show(committedURL)
+        }
     }
 
     public func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {

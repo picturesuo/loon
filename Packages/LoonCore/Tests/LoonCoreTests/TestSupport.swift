@@ -44,11 +44,12 @@ final class RawDatabase {
     @discardableResult
     func execute(_ sql: String) -> Int32 { sqlite3_exec(handle, sql, nil, nil, nil) }
 
-    /// Rebuilds `profiles` as schemas 1 to 3 made it, without the engine column, for a test that needs a
+    /// Removes schema 6 Boosts and rebuilds `profiles` as schemas 1 to 4 made it, without the engine column, for a test that needs a
     /// library from before engines. SQLite cannot drop a column its own check names. Returns SQLite's result.
     @discardableResult
-    func removeProfileEngines() -> Int32 {
+    func removeBoostsAndProfileEngines() -> Int32 {
         execute("""
+        DROP TABLE boosts;
         CREATE TABLE profiles_before (
             id TEXT PRIMARY KEY, name TEXT NOT NULL, position INTEGER NOT NULL, last_space_id TEXT NOT NULL
         ) STRICT;

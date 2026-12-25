@@ -67,12 +67,12 @@ final class PaneControlsTests: ShellTestCase {
         XCTAssertEqual(window.shownSplit, original)
         XCTAssertEqual(browser.state.nodes.count, count)
 
-        // The peek's sidebar button acts on the window: docking with the other card selected leaves that card
-        // selected and remembered, as the shortcut does.
+        // Docking from the peek with the other card selected leaves that card selected and remembered.
         window.select(chat)
         XCTAssertEqual(window.space.selectedNodeID, chat.nodeID)
         window.peek.show()
-        try press(window.sidebar.toggleButton)
+        finishRunLoopTurn()
+        window.splitController.toggleSidebar(nil)
         try await wait("sidebar shown") { !self.window.sidebarItem.isCollapsed }
         XCTAssertTrue(window.selectedTab === chat, "the selected card stays selected")
         XCTAssertEqual(window.space.selectedNodeID, chat.nodeID, "the remembered card stays the selected one")

@@ -55,6 +55,8 @@ public struct LaunchOptions: Equatable, Sendable {
     public var appIconDate: Date?
     /// The region a background check takes the hemisphere from, in place of the system's.
     public var appIconRegion: String?
+    /// A CSS selector each shown page must match, with text, before the receipt is written (a benchmark's score).
+    public var awaitElement: String?
 
     public struct UsageError: Error, CustomStringConvertible, Equatable {
         public var description: String
@@ -64,7 +66,7 @@ public struct LaunchOptions: Equatable, Sendable {
         usage: Loon [--data-dir DIR] [--arc-dir DIR] [--downloads-dir DIR] [--search-template URL_WITH_%s] [URL ...]
                Loon --background-check RECEIPT.json --data-dir DIR [--screenshot OUT.png] [--library-screenshot OUT.png]
                    [--discard-profile] [--hold] [--check-extension DIR_OR_ZIP] [--command-bar QUERY]
-                   [--find QUERY] [--split] [--check-proxy PORT] [--app-icon CHOICE] [--app-icon-date YYYY-MM-DD]
+                   [--find QUERY] [--split] [--check-proxy PORT] [--await-element SELECTOR] [--app-icon CHOICE] [--app-icon-date YYYY-MM-DD]
                    [--app-icon-region CC] [--downloads-dir DIR] [URL ...]
         """
 
@@ -155,6 +157,8 @@ public struct LaunchOptions: Equatable, Sendable {
                 options.findQuery = try value(argument)
             case "--split":
                 options.splitView = true
+            case "--await-element":
+                options.awaitElement = try value(argument)
             case "--check-proxy":
                 guard let port = UInt16(try value(argument)), port > 0 else {
                     throw UsageError(description: "--check-proxy needs a port number")
@@ -203,8 +207,8 @@ public struct LaunchOptions: Equatable, Sendable {
         } else if options.screenshot != nil || options.libraryScreenshot != nil || options.discardProfileAfterCheck || options.holdAfterCheck
                     || options.checkExtension != nil || options.commandBarQuery != nil
                     || options.findQuery != nil || options.splitView || options.checkProxyPort != nil
-                    || options.appIconChoice != nil || options.appIconDate != nil || options.appIconRegion != nil {
-            throw UsageError(description: "--screenshot, --library-screenshot, --discard-profile, --hold, --check-extension, --command-bar, --find, --split, --check-proxy, --app-icon, --app-icon-date and --app-icon-region only apply to --background-check")
+                    || options.awaitElement != nil || options.appIconChoice != nil || options.appIconDate != nil || options.appIconRegion != nil {
+            throw UsageError(description: "--screenshot, --library-screenshot, --discard-profile, --hold, --check-extension, --command-bar, --find, --split, --check-proxy, --await-element, --app-icon, --app-icon-date and --app-icon-region only apply to --background-check")
         }
         if options.splitView, options.startURLs.count < 2 {
             throw UsageError(description: "--split needs two URLs to show side by side")

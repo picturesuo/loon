@@ -12,8 +12,6 @@ import XCTest
 /// Sound and video from the sidebar, as in Arc (the Arc comparison's media-controls part): a row whose page plays sound
 /// shows a speaker that mutes it, the row menu has Mute Tab, rows show the camera and microphone in use, and a strip at
 /// the sidebar's foot plays, pauses and shows a page out of view. The fixtures play silence, so the runs make no noise.
-/// While the display sleeps, WebKit leaves an `<audio>` element in these hidden windows at its first frame and the
-/// element tests time out, so run them with the display awake (`caffeinate -u -d`).
 @MainActor
 final class MediaControlsTests: ShellTestCase {
     override func setUp() async throws {
@@ -38,6 +36,7 @@ final class MediaControlsTests: ShellTestCase {
     }
 
     func testTheSpeakerMutesAPagesMediaThroughItsSiteUntilUnmuted() async throws {
+        try skipWhileTheSpeakerIsOff()
         let tab = try await openAndPlay("/media-loop/one")
         try await wait("the speaker") { self.media(of: tab) == ["Mute Tab"] }
         try await saveScreenshot("media-speaker")
@@ -91,6 +90,7 @@ final class MediaControlsTests: ShellTestCase {
     }
 
     func testTheStripPlaysPausesAndShowsAPageOutOfView() async throws {
+        try skipWhileTheSpeakerIsOff()
         let strip = window.sidebar.nowPlaying
         let first = try await openAndPlay("/media-loop/first")
         try await wait("first plays") { first.playsSound }

@@ -319,7 +319,7 @@ final class LibraryOpenFailureTests: ShellTestCase {
     /// A copy names the profiles of the library it was saved from, but not the easel pictures added after it was saved.
     /// Open Last Backup keeps those for the library it sets aside, at the launch that opens the copy and the next, while
     /// a picture no library names that is saved after the recovery, as a crash can leave, is still removed.
-    func testOpenLastBackupKeepsPicturesSavedAfterTheCopyInAProfileItNames() throws {
+    func testOpenLastBackupKeepsPicturesSavedAfterTheCopyInAProfileItNames() async throws {
         let copy = try plantBackup("loon-daily-2026-12-08.sqlite", spaceName: "Trips",
                                    saved: DateComponents(calendar: .current, year: 2026, month: 12, day: 8, hour: 18, minute: 30).date!)
         let profile = try XCTUnwrap(try profiles(in: copy).first)
@@ -330,6 +330,8 @@ final class LibraryOpenFailureTests: ShellTestCase {
         try press(.openBackup, in: delegate)
 
         let opened = try XCTUnwrap(delegate.browser)
+        // The sweep runs once the launch's first window is up.
+        try await wait("the launch's upkeep") { !opened.launchUpkeepIsPending }
         XCTAssertNotNil(opened.state.profiles[profile], "the copy names the profile")
         XCTAssertEqual(try contents(of: savedAfterCopy), savedAfterCopy)
         let leftover = try plantPicture(in: profile)
@@ -337,7 +339,8 @@ final class LibraryOpenFailureTests: ShellTestCase {
         browser = nil
         window = nil
         let next = launch()
-        XCTAssertNotNil(next.browser, "the copy opened again")
+        let reopened = try XCTUnwrap(next.browser, "the copy opened again")
+        try await wait("the launch's upkeep") { !reopened.launchUpkeepIsPending }
         XCTAssertEqual(try contents(of: savedAfterCopy), savedAfterCopy, "kept at the next launch too")
         for file in leftover.keys {
             XCTAssertFalse(FileManager.default.fileExists(atPath: file.path(percentEncoded: false)), "a later leftover is removed")
@@ -521,7 +524,7 @@ final class LibraryOpenFailureTests: ShellTestCase {
 
     // MARK: Fixtures
 
-    /// The library the build before site memory wrote, at `database`: today's without the tables schemas 3 and 4 add
+    /// The library the build before site memory wrote, at `database`: today's without the tables schemas 3, 4 and 6 add
     /// and the profiles' engine column schema 5 adds, which SQLite cannot drop because its own check names it. `extra`
     /// is more SQL run on it.
     private func writeSchemaTwoLibrary(extra: String = "") throws {
@@ -529,7 +532,7 @@ final class LibraryOpenFailureTests: ShellTestCase {
         var handle: OpaquePointer?
         XCTAssertEqual(sqlite3_open(database.path(percentEncoded: false), &handle), SQLITE_OK)
         XCTAssertEqual(sqlite3_exec(handle, """
-            DROP TABLE site_visits; DROP TABLE history_visits;
+            DROP TABLE site_visits; DROP TABLE history_visits; DROP TABLE boosts;
             CREATE TABLE profiles_before (
                 id TEXT PRIMARY KEY, name TEXT NOT NULL, position INTEGER NOT NULL, last_space_id TEXT NOT NULL
             ) STRICT;

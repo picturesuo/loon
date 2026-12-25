@@ -8,8 +8,10 @@
 <meta property="og:title" content="Loon: a free browser for your Mac, with tabs in a sidebar">
 <meta property="og:description" content="Spaces, folders and favorites in a vertical sidebar. Brings your Arc spaces over in one click. Free and open source.">
 <meta property="og:type" content="website">
-<meta name="theme-color" content="#f8f2dc" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta property="og:url" content="https://loonbrowser.com/">
+<link rel="canonical" href="https://loonbrowser.com/">
+<meta name="theme-color" content="#a6d6ea" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f2a38" media="(prefers-color-scheme: dark)">
 <link rel="icon" type="image/png" href="favicon.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="stylesheet" href="style.css">
@@ -27,8 +29,8 @@
 </head>
 <body>
 <!-- The page is drawn as Loon's own window. The sidebar holds window dots, Back and Forward, an address pill, four
-     favourites, the Loon start tab and tabs 1 to 6; the open tab's section sits in the raised card beside it, and
-     keys 1 to 6 and Esc switch tabs. Phones get the tabs as a strip of numbered keys above the card. Without
+     favourites, the Loon start tab and the numbered tabs; the open tab's section sits in the raised card beside it, and
+     the number keys and Esc switch tabs. Phones get the tabs as a strip of numbered keys above the card. Without
      JavaScript the same parts are one scrolling page: the start tab's words, the tabs as contents, every section,
      then the favourites and the colophon. -->
 <div class="win" id="win">
@@ -38,7 +40,7 @@
       <button type="button" class="nav-b" id="back" aria-label="Back" disabled><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       <button type="button" class="nav-b" id="fwd" aria-label="Forward" disabled><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     </div>
-    <p class="addr"><span class="sr-only">Address: </span><span id="addr-site">loonbrowser.github.io/</span><b id="addr-hash"></b></p>
+    <p class="addr"><span class="sr-only">Address: </span><span id="addr-site">loonbrowser.com/</span><b id="addr-hash"></b></p>
 
     <ul class="favs" aria-label="Favourites">
       <li><a class="fav" href="#download" data-go="download">
@@ -49,7 +51,7 @@
         <span class="fav-name">Source on GitHub</span></a></li>
       <li><a class="fav" href="arc-backup.html">
         <svg aria-hidden="true" viewBox="0 0 16 16" width="17" height="17"><path d="M3 1.5h6.5l3.5 3.5v9.5H3zM5.5 8h5M5.5 10.5h5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>
-        <span class="fav-name">Back up Arc guide</span></a></li>
+        <span class="fav-name">Arc guide</span></a></li>
       <li><a class="fav" href="mailto:support@picturesuo.com">
         <svg aria-hidden="true" viewBox="0 0 16 16" width="17" height="17"><path d="M1.5 3.5h13v9h-13zM1.5 3.5 8 9l6.5-5.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>
         <span class="fav-name">support@picturesuo.com</span></a></li>
@@ -65,6 +67,7 @@
         <li><a class="tab" href="#built-in" data-go="built-in"><kbd class="key" aria-label="key 4">4</kbd><span class="tab-name">Built in</span></a></li>
         <li><a class="tab" href="#free" data-go="free"><kbd class="key" aria-label="key 5">5</kbd><span class="tab-name">Free and private</span></a></li>
         <li><a class="tab" href="#download" data-go="download"><kbd class="key" aria-label="key 6">6</kbd><span class="tab-name">Download</span></a></li>
+        <li data-when="sign-up" hidden><a class="tab" href="#join" data-go="join"><kbd class="key" aria-label="key 7">7</kbd><span class="tab-name">Sign up</span></a></li>
       </ol>
     </nav>
 
@@ -91,8 +94,9 @@
         <p class="line">Your tabs, on the side. Your Mac, a little calmer.</p>
         <!-- site/build.sh shows the data-when="release" parts once picturesuo/loon has a published release, with its
              version in the data-when="version" part,
-             the data-when="cask" part once the Homebrew tap has a loon cask, and the data-when="sponsors"
-             parts once the repository has .github/FUNDING.yml, which is added when GitHub Sponsors opens. -->
+             the data-when="cask" part once the Homebrew tap has a loon cask, the data-when="sponsors"
+             parts once the repository has .github/FUNDING.yml, which is added when GitHub Sponsors opens, and the
+             data-when="sign-up" parts once the service at join.loonbrowser.com answers. -->
         <div class="cta">
           <a class="button" data-when="release" hidden href="https://github.com/picturesuo/loon/releases/latest">
             <svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16"><path d="M8 1.5v9m0 0-3.5-3.5M8 10.5l3.5-3.5M2.5 14h11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -101,12 +105,16 @@
           <span class="button soon" data-when="no-release">Coming soon</span>
           <a class="button ghost" href="https://github.com/picturesuo/loon">View the source</a>
         </div>
-        <p class="fine"><span data-when="version" hidden>Version <span class="version"></span> · </span>macOS 15.4 or later · Free, no account, no tracking</p>
-        <p class="arc-note">Leaving Arc? <a href="arc-backup.html">Back up Arc before December 22</a>: what exports, what doesn&rsquo;t, and what to do today.</p>
+        <p class="fine"><span data-when="version" hidden>Version <span class="version"></span> · </span>Apple silicon only · macOS 15.4 or later<br>Free, no account, no tracking</p>
+        <p class="home-note" data-when="no-sign-up">Used Arc? <a href="arc-backup.html">You can still get your tabs out</a>: what still works, what&rsquo;s gone, and what to do first.</p>
+        <p class="home-note" data-when="sign-up" hidden><a href="#join" data-go="join">Get an email when a new Loon is out</a></p>
       </header>
       <figure class="shot">
-        <video class="clip" src="clip-tabs.mp4" poster="clip-tabs.jpg" width="1280" height="820" muted loop playsinline preload="metadata"
-               aria-label="Loon's window moving from page to page: two favorites, a folder of kept tabs and two open tabs in one space"></video>
+        <div class="pond">
+          <span class="ripples" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+          <video class="clip" src="clip-tabs.mp4" poster="clip-tabs.jpg" width="1280" height="820" muted loop playsinline preload="metadata"
+                 aria-label="Loon's window moving from page to page: two favorites, a folder of kept tabs and two open tabs in one space"></video>
+        </div>
         <figcaption>Loon itself: favorites, a folder and today&rsquo;s tabs in one space.</figcaption>
       </figure>
     </div>
@@ -155,16 +163,16 @@
   <section class="pane arc" id="arc" data-pane="arc" aria-labelledby="arc-title">
     <div class="section-head">
       <h2 id="arc-title">Coming from Arc?</h2>
-      <p>Arc for macOS stops working on December&nbsp;22, 2026. Loon reads Arc&rsquo;s own folder on your Mac and brings your sidebar over in one click, with Undo for 30 seconds.</p>
+      <p>Arc stopped working on December&nbsp;22, 2026, but its folder stays on your Mac. Loon reads it and brings your sidebar over in one click, with Undo for 30 seconds. <a href="arc-backup.html">What else you can still get out of Arc</a>.</p>
     </div>
     <ul class="ticks">
       <li>Spaces, favorites, pinned tabs and folders</li>
       <li>Today tabs and split views</li>
       <li>Archived tabs and the sites you visit most</li>
-      <li>Website sign-ins, after one macOS prompt (Google&rsquo;s stay in Arc)</li>
+      <li>Website sign-ins, after one macOS prompt (sign in to Google again yourself)</li>
       <li>Your extensions, offered one profile at a time</li>
     </ul>
-    <p class="note">No Arc on this Mac? File › Import Arc Export File reads the file Arc saves with Export Data. Bookmarks from Chrome, Safari, Firefox and others come in too.</p>
+    <p class="note">No Arc folder on this Mac? File › Import Arc Export File reads the links Arc exports. Bookmarks from Chrome, Safari, Firefox and others come in too.</p>
   </section>
 
   <section class="pane built-in" id="built-in" data-pane="built-in" aria-labelledby="built-in-title">
@@ -186,13 +194,13 @@
     <span class="was" id="cost"></span>
     <div class="section-head">
       <h2 id="free-title">Free, and private.</h2>
-      <p>Loon costs nothing, and it stays that way: no paid tier, no ads and no account to sign up for. What you browse stays on your Mac.</p>
+      <p>Loon costs nothing, and it stays that way: no paid tier, no ads and no account <span data-when="no-sign-up">to sign up for</span><span data-when="sign-up" hidden>needed</span>. What you browse stays on your Mac.</p>
     </div>
     <table>
       <caption class="sr-only">What each part of Loon costs</caption>
       <thead><tr><th scope="col">Part</th><th scope="col">Cost</th></tr></thead>
       <tbody>
-        <tr><th scope="row">Loon</th><td><strong>$0</strong>, no subscription and no sign-up</td></tr>
+        <tr><th scope="row">Loon</th><td><strong>$0</strong>, no subscription<span data-when="no-sign-up"> and no sign-up</span><span data-when="sign-up" hidden>, no account</span></td></tr>
         <tr><th scope="row">Ad and tracker blocking</th><td><strong>$0</strong>, built into the app, with nothing fetched while it runs</td></tr>
         <tr><th scope="row">Arc import</th><td><strong>$0</strong>, read from your own Mac</td></tr>
         <tr><th scope="row">Your data</th><td>Stays on your Mac: no analytics, no sync, no crash uploads (<a href="https://github.com/picturesuo/loon/blob/main/docs/privacy.md">privacy</a>)</td></tr>
@@ -229,11 +237,11 @@
           <code id="brew-cmd">brew install --cask picturesuo/tap/loon</code>
           <button type="button" id="copy" aria-describedby="brew-cmd">Copy</button>
         </div>
-        <p>Homebrew keeps Loon up to date and skips the Open Anyway step.</p>
+        <p>Homebrew skips the Open Anyway step.</p>
       </div>
       <div class="way" data-when="release" hidden>
         <h3>From the download</h3>
-        <p>Open the disk image and drag Loon to Applications. If macOS says it could not verify Loon, click Done, then open System Settings › Privacy &amp; Security and click Open Anyway, once per version.</p>
+        <p>Open the disk image and drag Loon to Applications. If macOS says it could not verify Loon, click Done, then open System Settings › Privacy &amp; Security and click Open Anyway.</p>
       </div>
       <div class="way" data-when="no-release">
         <h3>The first release is on its way</h3>
@@ -241,10 +249,38 @@
       </div>
       <div class="way">
         <h3>What you need</h3>
-        <p>A Mac on macOS 15.4 or later. Loon never updates itself, so new versions come from this page or from Homebrew.</p>
+        <p>A Mac with Apple silicon (M1 or later) running macOS 15.4 or later. Loon does not run on Intel Macs. Starting with 0.1.1, Loon checks daily and applies updates on restart. Turn this off in Settings › General.</p>
       </div>
     </div>
     <p class="sr-status" role="status" id="copy-status"></p>
+  </section>
+
+  <!-- Without JavaScript the form posts to the service itself, and Leave any time posts the same field to /leave.
+       The field named website is a trap: people never see it, so the service drops a post that fills it. -->
+  <section class="pane join" id="join" data-pane="join" aria-labelledby="join-title" data-when="sign-up" hidden>
+    <div class="join-mark"><img src="icon.png" width="92" height="92" alt="Loon's icon: a navy loon in a red winter hat on a cream square"></div>
+    <h2 id="join-title">Sign up for Loon</h2>
+    <p class="join-line" id="join-line">One email when a new Loon is out.</p>
+    <form id="join-form" action="https://join.loonbrowser.com/join" method="post">
+      <input type="email" id="join-email" name="email" required autocomplete="email" placeholder="you@example.com" aria-label="Your email" aria-describedby="join-error">
+      <div class="join-trap" aria-hidden="true"><input type="text" name="website" tabindex="-1" autocomplete="off"></div>
+      <button type="submit" class="button" id="join-send">Sign up</button>
+    </form>
+    <div class="join-done" id="join-done" hidden>
+      <a class="button" href="#download" data-go="download">Download Loon</a>
+      <button type="button" class="quiet" id="join-undo">Undo</button>
+    </div>
+    <p class="join-error" id="join-error" role="alert"></p>
+    <p class="fine" id="join-keep">We keep only your email. <button type="submit" class="link" id="join-leave" form="join-form" formaction="https://join.loonbrowser.com/leave">Leave any time</button></p>
+    <a class="quiet" id="join-skip" href="#download" data-go="download">Just download Loon</a>
+    <button type="button" class="quiet" id="join-back" hidden>Back</button>
+    <div class="maker" id="join-maker">
+      <svg viewBox="0 0 30 30" width="30" height="30" aria-hidden="true"><circle cx="15" cy="15" r="15" fill="currentColor" opacity=".16"/><path d="M15 7.5l6 2.2v4.6c0 3.8-2.5 6.6-6 8.2-3.5-1.6-6-4.4-6-8.2V9.7z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M12.3 14.8l2 2 3.5-3.7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <div>
+        <h3>Open source, safe and here for good</h3>
+        <p>Loon&rsquo;s code is open. Through December and January, the Harvard student who made Loon is focused on making everything as good as Arc, if not better.</p>
+      </div>
+    </div>
   </section>
   </main>
 </div>

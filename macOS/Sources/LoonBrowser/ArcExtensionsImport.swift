@@ -10,7 +10,7 @@ import LoonExtensions
 /// The extensions part of Import from Arc: after the sidebar comes over, the summary says how many of Arc's
 /// extensions Loon could bring over, and Review… lists them per Arc profile. Bring Over copies the ticked ones out
 /// of Arc's folder through Loon's own extension importer, each turned off with nothing allowed, as one added by
-/// hand. Nothing is downloaded, and nothing runs until the person turns it on in Loon > Extensions. See
+/// hand. Nothing is downloaded, and nothing runs until the person turns it on in Settings > Extensions. See
 /// docs/import.md.
 @MainActor
 extension ArcImportController {
@@ -84,14 +84,15 @@ extension ArcImportController {
         return text + "."
     }
 
-    /// The summary's Review… button. Choosing it hides the summary, so `summary` is shown again with Undo alone for
-    /// the rest of its time.
-    static func reviewAction(_ findings: ExtensionFindings, in window: BrowserWindowController, summary: String?) -> NoticeView.Action? {
+    /// The summary's Review… button. Choosing it hides the summary, so `summary` is shown again with Undo and the
+    /// `keeping` buttons for the rest of its time.
+    static func reviewAction(_ findings: ExtensionFindings, in window: BrowserWindowController, summary: String?,
+                             keeping: [NoticeView.Action] = []) -> NoticeView.Action? {
         guard !findings.offers.isEmpty else { return nil }
         return NoticeView.Action(title: "Review…") { [weak window] in
             guard let window else { return }
             ArcExtensionsReviewController.show(findings, in: window)
-            if let summary { showWithUndo(summary, in: window) }
+            if let summary { showWithUndo(summary, also: keeping, in: window) }
         }
     }
 }
@@ -280,7 +281,7 @@ final class ArcExtensionsReviewController: NSWindowController, NSWindowDelegate 
         var text = brought == 0 ? "No extensions came over from Arc."
             : "Brought over \(brought.formatted()) \(brought == 1 ? "extension" : "extensions") from Arc, turned off with nothing allowed."
         if !outcome.updated.isEmpty { text += " \(outcome.updated.count.formatted()) replaced an older copy." }
-        if brought > 0 { text += " Turn each on in Loon > Extensions." }
+        if brought > 0 { text += " Turn each on in Settings > Extensions." }
         for name in outcome.failed.keys.sorted() { text += " Couldn’t bring over “\(name)”: \(outcome.failed[name]!)" }
         let message = text
         let style: NoticeView.Style = outcome.failed.isEmpty ? .info : .refusal
@@ -291,7 +292,7 @@ final class ArcExtensionsReviewController: NSWindowController, NSWindowDelegate 
             ArcImportController.showWithUndo(message, style: style, atLeast: noticeSeconds, in: window)
         }
         // This notice takes the summary's place, so it carries the import's Undo while that lasts.
-        guard !ArcImportController.showWithUndo(message, style: style, also: open, atLeast: noticeSeconds, in: window) else { return }
+        guard !ArcImportController.showWithUndo(message, style: style, also: open.map { [$0] } ?? [], atLeast: noticeSeconds, in: window) else { return }
         window.sidebar.showNotice(message, style: style, duration: noticeSeconds, action: open)
     }
 
@@ -314,7 +315,7 @@ final class ArcExtensionsReviewController: NSWindowController, NSWindowDelegate 
 
     private func build() {
         let root = NSView()
-        let intro = NSTextField(wrappingLabelWithString: "Loon copies the ticked extensions from Arc’s folder into the matching Loon profile. Each arrives turned off with nothing allowed: turn it on and choose what it may do in Loon > Extensions. Nothing is downloaded.")
+        let intro = NSTextField(wrappingLabelWithString: "Loon copies the ticked extensions from Arc’s folder into the matching Loon profile. Each arrives turned off with nothing allowed: turn it on and choose what it may do in Settings > Extensions. Nothing is downloaded.")
         intro.font = .systemFont(ofSize: 12)
         intro.textColor = .secondaryLabelColor
         intro.translatesAutoresizingMaskIntoConstraints = false

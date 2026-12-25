@@ -21,8 +21,6 @@ class PageContractTests: ShellTestCase {
         // scripts/test.sh assembles the runtime the test process loads Chromium from.
         let runtime = try XCTUnwrap(ProcessInfo.processInfo.environment["LOON_CHROMIUM_RUNTIME"], "run through scripts/test.sh")
         ChromiumEngine.runtimeFolder = URL(filePath: runtime, directoryHint: .isDirectory)
-        ChromiumEngine.usesFakeMediaDevices = true
-        ChromiumEngine.netLogPath = ChromiumNetLog.file.path
         let id = try XCTUnwrap(window.createProfile(engine: Self.engine))
         profileIDs.insert(id.rawValue)
         XCTAssertEqual(browser.state.profiles[id]?.engine, Self.engine)
@@ -59,8 +57,28 @@ class PageContractTests: ShellTestCase {
 
         let requests = server.count("/page/two")
         tab.reload()
-        try await wait("the reload") { self.server.count("/page/two") > requests && !tab.isLoading }
-        XCTAssertEqual(tab.title, "Page two")
+        try await wait("the reload") {
+            self.server.count("/page/two") > requests && !tab.isLoading && tab.title == "Page two"
+        }
+    }
+
+    /// Back works from the moment a page takes the tab, on either engine: a person can leave a page that never finishes
+    /// loading (bug fix: Back stayed grey on a Chromium page until its load ended).
+    func testBackLeavesAPageThatIsStillLoading() async throws {
+        let tab = try await open("/page/one", title: "Page one")
+        let stalled = server.url("/stalled-page?back")
+        try typeAddress(stalled.absoluteString)
+        try await wait("the stalled page to take the tab") {
+            self.server.isHolding("held-back") && tab.committedNavigationCount == 2 && tab.url == stalled
+        }
+        XCTAssertTrue(tab.isLoading)
+        XCTAssertTrue(window.sidebar.backButton.isEnabled)
+        XCTAssertFalse(window.sidebar.forwardButton.isEnabled)
+
+        window.sidebar.backButton.performClick(nil)
+        try await wait("back to page one") { !tab.isLoading && tab.title == "Page one" && tab.url == self.server.url("/page/one") }
+        XCTAssertTrue(window.sidebar.forwardButton.isEnabled)
+        server.release("held-back")
     }
 
     /// A ⌘-click on Back opens the page before in a new tab behind and leaves this one where it is, on either engine
@@ -70,12 +88,30 @@ class PageContractTests: ShellTestCase {
         try typeAddress(server.url("/page/two").absoluteString)
         try await waitForLoad(tab, title: "Page two")
         let before = Set(temporaryNodes.map(\.id))
-        window.sidebar.backButton.openNearestInNewTab()
+        try click(window.sidebar.backButton, modifiers: .command)
         try await wait("a new tab for page one") { self.temporaryNodes.contains { !before.contains($0.id) } }
         XCTAssertEqual(temporaryNodes.filter { !before.contains($0.id) }.map(\.url), [server.url("/page/one")])
         XCTAssertTrue(window.selectedTab === tab, "the new tab opens behind")
         XCTAssertEqual(tab.url, server.url("/page/two"), "this page stays where it was")
         XCTAssertFalse(tab.isLoading)
+    }
+
+    /// The launcher suggests a site whose address opens another one (gmail.com) with that page's icon, so the shell
+    /// has to know which address was asked for first, whatever hops lie between, on either engine.
+    func testARedirectedPageNamesTheAddressFirstAskedFor() async throws {
+        let landed = server.url("/page/landed")
+        let hop = server.url("/redirect?\(landed.absoluteString)")
+        let encoded = try XCTUnwrap(hop.absoluteString.addingPercentEncoding(withAllowedCharacters: .alphanumerics))
+        let asked = server.url("/redirect?\(encoded)")
+        let tab = try await open("/page/one", title: "Page one")
+        XCTAssertNil(tab.redirectedFrom)
+        try typeAddress(asked.absoluteString)
+        try await waitForLoad(tab, title: "Page landed")
+        XCTAssertEqual(server.count("/redirect"), 2)
+        XCTAssertEqual(tab.redirectedFrom, asked)
+        try typeAddress(server.url("/page/two").absoluteString)
+        try await waitForLoad(tab, title: "Page two")
+        XCTAssertNil(tab.redirectedFrom, "the next page came with no redirect")
     }
 
     func testStopEndsTheLoadWithoutAnError() async throws {
@@ -101,6 +137,47 @@ class PageContractTests: ShellTestCase {
         } else {
             XCTAssertEqual(tab.url, server.url("/slow-page?stop"))
         }
+    }
+
+    /// A page whose blocking script never answers stays blank and loading for good, as a Google sign-in page did on
+    /// a person's Mac when one of its connections never connected ("first its frozen"). Loon stops such a load once
+    /// it has made no progress for `BrowserTab.stallLimit`; a page that had drawn nothing then says it did not finish
+    /// loading and offers Reload, which asks for the page anew, rather than staying blank.
+    func testALoadThatMakesNoProgressIsStoppedAndSaysSoWithReload() async throws {
+        let limit = BrowserTab.stallLimit
+        BrowserTab.stallLimit = .seconds(2)
+        defer { BrowserTab.stallLimit = limit }
+        let tab = try await open("/page/before", title: "Page before")
+        let stalled = server.url("/stalled-page?draw")
+        try typeAddress(stalled.absoluteString)
+        try await wait("the page's script to be held") {
+            self.server.isHolding("held-draw") && tab.isLoading && tab.url == stalled
+        }
+        let content = window.content, problem = content.problemView
+        XCTAssertTrue(problem.isHidden, "nothing is said while the load may still move")
+        try await wait("the stalled load to stop and say so") { !tab.isLoading && !problem.isHidden }
+        XCTAssertTrue(content.progressBar.isHidden, "the progress line goes")
+        XCTAssertNil(tab.pageError, "a stalled load is stopped, not failed")
+        XCTAssertEqual(tab.url, stalled, "the address stays")
+        XCTAssertEqual(problem.titleLabel.stringValue, "This page didn’t finish loading")
+        XCTAssertEqual(problem.detailLabel.stringValue,
+                       stalled.absoluteString + "\nIt waited 2 seconds for part of the page that never arrived.")
+        XCTAssertEqual(problem.actionButton.title, "Reload")
+        XCTAssertEqual(window.sidebar.reloadButton.accessibilityLabel(), "Reload")
+        try await saveScreenshot("stalled-page-\(type(of: self))")
+
+        // Reload asks for the page and its script again; the screen goes while it loads.
+        server.release("held-draw")
+        finishRunLoopTurn()
+        problem.actionButton.performClick(nil)
+        try await wait("Reload to ask for the page's script again") { self.server.isHolding("held-draw") && tab.isLoading }
+        XCTAssertTrue(problem.isHidden, "the page is loading again")
+        // This time the script answers, and the page draws.
+        server.release("held-draw")
+        try await wait("the page to finish") { !tab.isLoading }
+        let text = try await pageScript("return document.body ? document.body.innerText : ''", in: tab) as? String
+        XCTAssertEqual(text?.trimmingCharacters(in: .whitespacesAndNewlines), "Stalled page draw.")
+        XCTAssertTrue(problem.isHidden)
     }
 
     func testAFailedLoadShowsItsErrorAndBackLeavesIt() async throws {
@@ -400,6 +477,53 @@ class PageContractTests: ShellTestCase {
 
     // MARK: Links, Peek and drops
 
+    /// A Boost link clicked on a page asks to add its Boost, on each engine, and the page stays where it is: opening
+    /// a link always shows its confirmation first. In Chromium, whose bridge marks redirects, a clicked link whose
+    /// server redirects to a Boost address is not a Boost link and asks nothing; WebKit asks a page's policy for the
+    /// redirected request with nothing public to tell it from a click, so there it asks too, and still adds nothing
+    /// without Add. Chromium pages still show no Boosts.
+    func testABoostLinkClickedOnAPageAsksToAddItsBoost() async throws {
+        let tab = try await open("/page/one", title: "Page one")
+        let link = try SharedBoost(name: "Big type", site: "127.0.0.1", look: .init(textSize: 28)).link()
+        let redirected = try SharedBoost(name: "Redirected", site: "127.0.0.1", look: .init(textSize: 12)).link()
+        let encoded = try XCTUnwrap(redirected.absoluteString.addingPercentEncoding(withAllowedCharacters: .alphanumerics))
+        try await pageScript("""
+            const r = document.createElement('a');
+            r.id = 'redirect';
+            r.href = '/redirect?\(encoded)';
+            r.textContent = 'Elsewhere';
+            const a = document.createElement('a');
+            a.id = 'boost';
+            a.href = '\(link.absoluteString)';
+            a.textContent = 'Open in Loon';
+            document.body.append(r, a);
+            return 1
+            """, in: tab)
+        // The redirect's own outcome first: its request reached the server and the navigation it started is over,
+        // with the page still here.
+        try await clickElement("redirect", in: tab)
+        try await wait("the redirecting request") { self.server.count("/redirect") > 0 }
+        if Self.engine == .chromium {
+            try await wait("the redirect's navigation to end") { !tab.isLoading }
+            XCTAssertTrue(browser.boostPrompts.isEmpty, "a redirect to a Boost address asks nothing")
+        } else {
+            try await wait("the redirect asks") { !self.browser.boostPrompts.isEmpty }
+            XCTAssertEqual(browser.boostPrompts.map(\.alert.messageText), ["Add the Boost “Redirected” for 127.0.0.1?"])
+            try XCTUnwrap(browser.boostPrompts.last).answer(.alertSecondButtonReturn)
+            XCTAssertTrue(browser.state.boosts.isEmpty, "Cancel adds nothing")
+            XCTAssertTrue(browser.boostPrompts.isEmpty)
+            try await wait("the redirect's navigation to end") { !tab.isLoading }
+        }
+        XCTAssertEqual(tab.url, server.url("/page/one"))
+        try await clickElement("boost", in: tab)
+        try await wait("the link asks") { !self.browser.boostPrompts.isEmpty }
+        XCTAssertEqual(browser.boostPrompts.map(\.alert.messageText), ["Add the Boost “Big type” for 127.0.0.1?"])
+        let prompt = try XCTUnwrap(browser.boostPrompts.last)
+        XCTAssertEqual(tab.url, server.url("/page/one"))
+        prompt.answer(.alertSecondButtonReturn)
+        XCTAssertTrue(browser.state.boosts.isEmpty)
+    }
+
     /// ⌥-click on a link opens it in a split beside its page, and ⌥⌘-click in a little window, on each engine
     /// (requested: these clicks work in Chromium profiles as in WebKit ones). Chromium on its own would download the
     /// first and open the second in a background tab.
@@ -536,6 +660,53 @@ class PageContractTests: ShellTestCase {
         XCTAssertEqual(tab.url, server.url("/page/one"))
     }
 
+    /// A screenshot dragged from the sidebar's recent files and let go over a page reaches the page as a file, which a
+    /// site can take as an upload, and makes no split (requested: "drag and drop those screenshots and downloads from
+    /// the sidebar into somewhere else inside and outside of the app").
+    func testARecentFileDroppedOnAPageReachesThePageAsAFile() async throws {
+        let tab = try await open("/page/one", title: "Page one")
+        let page = try XCTUnwrap(tab.pageView)
+        let nsWindow = try XCTUnwrap(window.window)
+        nsWindow.contentView?.layoutSubtreeIfNeeded()
+        try await pageScript("""
+            window.heard = '';
+            document.addEventListener('dragover', event => event.preventDefault());
+            document.addEventListener('drop', event => {
+              event.preventDefault();
+              const file = event.dataTransfer.files[0];
+              window.heard = file ? file.name + ' ' + file.size : 'no file';
+            });
+            return 1
+            """, in: tab)
+        let image = NSImage(size: NSSize(width: 8, height: 8), flipped: false) { rect in
+            NSColor.systemTeal.setFill()
+            rect.fill()
+            return true
+        }
+        let png = try XCTUnwrap(BrowserWindowController.png(of: image))
+        let shot = dataDirectory.appending(path: "Screenshot 2026-12-18 at 2.11.15 PM.png")
+        try png.write(to: shot)
+        let writer = try XCTUnwrap(ShelfController.pasteboardWriter(for: .screenshot(Screenshot(file: shot, takenAt: Date()))))
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name("loon.test.\(UUID().uuidString)"))
+        addTeardownBlock { @MainActor in pasteboard.releaseGlobally() }
+        pasteboard.clearContents()
+        XCTAssertTrue(pasteboard.writeObjects([writer]))
+        let drop = FakeDrag(pasteboard: pasteboard, source: window.recentFilesList.view.table,
+                            location: page.convert(NSPoint(x: page.bounds.midX, y: page.bounds.midY), to: nil), operations: .copy)
+        let target: any NSDraggingDestination = try XCTUnwrap(dragDestination(of: drop, in: nsWindow))
+        _ = target.draggingEntered?(drop)
+        _ = target.draggingUpdated?(drop)
+        _ = target.prepareForDragOperation?(drop)
+        _ = target.performDragOperation?(drop)
+        target.concludeDragOperation?(drop)
+        let expected = "Screenshot 2026-12-18 at 2.11.15 PM.png \(png.count)"
+        try await waitAsync("the page to take the file") {
+            (try? await self.pageScript("return window.heard", in: tab)) as? String == expected
+        }
+        XCTAssertNil(browser.state.splitViews[window.spaceID], "a file makes no split")
+        XCTAssertEqual(tab.url, server.url("/page/one"), "the page stays where it was")
+    }
+
     // MARK: Helpers
 
     /// Leaves `field` with Escape, types `text` into its window as key events, and waits for the page to hear every
@@ -552,6 +723,7 @@ class PageContractTests: ShellTestCase {
     /// Types `text` into `nsWindow` as key events and waits for the page to hear every key.
     func expectTyping(_ text: String, reaches tab: BrowserTab, in nsWindow: NSWindow,
                       file: StaticString = #filePath, line: UInt = #line) async throws {
+        try await waitForPaint(tab, file: file, line: line)
         try await pageScript("window.typed = ''; document.addEventListener('keydown', e => { window.typed += e.key }); return 1",
                              in: tab)
         for character in text {
@@ -595,6 +767,7 @@ class PageContractTests: ShellTestCase {
     /// A real click at the centre of the element with `id`, which pages treat as a user gesture.
     func clickElement(_ id: String, in tab: BrowserTab, modifiers: NSEvent.ModifierFlags = []) async throws {
         if Self.engine == .webkit { return try await click(elementID: id, in: tab, modifiers: modifiers) }
+        try await waitForPaint(tab)
         let rect = try await pageScript("""
             const r = document.getElementById('\(id)').getBoundingClientRect();
             return [r.left + r.width / 2, r.top + r.height / 2];
@@ -839,11 +1012,17 @@ final class ChromiumPageContractTests: PageContractTests {
         startScript("""
             navigator.mediaDevices.getUserMedia({video: true, audio: true})
               .then(stream => { window.stream = stream; document.title = 'granted' },
-                    error => { document.title = 'refused ' + error.name });
+                    error => { document.title = 'refused ' + error.name + ': ' + error.message });
             """, in: tab)
         try await wait("the camera prompt") { !tab.prompts.isEmpty }
         window.content.promptBar.primaryButton.performClick(nil)
-        try await wait("the page to get the camera") { tab.title == "granted" }
+        do {
+            try await wait("the page to hear back after Allow") { tab.title == "granted" || tab.title.hasPrefix("refused") }
+        } catch {
+            await recordCaptureState(of: tab)
+            throw error
+        }
+        XCTAssertEqual(tab.title, "granted")
         try await wait("both glyphs") { self.media(of: tab) == ["Using camera", "Using microphone"] }
         XCTAssertTrue(cell(of: tab)?.accessibilityLabel()?.hasSuffix("using camera, using microphone") == true)
         try await saveScreenshot("chromium-media-capture")
@@ -855,14 +1034,27 @@ final class ChromiumPageContractTests: PageContractTests {
         window.sidebar.rowStates().first { $0.id == tab.nodeID }?.media
     }
 
+    /// Says how far a camera request got that the page never heard back from: whether Chromium opened the devices, and
+    /// whether the page got the stream without its new title reaching the tab.
+    private func recordCaptureState(of tab: BrowserTab) async {
+        var page: String?
+        Task {
+            let said = try? await pageScript("return `title ${document.title}, stream ${Boolean(window.stream)}`", in: tab)
+            page = said as? String ?? "an error"
+        }
+        try? await wait("the page to say what it heard") { page != nil }
+        XCTFail("the page has \(page ?? "no answer"); the tab has title \(tab.title); Chromium uses "
+            + "camera \(tab.chromiumView?.isUsingCamera == true), microphone \(tab.chromiumView?.isUsingMicrophone == true)")
+    }
+
     private func clipIsPaused(in tab: BrowserTab) async -> Bool? {
         (try? await pageScript("return document.getElementById('clip').paused", in: tab)) as? Bool
     }
 }
 
 /// Chromium's network log for this test process: every request, lookup and connection of all of Chromium's processes.
-/// The engine opens it once, when it first starts, so every Chromium test names it before then.
-private enum ChromiumNetLog {
+/// The engine opens it once, when it first starts (`ShellTestCase.configureChromiumStart`).
+enum ChromiumNetLog {
     static let file = FileManager.default.temporaryDirectory.appending(path: "chromium-net-log-\(UUID().uuidString).json")
 
     /// The hosts the log names so far, from its requests' addresses and its host lookups and sessions. Chromium

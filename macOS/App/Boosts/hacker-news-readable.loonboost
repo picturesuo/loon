@@ -1,0 +1,13 @@
+{
+  "about" : "Warm paper, larger Charter type and a calm centred column for Hacker News.",
+  "by" : "Loon",
+  "css" : "#hnmain { width: min(860px, 100%) !important; }\n.commtext, .toptext { line-height: 1.55; }",
+  "loonBoost" : 1,
+  "look" : {
+    "font" : "Charter",
+    "textSize" : 16,
+    "tint" : "#ffad33"
+  },
+  "name" : "Readable",
+  "site" : "news.ycombinator.com"
+}

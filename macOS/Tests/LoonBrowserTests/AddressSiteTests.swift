@@ -4,6 +4,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 import AppKit
+import LoonCore
 import XCTest
 @testable import LoonBrowser
 
@@ -88,6 +89,20 @@ final class AddressSiteTests: ShortcutTestCase {
         try assertEditsWholeAddress("www.docs.example/field-notes/coastal-birds?tide=low")
     }
 
+    /// Intent: Return opens the address the field reads, also when the page went on to another one meanwhile.
+    func testTheUneditedAddressIsTheOneTheFieldReadsUntilSomethingElseIsTyped() throws {
+        func display(_ address: String) -> AddressDisplay { .make(url: URL(string: address), hasOnlySecureContent: true) }
+        field.abandonEditing()
+        field.show(display("https://intranet/hr/salaries?id=7"))
+        field.focus()
+        field.show(display("https://intranet/hr/reviews"))
+        XCTAssertEqual(field.stringValue, "intranet/hr/salaries?id=7", "the page never overwrites the field while it is edited")
+        XCTAssertEqual(field.uneditedAddress?.absoluteString, "https://intranet/hr/salaries?id=7")
+
+        try XCTUnwrap(field.textField.currentEditor() as? NSTextView).insertText("loons", replacementRange: NSRange(location: 0, length: 25))
+        XCTAssertNil(field.uneditedAddress)
+    }
+
     func testABlankPageShowsThePlaceholderAndNothingToCopy() async throws {
         try openBlankTab()
         field.abandonEditing()
@@ -112,8 +127,14 @@ final class AddressSiteTests: ShortcutTestCase {
         XCTAssertFalse(field.siteControlsButton.isHidden, "the site controls show beside Copy Link, as in Arc")
         field.layoutSubtreeIfNeeded()
         XCTAssertEqual(field.siteControlsButton.frame.midX - field.copyButton.frame.midX, 28, accuracy: 0.5, "28 pt apart")
-        XCTAssertEqual(field.bounds.maxX - field.siteControlsButton.frame.midX, 18, accuracy: 0.5,
-                       "the site controls' 16 pt glyph ends 10 pt from the field's end")
+        XCTAssertEqual(field.boostButton.frame.midX - field.siteControlsButton.frame.midX, 28, accuracy: 0.5, "28 pt apart")
+        XCTAssertEqual(field.bounds.maxX - field.boostButton.frame.midX, 18, accuracy: 0.5,
+                       "the Boosts button's 16 pt glyph ends 10 pt from the field's end")
+        // Seen in this button's first picture: a plate 34 pt tall that touched the field's top edge.
+        for button in [field.siteControlsButton, field.boostButton] {
+            XCTAssertEqual(button.frame.size, NSSize(width: 28, height: 28), "the plate is 28 pt square")
+            XCTAssertEqual(button.frame.midY, field.bounds.midY, accuracy: 0.5, "and centered in the field")
+        }
         var pasteboard = ownPasteboard()
         field.copyButton.performClick(nil)
         XCTAssertEqual(pasteboard.string(forType: .string), address)
@@ -134,6 +155,86 @@ final class AddressSiteTests: ShortcutTestCase {
         try XCTUnwrap(tab.webView).window?.makeFirstResponder(tab.webView)
         try await expectPress(cKey, shiftCommand, performs: ["Copy Link"], "⇧⌘C with the page focused")
         XCTAssertEqual(pasteboard.string(forType: .string), address)
+    }
+
+    // The report this pins: on a real screen the buttons once stayed hidden with the pointer moving over the field, until
+    // it left and came back. Losing the one entered event AppKit queues per visit does that. AppKit sends none in a
+    // window that is never shown, so here the field has only the app's moves to go by.
+    func testTheHoverButtonsFollowThePointerWithoutAnEnteredEvent() async throws {
+        _ = try await openTab("/page/copy", title: "Page copy")
+        let nsWindow = try XCTUnwrap(window.window)
+        nsWindow.layoutIfNeeded()
+        func movePointer(to point: NSPoint) throws {
+            NSApp.sendEvent(try XCTUnwrap(NSEvent.mouseEvent(
+                with: .mouseMoved, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: nsWindow.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0)))
+        }
+        XCTAssertTrue(field.copyButton.isHidden)
+        try movePointer(to: field.convert(NSPoint(x: field.bounds.midX, y: field.bounds.midY), to: nil))
+        XCTAssertFalse(field.copyButton.isHidden, "the link icon shows")
+        XCTAssertFalse(field.siteControlsButton.isHidden, "the sliders icon shows")
+        try await saveScreenshot("hover-without-an-entered-event")
+        try movePointer(to: field.convert(NSPoint(x: field.bounds.midX, y: field.bounds.minY - 20), to: nil))
+        XCTAssertTrue(field.copyButton.isHidden, "and they go when the pointer is below the field")
+        XCTAssertTrue(field.siteControlsButton.isHidden)
+    }
+
+    /// A left click where the hover Copy Link button sits, delivered to the view the window's hit test finds there, with
+    /// the release queued first so a button's own click tracking ends at once.
+    func clickWhereCopyLinkSits(file: StaticString = #filePath, line: UInt = #line) throws {
+        let nsWindow = try XCTUnwrap(window.window, file: file, line: line)
+        nsWindow.layoutIfNeeded()
+        let button = field.copyButton
+        let point = button.convert(NSPoint(x: button.bounds.midX, y: button.bounds.midY), to: nil)
+        let frameView = try XCTUnwrap(nsWindow.contentView?.superview, file: file, line: line)
+        let hit = try XCTUnwrap(frameView.hitTest(frameView.superview?.convert(point, from: nil) ?? point), file: file, line: line)
+        func event(_ type: NSEvent.EventType) throws -> NSEvent {
+            try XCTUnwrap(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
+                                             timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: nsWindow.windowNumber,
+                                             context: nil, eventNumber: 0, clickCount: 1, pressure: 1), file: file, line: line)
+        }
+        NSApp.postEvent(try event(.leftMouseUp), atStart: false)
+        hit.mouseDown(with: try event(.leftMouseDown))
+        while NSApp.nextEvent(matching: .leftMouseUp, until: nil, inMode: .default, dequeue: true) != nil {}
+    }
+
+    // The report this pins: "copy url button doesnt work in loon", on WebKit and Chromium profiles alike. On a real
+    // screen the field once missed the pointer coming in, so the buttons stayed hidden and a click on the link icon's
+    // place started editing the address and copied nothing. These clicks come with no pointer-entered event first.
+    func testClickingCopyLinkCopiesTheAddressOnWebKit() async throws { try await checkCopyLinkClick(on: .webkit) }
+
+    func testClickingCopyLinkCopiesTheAddressOnChromium() async throws {
+        ChromiumShutdown.registerOnce()
+        let runtime = try XCTUnwrap(ProcessInfo.processInfo.environment["LOON_CHROMIUM_RUNTIME"], "run through scripts/test.sh")
+        ChromiumEngine.runtimeFolder = URL(filePath: runtime, directoryHint: .isDirectory)
+        let id = try XCTUnwrap(window.createProfile(engine: .chromium))
+        profileIDs.insert(id.rawValue)
+        window.newTab()
+        try await checkCopyLinkClick(on: .chromium)
+    }
+
+    private func checkCopyLinkClick(on engine: BrowserEngine) async throws {
+        let tab = try XCTUnwrap(window.selectedTab)
+        let address = server.url("/page/copy").absoluteString
+        try typeAddress(address)
+        try await waitForLoad(tab, title: "Page copy")
+        XCTAssertEqual(tab.engine, engine)
+        window.focusShownPage()
+        let pasteboard = ownPasteboard()
+        try clickWhereCopyLinkSits()
+        try await saveScreenshot("copy-link-click-\(engine)")
+        XCTAssertEqual(pasteboard.string(forType: .string), address)
+        XCTAssertEqual(pasteboard.string(forType: .URL), address)
+        if field.isEditing {
+            // Ended here, or the click on the field below would land on the field editor and wait for a release.
+            field.abandonEditing()
+            return XCTFail("the click started editing the address instead of copying it")
+        }
+
+        // Away from the buttons, a click on the field at rest still edits the whole address.
+        pointer(false)
+        try clickField()
+        try assertEditsWholeAddress(address)
     }
 
     func testCopyLinkLeavesOutUserInfo() throws {

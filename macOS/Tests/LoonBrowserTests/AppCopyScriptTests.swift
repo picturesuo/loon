@@ -71,8 +71,10 @@ final class AppCopyScriptTests: XCTestCase {
         let copy = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: receipt)) as? [String: Any])
         XCTAssertNil(copy["CFBundleURLTypes"], "the copy claims no web links")
         XCTAssertNil(copy["CFBundleDocumentTypes"], "the copy claims no documents")
+        XCTAssertNil(copy["UTExportedTypeDeclarations"], "the copy declares no Boost file type")
         XCTAssertTrue((copy["CFBundleIdentifier"] as? String)?.hasPrefix("io.github.picturesuo.loon.check-") == true)
         XCTAssertTrue(DefaultBrowser.declaresWebLinks(try info(of: app)), "the app it copied is unchanged")
+        XCTAssertNotNil(try info(of: app)["UTExportedTypeDeclarations"], "the app it copied declares the Boost file type")
     }
 
     func testInstallReplacesOnlyAnEarlierLoon() throws {

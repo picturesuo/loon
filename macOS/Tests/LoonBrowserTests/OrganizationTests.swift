@@ -103,8 +103,13 @@ final class OrganizationTests: ShellTestCase {
         XCTAssertEqual(validateDrop(folderDrag, item: window.sidebar.item(.section(.kept)), index: 0), .move)
         XCTAssertNil(window.sidebar.noticeView.text, "the refusal clears once the drag is over a valid place")
         XCTAssertEqual(state, before, "refused drops change nothing")
-        XCTAssertFalse(window.contextMenuItems(for: folder.id).flatMap { $0.submenu?.items ?? [] }.contains { $0.title == "Papers" },
-                       "Move to Folder never offers the folder's own descendants")
+        // Move to Folder lists only places an item can go, and checks where it is. Research sits at the top level and
+        // its one other folder is inside it, so it has no Move to Folder at all (the Arc comparison of folders).
+        XCTAssertFalse(window.contextMenuItems(for: folder.id).contains { $0.title == "Move to Folder" },
+                       "neither where the folder already is nor its own descendants are places to move it")
+        let places = try XCTUnwrap(window.contextMenuItems(for: tab.nodeID).first { $0.title == "Move to Folder" }?.submenu)
+        XCTAssertEqual(places.items.map { $0.title + ($0.state == .on ? " (here)" : "") },
+                       ["Kept (top level)", "Research", "Papers (here)"])
 
         // Keyboard twins: out of the folder, then back into the folder above.
         try performMenu("Tabs", "Move out of Folder")

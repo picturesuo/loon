@@ -19,7 +19,7 @@ import WebKit
 public final class BrowserApplication: NSObject {
     public let store: LoonStore
     public let dataDirectory: URL
-    /// Which links open in a Peek (Loon > Links), saved in the library's folder as they change.
+    /// Which links open in a Peek (Settings > General), saved in the library's folder as they change.
     var linkSettings: LinkSettings {
         didSet {
             guard linkSettings != oldValue else { return }
@@ -47,6 +47,9 @@ public final class BrowserApplication: NSObject {
     public let promptPolicy: BrowserContext.PromptPolicy
     /// Background checks and hidden UI tests never show, order or focus windows.
     public let isHidden: Bool
+    /// Only the offscreen compatibility suite opens the old canvas, to exercise legacy saves and recovery.
+    var testsLegacyCanvas = false
+    var showsEasels: Bool { isHidden && testsLegacyCanvas }
     let persistsExtensionStorage: Bool
     /// True for a private window's browser (`init(privateWindowOf:extensionsOf:extensions:)`).
     public let isPrivate: Bool
@@ -68,7 +71,8 @@ public final class BrowserApplication: NSObject {
     public private(set) var littleWindows: [NodeID: LittleWindowController] = [:]
     /// Live pages by node. A node without an entry is not loaded; its row still shows.
     public private(set) var liveTabs: [NodeID: BrowserTab] = [:]
-    private var contexts: [ProfileID: BrowserContext] = [:]
+    private(set) var contexts: [ProfileID: BrowserContext] = [:]
+    let iconUpkeep = IconUpkeep()
     private(set) var extensionCoordinators: [ProfileID: ExtensionCoordinator] = [:]
     /// Each Chromium profile's, for the profiles whose runtime exists.
     private(set) var chromiumExtensionCoordinators: [ProfileID: ChromiumExtensionCoordinator] = [:]
@@ -101,10 +105,13 @@ public final class BrowserApplication: NSObject {
     private(set) var screenshotWatcher: ScreenshotWatcher?
     /// Looks up macOS's Screenshot setting again each time Loon comes to the front, while the watch follows it.
     private var screenshotSettingObserver: NSObjectProtocol?
-    /// Test seam: answers Capture Page's save sheet with a file (nil cancels), so a hidden run can save.
-    var captureDestinationOverride: ((String) -> URL?)?
-    /// Where Copy Link as Markdown writes; tests give their own so the person's clipboard is never touched.
+    /// Test seam: the folder Capture Page saves in, so a hidden run can save.
+    var captureFolderOverride: URL?
+    /// Where Copy Link as Markdown and a Boost's Copy Link write; tests give their own so the person's clipboard is
+    /// never touched.
     var pasteboard = NSPasteboard.general
+    /// Test seam: the folder a Boost's Save as File writes in without asking, since a hidden run shows no save panel.
+    var boostSaveFolderOverride: URL?
     /// Test seam: answers Print's panel, which a hidden run never shows, by setting up the operation itself (such
     /// as to save a PDF with no panel); the operation then runs as the panel would run it.
     var printPanelAnswer: ((NSPrintOperation) -> Void)?
@@ -123,8 +130,21 @@ public final class BrowserApplication: NSObject {
     private var archiveTimer: Timer?
     /// Whether this launch keeps daily copies of the library (`startDailyBackups()`).
     private var keepsDailyBackups = false
+    /// The launch's file upkeep, which no window needs in order to show, until it runs (`runLaunchUpkeep`): the
+    /// easel picture sweep and each started profile's icon files, whose listing the first prune reads.
+    private var launchUpkeep: (() -> Void)?
+    var launchUpkeepIsPending: Bool { launchUpkeep != nil }
     /// The last daily copy started and the background task writing it.
     private(set) var dailyBackup: (daily: LibraryBackup.Daily, task: Task<URL?, Error>)?
+    let boostPages = NSHashTable<BoostPage>.weakObjects()
+    let boostEditors = NSHashTable<BoostEditor>.weakObjects()
+    /// The ready-made Boosts shipped in the app's `Boosts` folder (`BoostPreset`); a private window's browser reads
+    /// its opener's.
+    var boostPresets: [BoostPreset] = []
+    /// Shared Boosts waiting for their Add or Cancel.
+    var boostPrompts: [BoostAddPrompt] = []
+    /// Why the last Share refused its Boost, which a shown run also says in a sheet.
+    var shareRefusal: SharedBoost.Problem?
     /// The built-in ad and tracker blocker every profile's pages share.
     let contentBlocking: ContentBlocking
     /// When background pages sleep to free memory.
@@ -143,12 +163,18 @@ public final class BrowserApplication: NSObject {
                                            .seconds(8), .seconds(15), .seconds(30), .seconds(60)]
     /// Test seam: replaces the removal of a deleted profile's stored data.
     var removeProfileDataOverride: ((ProfileID) async throws -> Void)?
+    let updates = AppUpdates()
     /// Whether Loon is the Mac's default browser and the request to make it so. Tests replace it with stand-in handlers.
     var defaultBrowser: DefaultBrowser
     /// Whether the sidebar offers to make Loon the default browser (`startDefaultBrowserOffer`).
     var offersDefaultBrowser = false
     /// The request to macOS under way, whose answer the window that asked shows.
     var defaultBrowserRequest: Task<Bool, Error>?
+    /// The first-run welcome while it shows (`showWelcome`).
+    var welcome: WelcomeWindowController?
+    /// Whether the welcome is due or showing: the sidebar's Arc and default browser offers wait for it, since its own
+    /// steps make both (`WelcomeWindowController.finish`).
+    var welcomeDue = false
 
     public var state: BrowserState { store.state }
 
@@ -164,6 +190,7 @@ public final class BrowserApplication: NSObject {
          hidden: Bool, persistsExtensionStorage: Bool = true,
          releaseNotes: URL? = Bundle.main.url(forResource: "ReleaseNotes", withExtension: "json"),
          contentRules: URL? = Bundle.main.urls(forResourcesWithExtension: "xz", subdirectory: "ContentRules")?.first,
+         boostPresets: URL? = Bundle.main.url(forResource: "Boosts", withExtension: nil),
          arcDirectory: URL? = nil) throws {
         let (openedStore, isNewLibrary) = try FlowTrace.interval("LibraryOpen") { () throws -> (LoonStore, Bool) in
             if let identifierMove, !identifierMove.waitForEarlierApp() { throw CoreError.earlierAppRunning(identifierMove.earlier) }
@@ -183,6 +210,7 @@ public final class BrowserApplication: NSObject {
             openedStore?.adsAllowed(onSite: site, in: profile) ?? false
         })
         self.dataDirectory = dataDirectory
+        self.boostPresets = BoostPreset.load(from: boostPresets)
         linkSettings = LinkSettings.load(from: dataDirectory)
         self.arcDirectory = arcDirectory
         ChromiumEngine.useDataDirectory(dataDirectory)
@@ -202,6 +230,7 @@ public final class BrowserApplication: NSObject {
         privateExtensionsProfile = nil
         super.init()
         if isNewLibrary { adoptLegacyProfile() }
+        try? store.giveHomeSpacesTheirIcon()
         contentBlocking.prepare()
         // The library's profiles, and those deleted before a quit or crash whose data is not gone yet.
         noteKnownProfiles()
@@ -212,10 +241,15 @@ public final class BrowserApplication: NSObject {
         }
         // At launch no window shows anything yet.
         _ = try? store.perform(.archiveIdleTabs(keeping: []))
-        // Pictures whose deletion a quit or crash cut short, or whose item was never saved, go now.
-        easelStorage.sweep(keeping: state, setAside: setAside,
-                           setAsidePictures: LibraryRecovery.setAsidePictures(in: dataDirectory,
-                                                                              profilesDirectory: easelStorage.profilesDirectory))
+        launchUpkeep = { [unowned self] in
+            // Pictures whose deletion a quit or crash cut short, or whose item was never saved, go now.
+            easelStorage.sweep(keeping: state, setAside: setAside,
+                               setAsidePictures: LibraryRecovery.setAsidePictures(in: dataDirectory,
+                                                                                  profilesDirectory: easelStorage.profilesDirectory))
+            for context in contexts.values { pruneIconFiles(in: context) }
+        }
+        // The launch opens its windows in this turn of the main queue; the upkeep waits for the next.
+        DispatchQueue.main.async { [weak self] in self?.runLaunchUpkeep() }
         archiveTimer = Timer.scheduledTimer(withTimeInterval: 600, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.archiveIdleTabs()
@@ -231,7 +265,7 @@ public final class BrowserApplication: NSObject {
     /// non-persistent (`BrowserProfile(privateWindowWith:)`). Its browsing reaches neither `parent`'s library nor its
     /// data folder. It shares only the app-wide downloads (a download still saves to the download folder), the address
     /// settings, the default browser check, and two settings it reads and sets in `parent`'s library: the ad blocker's
-    /// switch, View > Block Ads and Trackers, and Loon > Links, saved in `parent`'s data folder. The sites it allows ads
+    /// switch, View > Block Ads and Trackers, and the link choices in Settings > General, saved in `parent`'s data folder. The sites it allows ads
     /// on stay in its own library. `extensions` is the opening profile's host, whose extensions run here only when
     /// opted into private windows. Its `dataDirectory` is a folder in the temporary folder that nothing creates.
     init(privateWindowOf parent: BrowserApplication, extensionsOf profile: ProfileID?, extensions: ExtensionHost?) throws(CoreError) {
@@ -351,10 +385,19 @@ public final class BrowserApplication: NSObject {
         return shown
     }
 
+    private func runLaunchUpkeep() {
+        guard let upkeep = launchUpkeep, !isShuttingDown else { return }
+        launchUpkeep = nil
+        FlowTrace.interval("LaunchUpkeep", upkeep)
+        ArcImportController.fillInSpaceIcons(in: self)
+    }
+
     /// A window started or stopped showing a page.
     func screenDidChange() {
-        pageSleep.screenDidChange(nodesOnScreen)
-        for window in windows { window.sidebar.refreshNowPlaying() }
+        FlowTrace.interval("ScreenChange") {
+            pageSleep.screenDidChange(nodesOnScreen)
+            for window in windows { window.sidebar.refreshNowPlaying() }
+        }
     }
 
     /// The previous shell kept one website data store named in `profile.json`. A new library
@@ -400,6 +443,7 @@ public final class BrowserApplication: NSObject {
         let context = BrowserContext(profile: profile, downloads: downloads, addressInput: addressInput(for: id),
                                      promptPolicy: promptPolicy)
         if !isPrivate { context.rememberedZoom = { [weak self] site in self?.store.pageZoom(forSite: site, in: id) } }
+        context.boostLibrary = boostLibrary
         context.contentBlocking = contentBlocking
         // The shared blocker reads the opening library; a private window's allowed sites are in its own store.
         if isPrivate {
@@ -436,8 +480,9 @@ public final class BrowserApplication: NSObject {
         context.rememberVisit = { [weak self] url, typed in self?.rememberVisit(to: url, typed: typed, in: id) }
         context.recordHistory = { [weak self] url, title in self?.recordHistory(url, title: title, in: id) }
         context.retitleHistory = { [weak self] url, title in self?.retitleHistory(url, title: title, in: id) }
-        pruneIconFiles(in: context)
-        if fetchesMissingIcons { fetchMissingIcons(in: context) }
+        // The launch's upkeep prunes the profiles started before it runs.
+        if launchUpkeep == nil { pruneIconFiles(in: context) }
+        if iconUpkeep.fetchesMissing { fetchMissingIcons(in: context) }
         if let host = profile.extensions {
             let coordinator = ExtensionCoordinator(application: self, profileID: id, host: host)
             extensionCoordinators[id] = coordinator
@@ -502,9 +547,9 @@ public final class BrowserApplication: NSObject {
         let (next, effects) = ProfileRuntimeCore.reduce(profileRuntime, event)
         profileRuntime = next
         // A live deletion releases its context before starting removal. Carry its actual
-        // store across those two effects, not across subsequent retries or launches.
-        var retiringStores: [ProfileID: WKWebsiteDataStore] = [:]
-        for effect in effects { run(effect, retiringStores: &retiringStores) }
+        // profile across those two effects, not across subsequent retries or launches.
+        var retiring: [ProfileID: BrowserProfile] = [:]
+        for effect in effects { run(effect, retiring: &retiring) }
     }
 
     /// Tells the core which profiles the library has and which await removal.
@@ -512,17 +557,20 @@ public final class BrowserApplication: NSObject {
         sendProfile(.known(Set(state.profiles.keys), pendingRemoval: Set(store.pendingProfileRemovals)))
     }
 
-    private func run(_ effect: ProfileEffect, retiringStores: inout [ProfileID: WKWebsiteDataStore]) {
+    private func run(_ effect: ProfileEffect, retiring: inout [ProfileID: BrowserProfile]) {
         switch effect {
         case .createContext(let id): createContext(id)
         case .refuse: break
         case .releaseContext(let id):
-            if case .removing = profileRuntime.phases[id] { retiringStores[id] = contexts[id]?.profile.dataStore }
+            if case .removing = profileRuntime.phases[id] { retiring[id] = contexts[id]?.profile }
             releaseContext(id)
         case .startRemoval(let id):
             guard hasPendingDeletion(id) else { return }
-            let retiring = retiringStores.removeValue(forKey: id)
-            let drain = Task { await Self.clearRetiringCookies(id, store: retiring) }
+            let profile = retiring.removeValue(forKey: id)
+            let drain = Task {
+                await profile?.extensions?.waitForUnloads()
+                await Self.clearRetiringCookies(id, store: profile?.dataStore)
+            }
             scheduleRemovalAttempt(id, number: 0, after: drain)
         case .scheduleAttempt(let id, let number): scheduleRemovalAttempt(id, number: number)
         case .retireRecord(let id):
@@ -577,14 +625,15 @@ public final class BrowserApplication: NSObject {
         if isPrivate, !commands.allSatisfy(Self.isAllowedInPrivateWindow) {
             throw .invalidOperation("a private window keeps nothing")
         }
+        let previousBoosts = state.boosts
+        let mayOrphanIcons = commands.contains(where: mayOrphanIconFiles)
         let effects = try FlowTrace.interval("StoreCommit") { () throws(CoreError) -> CommandEffects in
             try store.perform(commands)
         }
+        if previousBoosts != state.boosts { refreshBoosts() }
         apply(effects)
-        if !effects.closedTabs.isEmpty || !effects.profileChanged.isEmpty || commands.contains(where: {
-            switch $0 { case .updatePage, .setHomeURL, .deleteSpace, .move, .deleteNode, .archiveIdleTabs: true; default: false }
-        }) {
-            for context in contexts.values { pruneIconFiles(in: context) }
+        if mayOrphanIcons || !effects.closedTabs.isEmpty || !effects.profileChanged.isEmpty {
+            FlowTrace.interval("IconPrune") { for context in contexts.values { pruneIconFiles(in: context) } }
         }
         if refresh { refreshWindows() }
         return effects
@@ -782,7 +831,8 @@ public final class BrowserApplication: NSObject {
         }
         guard let context = contexts.removeValue(forKey: id) else { return }
         extensionRestores.removeValue(forKey: id)?.cancel()
-        extensionCoordinators[id] = nil
+        // Before its extensions unload: WebKit can end the app when a popup that has only just opened is still up.
+        extensionCoordinators.removeValue(forKey: id)?.dismissPopup()
         chromiumExtensionCoordinators.removeValue(forKey: id)?.close()
         context.profile.extensions?.unloadAll()
     }
@@ -823,68 +873,6 @@ public final class BrowserApplication: NSObject {
         }
     }
 
-    private func pruneIconFiles(in context: BrowserContext) {
-        guard context.favoriteIcons.hasArtwork else { return }
-        let id = context.profile.id
-        let origins = state.nodes.values.lazy.filter { self.state.profileID(of: $0.container) == id && $0.kind != .folder }
-            .flatMap { [$0.url, $0.homeURL].compactMap { FavoriteIcons.origin($0) } }
-        context.favoriteIcons.retainArtwork(for: Set(origins))
-    }
-
-    /// Icon looks started and not yet ended, so a check can wait for them before reading the sidebar.
-    private(set) var iconLooksUnderWay = 0
-    /// Every icon look ever started, so a check can tell whether one began while it was capturing.
-    private(set) var iconLooksStarted = 0
-
-    /// Only a committed main document can ask for artwork, and its read waits until its head is parsed.
-    /// Painting a sidebar never starts a request; unopened rows are only fetched once at launch
-    /// (`fetchMissingIcons(in:)`).
-    func discoverFavoriteIcon(of tab: BrowserTab) {
-        let profile = tab.context.profile.id, document = tab.committedNavigationCount
-        guard let url = tab.committedURL, let origin = FavoriteIcons.origin(url), let view = tab.pageView else { return }
-        func current() -> Bool {
-            guard liveTabs[tab.nodeID] === tab, let node = state.nodes[tab.nodeID], state.profileID(ofNode: tab.nodeID) == profile,
-                  tab.showsCommittedDocument, tab.committedNavigationCount == document,
-                  FavoriteIcons.origin(tab.committedURL) == origin else { return false }
-            return node.kind != .webApp || FavoriteIcons.origin(node.homeURL ?? node.url) == origin
-        }
-        guard current(), tab.iconAttemptedForDocument != document else { return }
-        let icons = tab.context.favoriteIcons, extensions = tab.context.profile.extensionStore
-        // A shell read would skip the profile's request blockers, so while one may apply only the page's own
-        // WebKit fetches look for the icon. Asked at each request, since a blocker can arrive mid-look.
-        let shellAllowed: @Sendable @MainActor () -> Bool = { extensions?.mayBlockRequests != true }
-        guard icons.image(for: url) == nil, let attempt = icons.beginDiscovery(origin: origin, limited: !shellAllowed()) else { return }
-        tab.iconAttemptedForDocument = document
-        iconLooksUnderWay += 1
-        iconLooksStarted += 1
-        Task { @MainActor in
-            defer { iconLooksUnderWay -= 1 }
-            switch await icons.read(in: view, origin: origin, shellAllowed: shellAllowed, stillCurrent: current) {
-            case .found(let image) where current():
-                // Do not leave a history of transient navigations. Persist only if this origin is
-                // already present in the profile's stored open/kept row; prune when that reference goes.
-                let node = state.nodes[tab.nodeID]
-                let referenced = [node?.url, node?.homeURL].contains { FavoriteIcons.origin($0) == origin }
-                icons.store(image, origin: origin, persistent: referenced)
-                for window in windows where window.profileID == profile { window.sidebar.favoriteIconArrived(origin: origin) }
-            case .missing(let limited):
-                // A read a blocker refused or stopped taught nothing about that icon, so a look without
-                // the blocker may try it within the miss window.
-                if limited { icons.limitMiss(origin: origin, attempt: attempt) }
-            case .found, .superseded:
-                // A page that replaces itself right after it finishes (a search results page does) would
-                // otherwise hold its own final document off for the ten-minute miss window.
-                icons.abandonDiscovery(origin: origin, attempt: attempt)
-                // A navigation that starts stops the look, but one stopped before it commits leaves this
-                // document in place; it may look again once it is current.
-                if tab.committedNavigationCount == document, tab.iconAttemptedForDocument == document { tab.iconAttemptedForDocument = nil }
-                for other in liveTabs.values where other.context.profile.id == profile && FavoriteIcons.origin(other.committedURL) == origin {
-                    discoverFavoriteIcon(of: other)
-                }
-            }
-        }
-    }
-
     /// Reads the name a finished page gives its site, so its rows can leave that name out of the page's title.
     func readSiteName(of tab: BrowserTab) {
         let document = tab.committedNavigationCount
@@ -896,98 +884,6 @@ public final class BrowserApplication: NSObject {
             let profile = tab.context.profile.id
             for window in windows where window.profileID == profile { window.sidebar.refresh(tab) }
         }
-    }
-
-    /// The sites each profile's passes have asked this launch: a later pass asks only sites added since.
-    private var iconFetchSites: [ProfileID: Set<String>] = [:]
-    /// Each profile's latest pass; the next one waits for it, so a profile never asks more than
-    /// `launchIconFetches` sites at once.
-    private(set) var iconFetchPasses: [ProfileID: Task<Void, Never>] = [:]
-    /// Set by an ordinary launch, so a profile whose runtime starts later in it gets its pass too. Tests
-    /// and background checks leave it off.
-    private var fetchesMissingIcons = false
-    static let launchIconFetches = 4
-
-    /// Starts the launch pass for every profile with a runtime now and each one started later.
-    func startFetchingMissingIcons() {
-        fetchesMissingIcons = true
-        for context in contexts.values { fetchMissingIcons(in: context) }
-    }
-
-    /// Rows an Arc import just added fetch their sites' icons now rather than at the next launch.
-    func fetchIconsOfAddedRows(in context: BrowserContext) {
-        if fetchesMissingIcons { fetchMissingIcons(in: context) }
-    }
-
-    /// Once per launch for each site, fetches an icon for each kept tab, web app and favorite whose site has none
-    /// saved, so its row shows one before it is opened: the icons its home page's head declares, else the site's
-    /// `/favicon.ico`, through the profile-free cookie-free `fetcher`, at most `launchIconFetches` sites at
-    /// a time. Skipped while the profile's extensions may block requests, since these requests pass by them.
-    @discardableResult
-    func fetchMissingIcons(in context: BrowserContext) -> Task<Void, Never>? {
-        let id = context.profile.id
-        let icons = context.favoriteIcons
-        // Also asked before each request, so a profile removed during the pass contacts no more of its sites.
-        // It reaches the profile only through the weakly held context: WebKit cannot remove a deleted profile's
-        // store while the pass keeps the context or its extension host, which holds the same store.
-        let allowed: @Sendable @MainActor () -> Bool = { [weak self, weak context] in
-            guard let context else { return false }
-            return context.profile.extensionStore?.mayBlockRequests != true && self?.contexts[id] === context
-        }
-        guard allowed() else { return nil }
-        var sites: [(origin: String, home: URL)] = []
-        var asked = iconFetchSites[id, default: []]
-        let nodes = state.nodes.values.filter { $0.kind.isPage && $0.isKept && self.state.profileID(ofNode: $0.id) == id }
-        for node in nodes.sorted(by: { $0.lastActiveAt > $1.lastActiveAt }) {
-            let shown = node.kind == .webApp ? node.homeURL ?? node.url : node.url
-            guard let origin = FavoriteIcons.origin(shown), !asked.contains(origin),
-                  icons.image(for: shown) == nil, let root = URL(string: origin + "/") else { continue }
-            let home = [node.homeURL, shown].compactMap { $0 }.first { FavoriteIcons.origin($0) == origin } ?? root
-            sites.append((origin, home))
-            asked.insert(origin)
-        }
-        guard !sites.isEmpty else { return nil }
-        iconFetchSites[id] = asked
-        let fetcher = icons.fetcher, previous = iconFetchPasses[id]
-        let pass = Task { @MainActor [weak self] in
-            await previous?.value
-            await withTaskGroup(of: (String, CGImage?).self) { group in
-                var next = sites.makeIterator()
-                func add() -> Bool {
-                    guard let site = next.next() else { return false }
-                    group.addTask { (site.origin, await Self.launchIcon(origin: site.origin, home: site.home, fetcher: fetcher, allowed: allowed)) }
-                    return true
-                }
-                for _ in 0..<Self.launchIconFetches where !add() { break }
-                while let done = await group.next() {
-                    let (origin, image) = done
-                    if let image, let self, allowed(), icons.image(for: URL(string: origin)) == nil {
-                        icons.store(image, origin: origin, persistent: true)
-                        for window in self.windows where window.profileID == id { window.sidebar.favoriteIconArrived(origin: origin) }
-                    }
-                    _ = add()
-                }
-            }
-        }
-        iconFetchPasses[id] = pass
-        return pass
-    }
-
-    private nonisolated static func launchIcon(origin: String, home: URL, fetcher: SiteIconFetcher,
-                                               allowed: @escaping @Sendable @MainActor () -> Bool) async -> CGImage? {
-        var candidates: [URL] = []
-        // A cookie-free request for a signed-in page often ends on a sign-in host; that page's icons are
-        // not the row's, so only a page that stayed on the row's origin names them.
-        if let page = await fetcher.fetchPrefix(home, limit: FavoriteIcons.headByteLimit, mayRequest: allowed),
-           FavoriteIcons.origin(page.url) == origin {
-            candidates = FavoriteIcons.declaredIcons(inHTML: String(decoding: page.data, as: UTF8.self), base: page.url)
-        }
-        if let fallback = URL(string: origin + "/favicon.ico"), !candidates.contains(fallback) { candidates.append(fallback) }
-        for url in candidates {
-            if let data = await fetcher.fetch(url, limit: FavoriteIcons.byteLimit, mayRequest: allowed),
-               let image = FavoriteIcons.thumbnail(data) { return image }
-        }
-        return nil
     }
 
     private func hasPendingDeletion(_ id: ProfileID) -> Bool {
@@ -1236,6 +1132,44 @@ public final class BrowserApplication: NSObject {
         }
     }
 
+    // MARK: Search suggestions
+
+    /// Settings > Privacy > Search suggestions: whether the launcher asks the profile's search engine for searches to
+    /// suggest while words are typed. On unless turned off; a private window reads its opening library's switch.
+    var showsSearchSuggestions: Bool { (privateParent?.store ?? store).isOn(.searchSuggestions) }
+
+    func setShowsSearchSuggestions(_ on: Bool) {
+        // The switch is app-wide, and a private window's own library forgets it.
+        if let privateParent { return privateParent.setShowsSearchSuggestions(on) }
+        defer { settingsDidChange() }
+        do {
+            try store.set(.searchSuggestions, on: on)
+        } catch {
+            report(error, in: nil)
+        }
+    }
+
+    // MARK: Launcher highlight
+
+    /// Settings > Appearance > Launcher highlight: the color the launcher and the address field's suggestions fill a
+    /// chosen row with, for every space; nil uses each space's accent. A private window reads its opening library's.
+    var launcherHighlight: RGBAColor? { (privateParent?.store ?? store).launcherHighlight }
+
+    func setLauncherHighlight(_ color: RGBAColor?) {
+        if let privateParent { return privateParent.setLauncherHighlight(color) }
+        defer { settingsDidChange() }
+        do {
+            try store.setLauncherHighlight(color)
+        } catch {
+            report(error, in: nil)
+        }
+    }
+
+    /// Where the launcher gets the engine's suggestions for typed words. Tests give one that asks no engine.
+    var searchSuggestions: @MainActor (_ query: String, _ input: AddressInput) async -> [String] = { query, input in
+        await SearchSuggestions.shared.suggestions(for: query, input: input)
+    }
+
     // MARK: Ad and tracker blocking
 
     /// View > Block Ads and Trackers: turns the blocker on or off for every profile, from each page's next load on.
@@ -1388,6 +1322,13 @@ public final class BrowserApplication: NSObject {
 
     // MARK: Site memory
 
+    /// `profile`'s site suggestions were cleared, all or some: completions showing one go, and so do the icons of
+    /// sites no row names.
+    func siteSuggestionsCleared(in profile: ProfileID) {
+        for window in windows where window.profileID == profile { window.revalidateSiteCompletions() }
+        if let context = contexts[profile] { pruneIconFiles(in: context) }
+    }
+
     /// Remembers that a page of `url`'s site committed in `profile`, for site completion; `typed` when its
     /// navigation was issued for an address a person typed or completed.
     func rememberVisit(to url: URL, typed: Bool, in profile: ProfileID) {
@@ -1404,21 +1345,6 @@ public final class BrowserApplication: NSObject {
     /// Drops what `noteTypedLoad` staged for a node whose creation was refused.
     func discardTypedLoad(for id: NodeID) {
         typedLoads[id] = nil
-    }
-
-    /// History › Clear Site Suggestions: forgets the sites `profile` visited. False when the library refused
-    /// the change, which `window` then shows.
-    @discardableResult
-    func clearSiteSuggestions(in profile: ProfileID, from window: BrowserWindowController?) -> Bool {
-        do {
-            try store.clearSiteVisits(in: profile)
-            // A completion already on screen in any window of the profile goes too, back to what was typed.
-            for other in windows where other.profileID == profile { other.revalidateSiteCompletions() }
-            return true
-        } catch {
-            report(error, in: window)
-            return false
-        }
     }
 
     // MARK: Windows
@@ -1451,6 +1377,7 @@ public final class BrowserApplication: NSObject {
         if urls.isEmpty { controller.restoreSelection(staged: staged) }
         ArcImportController.offerIfNeeded(in: controller)
         showSafeModeNotice(in: controller)
+        ArcMoveCheckIn.remindIfDue(in: controller)
         if !isHidden {
             // A private window remembers no frame; it opens offset from the window in front.
             if isPrivate {
@@ -1510,6 +1437,7 @@ public final class BrowserApplication: NSObject {
         windows.append(contentsOf: restored.reversed())
         ArcImportController.offerIfNeeded(in: restored[0])
         for controller in restored { showSafeModeNotice(in: controller) }
+        ArcMoveCheckIn.remindIfDue(in: restored[0])
         if !isHidden {
             for controller in restored.dropFirst().reversed() { controller.window?.orderFront(nil) }
             restored[0].showWindow(nil)
@@ -1631,7 +1559,7 @@ public final class BrowserApplication: NSObject {
 
     // MARK: Little windows
 
-    /// Loon > Links > Open Links from Other Apps in a Little Window. On unless the person turned it off.
+    /// Settings > General > Open links from other apps in a little window. On unless the person turned it off.
     public var opensLinksInLittleWindow: Bool { store.isOn(.linksFromOtherAppsInLittleWindow) }
 
     func setOpensLinksInLittleWindow(_ on: Bool) {
@@ -1649,9 +1577,10 @@ public final class BrowserApplication: NSObject {
     }
 
     /// Links another app handed over: each in a little window when the Links setting says so, else as new tabs in
-    /// the front browser window's space, or in a new window when there is none.
+    /// the front browser window's space, or in a new window when there is none. Boost links and `.loonboost` files
+    /// ask to add their Boost instead (`openSharedBoosts`).
     public func openFromOtherApp(_ urls: [URL]) {
-        let web = urls.filter(AddressInput.isWebAddress)
+        let web = openSharedBoosts(urls).filter(AddressInput.isWebAddress)
         guard !web.isEmpty else { return }
         if opensLinksInLittleWindow {
             for url in web { openLittleWindow(url: url) }
@@ -1861,343 +1790,5 @@ struct ProfileDataRemovalPending: LocalizedError {
     var reason: String
     var errorDescription: String? {
         "Some data of a deleted profile couldn’t be removed yet (\(reason)). Loon will try again the next time it opens."
-    }
-}
-
-/// App delegate for an interactive launch.
-@MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate {
-    let options: LaunchOptions
-    var browser: BrowserApplication?
-    private(set) var errorWindow: NSWindow?
-    /// A hidden run (tests) opens the library hidden and never orders the error window on screen.
-    var hidden = false
-    /// How many times the error window was put in front (a hidden run counts it instead of showing it).
-    private(set) var errorWindowShowings = 0
-    /// Links other apps handed over while the library was not open, oldest first; they open once it does.
-    private(set) var heldLinks: [URL] = []
-    /// Why the library did not open, while the error window says so.
-    private(set) var libraryProblem: LibraryOpenProblem?
-    /// The copy of the library the error window offers, if any.
-    private var offeredBackup: LibraryBackup.Copy?
-    /// The copies in the Backups folder when this launch first tried to open the library. A copy saved after this is of
-    /// the very library that did not open, such as one LoonCore made before an upgrade that failed and could not then
-    /// remove, and is never offered.
-    private var copiesBeforeLaunch: [LibraryBackup.Copy]?
-    /// Test seam: stands in for opening the library, to give errors a scratch folder cannot, such as a full disk.
-    var openBrowserOverride: (() throws -> BrowserApplication)?
-    /// Finds another running copy of Loon for Switch to Loon. Tests stand one in.
-    var findRunningCopy: () -> RunningCopy? = { NSRunningApplication.otherCopyOfThisApp() }
-    /// Ends the app; tests record it instead.
-    var quit: () -> Void = { NSApp.terminate(nil) }
-    /// The date a file set aside is named after; tests fix it.
-    var now: () -> Date = Date.init
-
-    init(options: LaunchOptions) {
-        self.options = options
-    }
-
-    func applicationWillFinishLaunching(_ notification: Notification) {
-        NSApp.mainMenu = MainMenu.make()
-    }
-
-    func applicationDidFinishLaunching(_ notification: Notification) {
-        openLibrary()
-        NSRunningApplication.comeForwardAtLaunch()
-        // After the window: the Dock shows the bundle's icon for that moment either way.
-        AppIconController.shared.start()
-    }
-
-    func openLibrary() {
-        if copiesBeforeLaunch == nil { copiesBeforeLaunch = LibraryBackup.copies(of: database) }
-        do {
-            let browser = try openBrowserOverride?() ?? BrowserApplication(
-                dataDirectory: options.dataDirectory, earlierLibraries: options.earlierLibraries,
-                identifierMove: options.identifierMove,
-                downloadsDirectory: options.downloadsDirectory, searchTemplateOverride: options.searchTemplate,
-                hidden: hidden, arcDirectory: options.arcDirectory)
-            self.browser = browser
-            browser.openLaunchWindow(urls: options.startURLs,
-                                     recovery: LaunchRecovery(directory: options.dataDirectory,
-                                                              shiftHeld: NSEvent.modifierFlags.contains(.shift)))
-            if !hidden {
-                browser.startDefaultBrowserOffer()
-                browser.startFetchingMissingIcons()
-                browser.watchScreenshots(in: nil)
-                browser.startDailyBackups()
-            }
-            errorWindow?.close()
-            errorWindow = nil
-            libraryProblem = nil
-            offeredBackup = nil
-            let links = heldLinks
-            heldLinks = []
-            openFromOtherApp(links, in: browser)
-        } catch {
-            showLibraryError(error)
-        }
-    }
-
-    private var database: URL { options.dataDirectory.appending(path: StorageNames.database) }
-
-    /// The folders where profiles keep files in a folder named by their id: the library's own, and Chromium's, which a
-    /// launch that failed may not have set yet.
-    private var profileFolders: [URL] {
-        [options.dataDirectory.appending(path: StorageNames.profiles, directoryHint: .isDirectory),
-         ChromiumEngine.rootFolder ?? ChromiumEngine.rootFolder(in: options.dataDirectory)]
-    }
-
-    /// The library could not be opened. Say why and offer what can put it right; the file that did not open is only
-    /// ever renamed beside it, never deleted, repaired or changed.
-    private func showLibraryError(_ error: Error) {
-        let problem = LibraryOpenProblem(error)
-        let earlier = LibraryBackup.copies(of: database).filter { (copiesBeforeLaunch ?? []).contains($0) }
-        let backup = problem.backupToOffer(in: earlier)
-        let runningCopy = problem == .inUse && findRunningCopy() != nil
-        libraryProblem = problem
-        offeredBackup = backup
-        let view = LibraryErrorView(message: problem.message(backup: backup, runningCopy: runningCopy),
-                                    location: options.dataDirectory.path(percentEncoded: false),
-                                    actions: problem.actions(backup: backup, runningCopy: runningCopy))
-        view.onAction = { [weak self] action in self?.perform(action) }
-        let window = errorWindow ?? NSWindow(contentRect: view.frame, styleMask: [.titled, .closable], backing: .buffered, defer: false)
-        window.title = "Loon"
-        window.isReleasedWhenClosed = false
-        window.contentView = view
-        window.setContentSize(view.fittingSize)
-        errorWindow = window
-        showErrorWindow()
-    }
-
-    private func showErrorWindow() {
-        guard let errorWindow else { return }
-        errorWindowShowings += 1
-        guard !hidden else { return }
-        errorWindow.center()
-        errorWindow.makeKeyAndOrderFront(nil)
-    }
-
-    private func perform(_ action: LibraryErrorView.Action) {
-        switch action {
-        case .quit: quit()
-        case .showInFinder: NSWorkspace.shared.activateFileViewerSelecting([database])
-        case .tryAgain: openLibrary()
-        case .startNew:
-            recover { try LibraryRecovery.setAside(database, as: .damaged, on: now(), keepingProfilesIn: profileFolders) }
-        case .openBackup:
-            guard let backup = offeredBackup else { return openLibrary() }
-            let kind: LibraryRecovery.SetAside = if case .tooNew = libraryProblem { .newer } else { .damaged }
-            recover {
-                try LibraryRecovery.restore(backup, to: database, settingAsideAs: kind, on: now(), keepingProfilesIn: profileFolders)
-            }
-        case .switchToRunningCopy:
-            // A copy that has quit since the window showed leaves the library free to open here.
-            guard let copy = findRunningCopy(), copy.bringForward() else { return openLibrary() }
-            // Links held here would be lost with this copy, so it stays until they can open.
-            if heldLinks.isEmpty { quit() }
-        }
-    }
-
-    /// Changes the library's files as `change` does, then opens the library; says why when the change fails.
-    private func recover(_ change: () throws -> Void) {
-        do {
-            try change()
-        } catch {
-            return showLibraryError(error)
-        }
-        openLibrary()
-    }
-
-    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        // Typed note text that could not be saved is lost only when the person says so for every window; a
-        // Cancel in any window keeps every window's text, so nothing is dropped until the quit is certain.
-        let easels = browser?.windows.compactMap(\.easel) ?? []
-        guard easels.allSatisfy({ $0.saveTextOrAskToDiscard() }) else { return .terminateCancel }
-        easels.forEach { $0.discardUnsavedText() }
-        return .terminateNow
-    }
-
-    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
-        if let browser {
-            if !hasVisibleWindows { browser.openWindow() }
-        } else {
-            showErrorWindow()
-        }
-        return true
-    }
-
-    func application(_ application: NSApplication, open urls: [URL]) {
-        guard let browser else { return heldLinks.append(contentsOf: urls) }
-        openFromOtherApp(urls, in: browser)
-    }
-
-    private func openFromOtherApp(_ urls: [URL], in browser: BrowserApplication) {
-        browser.openFromOtherApp(urls)
-        // Loon claims HTML documents so macOS lists it as a browser, and macOS can then hand it a file it cannot show.
-        if let refused = urls.first(where: { !AddressInput.isWebAddress($0) }) {
-            let name = refused.isFileURL ? refused.lastPathComponent : refused.absoluteString
-            browser.frontWindow?.sidebar.showNotice("Loon opens web addresses only, so it didn’t open “\(name)”.", style: .refusal)
-        }
-    }
-
-    func applicationWillTerminate(_ notification: Notification) {
-        browser?.shutDown()
-        ChromiumEngine.shutDown()
-    }
-
-    func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool { true }
-
-    @objc func newWindow(_ sender: Any?) {
-        guard let browser else { return showErrorWindow() }
-        browser.openWindow(space: browser.frontWindow?.spaceID)
-    }
-    /// ⌥⌘N, from any Loon window: an empty little window, its address field ready for typing.
-    @objc func newLittleWindow(_ sender: Any?) { browser?.openLittleWindow(url: nil) }
-
-    @objc func toggleLittleWindowLinks(_ sender: Any?) {
-        guard let browser else { return }
-        browser.setOpensLinksInLittleWindow(!browser.opensLinksInLittleWindow)
-    }
-    /// ⇧⌘N from no window, or from a window that is not a browser's; a browser window answers it itself.
-    @objc func newPrivateWindow(_ sender: Any?) { browser?.openPrivateWindow() }
-    @objc func showReleaseNotes(_ sender: Any?) { browser?.presentNews(in: browser?.frontWindow?.window) }
-
-    /// Loon > Settings… (⌘,) with no browser window in front, on the profile of the browser window last in front.
-    @objc func showSettings(_ sender: Any?) {
-        guard let browser else { return }
-        SettingsWindowController.show(for: browser, profile: browser.frontWindow?.profileID)
-    }
-
-    /// Loon > Extensions…: Settings on its Extensions pane.
-    @objc func showExtensionsSettings(_ sender: Any?) {
-        guard let browser else { return }
-        ExtensionsSettingsController.show(for: browser, profile: browser.frontWindow?.profileID)
-    }
-
-    /// Loon > Make Loon the Default Browser…: macOS asks the person to confirm.
-    @objc func makeDefaultBrowser(_ sender: Any?) { browser?.makeDefaultBrowser(from: browser?.frontWindow) }
-}
-
-extension AppDelegate: NSMenuItemValidation {
-    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
-        switch menuItem.action {
-        case #selector(toggleLittleWindowLinks(_:)):
-            menuItem.state = browser?.opensLinksInLittleWindow == true ? .on : .off
-            return browser != nil
-        case #selector(newLittleWindow(_:)): return browser != nil
-        case #selector(makeDefaultBrowser(_:)):
-            guard let browser else { return false }
-            let isDefault = browser.defaultBrowser.isDefault
-            menuItem.title = isDefault ? "Loon Is the Default Browser" : "Make Loon the Default Browser…"
-            return !isDefault && browser.canAskForDefaultBrowser
-        default: return true
-        }
-    }
-}
-
-/// Shown instead of a browser window when the library cannot be opened.
-@MainActor
-final class LibraryErrorView: NSView {
-    enum Action: Equatable {
-        case quit, showInFinder, tryAgain, startNew, openBackup, switchToRunningCopy
-
-        var title: String {
-            switch self {
-            case .quit: "Quit"
-            case .showInFinder: "Show in Finder"
-            case .tryAgain: "Try Again"
-            case .startNew: "Start with a New Library"
-            case .openBackup: "Open Last Backup"
-            case .switchToRunningCopy: "Switch to Loon"
-            }
-        }
-    }
-
-    var onAction: ((Action) -> Void)?
-    let messageLabel = NSTextField(wrappingLabelWithString: "")
-    /// The buttons, left to right.
-    private(set) var buttons: [NSButton] = []
-    private let actions: [Action]
-
-    /// `actions` left to right; the last is the default (Return) unless it is Quit or Show in Finder.
-    init(message: String, location: String, actions: [Action]) {
-        self.actions = actions
-        super.init(frame: NSRect(x: 0, y: 0, width: 600, height: 320))
-        let icon = NSImageView(image: Theme.symbol("externaldrive.badge.exclamationmark", "Library problem",
-                                                   pointSize: 36, weight: .light) ?? NSImage())
-        icon.contentTintColor = .secondaryLabelColor
-        let title = NSTextField(labelWithString: "Loon can’t open your library")
-        title.font = .systemFont(ofSize: 17, weight: .semibold)
-        messageLabel.stringValue = "\(message)\n\nYour spaces and tabs are stored in \(location). Loon has not repaired, changed or removed them."
-        messageLabel.alignment = .center
-        messageLabel.preferredMaxLayoutWidth = 500
-        messageLabel.textColor = .secondaryLabelColor
-        messageLabel.isSelectable = true
-        buttons = actions.enumerated().map { index, action in
-            let button = NSButton(title: action.title, target: self, action: #selector(press(_:)))
-            button.tag = index
-            return button
-        }
-        if let last = actions.last, last != .quit, last != .showInFinder { buttons.last?.keyEquivalent = "\r" }
-        let row = NSStackView(views: buttons)
-        let stack = NSStackView(views: [icon, title, messageLabel, row])
-        stack.orientation = .vertical
-        stack.spacing = 12
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(stack)
-        NSLayoutConstraint.activate([
-            stack.centerXAnchor.constraint(equalTo: centerXAnchor),
-            stack.centerYAnchor.constraint(equalTo: centerYAnchor),
-            stack.widthAnchor.constraint(lessThanOrEqualTo: widthAnchor, constant: -40),
-            stack.topAnchor.constraint(greaterThanOrEqualTo: topAnchor, constant: 28),
-            widthAnchor.constraint(greaterThanOrEqualToConstant: 600),
-        ])
-    }
-
-    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
-
-    /// The button for `action`, if the window offers it.
-    func button(_ action: Action) -> NSButton? { actions.firstIndex(of: action).map { buttons[$0] } }
-
-    @objc private func press(_ sender: NSButton) { onAction?(actions[sender.tag]) }
-}
-
-/// Entry point used by the `Loon` executable.
-@MainActor
-public enum LoonMain {
-    public static func run(arguments: [String]) -> Never {
-        let options: LaunchOptions
-        do {
-            options = try LaunchOptions.parse(arguments)
-        } catch {
-            FileHandle.standardError.write(Data("Loon: \(error)\n\(LaunchOptions.usage)\n".utf8))
-            exit(64)
-        }
-        if let path = ProcessInfo.processInfo.environment["LOON_FLOW_LOG"], !path.isEmpty {
-            FlowTrace.installFileSink(at: URL(filePath: path))
-            FlowTrace.startWatchdog()
-        }
-        FlowTrace.event("Launch.main")
-        // Chromium needs the application object to be Loon's own; it is made here, before anything else asks.
-        LoonApplication.adoptSharedApplication()
-        let app = NSApplication.shared
-        if options.backgroundCheckReceipt != nil {
-            // Set before the app finishes launching: no Dock icon, no menu bar, never active.
-            app.setActivationPolicy(.prohibited)
-            let check = BackgroundCheck(options: options)
-            app.delegate = check
-            app.run()
-            // As at quit, Chromium writes its profiles' cookies to disk as it stops. Only just before exit: work still
-            // queued on the main thread can release Chromium objects, which crashes once the engine has stopped.
-            ChromiumEngine.shutDown()
-            exit(check.exitCode)
-        }
-        // The bundle starts as a UI element (no Dock icon) so a background check is never
-        // visible, even for the moment before this code runs. A normal launch opts in here.
-        app.setActivationPolicy(.regular)
-        let delegate = AppDelegate(options: options)
-        app.delegate = delegate
-        app.run()
-        exit(0)
     }
 }

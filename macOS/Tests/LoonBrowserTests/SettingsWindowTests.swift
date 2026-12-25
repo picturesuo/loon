@@ -9,25 +9,27 @@ import XCTest
 @testable import LoonBrowser
 
 /// Loon > Settings… (⌘,): someone coming from Arc or Chrome presses ⌘, and finds Loon's choices together in one window
-/// with General, Appearance, Privacy and Extensions panes, instead of spread across the Loon, View and History menus.
+/// with General, Appearance, Privacy, Boosts and Extensions pages, instead of spread across the Loon, View and History menus.
 /// Each switch there changes the same stored preference as its menu item, both ways, and every control has a keyboard
 /// path and a name VoiceOver reads.
 @MainActor
 final class SettingsWindowTests: ShellTestCase {
+    var rulesFolder: URL!
     var rulesFile: URL!
 
-    /// A one-rule list, so Privacy's blocking switch can be used as it is in the shipped app.
+    /// A one-rule list in the form the app ships its list, so Privacy's blocking switch works as in the shipped app.
     override var contentRules: URL? { rulesFile }
 
     override func setUp() async throws {
-        rulesFile = FileManager.default.temporaryDirectory.appending(path: "loon-rules-\(UUID().uuidString).json")
-        try Data(ContentBlockingTests.rule.utf8).write(to: rulesFile)
+        rulesFolder = FileManager.default.temporaryDirectory.appending(path: "loon-rules-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: rulesFolder, withIntermediateDirectories: true)
+        rulesFile = try ContentBlockingTests.writeRules(ContentBlockingTests.rule, in: rulesFolder)
         try await super.setUp()
     }
 
     override func tearDown() async throws {
         try await super.tearDown()
-        try? FileManager.default.removeItem(at: rulesFile)
+        try? FileManager.default.removeItem(at: rulesFolder)
     }
 
     // MARK: Helpers
@@ -90,11 +92,11 @@ final class SettingsWindowTests: ShellTestCase {
         return visited
     }
 
-    /// The controls a person uses in `view`: enabled and shown, leaving out plain labels and scroll bars.
+    /// The controls a person uses in `view`: enabled and shown, leaving out plain labels, pictures and scroll bars.
     func controls(in view: NSView) -> [NSControl] {
         view.subviews.flatMap { subview -> [NSControl] in
             guard let control = subview as? NSControl else { return controls(in: subview) }
-            if control is NSScroller || (control as? NSTextField)?.isEditable == false { return [] }
+            if control is NSScroller || control is NSImageView || (control as? NSTextField)?.isEditable == false { return [] }
             return control.isEnabled && !control.isHiddenOrHasHiddenAncestor ? [control] : []
         }
     }
@@ -120,6 +122,7 @@ final class SettingsWindowTests: ShellTestCase {
     /// Saves the pane shown, in Light and in Dark, when the run keeps pictures.
     func savePictures(of settings: SettingsWindowController, _ name: String) throws {
         let window = try XCTUnwrap(settings.window)
+        XCTAssertTrue(window.makeFirstResponder(settings.root), "nothing is ringed")
         for (appearance, suffix) in [(NSAppearance.Name.aqua, "light"), (.darkAqua, "dark")] {
             window.appearance = NSAppearance(named: appearance)
             try saveViewScreenshot("settings-\(name)-\(suffix)", view: try XCTUnwrap(window.contentView))
@@ -129,7 +132,7 @@ final class SettingsWindowTests: ShellTestCase {
 
     // MARK: Opening
 
-    func testCommandCommaOpensSettingsWithItsFourPanes() throws {
+    func testCommandCommaOpensSettingsWithItsPanes() throws {
         let menu = MainMenu.make()
         let loon = try loonMenu(menu)
         let item = try XCTUnwrap(loon.item(withTitle: "Settings…"))
@@ -148,58 +151,111 @@ final class SettingsWindowTests: ShellTestCase {
         let nsWindow = try XCTUnwrap(settings.window)
         XCTAssertEqual(settings.pane, .general, "Settings opens on General")
         XCTAssertEqual(nsWindow.title, "General")
-        XCTAssertTrue(nsWindow.contentView === settings.general.view)
+        XCTAssertTrue(settings.general.view.window === nsWindow)
         XCTAssertFalse(nsWindow.isVisible, "a hidden run never shows it")
-        let toolbar = try XCTUnwrap(nsWindow.toolbar)
-        let items = settings.toolbarDefaultItemIdentifiers(toolbar).compactMap {
-            settings.toolbar(toolbar, itemForItemIdentifier: $0, willBeInsertedIntoToolbar: true)
-        }
-        XCTAssertEqual(items.map(\.label), ["General", "Appearance", "Privacy", "Extensions"])
-        XCTAssertEqual(settings.toolbarSelectableItemIdentifiers(toolbar), items.map(\.itemIdentifier), "each pane's button stays chosen")
-        for (item, pane) in zip(items, SettingsPane.allCases).reversed() {
-            XCTAssertTrue(NSApp.sendAction(try XCTUnwrap(item.action), to: item.target, from: item))
-            XCTAssertEqual(settings.pane, pane, "the \(item.label) button shows its pane")
-            XCTAssertEqual(nsWindow.title, item.label)
-            XCTAssertEqual(toolbar.selectedItemIdentifier, item.itemIdentifier)
-            XCTAssertTrue(nsWindow.contentView === settings.controller(for: pane).view)
+        XCTAssertNil(nsWindow.toolbar, "the pages are listed in a sidebar, as the browser lists its tabs")
+        XCTAssertEqual(settings.rows.map { $0.accessibilityLabel() }, ["General", "Appearance", "Privacy", "Boosts", "Extensions"])
+        for (row, pane) in zip(settings.rows, SettingsPane.allCases).reversed() {
+            row.performClick(nil)
+            XCTAssertEqual(settings.pane, pane, "the \(pane.title) row shows its page")
+            XCTAssertEqual(nsWindow.title, pane.title)
+            XCTAssertEqual(settings.rows.filter(\.isSelected).map(\.pane), [pane], "and only it is marked")
+            XCTAssertTrue(settings.controller(for: pane).view.window === nsWindow)
+            for other in SettingsPane.allCases where other != pane {
+                XCTAssertNil(settings.controller(for: other).view.window, "\(other.title) is not under it")
+            }
         }
         try pressKeyEquivalent(",", keyCode: 43, modifiers: .command, in: menu)
         XCTAssertTrue(try self.settings() === settings, "⌘, again brings the same window forward")
     }
 
-    func testExtensionsMenuItemOpensTheExtensionsPaneAndKeysMoveBetweenPanes() throws {
-        let menu = MainMenu.make()
-        let item = try XCTUnwrap(try loonMenu(menu).item(withTitle: "Extensions…"))
-        XCTAssertEqual(item.keyEquivalent, "", "Extensions… stays in the menu without ⌘,")
-        XCTAssertTrue(NSApp.sendAction(try XCTUnwrap(item.action), to: appDelegate(), from: item))
+    /// Asked for as one window that matches the rest of the app: 720 x 540 points on every page, so moving between pages
+    /// never moves its edges, resized down to 640 x 440, and kept at the size a person gave it.
+    func testEveryPageKeepsTheWindowsSize() throws {
+        let settings = SettingsWindowController.show(for: browser, pane: .general, profile: window.profileID)
+        let nsWindow = try XCTUnwrap(settings.window), content = try XCTUnwrap(nsWindow.contentView)
+        XCTAssertTrue(nsWindow.styleMask.contains(.resizable))
+        XCTAssertEqual(nsWindow.contentMinSize, NSSize(width: 640, height: 440))
+        // Tinted glass adds rows to Appearance.
+        browser.setSidebarGlass(.tinted, in: window)
+        for size in [NSSize(width: 720, height: 540), NSSize(width: 640, height: 440), NSSize(width: 900, height: 700)] {
+            if content.frame.size != size { nsWindow.setContentSize(size) }
+            for pane in SettingsPane.allCases {
+                settings.select(pane)
+                content.layoutSubtreeIfNeeded()
+                XCTAssertEqual(content.frame.size, size, "\(pane.title) leaves the window at \(size)")
+                let page = settings.controller(for: pane).view
+                XCTAssertEqual(page.frame.size, try XCTUnwrap(page.superview).bounds.size, "\(pane.title) fills the card")
+            }
+        }
+    }
+
+    /// Every page is to read in dark as in light. The Boosts wand, one of Loon's own glyphs, once stayed black there.
+    func testEverySidebarIconIsLightInDark() throws {
+        let settings = SettingsWindowController.show(for: browser, pane: .boosts, profile: window.profileID)
+        let content = try XCTUnwrap(settings.window?.contentView)
+        settings.window?.appearance = NSAppearance(named: .darkAqua)
+        content.layoutSubtreeIfNeeded()
+        XCTAssertEqual(settings.rows.count, 5)
+        for row in settings.rows {
+            let bitmap = try XCTUnwrap(row.bitmapImageRepForCachingDisplay(in: row.bounds))
+            row.cacheDisplay(in: row.bounds, to: bitmap)
+            // The icon's part of the row, before its words.
+            let iconEnd = Int(34 * CGFloat(bitmap.pixelsWide) / row.bounds.width)
+            var brightest: CGFloat = 0
+            for y in 0..<bitmap.pixelsHigh {
+                for x in 0..<iconEnd {
+                    guard let color = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB), color.alphaComponent > 0.5 else { continue }
+                    brightest = max(brightest, color.brightnessComponent)
+                }
+            }
+            XCTAssertGreaterThan(brightest, 0.6, row.pane.title)
+        }
+    }
+
+    func testTheLauncherOpensTheExtensionsPaneAndKeysMoveBetweenPanes() throws {
+        XCTAssertNil(try loonMenu().item(withTitle: "Extensions…"), "extensions are managed in Settings, as in Arc")
+        XCTAssertTrue(window.launcherCommands.contains(.extensions))
+        window.perform(.extensions)
 
         let settings = try settings()
         let nsWindow = try XCTUnwrap(settings.window)
         let extensions = try XCTUnwrap(ExtensionsSettingsController.shared(for: browser))
         XCTAssertEqual(settings.pane, .extensions)
         XCTAssertEqual(nsWindow.title, "Extensions")
-        XCTAssertTrue(nsWindow.contentView === extensions.view)
+        XCTAssertTrue(extensions.view.window === nsWindow)
         XCTAssertEqual(extensions.profileID, window.profileID, "on the front window's profile")
-        XCTAssertTrue(nsWindow.styleMask.contains(.resizable), "the extensions list can be made larger")
-        XCTAssertEqual(nsWindow.contentView?.frame.size, ExtensionsSettingsController.size)
 
         // ⌃Tab and ⌃⇧Tab move between panes as they move between tabs; ⌘W closes Settings.
+        let menu = MainMenu.make()
         let previousMenu = NSApp.mainMenu
         defer { NSApp.mainMenu = previousMenu }
         aim(menu, at: [settings, appDelegate()])
         NSApp.mainMenu = menu
         try pressKeyEquivalent("\t", keyCode: 48, modifiers: .control, in: menu)
         XCTAssertEqual(settings.pane, .general, "⌃Tab goes round from the last pane to the first")
-        XCTAssertFalse(nsWindow.styleMask.contains(.resizable), "General is drawn at its own size")
         // A made-up ⌃⇧Tab event carrying a tab character matches ⌃Tab's item, while a real one carries a back-tab
         // character; the item that owns ⌃⇧Tab is chosen instead.
-        let previous = try XCTUnwrap(everyItem(menu).first { $0.title == "Select Previous Tab" && !$0.isHidden })
-        XCTAssertEqual(previous.keyEquivalent, "\t")
-        XCTAssertEqual(previous.keyEquivalentModifierMask, [.control, .shift])
+        let previous = try XCTUnwrap(everyItem(menu).first {
+            $0.keyEquivalent == "\t" && $0.keyEquivalentModifierMask == [.control, .shift] && !$0.isHidden
+        }, "the menu bar has an item on ⌃⇧Tab")
         let tabs = try XCTUnwrap(previous.menu)
         tabs.performActionForItem(at: tabs.index(of: previous))
         XCTAssertEqual(settings.pane, .extensions)
-        XCTAssertEqual(nsWindow.contentView?.frame.size, ExtensionsSettingsController.size, "at the size it had")
+
+        // The up and down arrows move between pages too, stopping at the first and last.
+        XCTAssertTrue(nsWindow.makeFirstResponder(settings.rows.last))
+        func arrow(_ key: NSEvent.SpecialKey, keyCode: UInt16) throws {
+            try press(String(key.unicodeScalar), keyCode: keyCode, modifiers: [.function, .numericPad], in: nsWindow)
+        }
+        try arrow(.downArrow, keyCode: 125)
+        XCTAssertEqual(settings.pane, .extensions, "nothing is below the last page")
+        try arrow(.upArrow, keyCode: 126)
+        XCTAssertEqual(settings.pane, .boosts)
+        XCTAssertTrue(nsWindow.firstResponder === settings.rows[3], "the keyboard goes with the mark")
+        try arrow(.upArrow, keyCode: 126)
+        XCTAssertEqual(settings.pane, .privacy)
+
         let closed = expectation(forNotification: NSWindow.willCloseNotification, object: nsWindow)
         try pressKeyEquivalent("w", keyCode: 13, modifiers: .command, in: menu)
         wait(for: [closed], timeout: 1)
@@ -207,86 +263,95 @@ final class SettingsWindowTests: ShellTestCase {
 
     // MARK: Switches and their menu items
 
-    func testEachGeneralSwitchChangesTheSamePreferenceAsItsMenuItem() throws {
-        let delegate = appDelegate()
+    /// The link choices live only in Settings > General, as Arc keeps them in its Links settings; the Loon menu has no
+    /// copies of them.
+    func testEachGeneralSwitchChangesItsStoredPreference() throws {
+        XCTAssertNil(try loonMenu().item(withTitle: "Links"))
         let general = SettingsWindowController.show(for: browser, pane: .general, profile: window.profileID).general
-        let links = try XCTUnwrap(try loonMenu().item(withTitle: "Links")?.submenu)
-        let cases: [(NSButton, String, NSMenuItemValidation, () -> Bool)] = [
-            (general.littleWindowCheckbox, "Open Links from Other Apps in a Little Window", delegate,
+        let cases: [(SettingsSwitch, String, () -> Bool)] = [
+            (general.littleWindowSwitch, "Open links from other apps in a little window",
              { self.browser.store.isOn(.linksFromOtherAppsInLittleWindow) }),
-            (general.peekOtherSitesCheckbox, "Peek Other Sites from Favorites and Kept Tabs", window,
+            (general.peekOtherSitesSwitch, "Peek other sites from favorites and kept tabs",
              { LinkSettings.load(from: self.dataDirectory).peeksOtherSites }),
-            (general.shiftClickPeekCheckbox, "Shift-Click Opens Peek", window,
+            (general.shiftClickPeekSwitch, "Shift-click opens Peek",
              { LinkSettings.load(from: self.dataDirectory).shiftClickPeeks }),
         ]
-        for (checkbox, title, target, stored) in cases {
-            let item = try XCTUnwrap(links.item(withTitle: title))
-            func menuState() -> NSControl.StateValue {
-                XCTAssertTrue(target.validateMenuItem(item))
-                return item.state
-            }
-            XCTAssertEqual(checkbox.state, .on, "\(title) is on in a new library")
-            XCTAssertEqual(menuState(), .on)
-
-            checkbox.performClick(nil)
+        for (control, title, stored) in cases {
+            XCTAssertEqual(control.accessibilityLabel(), title)
+            XCTAssertEqual(control.state, .on, "\(title) is on in a new library")
+            XCTAssertTrue(stored())
+            control.performClick(nil)
             XCTAssertFalse(stored(), "the switch turns off \(title)")
-            XCTAssertEqual(menuState(), .off, "and its menu item shows it off")
-            XCTAssertEqual(checkbox.state, .off)
-
-            XCTAssertTrue(NSApp.sendAction(try XCTUnwrap(item.action), to: target, from: item))
-            XCTAssertTrue(stored(), "the menu item turns \(title) back on")
-            XCTAssertEqual(checkbox.state, .on, "and Settings shows it on")
+            XCTAssertEqual(control.state, .off)
+            control.performClick(nil)
+            XCTAssertTrue(stored(), "and back on")
+            XCTAssertEqual(control.state, .on)
         }
     }
 
     func testBlockAdsAndTrackersIsTheSameSwitchInPrivacyAndTheViewMenu() async throws {
         let privacy = SettingsWindowController.show(for: browser, pane: .privacy, profile: window.profileID).privacy
         await browser.contentBlocking.prepare().value
-        try await wait("the list ready") { privacy.blockingNote.stringValue == "Applies to every profile, from each page’s next load." }
+        try await wait("the list ready") { privacy.blockingNote.isHidden }
         let item = try XCTUnwrap(MainMenu.make().item(withTitle: "View")?.submenu?.item(withTitle: "Block Ads and Trackers"))
         func menuState() -> NSControl.StateValue {
             XCTAssertTrue(window.validateMenuItem(item))
             return item.state
         }
         XCTAssertTrue(browser.store.blocksAdsAndTrackers, "on in a new library")
-        XCTAssertEqual(privacy.blockingCheckbox.state, .on)
+        XCTAssertEqual(privacy.blockingSwitch.state, .on)
         XCTAssertEqual(menuState(), .on)
 
-        privacy.blockingCheckbox.performClick(nil)
+        privacy.blockingSwitch.performClick(nil)
         XCTAssertFalse(browser.store.blocksAdsAndTrackers, "the switch turns blocking off")
         XCTAssertFalse(browser.contentBlocking.isEnabled)
         XCTAssertEqual(menuState(), .off, "and the View menu shows it off")
 
         try performMenu("View", "Block Ads and Trackers")
         XCTAssertTrue(browser.store.blocksAdsAndTrackers, "the menu item turns it back on")
-        XCTAssertEqual(privacy.blockingCheckbox.state, .on, "and Privacy shows it on")
+        XCTAssertEqual(privacy.blockingSwitch.state, .on, "and Privacy shows it on")
+    }
+
+    /// Intent: the launcher's search suggestions send typed words to the engine, so Settings > Privacy keeps a switch
+    /// for them, on as in Arc, saved for the library (docs/privacy.md, Searches).
+    func testShowSearchSuggestionsIsAPrivacySwitchKeptInTheLibrary() throws {
+        let privacy = SettingsWindowController.show(for: browser, pane: .privacy, profile: window.profileID).privacy
+        XCTAssertTrue(browser.store.isOn(.searchSuggestions), "on in a new library")
+        XCTAssertEqual(privacy.suggestionsSwitch.state, .on)
+
+        privacy.suggestionsSwitch.performClick(nil)
+        XCTAssertFalse(browser.store.isOn(.searchSuggestions), "the switch turns suggestions off")
+        XCTAssertFalse(browser.showsSearchSuggestions)
+        privacy.suggestionsSwitch.performClick(nil)
+        XCTAssertTrue(browser.store.isOn(.searchSuggestions))
     }
 
     func testAppearanceEditsTheOneLookSidebarSettingsEdits() throws {
         let settings = SettingsWindowController.show(for: browser, pane: .appearance, profile: window.profileID)
         let look = settings.appearance.look
-        let nsWindow = try XCTUnwrap(settings.window)
-        XCTAssertTrue(look.doneButton.isHidden, "Settings has no Done button to press")
+        XCTAssertNil(look.doneButton.window, "Settings has no Done button to press")
         XCTAssertEqual(browser.sidebarGlass, .neutral)
         XCTAssertEqual(look.neutralButton.state, .on)
-        let neutralHeight = try XCTUnwrap(nsWindow.contentView).frame.height
+        XCTAssertTrue(look.hueButtons.allSatisfy(\.isHiddenOrHasHiddenAncestor), "Neutral glass has no color to choose")
+        try savePictures(of: settings, "appearance-neutral")
+        let sidebarTint = settings.root.tintFill.tint
 
         look.tintedButton.performClick(nil)
         XCTAssertEqual(browser.store.sidebarGlass, .tinted, "the pane saves the library's one look")
-        XCTAssertGreaterThan(try XCTUnwrap(nsWindow.contentView).frame.height, neutralHeight,
-                             "the window grows to show the hue and strength")
+        XCTAssertFalse(look.hueButtons.contains(where: \.isHiddenOrHasHiddenAncestor), "Tinted glass shows its colors")
         look.hueButtons[2].performClick(nil)
         let tint = try XCTUnwrap(browser.store.sidebarTint)
         XCTAssertEqual(SidebarLookController.offeredHue(near: tint.hueDegrees), SidebarLookController.hues[2])
+        XCTAssertNotEqual(settings.root.tintFill.tint, sidebarTint, "Settings' own sidebar takes the tint, as the browser's does")
 
-        try performMenu("Loon", "Sidebar Settings…")
+        window.sidebar.spaceHeading.onClick()
         let popover = try XCTUnwrap(window.sidebarLook)
-        XCTAssertEqual(popover.tintedButton.state, .on, "Sidebar Settings… shows the look chosen in Settings")
+        XCTAssertEqual(popover.tintedButton.state, .on, "the sidebar's look editor shows the look chosen in Settings")
         XCTAssertEqual(popover.hueButtons[2].state, .on)
 
         popover.neutralButton.performClick(nil)
         XCTAssertEqual(look.neutralButton.state, .on, "and Settings shows a choice made there")
-        XCTAssertEqual(try XCTUnwrap(nsWindow.contentView).frame.height, neutralHeight, "fitting the neutral pane again")
+        XCTAssertTrue(look.hueButtons.allSatisfy(\.isHiddenOrHasHiddenAncestor))
     }
 
     func testPrivacyClearsTheChosenProfilesBrowsingDataOnly() async throws {
@@ -301,54 +366,91 @@ final class SettingsWindowTests: ShellTestCase {
         XCTAssertNotNil(browser.store.siteCompletion(for: "exa", in: work))
 
         let privacy = SettingsWindowController.show(for: browser, pane: .privacy, profile: window.profileID).privacy
-        XCTAssertEqual(privacy.profilePopup.itemTitles, browser.state.orderedProfiles.map(\.name))
-        XCTAssertEqual(privacy.profilePopup.titleOfSelectedItem, browser.state.profiles[window.profileID]?.name,
-                       "on the front window's profile")
-        privacy.profilePopup.selectItem(withTitle: "Work")
-        XCTAssertTrue(NSApp.sendAction(try XCTUnwrap(privacy.profilePopup.action), to: privacy.profilePopup.target,
-                                       from: privacy.profilePopup))
+        XCTAssertEqual(privacy.profileMenu.choiceTitles, browser.state.orderedProfiles.map(\.name))
+        XCTAssertEqual(privacy.profileMenu.value, browser.state.profiles[window.profileID]?.name, "on the front window's profile")
+        XCTAssertTrue(privacy.profileMenu.choose("Work"))
+        XCTAssertEqual(privacy.profileMenu.value, "Work")
         XCTAssertEqual(privacy.profileID, work)
 
-        privacy.clearSuggestionsButton.performClick(nil)
-        XCTAssertNil(browser.store.siteCompletion(for: "exa", in: work), "Work's site suggestions are cleared")
-        XCTAssertNotNil(browser.store.siteCompletion(for: "exa", in: window.profileID), "the other profile keeps its own")
-        XCTAssertEqual(privacy.dataNote.stringValue, "Site suggestions cleared for “Work”.")
-
-        // Clear Browsing Data… is History > Clear Browsing Data… for the chosen profile, not the front window's.
+        // Clear Browsing Data… is History > Clear Browsing Data… for the chosen profile, not the front window's, and
+        // the one button the pane has for clearing: its ticks cover history and site suggestions.
+        XCTAssertEqual(controls(in: privacy.view).map(spokenName(of:)).filter { $0.hasPrefix("Clear") },
+                       ["Clear Browsing Data…"])
         privacy.clearBrowsingDataButton.performClick(nil)
         let prompt = try XCTUnwrap(privacy.clearBrowsingDataPrompt, "Clear Browsing Data… opens its sheet")
         XCTAssertEqual(prompt.profileID, work, "on the chosen profile")
         XCTAssertTrue(prompt.alert.informativeText.contains("“Work”"), prompt.alert.informativeText)
-        for (item, tick) in prompt.ticks where (tick.state == .on) != (item == .history) { tick.performClick(nil) }
-        XCTAssertEqual(prompt.chosen, [.history])
+        for (item, tick) in prompt.ticks where (tick.state == .on) != [.history, .siteSuggestions].contains(item) {
+            tick.performClick(nil)
+        }
+        XCTAssertEqual(prompt.chosen, [.history, .siteSuggestions])
         prompt.clear()
         await prompt.clearing?.value
         XCTAssertEqual(try browser.store.historyVisits(in: work), [], "Work's History is cleared")
+        XCTAssertNil(browser.store.siteCompletion(for: "exa", in: work), "and its site suggestions")
         XCTAssertEqual(try browser.store.historyVisits(in: window.profileID).map(\.title), ["Example"],
                        "the other profile keeps its own")
+        XCTAssertNotNil(browser.store.siteCompletion(for: "exa", in: window.profileID))
         XCTAssertEqual(privacy.dataNote.stringValue, "Browsing data cleared for “Work”.")
         XCTAssertNil(privacy.clearBrowsingDataPrompt, "the pane lets the sheet go once it has cleared")
+    }
 
-        privacy.clearHistoryButton.performClick(nil)
-        let history = try XCTUnwrap(browser.historyWindow, "Clear History… opens History")
-        XCTAssertEqual(history.profileID, work, "on the chosen profile")
-        XCTAssertNotNil(history.clearPrompt, "asking which range to clear")
+    /// Most people have one profile, so a menu offering only it would be a choice with nothing to choose: Privacy's
+    /// profile menu shows only once there is a second profile, and General's one search tile is then a tile for each.
+    func testProfilesAreNamedOnlyOnceThereIsASecondProfile() async throws {
+        try answerTabAndSpaceAsTheActiveApp()
+        await browser.contentBlocking.prepare().value
+        let settings = SettingsWindowController.show(for: browser, pane: .general, profile: window.profileID)
+        let nsWindow = try XCTUnwrap(settings.window)
+        let general = settings.general, privacy = settings.privacy
+        XCTAssertEqual(general.searchEngineTiles.map(\.tile.label), ["Search engine"])
+        XCTAssertEqual(general.searchEngineTiles.first?.tile.identifier?.rawValue, "settings.searchEngine")
+        try savePictures(of: settings, "general-one-profile")
+        settings.select(.privacy)
+        XCTAssertTrue(privacy.profileMenu.isHidden)
+        try savePictures(of: settings, "privacy-one-profile")
+
+        let work = ProfileID()
+        try browser.tryPerform([.createProfile(id: work, name: "Work", firstSpaceID: SpaceID())])
+        profileIDs.insert(work.rawValue)
+        // Settings redraws from the library when it comes forward again (`windowDidBecomeKey`).
+        settings.reload()
+        let names = browser.state.orderedProfiles.map(\.name)
+        XCTAssertEqual(general.searchEngineTiles.map(\.tile.label), names)
+        XCTAssertEqual(general.searchEngineTiles.map { spokenName(of: $0.tile) }, names.map { "Search engine for \($0)" })
+        XCTAssertFalse(privacy.profileMenu.isHidden)
+        XCTAssertEqual(privacy.profileMenu.choiceTitles, names)
+        for pane in [SettingsPane.general, .privacy] {
+            settings.select(pane)
+            let loop = try tabLoop(in: nsWindow, from: settings.rows[SettingsPane.allCases.firstIndex(of: pane)!])
+            for tile in general.searchEngineTiles.map(\.tile) + [privacy.profileMenu] where tile.window === nsWindow {
+                XCTAssertTrue(loop.contains { $0 === tile }, "\(pane.title): Tab reaches \(spokenName(of: tile))")
+            }
+            try savePictures(of: settings, "\(pane.rawValue)-two-profiles")
+        }
     }
 
     func testTheDefaultBrowserRowFollowsMacOSAndAsksAsTheMenuItemDoes() async throws {
         let handlers = try useStandInDefaultBrowser()
         let settings = SettingsWindowController.show(for: browser, pane: .general, profile: window.profileID)
         let general = settings.general
-        XCTAssertEqual(general.defaultBrowserStatus.stringValue, "Links from other apps open in another browser.")
+        XCTAssertTrue(general.defaultBrowserStatus.isHidden)
+        XCTAssertFalse(general.makeDefaultButton.isHidden)
         XCTAssertTrue(general.makeDefaultButton.isEnabled)
+        XCTAssertEqual(general.makeDefaultButton.toolTip, "Links from other apps open in another browser.")
+        XCTAssertEqual(spokenName(of: general.makeDefaultButton), "Make Loon the Default Browser…")
 
         general.makeDefaultButton.performClick(nil)
         XCTAssertFalse(general.makeDefaultButton.isEnabled, "no second confirmation while macOS asks")
-        XCTAssertEqual(general.defaultBrowserStatus.stringValue, "Waiting for your answer in macOS’s confirmation.")
+        XCTAssertEqual(general.defaultBrowserStatus.stringValue, "Waiting for your answer…")
+        XCTAssertEqual(general.defaultBrowserStatus.accessibilityLabel(), "Waiting for your answer in macOS’s confirmation.")
         try await wait("macOS's answer") { self.browser.defaultBrowserRequest == nil }
         XCTAssertEqual(handlers.requests, ["http", "https"], "macOS was asked for each scheme, as from the menu")
-        XCTAssertEqual(general.defaultBrowserStatus.stringValue, "Loon is the default browser.")
-        XCTAssertFalse(general.makeDefaultButton.isEnabled)
+        XCTAssertEqual(general.defaultBrowserStatus.stringValue, "Loon ✓")
+        XCTAssertEqual(general.defaultBrowserStatus.accessibilityLabel(), "Loon is the default browser.")
+        XCTAssertFalse(general.defaultBrowserStatus.isHidden)
+        XCTAssertTrue(general.makeDefaultButton.isHidden, "nothing is left to ask macOS")
+        try savePictures(of: settings, "general-default-browser")
         let item = try XCTUnwrap(try loonMenu().items.first { $0.action == #selector(AppDelegate.makeDefaultBrowser(_:)) })
         XCTAssertFalse(appDelegate().validateMenuItem(item))
         XCTAssertEqual(item.title, "Loon Is the Default Browser")
@@ -356,7 +458,8 @@ final class SettingsWindowTests: ShellTestCase {
         // The person picks another browser in System Settings; Settings coming forward shows it.
         handlers.handlers["https"] = DefaultBrowserTests.arc
         settings.windowDidBecomeKey(Notification(name: NSWindow.didBecomeKeyNotification, object: settings.window))
-        XCTAssertEqual(general.defaultBrowserStatus.stringValue, "Links from other apps open in another browser.")
+        XCTAssertTrue(general.defaultBrowserStatus.isHidden)
+        XCTAssertFalse(general.makeDefaultButton.isHidden)
         XCTAssertTrue(general.makeDefaultButton.isEnabled)
     }
 
@@ -371,7 +474,8 @@ final class SettingsWindowTests: ShellTestCase {
         XCTAssertEqual(bar.results.first?.address, "⌘,", "with its menu shortcut beside it")
         let runs: [(String, String, SettingsPane)] = [
             ("general", "General Settings", .general), ("appearance", "Appearance Settings", .appearance),
-            ("privacy", "Privacy Settings", .privacy), ("extensions", "Extensions", .extensions),
+            ("privacy", "Privacy Settings", .privacy), ("boosts settings", "Boosts Settings", .boosts),
+            ("extensions", "Extensions", .extensions),
             ("settings", "Settings", .extensions),
         ]
         for (query, title, pane) in runs {
@@ -386,9 +490,65 @@ final class SettingsWindowTests: ShellTestCase {
 
     // MARK: Keyboard and VoiceOver
 
-    /// With Keyboard Navigation off, as macOS ships, Tab still reaches every control of every pane, Space presses the
+    /// Asked for as choosing what color the search bar is: Settings > Appearance > Launcher highlight fills the
+    /// launcher's chosen row with the color picked there, a light one deepened until its white words read, and Each
+    /// space's accent puts the space's own color back.
+    func testTheLauncherHighlightPickedInAppearanceFillsTheLaunchersChosenRow() async throws {
+        _ = try await openTab("/page/one", title: "Page one")
+        func chosenRowFill(picture: String? = nil) async throws -> NSColor {
+            window.showCommandBar(nil)
+            let bar = try XCTUnwrap(window.commandBar)
+            defer { bar.close(restoringFocus: false) }
+            bar.setQuery("page")
+            XCTAssertEqual(bar.selectedIndex, 0)
+            if let picture { try await saveScreenshot(picture, appearance: .aqua) }
+            let plate = try XCTUnwrap(bar.overlay.table.rowView(atRow: 0, makeIfNecessary: true) as? CommandBarRowView)
+            return try XCTUnwrap(plate.accent.usingColorSpace(.sRGB))
+        }
+        func components(_ color: NSColor) -> [Int] {
+            [color.redComponent, color.greenComponent, color.blueComponent].map { Int(($0 * 255).rounded()) }
+        }
+        let spaceFill = try await chosenRowFill()
+
+        let appearance = SettingsWindowController.show(for: browser, pane: .appearance, profile: window.profileID).appearance
+        XCTAssertEqual(appearance.spaceAccentSwatch.isOn, true, "a new library highlights with each space's accent")
+        appearance.highlightSwatches[6].performClick(nil)
+        XCTAssertEqual(AppearanceSettingsPane.highlightPresets[6].name, "Pink")
+        XCTAssertEqual(browser.store.launcherHighlight, AppearanceSettingsPane.highlightPresets[6].color)
+        XCTAssertEqual(appearance.highlightSwatches.map(\.isOn), (0..<8).map { $0 == 6 })
+        XCTAssertEqual(appearance.highlightName.stringValue, "Pink")
+        XCTAssertEqual(appearance.spaceAccentSwatch.isOn, false)
+        let pink = try await chosenRowFill(picture: "launcher-highlight-pink")
+        XCTAssertEqual(components(pink), [214, 32, 107], "the pink swatch fills the row as it shows")
+        XCTAssertEqual(components(try XCTUnwrap(appearance.sample.fill.usingColorSpace(.sRGB))), [214, 32, 107], "and the sample under the swatches")
+
+        // Arc's own highlight, read from a screenshot of its search bar, is too light for white words.
+        appearance.otherColorButton.performClick(nil)
+        let panel = NSColorPanel.shared
+        panel.color = NSColor(srgbRed: 144 / 255.0, green: 149 / 255.0, blue: 251 / 255.0, alpha: 1)
+        // The panel sends its action as a person's pick in it does.
+        XCTAssertTrue(NSApp.sendAction(#selector(AppearanceSettingsPane.colorPanelChanged(_:)), to: appearance, from: panel))
+        XCTAssertTrue(appearance.highlightSwatches.allSatisfy { !$0.isOn }, "no preset is marked for another color")
+        XCTAssertFalse(appearance.otherSwatch.isHidden)
+        XCTAssertTrue(appearance.otherSwatch.isOn, "the other color's swatch is marked")
+        let deepened = try await chosenRowFill(picture: "launcher-highlight-arc-color")
+        XCTAssertGreaterThanOrEqual(SidebarChrome.contrast(.white, deepened), 4.5, "white words read on \(deepened)")
+        XCTAssertLessThan(components(deepened)[2], 251, "deepened from the color picked")
+        XCTAssertEqual(deepened.hueComponent * 360, 237.2, accuracy: 1, "keeping the picked hue, 237.2°")
+        XCTAssertEqual(components(try XCTUnwrap(appearance.sample.fill.usingColorSpace(.sRGB))), components(deepened),
+                       "the sample shows the color as the launcher deepens it")
+
+        appearance.spaceAccentSwatch.performClick(nil)
+        XCTAssertNil(browser.store.launcherHighlight)
+        let back = try await chosenRowFill()
+        XCTAssertEqual(components(back), components(spaceFill), "the space's own color is back")
+    }
+
+    /// With Keyboard Navigation off, as macOS ships, Tab still reaches every control of every page, Space presses the
     /// one Tab reached, and VoiceOver has a name to read for each.
+    /// Of the sidebar's rows it stops only at the one shown, as at a group of radio buttons; the arrow keys reach the others.
     func testTabReachesEveryControlOfEveryPaneAndEachHasAName() async throws {
+        try answerTabAndSpaceAsTheActiveApp()
         _ = try useStandInDefaultBrowser()
         browser.setSidebarGlass(.tinted, in: window)
         await browser.contentBlocking.prepare().value
@@ -396,22 +556,56 @@ final class SettingsWindowTests: ShellTestCase {
         let nsWindow = try XCTUnwrap(settings.window)
         for pane in SettingsPane.allCases {
             settings.select(pane)
-            let shown = controls(in: try XCTUnwrap(nsWindow.contentView))
+            try savePictures(of: settings, "\(pane.rawValue)-tinted")
+            let every = controls(in: try XCTUnwrap(nsWindow.contentView))
+            for control in every {
+                XCTAssertFalse(spokenName(of: control).isEmpty,
+                               "\(pane.title): \(control.identifier?.rawValue ?? "\(control)") has a name VoiceOver reads")
+            }
+            let shown = every.filter { ($0 as? SettingsSidebarRow)?.isSelected ?? true }
             let loop = try tabLoop(in: nsWindow, from: try XCTUnwrap(shown.first))
             for control in shown {
                 let name = control.identifier?.rawValue ?? "\(control)"
                 XCTAssertTrue(loop.contains { $0 === control }, "\(pane.title): Tab reaches \(name)")
-                XCTAssertFalse(spokenName(of: control).isEmpty, "\(pane.title): \(name) has a name VoiceOver reads")
             }
-            try savePictures(of: settings, pane.rawValue)
         }
 
         settings.select(.general)
-        let checkbox = settings.general.littleWindowCheckbox
-        XCTAssertTrue(nsWindow.makeFirstResponder(settings.general.shiftClickPeekCheckbox))
-        for _ in 0..<10 where nsWindow.firstResponder !== checkbox { try press("\t", keyCode: 48, in: nsWindow) }
-        XCTAssertTrue(nsWindow.firstResponder === checkbox)
+        let first = settings.general.littleWindowSwitch
+        XCTAssertTrue(nsWindow.makeFirstResponder(settings.general.shiftClickPeekSwitch))
+        for _ in 0..<10 where nsWindow.firstResponder !== first { try press("\t", keyCode: 48, in: nsWindow) }
+        XCTAssertTrue(nsWindow.firstResponder === first)
         try press(" ", keyCode: 49, in: nsWindow)
-        XCTAssertFalse(browser.opensLinksInLittleWindow, "Space presses the checkbox Tab reached")
+        XCTAssertFalse(browser.opensLinksInLittleWindow, "Space flips the switch Tab reached")
+    }
+
+    // MARK: Boosts
+
+    /// Asked for as getting to a site's Boost more easily: Edit in Settings > Boosts goes to the tab already open on the
+    /// Boost's site, or opens the site in a new one, and shows the Boost's panel over the page.
+    func testEditOpensTheBoostsSiteWithItsPanel() async throws {
+        let page = try await openTab("/page/one", title: "Page one")
+        var boost = try XCTUnwrap(Boost(name: "Big type", url: server.url("/page/one")))
+        boost.css = "body { font-size: 20px }"
+        try browser.tryPerform([.addBoost(boost)])
+        let blank = try XCTUnwrap(window.newTab())
+        XCTAssertTrue(window.selectedTab === blank)
+        let settings = SettingsWindowController.show(for: browser, pane: .boosts, profile: window.profileID)
+        let row = try XCTUnwrap(settings.boostsIfShown?.yourRows.first)
+        try savePictures(of: settings, "boosts-own")
+
+        row.edit.performClick(nil)
+        XCTAssertTrue(window.selectedTab === page, "the tab open on the site comes forward")
+        XCTAssertEqual(window.focusedPane.boostEditor?.name.stringValue, "Big type", "with the Boost's panel over its page")
+
+        window.close(page)
+        row.edit.performClick(nil)
+        let opened = try XCTUnwrap(window.selectedTab)
+        XCTAssertFalse(opened === page || opened === blank, "a site with no open tab opens in a new one")
+        XCTAssertEqual(browser.state.nodes[opened.nodeID]?.url?.host(), "127.0.0.1")
+        XCTAssertNil(window.focusedPane.boostEditor, "no page has loaded yet to show the panel over")
+        // A Boost's site has no port, and nothing answers at its own; the test's server stands in for it.
+        opened.load(server.url("/page/two"))
+        try await wait("the panel over the page") { self.window.focusedPane.boostEditor?.name.stringValue == "Big type" }
     }
 }

@@ -300,6 +300,8 @@ final class ExtensionActionBar: NSView {
     /// The buttons in toolbar order.
     private(set) var orderedButtons: [ExtensionID] = []
     private weak var tab: BrowserTab?
+    /// Whether the last load was for a tab rather than none; nil before the first load.
+    private var loadedForTab: Bool?
     /// Opens Loon's extension settings for the window's profile.
     let addButton = SiteControlTile(style: .flat)
     /// Where a popup points while its button is not on screen: the site controls are closed, or were closed to
@@ -326,8 +328,17 @@ final class ExtensionActionBar: NSView {
 
     override var isFlipped: Bool { true }
 
+    /// Whether the buttons are `tab`'s, as last loaded. Once a tab they were loaded for is gone, they are no one's.
+    func isShowing(_ tab: BrowserTab?) -> Bool {
+        guard let loadedForTab else { return false }
+        return tab === self.tab && (tab != nil) == loadedForTab
+    }
+
     func reload(for tab: BrowserTab?) {
+        let toolbar = FlowTrace.begin("ExtensionToolbar")
+        defer { FlowTrace.end(toolbar) }
         self.tab = tab
+        loadedForTab = tab != nil
         buttons.values.forEach { $0.removeFromSuperview() }
         buttons.removeAll()
         orderedButtons.removeAll()

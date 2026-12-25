@@ -367,6 +367,7 @@ public enum PageEffect: Hashable, Sendable {
     case settleDownloadOnly
     case releaseWebView
     case redraw
+    case redrawProgress         // only the load progress changed: less than a redraw, which shows it too
 }
 
 public enum Surface: Hashable, Sendable { case start, page, failed, crashed, noPage, closed }
@@ -398,7 +399,7 @@ Every row that rests on a WebKit callback fact is now backed by a named test in 
 | # | From | Event | Next | Effects | vs today |
 |---|---|---|---|---|---|
 | T1 | noView(nil) | show | same | none | same |
-| T2 | noView(u, restores) | show(z) | live, current (shell, nil token, u, requested), zoom zoomChosenBeforeCommit ?? z ?? 1 | createWebView(zoomChosenBeforeCommit ?? z), restoreSession if restores else load(u) | same effects; launch defers it (machine 8) |
+| T2 | noView(u, restores) | show(z) | live, current (shell, nil token, u, requested), zoom zoomChosenBeforeCommit ?? z ?? 1 | createWebView(zoomChosenBeforeCommit ?? z), restoreSession if restores else load(u), redraw | same, plus redraw: every window's row shows the page going live, which the first progress redraw used to show; launch defers it (machine 8) |
 | T3 | live or noView | show | same | none | same |
 | T4 | closed | any event | closed | none | same |
 | T5 | noView(any) | navigate(u, z) | live, current (shell, nil, u, requested), overlay none, zoom as T2 | createWebView(zoomChosenBeforeCommit ?? z), load(u), redraw | same |
@@ -444,7 +445,7 @@ Every row that rests on a WebKit callback fact is now backed by a named test in 
 | T45 | live, current requested or provisional, or current nil, or u == announced | urlChanged(u, loading), loading true if current is nil | same | none | **D01**, **D02** (a page-initiated start moves `url` before didStartProvisional, W15, W17) |
 | T46 | live, overlay crashed | urlChanged(nil, _) | same | none | same |
 | T47 | live, current phase requested | loadingChanged(false) | current nil | redraw | new (policy cancel with no callback, W11) |
-| T48 | live, any | progressChanged(p) | progress p | redraw | same |
+| T48 | live, any | progressChanged(p) | progress p | redrawProgress | same, except only the progress line redraws |
 | T49 | live or noView | close | closed, current nil | dismissPrompts(.close), stopLoading, releaseWebView | same |
 | T50 | live | willStartNavigation(u) | announced = u | none | new (W17) |
 | T51 | live | didStartProvisional, processTerminated, loadingChanged(false), close | as their rows, and announced nil | as their rows | new |
@@ -806,6 +807,21 @@ A selection that depends on a store command (close, then select the neighbour) c
 ---
 
 ## Machine 5. Sidebar editing and reload
+
+`SidebarKeyboard.swift` keeps focus per window, outside the library. View > Focus Sidebar (⌥⌘S,
+reserved in browser windows, or ⌃Space after the page) enters on the shown row or tile. The ring
+holds a hidden sidebar open as a peek. Arrows, Home, End and title prefixes move it without changing
+selection, reloading the list or activating a page. The grid and outline transfer focus at their
+boundary. A reload resolves the ring by item identity; once its item is deleted, the ring goes to the next
+row that remains, else the one before. Right opens or enters a folder; Left closes
+it or goes to its parent. Shift-arrows choose a range anchored at the ring, separate from the shown
+page. Return activates and leaves, toggles a folder or opens the launcher; Space shows a page and
+stays. Escape or Focus Sidebar leaves for the shown page, releasing the peek. Rename handles Escape first.
+Clicking a row or favorite ends keyboard targeting, so the next command cannot act on the old ring.
+⌃Return builds the pointer menu at the focused row or tile. The ring supplies the target for close,
+keep, favorite, rename, group, copy link and the four move keys; an explicit context item or a range
+for a command on several rows wins. Without the ring these keys keep their usual shown-page target.
+Only the list and grid take ⌘⌫ for a single kept item or folder, through the usual Delete confirmation.
 
 ### Owner today
 

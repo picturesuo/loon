@@ -159,6 +159,16 @@ final class ChromiumPageView: NSView, PageView, LCBrowserDelegate {
         return self
     }
 
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        // Chromium claims Command keys itself, but AppKit would offer Control-Space to the menu first.
+        // Give the renderer first refusal; its unhandled-key callback can still run the menu command.
+        if event.isSidebarAlternate, let key = window?.firstResponder as? NSView, key !== self, key.isDescendant(of: self) {
+            key.keyDown(with: event)
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+
     // MARK: Keeping the keyboard
 
     /// Chromium puts its view in place a moment after the page is made, so a Peek or tab that gives the page the
@@ -423,7 +433,7 @@ final class ChromiumPageView: NSView, PageView, LCBrowserDelegate {
 
     func browser(_ browser: LCBrowser, unhandledKeyEvent event: NSEvent) {
         // What the page left goes to the menu bar, as a key equivalent WebKit passes on does.
-        if event.type == .keyDown, event.modifierFlags.contains(.command) {
+        if event.type == .keyDown, event.modifierFlags.contains(.command) || event.isSidebarAlternate {
             _ = NSApp.mainMenu?.performKeyEquivalent(with: event)
         }
     }
@@ -629,7 +639,8 @@ extension BrowserTab {
 
     /// Chromium's main-frame navigation policy, which is WebKit's (`policy(for:preferences:)`): web pages load,
     /// a clicked link may open elsewhere (`opensLinkElsewhere`), a top-level `data:` document and every other
-    /// app's scheme are refused. Returns whether the navigation goes ahead, and tells the core it started.
+    /// app's scheme are refused, and a clicked Boost link asks to add its Boost. Returns whether the navigation goes
+    /// ahead, and tells the core it started.
     func chromiumWillNavigate(to address: String, userGesture: Bool, isRedirect: Bool, linkClick: Bool) -> Bool {
         guard let url = URL(string: address) else { return false }
         let scheme = url.scheme?.lowercased() ?? ""
@@ -641,13 +652,21 @@ extension BrowserTab {
         } else if Self.internalSchemes.contains(scheme) {
             if scheme == "data" { return false }
         } else {
-            if userGesture {
+            // A Boost link the person clicked asks to add its Boost, as in a WebKit page; a form, Back or Forward,
+            // or a redirect that reaches one keeps the other-app policy. Chromium counts a script answering the
+            // person's click as a link (`linkClick`). Chromium pages still show no Boosts.
+            if linkClick, !isRedirect, SharedBoost.isLink(url), let library = context.boostLibrary {
+                library.askToAdd(from: url, in: pageView?.window)
+            } else if userGesture {
                 enqueue(PagePrompt(kind: .externalApp(scheme: scheme), origin: topOrigin, embeddingOrigin: nil,
                                    message: "", completion: { _ in }))
             }
             return false
         }
         if isRedirect, let navigation = chromiumNavigation {
+            if navigation.redirectedFrom == nil, let current = page.current, current.token == navigation.token {
+                chromiumNavigation?.redirectedFrom = current.target
+            }
             send(.didRedirect(navigation.token, url: url))
             return true
         }
@@ -657,7 +676,7 @@ extension BrowserTab {
         send(.willStartNavigation(url))
         lastToken += 1
         let token = NavigationToken(lastToken)
-        chromiumNavigation = (token, chromiumIssued?.typed ?? false)
+        chromiumNavigation = (token, chromiumIssued?.typed ?? false, nil)
         chromiumIssued = nil
         send(.didStartProvisional(token, url: url))
         return true
@@ -673,7 +692,8 @@ extension BrowserTab {
         let document = Document(url: url, title: browser?.title ?? "",
                                 hasOnlySecureContent: browser?.hasOnlySecureContent ?? false)
         let navigation = chromiumNavigation
-        chromiumNavigation = navigation.map { ($0.token, false) }
+        chromiumNavigation = navigation.map { ($0.token, false, nil) }
+        redirectedFrom = navigation?.redirectedFrom
         readHistoryButtons()
         context.rememberVisit(url, navigation?.typed ?? false)
         context.recordHistory(url, document.title)

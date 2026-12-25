@@ -42,4 +42,33 @@ final class CardShadowTests: ShellTestCase {
         // The Library's shadow falls evenly to the side where it covers the page.
         check([("File Library", try XCTUnwrap(window.shelf?.overlay.panel), 24, 0.25, 0)])
     }
+
+    /// The opaque cards cast their shadow from their outline, so Core Animation draws it without an offscreen pass
+    /// over the card's content on every frame it moves or resizes: the launcher resizes as rows come and go, and the
+    /// prompt and find bars with their pane. The outline must keep up with the card's size.
+    func testOpaqueCardsCastTheirShadowFromAnOutlineTheirSize() throws {
+        let root = try XCTUnwrap(window.window?.contentView?.superview)
+        window.showCommandBar(nil)
+        let launcher = try XCTUnwrap(window.commandBar?.overlay.card)
+        func check(_ what: String) {
+            root.layoutSubtreeIfNeeded()
+            for (name, card) in [("launcher", launcher as NSView), ("prompt", window.content.promptBar),
+                                 ("find", window.content.findBar)] {
+                XCTAssertEqual(card.layer?.shadowPath?.boundingBox, card.bounds, "\(name) card's outline, \(what)")
+            }
+            // Every layer in the window that casts a shadow while the launcher is open has an outline to cast it from.
+            var unoutlined: [CALayer] = []
+            func visit(_ layer: CALayer) {
+                if !layer.isHidden, layer.shadowOpacity > 0, layer.shadowPath == nil { unoutlined.append(layer) }
+                layer.sublayers?.forEach(visit)
+            }
+            root.layer.map(visit)
+            XCTAssertEqual(unoutlined.map(\.description), [], "shadows drawn from their content's alpha, \(what)")
+        }
+        check("as it opens")
+        window.window?.setContentSize(NSSize(width: 1100, height: 700))
+        check("after the window shrank")
+        window.window?.setContentSize(NSSize(width: 1400, height: 900))
+        check("after the window grew")
+    }
 }

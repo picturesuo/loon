@@ -187,7 +187,7 @@ extension AddressSuggestionTests {
         try focusAddress()
         try type("loc")
         XCTAssertEqual(field.stringValue, localSite)
-        try performMenu("History", "Clear Site Suggestions")
+        try await clearSiteSuggestions()
         XCTAssertTrue(field.isEditing)
         XCTAssertEqual(field.stringValue, "loc", "the completed part is gone")
         XCTAssertNil(field.completedSite)
@@ -378,7 +378,7 @@ extension AddressSuggestionTests {
         try await visitLocalSite("/page/elsewhere", title: "Page elsewhere", in: other)
         XCTAssertNotNil(browser.store.siteVisits[library.other])
 
-        try performMenu("History", "Clear Site Suggestions")
+        try await clearSiteSuggestions()
         XCTAssertNil(browser.store.siteVisits[window.profileID])
         XCTAssertNotNil(browser.store.siteVisits[library.other], "another profile keeps its sites")
         try focusAddress()
@@ -486,7 +486,7 @@ extension CommandBarTests {
         try open()
         try type("loc")
         XCTAssertEqual(bar.overlay.field.stringValue, launcherSite)
-        try performMenu("History", "Clear Site Suggestions")
+        try await clearSiteSuggestions()
         XCTAssertTrue(bar.isOpen)
         XCTAssertEqual(bar.overlay.field.stringValue, "loc", "the completed part is gone")
         XCTAssertFalse(bar.rows.contains { $0.kind == .visitedSite }, "no Visited site row is left")
@@ -549,7 +549,7 @@ extension CommandBarTests {
         XCTAssertNotNil(bar.addingPane)
         try type("loc")
         XCTAssertEqual(bar.overlay.field.stringValue, launcherSite)
-        try performMenu("History", "Clear Site Suggestions")
+        try await clearSiteSuggestions()
         XCTAssertEqual(bar.overlay.field.stringValue, "loc")
         XCTAssertFalse(bar.rows.contains { $0.kind == .visitedSite })
         try returnKey()
@@ -738,6 +738,20 @@ extension CommandBarTests {
         XCTAssertNil(replaced, "the library refused the replacement")
         XCTAssertEqual(window.shownSplit?.members, members)
         XCTAssertEqual(browser.typedLoads, [:], "nothing staged is left for a tab that was never made")
+    }
+}
+
+extension ShellTestCase {
+    /// History > Clear Browsing Data… with only Site suggestions ticked, over all time: how a person forgets every site
+    /// the window's profile completes.
+    func clearSiteSuggestions(file: StaticString = #filePath, line: UInt = #line) async throws {
+        try performMenu("History", "Clear Browsing Data…", file: file, line: line)
+        let prompt = try XCTUnwrap(window.clearBrowsingDataPrompt, "the sheet opened", file: file, line: line)
+        prompt.ranges.selectItem(at: prompt.ranges.indexOfItem(withRepresentedObject: HistoryClearRange.all.rawValue))
+        for (item, tick) in prompt.ticks where (tick.state == .on) != (item == .siteSuggestions) { tick.performClick(nil) }
+        XCTAssertEqual(prompt.chosen, [.siteSuggestions], file: file, line: line)
+        prompt.clear()
+        await prompt.clearing?.value
     }
 }
 

@@ -53,7 +53,7 @@ end of this section.
 - Loon's scripts (site name, site icons, media state) run in WebKit's own content world, which pages cannot
   see; Chromium runs them in the page's main world, so a page could observe or change their answers.
 - Both engines' clicked links go through one policy (`BrowserTab.opensLinkElsewhere`): a split for ⌥, a little
-  window for ⌥⌘, a tab for ⌘, a Peek where Loon > Links says so. Chromium would download a ⌥-clicked link and
+  window for ⌥⌘, a tab for ⌘, a Peek where Settings > General says so. Chromium would download a ⌥-clicked link and
   open a ⌥⌘-clicked one in a background tab, so the Loon Helper's script in each frame (`LoonHelper/main.mm`)
   hands those clicks to the shell first. The same helper reports each frame's media elements; Chromium's own
   mute silences a page, and its DevTools Web Audio events say when a page's audio context runs.

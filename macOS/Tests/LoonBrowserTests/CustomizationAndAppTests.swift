@@ -67,16 +67,11 @@ final class CustomizationAndAppTests: ShellTestCase {
 
     /// The sidebar look editor (the approved Loon sidebar plan, piece 7, with the accepted look: Neutral Glass, hue
     /// 232, strength 18 %) sets one look for every space and window, new spaces and a new profile's first space
-    /// included, and keeps it after relaunch. It opens from Loon > Sidebar Settings… and from a space button's menu.
+    /// included, and keeps it after relaunch. It opens from a click on the space's heading and from a space button's menu.
     func testSidebarLookEditorSetsOneLookForEverySpaceAndWindow() async throws {
         let sidebar = window.sidebar, home = window.spaceID
-        let ancestors = sequence(first: sidebar.view, next: { $0.superview })
-        if #available(macOS 26, *) {
-            let glass = try XCTUnwrap(ancestors.compactMap { $0 as? NSGlassEffectView }.first, "one native Liquid Glass sidebar")
-            XCTAssertTrue(sidebar.view.isDescendant(of: try XCTUnwrap(glass.contentView)))
-        } else {
-            XCTAssertTrue(ancestors.contains { $0 is NSVisualEffectView })
-        }
+        let materials = sequence(first: sidebar.view, next: { $0.superview }).filter { $0 is NSVisualEffectView }
+        XCTAssertEqual(materials.count, 1, "one native sidebar material, the window's own")
         XCTAssertEqual(browser.sidebarGlass, .neutral)
         XCTAssertEqual(window.space.settings.tint.alpha, 0)
         let research = try XCTUnwrap(window.createSpace(in: window.profileID, name: "Research"))
@@ -93,10 +88,10 @@ final class CustomizationAndAppTests: ShellTestCase {
             shown.background.displayIfNeeded()
             return try XCTUnwrap(shown.background.layer?.backgroundColor).alpha
         }
-        XCTAssertEqual(try paintedAlpha(), 0, "no paint covers the native material")
+        XCTAssertEqual(try paintedAlpha(), 0, "Neutral Glass paints no tint over the native material")
         XCTAssertEqual(try paintedAlpha(otherWindow.sidebar), 0)
 
-        try performMenu("Loon", "Sidebar Settings…")
+        window.sidebar.spaceHeading.onClick()
         let editor = try XCTUnwrap(window.sidebarLook)
         XCTAssertEqual(editor.neutralButton.state, .on)
         XCTAssertEqual(editor.tintedButton.state, .off)
@@ -160,7 +155,7 @@ final class CustomizationAndAppTests: ShellTestCase {
         browser.refreshWindows()
         XCTAssertEqual(RGBAColor(switched.sidebar.background.tint), look)
         window.sidebarLook = nil
-        try performMenu("Loon", "Sidebar Settings…")
+        window.sidebar.spaceHeading.onClick()
         let afterProfile = try XCTUnwrap(window.sidebarLook)
         XCTAssertEqual(markedHues(afterProfile), [24])
         XCTAssertEqual(afterProfile.strengthSlider.doubleValue, 40)
@@ -213,7 +208,7 @@ final class CustomizationAndAppTests: ShellTestCase {
         window.sidebar.accessibilityDisplayOptions = { (false, false) }
         browser.refreshWindows()
         XCTAssertEqual(RGBAColor(window.sidebar.background.tint), look)
-        try performMenu("Loon", "Sidebar Settings…")
+        window.sidebar.spaceHeading.onClick()
         let restored = try XCTUnwrap(window.sidebarLook)
         XCTAssertEqual(restored.tintedButton.state, .on)
         XCTAssertEqual(markedHues(restored), [24])
@@ -438,6 +433,29 @@ final class CustomizationAndAppTests: ShellTestCase {
         XCTAssertEqual(state.spaces[night]?.settings.sidebarWidth, 220)
     }
 
+    /// Intent: the owner's "you can use emojis as spaces. lets do that too": any emoji, typed or picked from Emoji &
+    /// Symbols into Customize's field, becomes the space's icon at once, and a second one replaces the first.
+    func testAnyEmojiTypedOrPickedBecomesTheSpacesIconAtOnce() throws {
+        let home = window.spaceID
+        try performMenu("Spaces", "Customize Space…")
+        let panel = try XCTUnwrap(window.customization)
+        // The panel's popover is not shown in hidden runs; a window that is never ordered in gives the field its editor.
+        let host = NSWindow(contentRect: panel.view.bounds, styleMask: [.titled], backing: .buffered, defer: false)
+        host.isReleasedWhenClosed = false
+        host.contentViewController = panel
+        defer { host.contentViewController = nil }
+        XCTAssertTrue(host.makeFirstResponder(panel.emojiField))
+        let editor = try XCTUnwrap(panel.emojiField.currentEditor() as? NSTextView)
+        for emoji in ["📚", "🤑", "👩🏽‍💻", "🇨🇦"] {
+            editor.insertText(emoji, replacementRange: editor.selectedRange())
+            XCTAssertEqual(state.spaces[home]?.icon, emoji, "the icon changes as \(emoji) goes in, before Return")
+            XCTAssertEqual(panel.emojiField.stringValue, emoji, "the field shows only the newest")
+        }
+        host.makeFirstResponder(nil)
+        XCTAssertEqual(state.spaces[home]?.icon, "🇨🇦", "leaving the field keeps the flag")
+        try saveViewScreenshot("customize-emoji-picked", view: try XCTUnwrap(host.contentView))
+    }
+
     func testEmptyAndErrorStates() async throws {
         // A fresh space with nothing in it shows no section headings or instructions: only the New Tab row, and the
         // page area's mark. VoiceOver still hears what it is.
@@ -605,7 +623,9 @@ final class CustomizationAndAppTests: ShellTestCase {
 
     /// The sidebar look applies live (the approved Loon sidebar plan, piece 7): a new hue
     /// and strength recolor the controls already on screen in place. The same New Tab row, tab row and cell and
-    /// favorite tile take the new chrome, with no reload and the selection kept.
+    /// favorite tile take the new chrome, with no reload and the selection kept. Teal at full strength is the offered
+    /// look whose controls need a different strength from the accepted look's in Light and in Dark alike, so the
+    /// test holds whichever appearance the Mac is set to.
     func testANewSidebarTintRecolorsTheControlsOnScreenInPlace() throws {
         let sidebar = window.sidebar, outline = sidebar.outlineView, kept = NodeID()
         try browser.tryPerform([
@@ -614,49 +634,79 @@ final class CustomizationAndAppTests: ShellTestCase {
         ])
         browser.setSidebarGlass(.tinted, in: window)
         window.select(node: kept)
+        let accepted = RGBAColor(sidebarHue: SpaceSettings.defaultTintHue, alpha: SpaceSettings.defaultTintStrength)
+        let strong = RGBAColor(sidebarHue: 175, alpha: SpaceSettings.tintStrengthRange.upperBound)
         window.window?.contentView?.layoutSubtreeIfNeeded()
+        XCTAssertEqual(sidebar.chrome, expectedChrome(accepted, in: sidebar), "a new library starts at the accepted look")
 
-        let before = expectedChrome(RGBAColor(sidebarHue: 232, alpha: 0.18), in: sidebar)
-        let strong = RGBAColor(sidebarHue: 24, alpha: 0.40)
-        let after = expectedChrome(strong, in: sidebar)
-        XCTAssertEqual(sidebar.chrome, before, "a new library starts at the accepted look")
-        XCTAssertNotEqual(before.secondary, after.secondary, "the two looks need different control colors")
+        for name in [NSAppearance.Name.aqua, .darkAqua] {
+            XCTAssertTrue(browser.setSidebarTint(accepted, in: window))
+            window.window?.appearance = NSAppearance(named: name)
+            window.window?.contentView?.layoutSubtreeIfNeeded()
+            let before = expectedChrome(accepted, in: sidebar), after = expectedChrome(strong, in: sidebar)
+            XCTAssertEqual(sidebar.chrome, before, name.rawValue)
+            XCTAssertNotEqual(before.secondary, after.secondary, "\(name.rawValue): the two looks need different control colors")
 
-        let row = sidebar.row(of: kept)
-        let newTab = try XCTUnwrap((0..<outline.numberOfRows).lazy.compactMap {
-            outline.view(atColumn: 0, row: $0, makeIfNecessary: false) as? NewTabRowView
-        }.first)
-        let cell = try XCTUnwrap(outline.view(atColumn: 0, row: row, makeIfNecessary: false) as? NodeCellView)
-        let rowView = try XCTUnwrap(outline.rowView(atRow: row, makeIfNecessary: false) as? TabRowView)
-        let tile = try XCTUnwrap(sidebar.favoritesGrid.tiles.first)
-        func colors() -> [String: NSColor?] {
-            ["New Tab row": newTab.label.textColor, "tab close button": cell.closeButton.contentTintColor]
+            let row = sidebar.row(of: kept)
+            let newTab = try XCTUnwrap((0..<outline.numberOfRows).lazy.compactMap {
+                outline.view(atColumn: 0, row: $0, makeIfNecessary: false) as? NewTabRowView
+            }.first)
+            let cell = try XCTUnwrap(outline.view(atColumn: 0, row: row, makeIfNecessary: false) as? NodeCellView)
+            let rowView = try XCTUnwrap(outline.rowView(atRow: row, makeIfNecessary: false) as? TabRowView)
+            let tile = try XCTUnwrap(sidebar.favoritesGrid.tiles.first)
+            func colors() -> [String: NSColor?] {
+                ["New Tab row": newTab.label.textColor, "tab close button": cell.closeButton.contentTintColor]
+            }
+            XCTAssertEqual(colors(), colors().mapValues { _ in before.secondary }, name.rawValue)
+            XCTAssertEqual(newTab.chrome, before, name.rawValue)
+            XCTAssertEqual(rowView.chrome, before, name.rawValue)
+            XCTAssertEqual(tile.chrome, before, name.rawValue)
+            let reloads = sidebar.reloadCount, selected = outline.selectedRow
+
+            XCTAssertTrue(browser.setSidebarTint(strong, in: window))
+
+            XCTAssertEqual(sidebar.reloadCount, reloads, "\(name.rawValue): recolored, not reloaded")
+            XCTAssertEqual(outline.selectedRow, selected, name.rawValue)
+            XCTAssertTrue(outline.view(atColumn: 0, row: row, makeIfNecessary: false) === cell, "\(name.rawValue): the same tab cell")
+            XCTAssertTrue(outline.rowView(atRow: row, makeIfNecessary: false) === rowView, "\(name.rawValue): the same tab row")
+            XCTAssertGreaterThanOrEqual(outline.row(for: newTab), 0, "\(name.rawValue): the same New Tab row")
+            XCTAssertTrue(sidebar.favoritesGrid.tiles.first === tile, "\(name.rawValue): the same favorite tile")
+            XCTAssertEqual(sidebar.chrome, after, name.rawValue)
+            XCTAssertEqual(colors(), colors().mapValues { _ in after.secondary }, name.rawValue)
+            XCTAssertEqual(newTab.chrome, after, name.rawValue)
+            XCTAssertEqual(rowView.chrome, after, name.rawValue)
+            XCTAssertEqual(tile.chrome, after, name.rawValue)
         }
-        XCTAssertEqual(colors(), colors().mapValues { _ in before.secondary })
-        XCTAssertEqual(newTab.chrome, before)
-        XCTAssertEqual(rowView.chrome, before)
-        XCTAssertEqual(tile.chrome, before)
-        let reloads = sidebar.reloadCount, selected = outline.selectedRow
+        window.window?.appearance = nil
+    }
 
-        XCTAssertTrue(browser.setSidebarTint(strong, in: window))
+    /// The ask: Customize… opens its panel above the space button in the window's bottom strip, where the panel
+    /// stays over the window, not under the window's bottom edge. The strip itself stands in while the space buttons
+    /// are hidden, and the panel opens above it too. AppKit places a popover by the room each screen has, moving one
+    /// shown far off every screen back toward them, so the test reads the edge the window asks AppKit for. The space
+    /// button is flipped, so its top edge is minY; the strip is not, so its top edge is maxY.
+    func testCustomizeAsksToOpenAboveTheSpaceButtonAndTheStrip() throws {
+        func request(from anchor: NSView) -> RecordingPopover.Request? {
+            let popover = RecordingPopover()
+            window.showCustomization(SpaceCustomizationController(application: browser, spaceID: window.spaceID),
+                                     from: anchor, in: popover)
+            return popover.request
+        }
 
-        XCTAssertEqual(sidebar.reloadCount, reloads, "recolored, not reloaded")
-        XCTAssertEqual(outline.selectedRow, selected)
-        XCTAssertTrue(outline.view(atColumn: 0, row: row, makeIfNecessary: false) === cell, "the same tab cell")
-        XCTAssertTrue(outline.rowView(atRow: row, makeIfNecessary: false) === rowView, "the same tab row")
-        XCTAssertGreaterThanOrEqual(outline.row(for: newTab), 0, "the same New Tab row")
-        XCTAssertTrue(sidebar.favoritesGrid.tiles.first === tile, "the same favorite tile")
-        XCTAssertEqual(sidebar.chrome, after)
-        XCTAssertEqual(colors(), colors().mapValues { _ in after.secondary })
-        XCTAssertEqual(newTab.chrome, after)
-        XCTAssertEqual(rowView.chrome, after)
-        XCTAssertEqual(tile.chrome, after)
+        let chip = try XCTUnwrap(window.sidebar.spaceBar.chips.first(where: \.isSelectedSpace))
+        XCTAssertTrue(chip.isFlipped)
+        XCTAssertEqual(request(from: chip), RecordingPopover.Request(anchor: chip, rect: chip.bounds, edge: .minY))
+
+        let strip = window.sidebar.spaceBar
+        XCTAssertFalse(strip.isFlipped)
+        XCTAssertEqual(request(from: strip), RecordingPopover.Request(anchor: strip, rect: strip.bounds, edge: .maxY))
     }
 
     /// The editor's popover grows to show the hues and strength when Tinted Glass is chosen and returns to its
     /// Neutral height when Neutral Glass is chosen again. The editor's own frame can be larger than a popover that
-    /// kept its old size, which clips the editor's top, so the popover's window is measured.
-    func testTheSidebarLookPopoverFollowsTheGlassChoice() throws {
+    /// kept its old size, which clips the editor's top, so the popover's window is measured. AppKit can put a
+    /// popover's second resize in one turn of the run loop off to the next, so each size is waited for.
+    func testTheSidebarLookPopoverFollowsTheGlassChoice() async throws {
         let host = NSWindow(contentRect: NSRect(x: -4000, y: -4000, width: 400, height: 400), styleMask: .borderless,
                             backing: .buffered, defer: false)
         host.isReleasedWhenClosed = false
@@ -673,9 +723,9 @@ final class CustomizationAndAppTests: ShellTestCase {
         let shown = try XCTUnwrap(editor.view.window)
         let neutral = shown.frame.height
         editor.tintedButton.performClick(nil)
-        XCTAssertGreaterThan(shown.frame.height, neutral + 40, "Tinted shows the hues and strength")
+        try await wait("Tinted to show the hues and strength") { shown.frame.height > neutral + 40 }
         editor.neutralButton.performClick(nil)
-        XCTAssertEqual(shown.frame.height, neutral, accuracy: 0.5)
+        try await wait("Neutral to return to its height") { abs(shown.frame.height - neutral) <= 0.5 }
     }
 
     /// Every hue swatch is on screen at 24 points, side by side and inside the editor's 16-point margins, at the
@@ -787,6 +837,9 @@ final class CustomizationAndAppTests: ShellTestCase {
                 assertFollows(start, "after the settings: \(context)")
                 let before = sidebar.chrome, views = rowViews(), heights = rowHeights(), reloads = sidebar.reloadCount, syncs = window.syncCount
                 let selected = outline.selectedRow, responder = window.window?.firstResponder
+                // Setting the width starts the 0.4 s width save, which a slow run reaches between the reads
+                // below; it lands here on every run, and a save that redraws the rows fails the comparison.
+                sidebar.fireWidthTimer()
                 for appearance in [other, start] {
                     show(appearance, byApp: byApp)
                     let step = "\(appearance === dark ? "dark" : "light"), no settings change: \(context)"
@@ -874,8 +927,7 @@ final class CustomizationAndAppTests: ShellTestCase {
             // Inside the sidebar where nothing is drawn: 6 pt in from its leading edge, 70% of the way down.
             let rect = sidebar.convert(sidebar.bounds, to: root)
             let scale = CGFloat(rep.pixelsWide) / root.bounds.width
-            let sample = try XCTUnwrap(rep.colorAt(x: Int((rect.minX + 6) * scale), y: Int(root.bounds.height * 0.7 * scale))?
-                .usingColorSpace(.sRGB))
+            let sample = try XCTUnwrap(rep.shownColor(x: Int((rect.minX + 6) * scale), y: Int(root.bounds.height * 0.7 * scale)))
             func distance(to appearance: NSAppearance) -> CGFloat {
                 let fill = SidebarChrome.make(tint: tint, appearance: appearance).background
                 return hypot(hypot(fill.redComponent - sample.redComponent, fill.greenComponent - sample.greenComponent),
@@ -968,5 +1020,21 @@ final class CustomizationAndAppTests: ShellTestCase {
         window.select(node: tab.nodeID)
         try performMenu("Tabs", "Add Page as Web App")
         XCTAssertEqual(state.children(of: .kept(window.spaceID)).filter { $0.kind == .webApp }.count, 2)
+    }
+}
+
+/// Stands in for the panel's popover, which AppKit shows only from a window on screen: it keeps what it was asked
+/// to open from and shows nothing.
+private final class RecordingPopover: NSPopover {
+    struct Request: Equatable {
+        let anchor: NSView
+        let rect: NSRect
+        let edge: NSRectEdge
+    }
+
+    private(set) var request: Request?
+
+    override func show(relativeTo positioningRect: NSRect, of positioningView: NSView, preferredEdge: NSRectEdge) {
+        request = Request(anchor: positioningView, rect: positioningRect, edge: preferredEdge)
     }
 }

@@ -15,22 +15,34 @@ public struct SearchEngine: Hashable, Sendable {
     public let name: String
     /// The search address, with `%s` where the percent-encoded search words go.
     public let template: String
+    /// The https address the engine suggests searches from while words are typed, with `%s` where the
+    /// percent-encoded words go. It answers in the OpenSearch suggestions format, `["words", ["suggestion", …]]`.
+    /// Nil for an engine with no such address, and for a custom address, whose suggestions Loon cannot know.
+    public let suggestionTemplate: String?
 
-    private init(id: String?, name: String, template: String) {
+    private init(id: String?, name: String, template: String, suggestionTemplate: String? = nil) {
         self.id = id
         self.name = name
         self.template = template
+        self.suggestionTemplate = suggestionTemplate
     }
 
-    public static let google = SearchEngine(id: "google", name: "Google", template: "https://www.google.com/search?q=%s")
-    public static let duckDuckGo = SearchEngine(id: "duckduckgo", name: "DuckDuckGo", template: "https://duckduckgo.com/?q=%s")
-    public static let bing = SearchEngine(id: "bing", name: "Bing", template: "https://www.bing.com/search?q=%s")
+    public static let google = SearchEngine(id: "google", name: "Google", template: "https://www.google.com/search?q=%s",
+                                             suggestionTemplate: "https://www.google.com/complete/search?client=firefox&ie=utf-8&oe=utf-8&q=%s")
+    public static let duckDuckGo = SearchEngine(id: "duckduckgo", name: "DuckDuckGo", template: "https://duckduckgo.com/?q=%s",
+                                                 suggestionTemplate: "https://duckduckgo.com/ac/?q=%s&type=list")
+    public static let bing = SearchEngine(id: "bing", name: "Bing", template: "https://www.bing.com/search?q=%s",
+                                           suggestionTemplate: "https://api.bing.com/osjson.aspx?query=%s")
     public static let braveSearch = SearchEngine(id: "brave", name: "Brave Search",
-                                                 template: "https://search.brave.com/search?q=%s")
-    public static let ecosia = SearchEngine(id: "ecosia", name: "Ecosia", template: "https://www.ecosia.org/search?q=%s")
-    public static let kagi = SearchEngine(id: "kagi", name: "Kagi", template: "https://kagi.com/search?q=%s")
+                                                 template: "https://search.brave.com/search?q=%s",
+                                                 suggestionTemplate: "https://search.brave.com/api/suggest?q=%s")
+    public static let ecosia = SearchEngine(id: "ecosia", name: "Ecosia", template: "https://www.ecosia.org/search?q=%s",
+                                             suggestionTemplate: "https://ac.ecosia.org/autocomplete?q=%s&type=list")
+    public static let kagi = SearchEngine(id: "kagi", name: "Kagi", template: "https://kagi.com/search?q=%s",
+                                         suggestionTemplate: "https://kagi.com/api/autosuggest?q=%s")
     public static let startpage = SearchEngine(id: "startpage", name: "Startpage",
-                                               template: "https://www.startpage.com/do/dsearch?query=%s")
+                                               template: "https://www.startpage.com/do/dsearch?query=%s",
+                                               suggestionTemplate: "https://www.startpage.com/osuggestions?q=%s")
     public static let perplexity = SearchEngine(id: "perplexity", name: "Perplexity",
                                                 template: "https://www.perplexity.ai/search?q=%s")
 

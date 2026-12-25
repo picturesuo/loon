@@ -63,13 +63,16 @@ final class CommandBarSearchTests: XCTestCase {
 
     let everyCommand = LauncherCommand.allCases
 
-    /// The typed list over the whole library; `site` names a visited site completed in the field.
-    func typed(_ state: BrowserState, _ query: String, site: String? = nil, shown: NodeID? = nil) -> [CommandBarEntry] {
+    /// The typed list over the whole library; `site` names a visited site completed in the field and `suggested` the
+    /// engine's answer.
+    func typed(_ state: BrowserState, _ query: String, site: String? = nil, shown: NodeID? = nil,
+               suggested: [String] = []) -> [CommandBarEntry] {
         let entries = CommandBarSearch.entries(in: state, profile: profile, currentSpace: home, commands: everyCommand)
         let visit = site.map { SiteVisit(site: $0, visitCount: 1, typedCount: 0, lastVisit: noon) }
         let row = visit.flatMap { SiteMemory.completion(for: query, among: [$0]) }.map(CommandBarSearch.siteEntry(for:))
         return CommandBarSearch.typedRows(entries, query: query, site: row,
-                                          action: CommandBarSearch.action(for: query, input: AddressInput()), shown: shown) { entry in
+                                          action: CommandBarSearch.action(for: query, input: AddressInput()),
+                                          suggestions: CommandBarSearch.suggestionEntries(suggested, query: query), shown: shown) { entry in
             guard let site, case .node(let id) = entry.target else { return false }
             return SiteMemory.site(of: state.nodes[id]?.url) == site
         }
@@ -132,12 +135,11 @@ final class CommandBarSearchTests: XCTestCase {
     func testTypedListsTheTopHitThenTheSearchRowThenTheBestMatches() throws {
         XCTAssertEqual(titles(typed(try library(), "wo")), ["Work", "Search the web for “wo”"],
                        "one match: the space, then the typed text's row")
-        // "st" starts Standup notes and Studio; Coastal, Reading list and Customize Space contain it; the tide
-        // and weather addresses (stations, forecast) and the keywords of Reopen Closed Tab (restore) and
-        // Library (history) hold it. Five rows: the best of them, whatever their kind.
+        // "st" starts Standup notes, open in Work, and Studio; Coastal and Reading list contain it; the tide and
+        // weather addresses (stations, forecast) hold it. Five rows: the best of them, whatever their kind.
         XCTAssertEqual(titles(typed(try library(), "st")), [
-            "Standup notes", "Search the web for “st”", "Studio", "Coastal birds of the Pacific shore", "Reading list",
-        ], "the top hit, the search row second, then a space starting with the text before tabs only containing it")
+            "Studio", "Search the web for “st”", "Standup notes", "Coastal birds of the Pacific shore", "Reading list",
+        ], "the top hit, here the space as the tab is in another space, the search row second, then the best matches")
     }
 
     func testTheListHasAtMostFiveRows() throws {
@@ -147,10 +149,11 @@ final class CommandBarSearchTests: XCTestCase {
     }
 
     func testWordPrefixComesBeforeContainsBeforeAddressOnlyThenTheNewest() throws {
-        // "re" starts Reading list (4 minutes ago), Research (an hour ago) and Reopen Closed Tab (no time of its
-        // own); it starts a later word of Point Reyes; the Pacific shore, Capture Page and Share only contain it.
+        // "re" starts Reading list (4 minutes ago), Research (an hour ago), Reopen Closed Tab and Remove from Split
+        // View (no time of their own); it starts a later word of Point Reyes, sixth and so past the five rows; the
+        // Pacific shore only contains it.
         XCTAssertEqual(titles(typed(try library(), "re")), [
-            "Reading list", "Search the web for “re”", "Research", "Reopen Closed Tab", "Tide tables – Point Reyes",
+            "Reading list", "Search the web for “re”", "Research", "Reopen Closed Tab", "Remove from Split View",
         ], "a word starting with the text wins over a newer tab that only contains it")
         // "example" is in every address and no title: all address-only, so the newest first.
         XCTAssertEqual(titles(typed(try library(), "example")), [
@@ -160,9 +163,49 @@ final class CommandBarSearchTests: XCTestCase {
     }
 
     func testTheShownTabRanksAfterTheOthersOfItsTier() throws {
+        // Trip budget and Standup notes are newer but in Work, so the newest match in Home takes the top.
         XCTAssertEqual(titles(typed(try library(), "example", shown: birds)), [
-            "Trip budget", "Search the web for “example”", "Standup notes", "Tide tables – Point Reyes", "Reading list",
+            "Tide tables – Point Reyes", "Search the web for “example”", "Trip budget", "Standup notes", "Reading list",
         ], "the tab on screen is the newest and the one nobody is looking for")
+    }
+
+    /// Intent: the owner's "i dont want you to be able to search and transfer as the main thing into a tab already
+    /// open in another space that shouldnt be the default go to". A tab, kept tab or folder of another space is
+    /// listed below the typed text's row, never chosen first, and a match in the window's space still is.
+    func testAMatchInAnotherSpaceNeverTakesTheTop() throws {
+        let state = try library()
+        XCTAssertEqual(titles(typed(state, "standup")), ["Search the web for “standup”", "Standup notes"],
+                       "an open tab of Work: the search row leads, the tab one arrow down")
+        XCTAssertEqual(titles(typed(state, "trip")), ["Search the web for “trip”", "Trip budget"])
+        XCTAssertEqual(titles(typed(state, "tide")), ["Tide tables – Point Reyes", "Search the web for “tide”"],
+                       "a tab of the window's space still leads")
+        XCTAssertEqual(titles(typed(state, "sheets", site: "https://sheets.example")),
+                       ["sheets.example", "Search the web for “sheets”", "Trip budget"],
+                       "an open tab of another space on the completed site leaves the top to the site")
+    }
+
+    /// Intent: the engine's suggestions follow the search row as in Arc's bar, and the best matches keep two rows so
+    /// a tab elsewhere is still listed. The answer is Google's recorded one for "hello".
+    func testSuggestionsFollowTheSearchRowAndLeaveRoomForTheBestMatches() throws {
+        let google = SearchSuggestions.parse(Data(SearchSuggestionsTests.googleHello.utf8))
+        var state = try library()
+        let hello = NodeID(), helloAgain = NodeID()
+        XCTAssertEqual(titles(typed(state, "hello", suggested: google)), [
+            "Search the web for “hello”", "hello fresh", "hello kitty", "hello pizza", "hellomillions",
+        ], "nothing matches: four suggestions, without the one that only repeats the typed text")
+        state = try state.applying([.openTab(id: hello, url: URL(string: "https://www.google.com/search?q=hello")!,
+                                             title: "hello - Google Search", at: Location(.temporary(work)))], now: noon).0
+        XCTAssertEqual(titles(typed(state, "hello", suggested: google)), [
+            "Search the web for “hello”", "hello fresh", "hello kitty", "hello pizza", "hello - Google Search",
+        ], "the case in the owner's picture: the tab in Work is not chosen and stays in the list")
+        state = try state.applying([.openTab(id: helloAgain, url: URL(string: "https://hello.example/")!,
+                                             title: "Hello there", at: Location(.temporary(studio)))], now: noon).0
+        XCTAssertEqual(titles(typed(state, "hello", suggested: google)), [
+            "Search the web for “hello”", "hello fresh", "hello kitty", "hello - Google Search", "Hello there",
+        ], "two matches keep two rows")
+        XCTAssertEqual(titles(typed(state, "hello")), [
+            "Search the web for “hello”", "hello - Google Search", "Hello there",
+        ], "with no answer from the engine, the matches alone")
     }
 
     func testAnOpenTabOnTheVisitedSiteIsTheTopHitWithTheSiteNext() throws {
@@ -179,6 +222,15 @@ final class CommandBarSearchTests: XCTestCase {
         XCTAssertEqual(titles(typed(try library(), "tid", site: "https://tides.example", shown: tides)), [
             "tides.example", "Search the web for “tid”", "Tide tables – Point Reyes",
         ], "the tab the window shows does not take the top from its site")
+    }
+
+    func testACommandIsFoundOnlyByTheStartsOfItsWords() throws {
+        XCTAssertEqual(titles(typed(try library(), "loc")), ["Search the web for “loc”"],
+                       "not Privacy Settings through its keyword blocking, so Return searches")
+        XCTAssertEqual(titles(typed(try library(), "ark")), ["Search the web for “ark”"], "not Copy Link as Markdown")
+        XCTAssertEqual(titles(typed(try library(), "mark"))[0], "Copy Link as Markdown", "a word of the title starts so")
+        XCTAssertEqual(titles(typed(try library(), "block"))[0], "Privacy Settings", "and so does a keyword")
+        XCTAssertEqual(titles(typed(try library(), "sett"))[0], "Settings")
     }
 
     func testTextThatMatchesNothingListsOnlyItsOwnRow() throws {

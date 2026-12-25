@@ -105,7 +105,7 @@ final class DialogLayoutTests: ShellTestCase {
                     }
 
                     // The answers end at the trailing edge, the other answer first and the primary one last.
-                    let edges = buttons.map { $0.convert($0.bounds, to: bar) }
+                    let edges = buttons.map { $0.drawnFrame(in: bar) }
                     let trailing = try XCTUnwrap(edges.map(\.maxX).max())
                     XCTAssertEqual(trailing, bar.bounds.maxX - 16, accuracy: 1, "\(context): actions at the trailing edge")
                     if buttons.count == 2 { XCTAssertLessThan(edges[0].maxX, edges[1].minX, "\(context): \(bar.secondaryButton.title) comes first") }
@@ -159,7 +159,7 @@ final class DialogLayoutTests: ShellTestCase {
 
         let add = try XCTUnwrap(root.firstSubview(identifier: "webapp.add") as? NSButton)
         let cancel = try XCTUnwrap(root.firstSubview(withTitle: "Cancel"))
-        let addFrame = add.convert(add.bounds, to: root), cancelFrame = cancel.convert(cancel.bounds, to: root)
+        let addFrame = add.drawnFrame(in: root), cancelFrame = cancel.drawnFrame(in: root)
         XCTAssertEqual(addFrame.maxX, root.bounds.maxX - 20, accuracy: 1, "Add Web App ends at the trailing edge")
         XCTAssertLessThan(cancelFrame.maxX, addFrame.minX, "Cancel comes first")
         XCTAssertEqual(add.keyEquivalent, "\r")
@@ -170,6 +170,11 @@ final class DialogLayoutTests: ShellTestCase {
 }
 
 private extension NSView {
+    /// Where the control draws its edges: a push button's own frame reaches a few points past them for its shadow.
+    func drawnFrame(in view: NSView) -> NSRect {
+        superview!.convert(alignmentRect(forFrame: frame), to: view)
+    }
+
     func firstSubview(identifier: String) -> NSView? {
         for view in subviews {
             if view.identifier?.rawValue == identifier { return view }

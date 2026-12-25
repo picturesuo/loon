@@ -61,18 +61,11 @@ enum ArchivedTabs {
 
     /// The list under day headings, Today, Yesterday or the date, for tabs already newest first.
     static func rows(_ tabs: [ArchivedTab], calendar: Calendar, now: Date) -> [Row] {
-        let today = calendar.startOfDay(for: now)
         var rows: [Row] = []
         rows.reserveCapacity(tabs.count + 8)
-        // Newest first, so a tab belongs to the current day until one is older than that day's start; the
-        // calendar is asked once per day rather than once per tab.
-        var dayStart = Date.distantFuture
-        for tab in tabs {
-            if tab.archivedAt < dayStart {
-                dayStart = calendar.startOfDay(for: tab.archivedAt)
-                rows.append(.heading(ShelfController.dayHeading(dayStart, calendar: calendar, today: today)))
-            }
-            rows.append(.tab(tab))
+        for day in ShelfController.byDay(tabs, date: \.archivedAt, calendar: calendar, now: now) {
+            rows.append(.heading(day.title))
+            rows.append(contentsOf: day.items.lazy.map(Row.tab))
         }
         return rows
     }
@@ -156,11 +149,6 @@ extension ShelfController {
         return (browser.spaceID, true)
     }
 
-    func restoreSelectedArchivedTab() {
-        guard let tab = overlay.archive.selectedTab else { return }
-        restore(tab)
-    }
-
     /// Deletes an archived tab with the core delete command, which also drops its saved back and forward history,
     /// and selects the tab listed after it, or before it when it was the last. A tab no longer in this profile's
     /// archive is refused, as Restore refuses it. Returns whether it deleted.
@@ -227,16 +215,12 @@ extension ShelfController {
 @MainActor
 final class ArchivedTabsView: NSView, NSSearchFieldDelegate, NSTableViewDataSource, NSTableViewDelegate {
     static let rowHeight: CGFloat = 36
-    static let headingHeight: CGFloat = 26
 
     let search = ShelfSearchField()
     let feedbackLabel = NSTextField(wrappingLabelWithString: "")
     let table = ArchivedTabsTableView()
     let scroll = NSScrollView()
-    private let emptyHeadline = NSTextField(labelWithString: "")
-    private let emptyHint = NSTextField(wrappingLabelWithString: "")
-    private let emptyGlyph = NSImageView()
-    private let emptyState = NSStackView()
+    private let emptyState = EmptyStateView()
     /// The list sits under the search, or under the refusal message while one shows, however many lines it takes.
     private var tableUnderSearch: NSLayoutConstraint!
     private var tableUnderMessage: NSLayoutConstraint!
@@ -254,8 +238,10 @@ final class ArchivedTabsView: NSView, NSSearchFieldDelegate, NSTableViewDataSour
         didSet {
             feedbackLabel.stringValue = feedback ?? ""
             feedbackLabel.isHidden = feedback == nil
-            tableUnderSearch?.isActive = feedback == nil
-            tableUnderMessage?.isActive = feedback != nil
+            let (old, new) = feedback == nil ? (tableUnderMessage, tableUnderSearch) : (tableUnderSearch, tableUnderMessage)
+            // The old one goes first: with both active the list has two tops, and AppKit breaks one.
+            old?.isActive = false
+            new?.isActive = true
         }
     }
     var accent = NSColor.controlAccentColor
@@ -303,18 +289,6 @@ final class ArchivedTabsView: NSView, NSSearchFieldDelegate, NSTableViewDataSour
         scroll.autohidesScrollers = true
         scroll.scrollerStyle = .overlay
         scroll.automaticallyAdjustsContentInsets = false
-
-        emptyGlyph.setAccessibilityElement(false)
-        emptyHeadline.font = .systemFont(ofSize: 13, weight: .semibold)
-        emptyHeadline.alignment = .center
-        emptyHint.font = .systemFont(ofSize: 11.5)
-        emptyHint.alignment = .center
-        emptyHint.maximumNumberOfLines = 3
-        for view in [emptyGlyph, emptyHeadline, emptyHint] { emptyState.addArrangedSubview(view) }
-        emptyState.orientation = .vertical
-        emptyState.alignment = .centerX
-        emptyState.spacing = 3
-        emptyState.setCustomSpacing(8, after: emptyGlyph)
 
         for view in [search, feedbackLabel, scroll, emptyState] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
@@ -377,16 +351,13 @@ final class ArchivedTabsView: NSView, NSSearchFieldDelegate, NSTableViewDataSour
         } else {
             ("magnifyingglass", "No matching tabs", "Try part of a title, an address or a space’s name.")
         }
-        emptyGlyph.image = Theme.symbol(glyph, "", pointSize: 22)
-        emptyHeadline.stringValue = headline
-        emptyHint.stringValue = hint
+        emptyState.show(glyph: glyph, headline: headline, hint: hint)
         emptyState.isHidden = !rows.isEmpty
         needsDisplay = true
     }
 
     /// The empty list's headline, or nil while it lists tabs.
-    var emptyText: String? { emptyState.isHidden ? nil : emptyHeadline.stringValue }
-    var emptyHintText: String? { emptyState.isHidden ? nil : emptyHint.stringValue }
+    var emptyText: String? { emptyState.shownHeadline }
 
     var tabs: [ArchivedTab] { rows.compactMap { if case .tab(let tab) = $0 { tab } else { nil } } }
 
@@ -451,7 +422,7 @@ final class ArchivedTabsView: NSView, NSSearchFieldDelegate, NSTableViewDataSour
     private static let headingRowID = NSUserInterfaceItemIdentifier("ArchiveHeadingRow")
 
     func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
-        tab(at: row) == nil ? Self.headingHeight : Self.rowHeight
+        tab(at: row) == nil ? DayHeadingView.height : Self.rowHeight
     }
 
     func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool { tab(at: row) != nil }
@@ -471,9 +442,8 @@ final class ArchivedTabsView: NSView, NSSearchFieldDelegate, NSTableViewDataSour
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         switch rows.indices.contains(row) ? rows[row] : nil {
         case .heading(let title)?:
-            let view = tableView.makeView(withIdentifier: ArchiveHeadingView.reuseID, owner: nil) as? ArchiveHeadingView ?? ArchiveHeadingView()
-            view.label.stringValue = title
-            view.label.textColor = chrome?.secondary ?? .secondaryLabelColor
+            let view = tableView.makeView(withIdentifier: DayHeadingView.reuseID, owner: nil) as? DayHeadingView ?? DayHeadingView()
+            view.show(title, chrome: chrome)
             return view
         case .tab(let tab)?:
             let cell = tableView.makeView(withIdentifier: ArchivedTabCellView.reuseID, owner: nil) as? ArchivedTabCellView ?? ArchivedTabCellView()
@@ -497,10 +467,14 @@ final class ArchivedTabsView: NSView, NSSearchFieldDelegate, NSTableViewDataSour
     /// tabs: icons go once no open or kept item uses the site. Letters are drawn once per site: a search redraws
     /// every visible row.
     private func icon(for tab: ArchivedTab) -> NSImage {
-        if let artwork = icons?.artwork(for: tab.url) { return artwork }
+        if let artwork = icons?.artwork(for: tab.url) {
+            // The Library is drawn like the sidebar, so an icon lost on its background takes the same plate.
+            let surface = chrome ?? SidebarChrome.make(appearance: effectiveAppearance)
+            return SiteIconPlate.image(artwork, on: surface.background)
+        }
         let host = tab.url?.host() ?? ""
         if let letter = monograms[host] { return letter }
-        let letter = Theme.monogram(for: tab.url?.host(), size: 16)
+        let letter = Theme.monogram(for: tab.url?.host(), size: Theme.siteIconSize)
         monograms[host] = letter
         return letter
     }
@@ -512,8 +486,12 @@ final class ArchivedTabsView: NSView, NSSearchFieldDelegate, NSTableViewDataSour
                 rowView.accent = accent
                 rowView.chrome = chrome
             }
-            (rowView.view(atColumn: 0) as? ArchivedTabCellView)?.chrome = chrome
-            (rowView.view(atColumn: 0) as? ArchiveHeadingView)?.label.textColor = chrome?.secondary ?? .secondaryLabelColor
+            if let cell = rowView.view(atColumn: 0) as? ArchivedTabCellView {
+                cell.chrome = chrome
+                // Light and Dark change which icons take the plate.
+                if rows.indices.contains(row), case .tab(let tab) = rows[row] { cell.icon.image = icon(for: tab) }
+            }
+            (rowView.view(atColumn: 0) as? DayHeadingView)?.apply(chrome)
         }
         needsDisplay = true
     }
@@ -522,9 +500,7 @@ final class ArchivedTabsView: NSView, NSSearchFieldDelegate, NSTableViewDataSour
 
     override func updateLayer() {
         let chrome = chrome ?? SidebarChrome.make(appearance: effectiveAppearance)
-        emptyGlyph.contentTintColor = chrome.secondary
-        emptyHeadline.textColor = .labelColor
-        emptyHint.textColor = chrome.secondary
+        emptyState.apply(chrome)
         feedbackLabel.textColor = ShelfRowStyle.ink(over: chrome.background, appearance: effectiveAppearance).failure
     }
 
@@ -577,27 +553,6 @@ final class ArchivedTabsTableView: NSTableView {
 final class ArchiveHeadingRowView: NSTableRowView {
     override func drawBackground(in dirtyRect: NSRect) {}
     override func drawSelection(in dirtyRect: NSRect) {}
-}
-
-/// Today, Yesterday or the date, above its tabs.
-@MainActor
-final class ArchiveHeadingView: NSTableCellView {
-    static let reuseID = NSUserInterfaceItemIdentifier("ArchiveHeading")
-    let label = NSTextField(labelWithString: "")
-
-    override init(frame: NSRect) {
-        super.init(frame: frame)
-        identifier = Self.reuseID
-        label.font = .systemFont(ofSize: 11, weight: .semibold)
-        label.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(label)
-        NSLayoutConstraint.activate([
-            label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: ShelfOverlayView.gridInset + 2),
-            label.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -6),
-        ])
-    }
-
-    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 }
 
 /// One archived tab: the site's 16 pt icon, the title, the site and space in the sidebar's secondary ink, and
@@ -656,8 +611,8 @@ final class ArchivedTabCellView: NSTableCellView {
         NSLayoutConstraint.activate([
             icon.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 18),
             icon.centerYAnchor.constraint(equalTo: centerYAnchor),
-            icon.widthAnchor.constraint(equalToConstant: 16),
-            icon.heightAnchor.constraint(equalToConstant: 16),
+            icon.widthAnchor.constraint(equalToConstant: Theme.siteIconSize),
+            icon.heightAnchor.constraint(equalToConstant: Theme.siteIconSize),
             titleLabel.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 8),
             titleLabel.firstBaselineAnchor.constraint(equalTo: centerYAnchor, constant: 4.5),
             detailLabel.leadingAnchor.constraint(equalTo: titleLabel.trailingAnchor, constant: 6),
@@ -693,55 +648,23 @@ final class ArchivedTabCellView: NSTableCellView {
 
 /// The selected row's Restore: a small pill like the Library's other buttons.
 @MainActor
-final class ArchiveRestoreButton: NSButton {
-    static let height: CGFloat = 22
-    private var hovering = false { didSet { if hovering != oldValue { needsDisplay = true } } }
-
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
+final class ArchiveRestoreButton: PillButton {
+    init() {
+        super.init(height: 22, padding: 18)
         title = "Restore"
-        isBordered = false
         font = .systemFont(ofSize: 11.5, weight: .medium)
         contentTintColor = .labelColor
         identifier = NSUserInterfaceItemIdentifier("shelf.archive.restore")
         setAccessibilityLabel("Restore")
         toolTip = "Restore  ↩"
-        heightAnchor.constraint(equalToConstant: Self.height).isActive = true
         setContentCompressionResistancePriority(.required, for: .horizontal)
         setContentHuggingPriority(.required, for: .horizontal)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
-    override var intrinsicContentSize: NSSize {
-        var size = super.intrinsicContentSize
-        size.width += 18
-        return size
-    }
-
     // Return restores from the search field and the list, so the pill is a pointer target and not a Tab stop.
     override var canBecomeKeyView: Bool { false }
-
-    private var shape: NSBezierPath { NSBezierPath(roundedRect: bounds, xRadius: bounds.height / 2, yRadius: bounds.height / 2) }
-
-    override func draw(_ dirtyRect: NSRect) {
-        Theme.controlFill.setFill()
-        shape.fill()
-        if isHighlighted || hovering {
-            Theme.hoverFill.setFill()
-            shape.fill()
-        }
-        super.draw(dirtyRect)
-    }
-
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        for area in trackingAreas where area.owner === self { removeTrackingArea(area) }
-        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect], owner: self))
-    }
-
-    override func mouseEntered(with event: NSEvent) { hovering = true }
-    override func mouseExited(with event: NSEvent) { hovering = false }
 }
 
 // MARK: - Menu

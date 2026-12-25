@@ -71,8 +71,8 @@ final class SidebarWidthCapTests: ShellTestCase {
         dragDivider(to: 100)
         window.sidebar.fireWidthTimer()
         let narrowest = SidebarViewController.minimumWidth
-        XCTAssertGreaterThanOrEqual(window.sidebar.view.frame.width, narrowest - 0.5, "the narrowest is as before")
-        XCTAssertLessThanOrEqual(window.sidebarWidth, narrowest + 8.5)
+        XCTAssertEqual(window.sidebar.view.frame.width, narrowest, accuracy: 0.5, "the narrowest is as before")
+        XCTAssertEqual(window.sidebarWidth, narrowest, accuracy: 0.5)
     }
 
     func testANarrowWindowCapsTheSidebarAtTwoFifthsOfItsWidth() throws {
@@ -100,6 +100,43 @@ final class SidebarWidthCapTests: ShellTestCase {
         XCTAssertEqual(state.spaces[home]?.settings.sidebarWidth, 160)
         XCTAssertEqual(window.sidebarItem.minimumThickness, 180)
         XCTAssertEqual(SidebarViewController.minimumWidth, 180)
+    }
+
+    /// The bug this guards: the save that follows every divider move, the shell's own included, wrote the width
+    /// shown over the one stored.
+    func testAWidthAtTheNarrowestStaysAsSavedWhenItsSaveLands() throws {
+        let home = window.spaceID
+        for stored in [180.0, 160] {
+            try store(width: 260)
+            try store(width: stored)
+            window.sidebar.fireWidthTimer()
+            layout()
+            XCTAssertEqual(window.sidebar.view.frame.width, 180, accuracy: 0.5, "\(stored) pt saved shows at 180")
+            XCTAssertEqual(state.spaces[home]?.settings.sidebarWidth, stored, "showing \(stored) pt saved rewrites nothing")
+        }
+        dragDivider(to: 240)
+        window.sidebar.fireWidthTimer()
+        XCTAssertEqual(state.spaces[home]?.settings.sidebarWidth, 240, "the person's own move is still saved")
+    }
+
+    /// The person asked that a width they did not drag is never saved. A hidden column keeps the width it hid at, which
+    /// may be another space's by the time it opens.
+    func testShowingTheSidebarInAnotherSpaceKeepsBothWidths() throws {
+        let home = window.spaceID
+        try store(width: 200)
+        let wide = SpaceID()
+        try browser.tryPerform([.createSpace(id: wide, profileID: window.profileID, name: "Wide")])
+        window.show(space: wide)
+        try store(width: 300)
+        window.show(space: home)
+        window.splitController.toggleSidebar(nil)
+        window.show(space: wide)
+        window.splitController.toggleSidebar(nil)
+        layout()
+        XCTAssertEqual(window.sidebarWidth, 300, accuracy: 0.5, "it opens at the shown space's width")
+        window.sidebar.fireWidthTimer()
+        XCTAssertEqual(state.spaces[wide]?.settings.sidebarWidth, 300)
+        XCTAssertEqual(state.spaces[home]?.settings.sidebarWidth, 200)
     }
 
     func testTheCustomizationSliderEndsAtTheCap() throws {

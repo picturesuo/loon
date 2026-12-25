@@ -169,6 +169,15 @@ enum Schema {
             ALTER TABLE profiles ADD COLUMN engine TEXT NOT NULL DEFAULT 'webkit' CHECK (engine IN ('webkit', 'chromium'));
             """)
         },
+        Migration(version: 6) { db throws(CoreError) in
+            try db.execute("""
+            CREATE TABLE boosts (
+                id TEXT PRIMARY KEY, position INTEGER NOT NULL, name TEXT NOT NULL, site TEXT NOT NULL,
+                enabled INTEGER NOT NULL CHECK (enabled IN (0, 1)), selectors BLOB NOT NULL, look BLOB NOT NULL,
+                css TEXT NOT NULL, script_text TEXT NOT NULL, source TEXT NOT NULL, changed REAL NOT NULL
+            ) STRICT;
+            """)
+        },
     ]
 }
 
@@ -178,12 +187,14 @@ enum Schema {
 struct StoredSchema: Sendable {
     /// `profiles.engine`, from `Schema.engineVersion`.
     let profileEngines: Bool
+    let boosts: Bool
     /// `site_visits`, from `Schema.siteVisitsVersion`.
     let siteVisits: Bool
     /// `history_visits`, from `Schema.historyVersion`.
     let history: Bool
 
     init(reading db: Database) throws(CoreError) {
+        boosts = try db.hasTable("boosts")
         profileEngines = try db.hasColumn("engine", in: "profiles")
         siteVisits = try db.hasTable("site_visits")
         history = try db.hasTable("history_visits")
@@ -355,10 +366,32 @@ enum Persistence {
         var state = BrowserState(
             profiles: try keyed(profiles), spaces: try keyed(spaces), nodes: try keyed(nodes),
             archive: try keyed(archive), selectedSpaceID: SpaceID(try uuid(selected)), easelItems: try keyed(items))
+        if schema.boosts {
+            state.boosts = try db.query("""
+                SELECT id, name, site, enabled, selectors, look, css, script_text, source, changed FROM boosts ORDER BY position
+                """) { s throws(CoreError) in
+                var boost = Boost(id: try uuid(s.text(0)), name: s.text(1), site: s.text(2))
+                boost.enabled = s.int(3) == 1
+                do {
+                    boost.selectors = try JSONDecoder().decode([String].self, from: s.blob(4))
+                    boost.look = try JSONDecoder().decode(Boost.Look.self, from: s.blob(5))
+                } catch { throw .invalidState("invalid Boost settings") }
+                boost.css = s.text(6)
+                boost.scriptText = s.text(7)
+                boost.source = try enumValue(s.text(8))
+                boost.changed = Date(timeIntervalSinceReferenceDate: s.double(9))
+                return boost
+            }
+        }
         // A split view row that does not describe a valid split of a present space (an earlier build,
         // which ignores these rows, may have closed one of its pages) is ignored, never a reason to refuse.
         for row in try splitViewRows(db) where state.splitViewProblem(row.split, in: row.space) == nil {
             state.splitViews[row.space] = row.split
+        }
+        for (key, _) in try metaRows(prefix: keptCollapsedPrefix, in: db) {
+            guard let uuid = UUID(uuidString: String(key.dropFirst(keptCollapsedPrefix.count))),
+                  state.spaces[SpaceID(uuid)] != nil else { continue }
+            state.spaces[SpaceID(uuid)]!.keptCollapsed = true
         }
         try state.validate()
         return state
@@ -387,6 +420,24 @@ enum Persistence {
         }
         func ids<ID: CustomStringConvertible>(_ id: ID) -> [SQLValue] { [.text(id.description)] }
 
+        let previous = old?.boosts ?? []
+        if previous != new.boosts {
+            guard schema.boosts else { throw .invalidState("this library predates Boosts") }
+            let kept = Set(new.boosts.map(\.id))
+            try run("DELETE FROM boosts WHERE id = ?", for: previous.map(\.id).filter { !kept.contains($0) }, ids)
+            let sql = Rows.save("boosts", ["position", "name", "site", "enabled", "selectors", "look", "css", "script_text", "source", "changed"])
+            for (index, b) in new.boosts.enumerated() where !previous.indices.contains(index) || previous[index] != b {
+                let selectors: Data, look: Data
+                do {
+                    selectors = try JSONEncoder().encode(b.selectors)
+                    look = try JSONEncoder().encode(b.look)
+                } catch { throw .invalidState("invalid Boost settings") }
+                try db.run(sql, [.text(b.id.uuidString), .int(Int64(index)), .text(b.name), .text(b.site), .bool(b.enabled),
+                                 .blob(selectors), .blob(look), .text(b.css), .text(b.scriptText), .text(b.source.rawValue),
+                                 .double(b.changed.timeIntervalSinceReferenceDate)])
+                try written()
+            }
+        }
         let profiles = diff(old?.profiles ?? [:], new.profiles)
         let spaces = diff(old?.spaces ?? [:], new.spaces)
         let nodes = old.map { diff($0.nodes, new.nodes, keys: new.touched.nodes) } ?? diff([:], new.nodes)
@@ -452,6 +503,18 @@ enum Persistence {
         }
         for (space, split) in new.splitViews where old?.splitViews[space] != split {
             try setMeta(splitViewKey(space), to: splitViewText(split), in: db)
+            try written()
+        }
+        for space in spaces.changed where space.keptCollapsed != (old?.spaces[space.id]?.keptCollapsed ?? false) {
+            if space.keptCollapsed {
+                try setMeta(keptCollapsedKey(space.id), to: "1", in: db)
+            } else {
+                try deleteMeta(keptCollapsedKey(space.id), in: db)
+            }
+            try written()
+        }
+        for space in spaces.deleted where old?.spaces[space]?.keptCollapsed == true {
+            try deleteMeta(keptCollapsedKey(space), in: db)
             try written()
         }
         if !nodes.deleted.isEmpty || !archive.deleted.isEmpty {
@@ -566,6 +629,12 @@ enum Persistence {
     static func writeDefaultBrowserOfferEnded(in db: Database) throws(CoreError) {
         try setMeta(defaultBrowserOfferKey, to: "ended", in: db)
     }
+
+    // MARK: Home space icon
+
+    /// The `meta` row recording that Home spaces from builds without the loon icon were given it
+    /// (`LoonStore.giveHomeSpacesTheirIcon`). Like `default_browser_offer` it needs no schema change.
+    static let homeSpaceIconKey = "home_space_icon"
 
     // MARK: Open windows
 
@@ -825,6 +894,23 @@ enum Persistence {
         try setMeta(sidebarTintKey, to: colorText(tint), in: db)
     }
 
+    /// The `meta` row holding the color the launcher fills its chosen row with, as `colorText`. Without it, or with a
+    /// value this build cannot read, the launcher uses each space's accent. Like `sidebarTintKey` it leaves the schema
+    /// unchanged.
+    static let launcherHighlightKey = "launcher_highlight"
+
+    static func loadLauncherHighlight(_ db: Database) throws(CoreError) -> RGBAColor? {
+        try metaValue(launcherHighlightKey, in: db).flatMap { try? color($0) }.flatMap { $0.isValid ? $0 : nil }
+    }
+
+    static func writeLauncherHighlight(_ color: RGBAColor?, in db: Database) throws(CoreError) {
+        if let color {
+            try setMeta(launcherHighlightKey, to: colorText(color), in: db)
+        } else {
+            try deleteMeta(launcherHighlightKey, in: db)
+        }
+    }
+
     /// Gives a library an earlier build saved, which has no row, Neutral Glass, retiring its old default tints.
     /// Run it only on a library that loaded cleanly, so a refused library is never written. Returns the state the
     /// file now holds, or nil when the write failed (a read-only file): nothing changed, the library shows as stored
@@ -962,6 +1048,14 @@ enum Persistence {
     /// same schema still open the file. The leading `v1` or `v2` names the value's form, so a later form is
     /// ignored by this build rather than misread.
     static let splitViewPrefix = "split_view:"
+
+    /// `meta` rows naming each space whose kept items the sidebar hides (`Space.keptCollapsed`), keyed
+    /// `kept_collapsed:<space id>` with the value `1`; a shown list has no row. Like split views they leave the schema
+    /// unchanged, so earlier builds still open the file and show every list. A row whose space an earlier build
+    /// deleted names no space and is ignored.
+    static let keptCollapsedPrefix = "kept_collapsed:"
+
+    static func keptCollapsedKey(_ space: SpaceID) -> String { keptCollapsedPrefix + space.description }
 
     static func splitViewKey(_ space: SpaceID) -> String { splitViewPrefix + space.description }
 

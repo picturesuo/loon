@@ -88,8 +88,8 @@ import Testing
         #expect(sidebar.spaces.map(\.profile) == [.default, .default, .custom(directory: "Profile 1")])
         #expect(sidebar.spaces.map(\.pinnedContainerID) == ["S1-pin", "S2-pin", "S3-pin"])
         #expect(sidebar.spaces.map(\.unpinnedContainerID) == ["S1-today", "S2-today", "S3-today"])
-        // emoji_v2 as text, emoji as a code point (U+1F4BC), and a symbol, which Loon has no icon for.
-        #expect(sidebar.spaces.map(\.emoji) == ["🏠", nil, "💼"])
+        // emoji_v2 as text, Arc's symbol `star` as the system's, and emoji as a code point (U+1F4BC).
+        #expect(sidebar.spaces.map(\.icon) == ["🏠", "star.fill", "💼"])
         // Extended sRGB 1.2, 0.5, -0.1 clamped into range.
         #expect(sidebar.spaces[0].color == RGBAColor(red: 1, green: 0.5, blue: 0))
         #expect(sidebar.spaces[1].color == nil)
@@ -187,7 +187,7 @@ import Testing
         #expect(state.spaces(in: work).map(\.name) == ["Clients"])
         let s1 = try space(named: "Home", in: state), s2 = try space(named: "Reading", in: state)
         let s3 = try space(named: "Clients", in: state)
-        #expect([s1.icon, s2.icon, s3.icon] == ["🏠", nil, "💼"])
+        #expect([s1.icon, s2.icon, s3.icon] == ["🏠", "star.fill", "💼"])
         #expect(s1.settings.accent == RGBAColor(red: 1, green: 0.5, blue: 0))
         #expect(s2.settings.accent == SpaceSettings().accent)
         #expect(plan.firstSpaceID == s1.id)
@@ -350,6 +350,46 @@ import Testing
         reopened.close()
     }
 
+    /// Intent: a space imported before Loon knew Arc's symbols shows its Arc icon, and an icon a person set in
+    /// Loon is never replaced.
+    @Test func spacesAnEarlierImportLeftWithoutAnIconGetArcsOnceAndNoOtherIconChanges() throws {
+        var store = try LoonStore(url: dir.database)
+        let plan = try ArcSidebarImport.plan(try read(), into: store.profile, state: store.state)
+        try store.performArcImport(plan.commands, siteVisits: plan.siteVisits)
+        let home = try space(named: "Home", in: store.state).id, reading = try space(named: "Reading", in: store.state).id
+        let clients = try space(named: "Clients", in: store.state).id
+        let complete = store.state
+        #expect(try !store.awaitsArcSpaceIcons(), "every space has its icon")
+        // As an earlier build left Reading, in the first profile, and Clients, in the one Arc's profile became.
+        try store.perform([.setSpaceIcon(reading, icon: nil), .setSpaceIcon(clients, icon: nil), .setSpaceIcon(home, icon: "leaf")])
+        store.close()
+
+        store = try LoonStore(url: dir.database)
+        #expect(try store.awaitsArcSpaceIcons())
+        let earlierReads = reads.all.count
+        let sidebar = try ArcSidebarImport.readSidebar(folder: arc, access: access)
+        #expect(Set(reads.all.dropFirst(earlierReads)) == [arc.standardizedFileURL.path(percentEncoded: false) + "StorableSidebar.json"])
+        try store.giveArcSpacesTheirIcons(from: sidebar)
+        #expect([home, reading, clients].map { store.state.spaces[$0]?.icon } == ["leaf", "star.fill", "💼"])
+        #expect(store.state.nodes == complete.nodes && store.state.archive == complete.archive)
+
+        // Once: a space made since without an icon never sends Loon back to Arc's file.
+        try store.perform(.createSpace(id: SpaceID(), profileID: store.profile, name: "Own", icon: nil))
+        store.close()
+        store = try LoonStore(url: dir.database)
+        #expect(try !store.awaitsArcSpaceIcons())
+        store.close()
+    }
+
+    @Test func aLibraryThatNeverBroughtArcOverNeverWaitsForItsIcons() throws {
+        let store = try LoonStore(url: dir.database)
+        try store.perform(.createSpace(id: SpaceID(), profileID: store.profile, name: "Own", icon: nil))
+        #expect(try !store.awaitsArcSpaceIcons())
+        try store.declineArcOffer()
+        #expect(try !store.awaitsArcSpaceIcons())
+        store.close()
+    }
+
     @Test func aProfileStillBeingRemovedIsLeftOutAndCounted() throws {
         let store = try LoonStore(url: dir.database)
         let library = try read()
@@ -391,6 +431,35 @@ import Testing
         try store.perform(.restoreArchived(id))
         #expect(store.state.nodes[id]?.container == .temporary(store.space))
         store.close()
+    }
+
+    /// The optional reminder must survive a restart without keeping the import summary.
+    @Test func theMoveReminderIsKeptAcrossOpensUntilForgotten() throws {
+        let store = try LoonStore(url: dir.database)
+        #expect(store.arcMoveReminder == nil)
+        let due = Date(timeIntervalSince1970: 1_797_638_400) // 2026-12-19 00:00 UTC
+        try store.setArcMoveReminder(due)
+        store.close()
+        let reopened = try LoonStore(url: dir.database)
+        #expect(reopened.arcMoveReminder == due)
+        try reopened.setArcMoveReminder(nil)
+        reopened.close()
+        let again = try LoonStore(url: dir.database)
+        #expect(again.arcMoveReminder == nil)
+        again.close()
+    }
+
+    /// The first-launch welcome shows once per library (the owner's first-launch redo), however far it went.
+    @Test func theWelcomeIsRememberedAcrossOpens() throws {
+        let store = try LoonStore(url: dir.database)
+        #expect(!store.seenWelcome)
+        try store.finishWelcome()
+        #expect(store.seenWelcome)
+        store.close()
+        let reopened = try LoonStore(url: dir.database)
+        #expect(reopened.seenWelcome)
+        #expect(!reopened.answeredArcOffer, "finishing the welcome answers no other offer")
+        reopened.close()
     }
 
     @Test func decliningTheOfferIsRememberedAcrossOpens() throws {

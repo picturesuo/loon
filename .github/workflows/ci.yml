@@ -18,7 +18,7 @@ jobs:
   # scripts/test.sh gives each run a disposable home and temporary folder.
   packages:
     name: ${{ matrix.package }}
-    runs-on: macos-26
+    runs-on: xcode-27
     strategy:
       fail-fast: false
       matrix:
@@ -26,7 +26,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Select the newest Xcode
-        # The sources need a newer Swift than the runner's default Xcode compiles them with.
+        # The image's default Xcode is older than the one releases are built with.
         run: |
           newest="$(ls -d /Applications/Xcode_*.app | sort -V | tail -n 1)"
           echo "DEVELOPER_DIR=$newest/Contents/Developer" >> "$GITHUB_ENV"
@@ -41,22 +41,24 @@ jobs:
   # in the package runs here.
   app:
     name: macOS app tests
-    runs-on: macos-26
+    runs-on: xcode-27
     steps:
       - uses: actions/checkout@v4
       - name: Select the newest Xcode
-        # The sources need a newer Swift than the runner's default Xcode compiles them with.
+        # The image's default Xcode is older than the one releases are built with.
         run: |
           newest="$(ls -d /Applications/Xcode_*.app | sort -V | tail -n 1)"
           echo "DEVELOPER_DIR=$newest/Contents/Developer" >> "$GITHUB_ENV"
           DEVELOPER_DIR="$newest/Contents/Developer" xcrun swift --version
       - name: Restore the Chromium Embedded Framework
         # scripts/fetch-cef.sh downloads the pinned CEF and builds its wrapper library once into this cache.
+        # The key names the selected Xcode, so a wrapper that another compiler built is never restored.
         uses: actions/cache@v4
         with:
           path: ~/Library/Caches/loon-build/cef
-          key: cef-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/fetch-cef.sh') }}
+          key: cef-${{ runner.os }}-${{ runner.arch }}-${{ env.DEVELOPER_DIR }}-${{ hashFiles('scripts/fetch-cef.sh') }}
       - name: Test
+        # docs/macos.md, "Tests", says why each of these cannot run on a hosted runner.
         run: >
           scripts/test.sh --package-path macOS
           --skip PackagedAppTests
@@ -69,25 +71,28 @@ jobs:
           --skip SplitFirstPaneTests/testLostRoomLeavesTheKeyboardWithAControlFocusedWhileThePaneWaited
           --skip SplitFirstPaneTests/testGrowthAPaneMadeBeforeAZoomIsTakenBackWithGrowthTheZoomsReturnGaveIt
           --skip SplitViewTests/testANarrowWindowShowsTheFocusedPageAloneAndSaysWhy
+          --skip MultiWindowRestoreTests/testGrowthForAWaitingPaneIsNotRecorded
+          --skip SidebarLightSelectTests/testATabAtTheListsEndDrawsWhatAFullReloadDrawsWithTheFirstRowJustOutOfSight
           --skip PageLifecycleShellTests/testTheShellFollowsTheCoreThroughRandomSteps
           --skip ProfileDeletionTests/testQuitRightAfterDeletingAProfileFinishesOnTheNextLaunch
 
   build:
     name: Release build
-    runs-on: macos-26
+    runs-on: xcode-27
     steps:
       - uses: actions/checkout@v4
       - name: Select the newest Xcode
-        # The sources need a newer Swift than the runner's default Xcode compiles them with.
+        # The image's default Xcode is older than the one releases are built with.
         run: |
           newest="$(ls -d /Applications/Xcode_*.app | sort -V | tail -n 1)"
           echo "DEVELOPER_DIR=$newest/Contents/Developer" >> "$GITHUB_ENV"
           DEVELOPER_DIR="$newest/Contents/Developer" xcrun swift --version
       - name: Restore the Chromium Embedded Framework
         # scripts/fetch-cef.sh downloads the pinned CEF and builds its wrapper library once into this cache.
+        # The key names the selected Xcode, so a wrapper that another compiler built is never restored.
         uses: actions/cache@v4
         with:
           path: ~/Library/Caches/loon-build/cef
-          key: cef-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/fetch-cef.sh') }}
+          key: cef-${{ runner.os }}-${{ runner.arch }}-${{ env.DEVELOPER_DIR }}-${{ hashFiles('scripts/fetch-cef.sh') }}
       - name: Build Loon.app
         run: scripts/build-macos.sh --output "$RUNNER_TEMP/loon-app"

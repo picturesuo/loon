@@ -214,16 +214,11 @@ final class HistoryWindowController: NSWindowController, NSWindowDelegate, NSSea
 
     /// The list under day headings, Today, Yesterday or the date, for visits already newest first.
     static func rows(_ visits: [HistoryVisit], calendar: Calendar, now: Date) -> [Row] {
-        let today = calendar.startOfDay(for: now)
         var rows: [Row] = []
         rows.reserveCapacity(visits.count + 8)
-        var dayStart = Date.distantFuture
-        for visit in visits {
-            if visit.visitedAt < dayStart {
-                dayStart = calendar.startOfDay(for: visit.visitedAt)
-                rows.append(.heading(ShelfController.dayHeading(dayStart, calendar: calendar, today: today)))
-            }
-            rows.append(.visit(visit))
+        for day in ShelfController.byDay(visits, date: \.visitedAt, calendar: calendar, now: now) {
+            rows.append(.heading(day.title))
+            rows.append(contentsOf: day.items.lazy.map(Row.visit))
         }
         return rows
     }
@@ -328,9 +323,7 @@ final class HistoryWindowController: NSWindowController, NSWindowDelegate, NSSea
             application.report(error, in: application.window(showing: profileID))
             return
         }
-        if range == .all {
-            for other in application.windows where other.profileID == profileID { other.revalidateSiteCompletions() }
-        }
+        if range == .all { application.siteSuggestionsCleared(in: profileID) }
         reload(selectingFirst: true)
     }
 
@@ -399,7 +392,7 @@ final class HistoryWindowController: NSWindowController, NSWindowDelegate, NSSea
         case .visit(let visit):
             let cell = tableView.makeView(withIdentifier: HistoryCellView.identifier, owner: nil) as? HistoryCellView ?? HistoryCellView()
             let icons = application.context(for: profileID)?.favoriteIcons
-            cell.show(visit, icon: icons?.image(for: visit.url) ?? Theme.monogram(for: visit.url.host(), size: 16, rounded: true))
+            cell.show(visit, artwork: icons?.image(for: visit.url), surface: tableView.backgroundColor, in: tableView.effectiveAppearance)
             return cell
         }
     }
@@ -471,6 +464,9 @@ final class HistoryCellView: NSTableCellView {
     let icon = NSImageView()
     let title = NSTextField(labelWithString: "")
     let detail = NSTextField(labelWithString: "")
+    /// The site's icon as it is kept and the list's background it is drawn over, which Light and Dark change.
+    private var artwork: NSImage?
+    private var surface = NSColor.controlBackgroundColor
 
     init() {
         super.init(frame: .zero)
@@ -490,8 +486,8 @@ final class HistoryCellView: NSTableCellView {
         NSLayoutConstraint.activate([
             icon.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 6),
             icon.centerYAnchor.constraint(equalTo: centerYAnchor),
-            icon.widthAnchor.constraint(equalToConstant: 16),
-            icon.heightAnchor.constraint(equalToConstant: 16),
+            icon.widthAnchor.constraint(equalToConstant: Theme.siteIconSize),
+            icon.heightAnchor.constraint(equalToConstant: Theme.siteIconSize),
             title.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 10),
             title.centerYAnchor.constraint(equalTo: centerYAnchor),
             detail.leadingAnchor.constraint(greaterThanOrEqualTo: title.trailingAnchor, constant: 12),
@@ -503,13 +499,24 @@ final class HistoryCellView: NSTableCellView {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
-    func show(_ visit: HistoryVisit, icon image: NSImage) {
-        icon.image = image
+    /// `artwork` is the site's kept icon, nil for a site that shows its letter; `surface` is the list's background,
+    /// read in the list's `appearance`: a row just made is not in the list yet and has the app's.
+    func show(_ visit: HistoryVisit, artwork: NSImage?, surface: NSColor, in appearance: NSAppearance) {
+        self.artwork = artwork
+        self.surface = surface
+        icon.image = artwork.map { SiteIconPlate.image($0, on: surface, in: appearance) }
+            ?? Theme.monogram(for: visit.url.host(), size: Theme.siteIconSize, rounded: true)
         let trimmed = visit.title.trimmingCharacters(in: .whitespacesAndNewlines)
         title.stringValue = trimmed.isEmpty ? visit.url.absoluteString : trimmed
         let host = visit.url.host().map { $0.hasPrefix("www.") ? String($0.dropFirst(4)) : $0 } ?? ""
         detail.stringValue = "\(host) · \(visit.visitedAt.formatted(date: .omitted, time: .shortened))"
         setAccessibilityLabel("\(title.stringValue), \(detail.stringValue)")
+    }
+
+    /// A row on show when its window turns dark, or light, draws its icon again for the new background.
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        if let artwork { icon.image = SiteIconPlate.image(artwork, on: surface, in: effectiveAppearance) }
     }
 }
 
@@ -518,22 +525,12 @@ extension BrowserWindowController {
     @objc func showHistory(_ sender: Any?) {
         application.showHistory(for: profileID)
     }
-
-    /// History > Clear History…: the History window on this window's profile, asking which range to clear.
-    @objc func clearHistory(_ sender: Any?) {
-        application.showHistory(for: profileID).clearHistory(sender)
-    }
 }
 
 extension WebAppWindowController {
     @objc func showHistory(_ sender: Any?) {
         guard let profile = application.state.profileID(ofNode: nodeID) else { return }
         application.showHistory(for: profile)
-    }
-
-    @objc func clearHistory(_ sender: Any?) {
-        guard let profile = application.state.profileID(ofNode: nodeID) else { return }
-        application.showHistory(for: profile).clearHistory(sender)
     }
 }
 
@@ -550,7 +547,7 @@ extension BrowserApplication {
     /// Records a committed page in its profile's history. History must never interrupt browsing: a library that
     /// cannot take the write (read-only, full) misses this visit, and the next one tries again.
     func recordHistory(_ url: URL, title: String, in profile: ProfileID) {
-        try? store.recordHistoryVisit(to: url, title: title, in: profile)
+        _ = try? store.recordHistoryVisit(to: url, title: title, in: profile)
     }
 
     /// Gives a page's latest visit its new title, on the same terms as `recordHistory`.

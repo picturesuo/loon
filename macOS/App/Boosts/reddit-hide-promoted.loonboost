@@ -1,0 +1,12 @@
+{
+  "about" : "Hides promoted posts in Reddit’s feeds and beside them.",
+  "by" : "Loon",
+  "hidden" : [
+    "shreddit-ad-post",
+    "shreddit-sidebar-ad",
+    "shreddit-comments-page-ad"
+  ],
+  "loonBoost" : 1,
+  "name" : "Hide Promoted Posts",
+  "site" : "reddit.com"
+}

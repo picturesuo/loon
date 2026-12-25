@@ -323,26 +323,32 @@ final class RecentTabsSwitcher {
     func cardContents() -> [RecentTabsView.Card] {
         let state = browser.state, context = browser.context
         let accent = NSColor(browser.space.settings.accent)
+        // A pane without a picture draws its icon on the accent, and each card's own icon sits on the row's fill
+        // (`CommandBarCard`), which follows Light and Dark.
+        let appearance = browser.splitController.splitView.effectiveAppearance
         return cards.map { card in
             let panes = card.members.compactMap { id -> RecentTabsView.Pane? in
                 guard let node = state.nodes[id] else { return nil }
-                return RecentTabsView.Pane(picture: pictures.image(for: id), icon: icon(of: node, in: context), accent: accent)
+                return RecentTabsView.Pane(picture: pictures.image(for: id),
+                                           icon: icon(of: node, in: context, on: accent, appearance), accent: accent)
             }
             let names = card.members.compactMap { state.nodes[$0].map { name(of: $0, in: context) } }
             let target = state.nodes[card.target]
-            return RecentTabsView.Card(panes: panes, icon: target.flatMap { icon(of: $0, in: context) },
+            return RecentTabsView.Card(panes: panes,
+                                       icon: target.flatMap { icon(of: $0, in: context, on: .windowBackgroundColor, appearance) },
                                        name: names.joined(separator: " · "), accent: accent)
         }
     }
 
-    private func icon(of node: Node, in context: BrowserContext) -> NSImage? {
+    /// The page's icon as drawn over `surface`: one lost on it takes `SiteIconPlate`'s plate.
+    private func icon(of node: Node, in context: BrowserContext, on surface: NSColor, _ appearance: NSAppearance) -> NSImage? {
         let tab = browser.application.liveTabs[node.id]
         if node.kind == .tab, BrowserTab.isBlankURL(node.url), tab?.hasPageView != true {
             return Theme.symbol("circle.dashed", "New Tab", pointSize: 12)
         }
         let url = node.kind == .webApp ? node.homeURL ?? node.url : tab?.iconURL ?? node.url
-        return context.favoriteIcons.artwork(for: url) ?? Theme.monogram(for: url?.host(), size: Theme.siteIconSize,
-                                                                         rounded: node.kind == .webApp)
+        if let artwork = context.favoriteIcons.artwork(for: url) { return SiteIconPlate.image(artwork, on: surface, in: appearance) }
+        return Theme.monogram(for: url?.host(), size: Theme.siteIconSize, rounded: node.kind == .webApp)
     }
 
     /// The row's short name, the shortest form the sidebar would use, else its title.

@@ -9,13 +9,13 @@ import Foundation
 /// identifier of the profile's persistent website data store, so a profile is
 /// the only boundary for cookies, logins and site storage. LoonCore never sees
 /// that data; it only records which profile a node belongs to.
-public struct ProfileID: Hashable, Codable, Sendable, CustomStringConvertible {
+public struct ProfileID: Hashable, Sendable, CustomStringConvertible {
     public let rawValue: UUID
     public init(_ rawValue: UUID = UUID()) { self.rawValue = rawValue }
     public var description: String { rawValue.uuidString }
 }
 
-public struct SpaceID: Hashable, Codable, Sendable, CustomStringConvertible {
+public struct SpaceID: Hashable, Sendable, CustomStringConvertible {
     public let rawValue: UUID
     public init(_ rawValue: UUID = UUID()) { self.rawValue = rawValue }
     public var description: String { rawValue.uuidString }
@@ -23,7 +23,7 @@ public struct SpaceID: Hashable, Codable, Sendable, CustomStringConvertible {
 
 /// Identity of a sidebar node (folder, tab, web app or easel). A tab keeps the same
 /// id when it is kept, unkept, moved, archived and restored.
-public struct NodeID: Hashable, Codable, Sendable, CustomStringConvertible {
+public struct NodeID: Hashable, Sendable, CustomStringConvertible {
     public let rawValue: UUID
     public init(_ rawValue: UUID = UUID()) { self.rawValue = rawValue }
     public var description: String { rawValue.uuidString }
@@ -31,12 +31,12 @@ public struct NodeID: Hashable, Codable, Sendable, CustomStringConvertible {
 
 /// The browser engine a profile's pages run on. Chosen when the profile is made and never changed: its
 /// sign-ins and site data live inside that engine's own storage.
-public enum BrowserEngine: String, Hashable, Codable, Sendable, CaseIterable {
+public enum BrowserEngine: String, Hashable, Sendable, CaseIterable {
     case webkit
     case chromium
 }
 
-public struct Profile: Identifiable, Hashable, Codable, Sendable {
+public struct Profile: Identifiable, Hashable, Sendable {
     public let id: ProfileID
     public var name: String
     /// Index among all profiles, dense from 0.
@@ -55,7 +55,7 @@ public struct Profile: Identifiable, Hashable, Codable, Sendable {
 }
 
 /// An sRGB color with components in 0...1.
-public struct RGBAColor: Hashable, Codable, Sendable {
+public struct RGBAColor: Hashable, Sendable {
     public var red: Double
     public var green: Double
     public var blue: Double
@@ -105,7 +105,7 @@ public struct RGBAColor: Hashable, Codable, Sendable {
 }
 
 /// How every space's sidebar is drawn: one setting for the whole library, kept by `LoonStore`.
-public enum SidebarGlass: String, Hashable, Codable, Sendable, CaseIterable {
+public enum SidebarGlass: String, Hashable, Sendable, CaseIterable {
     /// The platform's sidebar material with no tint, in every space.
     case neutral
     /// The library's one tint over the material, or each space's own where none was chosen
@@ -115,20 +115,25 @@ public enum SidebarGlass: String, Hashable, Codable, Sendable, CaseIterable {
 
 /// An on-or-off preference for the whole library, kept by `LoonStore`. One that was never set reads as its
 /// `defaultValue`, so a library an earlier build saved behaves as the default says.
-public enum PreferenceSwitch: String, Hashable, Codable, Sendable, CaseIterable {
+public enum PreferenceSwitch: String, Hashable, Sendable, CaseIterable {
     /// Loon > Links > Open Links from Other Apps in a Little Window.
     case linksFromOtherAppsInLittleWindow = "links_from_other_apps_in_little_window"
+    /// Settings > Privacy > Search suggestions: the launcher asks the profile's search engine for searches to suggest
+    /// while words are typed.
+    case searchSuggestions = "search_suggestions"
 
     public var defaultValue: Bool {
         switch self {
         // On, as Arc opens another app's link in Little Arc.
         case .linksFromOtherAppsInLittleWindow: true
+        // On, as Arc's bar lists its search engine's suggestions under what is typed.
+        case .searchSuggestions: true
         }
     }
 }
 
 /// Saved appearance and behavior of one space.
-public struct SpaceSettings: Hashable, Codable, Sendable {
+public struct SpaceSettings: Hashable, Sendable {
     public static let sidebarWidthRange: ClosedRange<Double> = 160...640
     public static let defaultArchiveAfter: TimeInterval = 12 * 60 * 60
     /// The strength Tinted Glass gives a space whose tint has none of its own (alpha 0), the look chosen for
@@ -182,21 +187,30 @@ public struct SpaceSettings: Hashable, Codable, Sendable {
     }
 }
 
-public struct Space: Identifiable, Hashable, Codable, Sendable {
+public struct Space: Identifiable, Hashable, Sendable {
+    /// The name of a profile's first space.
+    public static let homeName = "Home"
+    /// The icon a new Home space starts with: the shell's own small loon. No emoji or system symbol has this name.
+    public static let homeIcon = "loon"
+
     public let id: SpaceID
     public var profileID: ProfileID
     public var name: String
-    /// An emoji or symbol name chosen by the user.
+    /// An emoji, a symbol name or `homeIcon`, chosen by the user or given to a new Home space.
     public var icon: String?
     /// Index among the profile's spaces, dense from 0.
     public var position: Int
     public var settings: SpaceSettings
     /// The tab or web app last focused in this space.
     public var selectedNodeID: NodeID?
+    /// Whether the sidebar hides the space's kept items under its heading, as Arc's caret hides pinned tabs. Putting
+    /// an item into the kept items shows them again (`showKeptItemsThatGainedNodes`).
+    public var keptCollapsed: Bool
 
     public init(
         id: SpaceID, profileID: ProfileID, name: String, icon: String? = nil,
-        position: Int, settings: SpaceSettings = SpaceSettings(), selectedNodeID: NodeID? = nil
+        position: Int, settings: SpaceSettings = SpaceSettings(), selectedNodeID: NodeID? = nil,
+        keptCollapsed: Bool = false
     ) {
         self.id = id
         self.profileID = profileID
@@ -205,11 +219,12 @@ public struct Space: Identifiable, Hashable, Codable, Sendable {
         self.position = position
         self.settings = settings
         self.selectedNodeID = selectedNodeID
+        self.keptCollapsed = keptCollapsed
     }
 }
 
 /// Where a node lives.
-public enum Container: Hashable, Codable, Sendable {
+public enum Container: Hashable, Sendable {
     /// The space's kept tree: folders, kept tabs and web apps. Survives closing.
     case kept(SpaceID)
     /// The space's flat list of temporary tabs.
@@ -230,7 +245,7 @@ public enum Container: Hashable, Codable, Sendable {
     }
 }
 
-public enum NodeKind: String, Hashable, Codable, Sendable {
+public enum NodeKind: String, Hashable, Sendable {
     case folder
     case tab
     case webApp
@@ -242,14 +257,14 @@ public enum NodeKind: String, Hashable, Codable, Sendable {
 }
 
 /// How a web app opens.
-public enum WebAppDisplayMode: String, Hashable, Codable, Sendable {
+public enum WebAppDisplayMode: String, Hashable, Sendable {
     /// In the browser window like a tab.
     case tab
     /// In its own window with minimal browser chrome.
     case window
 }
 
-public struct Node: Identifiable, Hashable, Codable, Sendable {
+public struct Node: Identifiable, Hashable, Sendable {
     public let id: NodeID
     public var kind: NodeKind
     public var container: Container
@@ -300,7 +315,7 @@ public struct Node: Identifiable, Hashable, Codable, Sendable {
 /// side by side, left to right, or four in two rows of two (top left, top right, bottom left, bottom right).
 /// Which one has the keyboard is the space's `selectedNodeID` when it is one of them; selecting another page
 /// shows that page alone and keeps the split for when one of its pages is selected again.
-public struct SplitView: Hashable, Codable, Sendable {
+public struct SplitView: Hashable, Sendable {
     /// The most pages a split shows.
     public static let maximumPages = 4
     /// The share of the page area the left page of a two-page split may take.
@@ -361,12 +376,6 @@ public struct SplitView: Hashable, Codable, Sendable {
 
     /// Where `id` is in reading order, or nil when it is not one of the pages.
     public func position(of id: NodeID) -> Int? { members.firstIndex(of: id) }
-
-    /// The other page of a two-page split, or nil when `id` is not in it or there are more than two.
-    public func partner(of id: NodeID) -> NodeID? {
-        guard members.count == 2 else { return nil }
-        return id == leading ? trailing : id == trailing ? leading : nil
-    }
 
     /// The page that takes `id`'s place when it leaves: the next in reading order, else the previous one.
     public func successor(of id: NodeID) -> NodeID? {
@@ -439,13 +448,13 @@ public struct SplitView: Hashable, Codable, Sendable {
     }
 }
 
-public struct EaselItemID: Hashable, Codable, Sendable, CustomStringConvertible {
+public struct EaselItemID: Hashable, Sendable, CustomStringConvertible {
     public let rawValue: UUID
     public init(_ rawValue: UUID = UUID()) { self.rawValue = rawValue }
     public var description: String { rawValue.uuidString }
 }
 
-public enum EaselItemKind: String, Hashable, Codable, Sendable {
+public enum EaselItemKind: String, Hashable, Sendable {
     /// Text typed on the easel.
     case note
     /// A picture pasted or dropped on the easel.
@@ -458,7 +467,7 @@ public enum EaselItemKind: String, Hashable, Codable, Sendable {
 }
 
 /// Where an item sits on its easel, in points from the canvas's top left.
-public struct EaselFrame: Hashable, Codable, Sendable {
+public struct EaselFrame: Hashable, Sendable {
     /// The smallest width and height an item may have, so it can still be grabbed.
     public static let minimumSide: Double = 48
     /// The largest width and height an item may have.
@@ -495,7 +504,7 @@ public struct EaselFrame: Hashable, Codable, Sendable {
 }
 
 /// One note, picture or snapshot on an easel.
-public struct EaselItem: Identifiable, Hashable, Codable, Sendable {
+public struct EaselItem: Identifiable, Hashable, Sendable {
     public let id: EaselItemID
     /// The easel node it is on.
     public var easelID: NodeID
@@ -530,7 +539,7 @@ public struct EaselItem: Identifiable, Hashable, Codable, Sendable {
 
 /// One open browser window as the shell recorded it (`LoonStore.openWindows`), so the next launch reopens it: the
 /// space it showed, the tab, web app or easel it had selected there, and its frame.
-public struct WindowPlacement: Hashable, Codable, Sendable {
+public struct WindowPlacement: Hashable, Sendable {
     public var spaceID: SpaceID
     public var selectedNodeID: NodeID?
     /// In the shell's screen coordinates: on macOS, points from the bottom left of the screen with the menu bar.
@@ -555,7 +564,7 @@ public struct WindowPlacement: Hashable, Codable, Sendable {
     }
 }
 
-public enum ArchiveReason: String, Hashable, Codable, Sendable {
+public enum ArchiveReason: String, Hashable, Sendable {
     /// The user closed the temporary tab.
     case closed
     /// The tab was idle past its space's archive interval.
@@ -565,7 +574,7 @@ public enum ArchiveReason: String, Hashable, Codable, Sendable {
 }
 
 /// A closed or expired temporary tab that can be restored with its identity.
-public struct ArchiveEntry: Identifiable, Hashable, Codable, Sendable {
+public struct ArchiveEntry: Identifiable, Hashable, Sendable {
     /// The archived tab's node id; restoring recreates the tab with it.
     public let id: NodeID
     public var profileID: ProfileID

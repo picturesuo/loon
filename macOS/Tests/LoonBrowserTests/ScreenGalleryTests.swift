@@ -984,12 +984,12 @@ final class ScreenGalleryTests: ShellTestCase {
         let center = browser.downloads, profile = window.profileID
         let webView = try need(notes.webView, "no document")
         webView.startDownload(using: URLRequest(url: server.url("/picture"))) { download in
-            MainActor.assumeIsolated { center.adopt(download, profileID: profile, pageURL: nil) }
+            _ = MainActor.assumeIsolated { center.adopt(download, profileID: profile, pageURL: nil) }
         }
         try await expect("the landscape download") { center.items(for: profile).first?.state == .finished }
         window.sidebar.spaceBar.trayButton.performClick(nil)
         let shelf = try need(window.shelf, "no tray")
-        browser.captureDestinationOverride = { [dataDirectory] name in dataDirectory!.appending(path: name) }
+        browser.captureFolderOverride = dataDirectory
         shelf.overlay.captureButton.performClick(nil)
         try await expect("the document screenshot") { self.browser.captures.count == 1 }
         try await windowPair(workspace, "split-with-tray-260", view: "BrowserWindowController") { root.bounds }
@@ -1665,14 +1665,18 @@ final class ScreenGalleryTests: ShellTestCase {
             ("hint", .info, true, "Moves to “Work” and reloads there.", []),
             ("arc-offer", .info, false, ArcImportController.offerText, ["Bring Over", "Not Now"]),
             ("arc-summary", .info, false, "Brought over 1 profile, 3 spaces, 2 favorites, 4 tabs and 1 folder, and 1 archived tab from Arc. "
-                + "Skipped 1 easel. Save easels in Arc with Library > Easels > Export All Easels.", ["Undo"]),
+                + "Skipped 1 easel. Save easels in Arc with Library > Easels > Export All Easels.", ["Undo", ArcMoveCheckIn.buttonTitle]),
+            ("arc-summary-extensions", .info, false, "Brought over 1 profile, 3 spaces, 2 favorites, 4 tabs and 1 folder, and 1 archived tab "
+                + "from Arc. Skipped 1 easel. Save easels in Arc with Library > Easels > Export All Easels. 4 extensions found.",
+             ["Undo", "Review…", ArcMoveCheckIn.buttonTitle]),
+            ("arc-move-reminder", .info, false, ArcMoveCheckIn.reminderText, ["Yes", "No"]),
             ("arc-summary-sign-ins", .info, false, "Brought over 1 profile, 3 spaces, 2 favorites, 4 tabs and 1 folder, and 1 archived tab "
                 + "from Arc. " + (ArcImportController.signInSummary(.imported(
                     added: ["github.com": 9, "notion.so": 7, "figma.com": 5, "linear.app": 1, "slack.com": 1, "zoom.us": 1,
                             "dropbox.com": 1, "stripe.com": 1, "vercel.com": 1, "x.com": 1, "reddit.com": 1, "apple.com": 1],
-                    alreadyInLoon: 0, leftOut: 0, leftInArc: 6)) ?? ""), ["Undo"]),
+                    alreadyInLoon: 0, leftOut: 0, leftInArc: 6)) ?? ""), ["Undo", ArcMoveCheckIn.buttonTitle]),
             ("arc-summary-sign-ins-denied", .info, false, "Brought over 1 profile, 3 spaces, 2 favorites, 4 tabs and 1 folder, and 1 archived "
-                + "tab from Arc. Sign-ins stayed in Arc, because macOS didn’t give Loon Arc’s key.", ["Undo"]),
+                + "tab from Arc. Sign-ins stayed in Arc, because macOS didn’t give Loon Arc’s key.", ["Undo", ArcMoveCheckIn.buttonTitle]),
         ]
         for width in [260.0, 180] {
             for (name, style, isHint, text, actions) in notices {

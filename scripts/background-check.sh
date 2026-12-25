@@ -14,7 +14,7 @@
 # --data-dir alone moves only the library: WebKit keeps website data under ~/Library/WebKit/<bundle id>
 # and the app's defaults are keyed by the bundle identifier, so a check of the shipped bundle works
 # inside the everyday app's folders. This copies APP into a new run folder, gives the copy a new
-# identifier for this run, removes its claim on web links and HTML documents so macOS never offers it as
+# identifier for this run, removes its claim on web links, HTML documents and Boost files so macOS never offers it as
 # a browser, signs it ad hoc, and runs it with its home, temporary folder, library and downloads in that
 # folder. It stops before launching if the identifier or signature is not the one it set, or if the copy
 # still claims web links. Afterwards it reports whether the checked profile's website data store is in
@@ -34,7 +34,7 @@
 # The script prints every tunnel, failed connection and refusal, and fails with 70 unless each
 # start URL's host and port was reached through an opened tunnel, so it needs start URLs, and it
 # refuses one with name@ or a host it cannot name exactly. Values of options such as --find are not
-# start URLs. --resolve HOST=ADDRESS passes through to the proxy, for checks that stay on this Mac (macOS
+# start URLs. --resolve HOST=ADDRESS[:PORT] passes through to the proxy, for checks that stay on this Mac (macOS
 # sends loopback addresses around the proxy, so name local servers this way),
 # and --stop-proxy-first, which needs --allow-host, stops the proxy before launch, to check that its
 # loss fails requests.
@@ -148,7 +148,7 @@ plist="$run/Loon.app/Contents/Info.plist"
 if [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist")" != "$id" ]; then
   echo "background-check.sh: the copy's identifier is not $id; not launching" >&2; exit 70
 fi
-for key in CFBundleURLTypes CFBundleDocumentTypes; do
+for key in CFBundleURLTypes CFBundleDocumentTypes UTExportedTypeDeclarations LoonUpdatesEnabled SUFeedURL; do
   /usr/libexec/PlistBuddy -c "Delete :$key" "$plist" 2>/dev/null || true
   if /usr/libexec/PlistBuddy -c "Print :$key" "$plist" >/dev/null 2>&1; then
     echo "background-check.sh: the copy still claims $key; not launching" >&2; exit 70

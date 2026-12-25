@@ -809,4 +809,56 @@ final class ResponsivenessTests: ShellTestCase {
     #else
     private static let buildConfiguration = "release"
     #endif
+
+    // MARK: Work per event
+
+    /// How many times each traced interval ended while `action` ran.
+    private func counting(_ action: () throws -> Void) rethrows -> [String: Int] {
+        var counts: [String: Int] = [:]
+        FlowTrace.sink = { event in if event.kind == .end { counts[event.name, default: 0] += 1 } }
+        defer { FlowTrace.sink = nil }
+        try action()
+        return counts
+    }
+
+    // Goal: remove repeated work per event. The screen hears only of a real selection change, icon files are pruned
+    // only when a row leaves or moves to another site, and the sidebar works out its chrome only when what it is
+    // drawn from changes.
+    func testAnEventRepeatsNoWorkItsChangeDoesNotNeed() throws {
+        let space = window.spaceID
+        let first = NodeID(), second = NodeID(), third = NodeID()
+        let alder = try XCTUnwrap(URL(string: "https://alder.invalid/grove"))
+        try browser.tryPerform([.openTab(id: first, url: alder, title: "Alder", at: Location(.kept(space))),
+                                .openTab(id: second, url: server.url("/page/second"), title: "Second",
+                                         at: Location(.kept(space))),
+                                .openTab(id: third, url: server.url("/page/third"), title: "Third",
+                                         at: Location(.kept(space)))])
+        window.select(node: first)
+        // Another window on the space moves its selection, so selecting the page this window shows sets it again.
+        let elsewhere = browser.openWindow(space: space)
+        elsewhere.select(node: second)
+
+        let again = counting { window.select(node: first, activate: false) }
+        XCTAssertEqual(again["ShowPages", default: 0], 1, "the window shows its page again: \(again)")
+        XCTAssertEqual(again["ScreenChange", default: 0], 0, "with the same page on screen: \(again)")
+        let other = counting { window.select(node: third) }
+        XCTAssertEqual(other["ScreenChange", default: 0], 1, "selecting another page: \(other)")
+        elsewhere.close()
+
+        let retitle = try counting { try browser.tryPerform([.updatePage(first, url: alder, title: "Alder grove")]) }
+        XCTAssertEqual(retitle["IconPrune", default: 0], 0, "a title change: \(retitle)")
+        let moved = try counting {
+            try browser.tryPerform([.updatePage(first, url: try XCTUnwrap(URL(string: "https://birch.invalid/")), title: "Birch")])
+        }
+        XCTAssertEqual(moved["IconPrune", default: 0], 1, "a page moved to another site: \(moved)")
+
+        let plain = try counting { try browser.tryPerform([.setCustomTitle(third, "Renamed")]) }
+        XCTAssertEqual(plain["SidebarChrome", default: 0], 0, "a command that leaves the look alone: \(plain)")
+        var settings = try XCTUnwrap(browser.state.spaces[space]?.settings)
+        settings.accent = RGBAColor(red: 0.85, green: 0.35, blue: 0.2)
+        let accent = try counting { try browser.tryPerform([.updateSpaceSettings(space, settings)]) }
+        XCTAssertEqual(accent["SidebarChrome", default: 0], 1, "a new accent: \(accent)")
+        XCTAssertEqual(window.sidebar.accent, NSColor(settings.accent), "the sidebar takes the new accent")
+    }
+
 }

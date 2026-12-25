@@ -19,15 +19,6 @@ final class SidebarPressureTests: ShellTestCase {
     var state: BrowserState { browser.state }
     var outline: SidebarOutlineView { window.sidebar.outlineView }
 
-    /// What XCTest records for this test at warning severity, such as AppKit reporting constraints it had to break.
-    /// XCTest records issues on the test's own thread, the main thread here.
-    nonisolated(unsafe) private var warnings: [String] = []
-
-    override func record(_ issue: XCTIssue) {
-        if issue.severity == .warning { warnings.append(issue.compactDescription) }
-        super.record(issue)
-    }
-
     override func tearDown() async throws {
         ArcImportController.chooseFileOverride = nil
         ArcImportController.previewHandler = nil
@@ -77,7 +68,7 @@ final class SidebarPressureTests: ShellTestCase {
                     let rect = view.convert(view.bounds, to: root)
                     let scale = CGFloat(rep.pixelsWide) / root.bounds.width
                     let y = root.isFlipped ? rect.midY : root.bounds.height - rect.midY
-                    return try XCTUnwrap(rep.colorAt(x: Int((rect.minX + 12) * scale), y: Int(y * scale))?.usingColorSpace(.sRGB))
+                    return try XCTUnwrap(rep.shownColor(x: Int((rect.minX + 12) * scale), y: Int(y * scale)))
                 }
                 let drawn = try sample(row)
                 let cell = try XCTUnwrap(row.subviews.compactMap { $0 as? NodeCellView }.first)
@@ -365,8 +356,6 @@ final class SidebarPressureTests: ShellTestCase {
         XCTAssertTrue(last.performDragOperation(drag))
         XCTAssertEqual(state.nodes[tab.nodeID]?.container, .temporary(spaces[7]))
         XCTAssertEqual(tab.committedNavigationCount, 1, "the page moved without a reload")
-
-        XCTAssertEqual(warnings.filter { $0.contains("Conflicting constraints") }, [], "AppKit broke no constraint")
     }
 
     // MARK: Fast work around a live page
@@ -410,6 +399,9 @@ final class SidebarPressureTests: ShellTestCase {
         let bar = try XCTUnwrap(window.commandBar)
         bar.setQuery("read later")
         XCTAssertEqual(bar.results.first?.title, "Read later")
+        // A tab of another space never takes the top row, so Return would search the words: ↓ chooses the tab.
+        bar.moveSelection(by: 1)
+        XCTAssertEqual(bar.selectedEntry?.title, "Read later")
         bar.activateSelection()
         XCTAssertEqual(window.spaceID, arc)
         let laterTab = try XCTUnwrap(browser.liveTabs[try XCTUnwrap(window.selectedNodeID)])

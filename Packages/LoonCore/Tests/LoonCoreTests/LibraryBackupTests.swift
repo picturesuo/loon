@@ -27,7 +27,7 @@ import Testing
 
     /// Writes, at `url`, a library as the build before site memory left it (schema 2): two profiles, a folder of kept
     /// tabs with a page's saved history, a favorite, a temporary tab and an archived one. Schema 3 only adds the
-    /// `site_visits` table, schema 4 only `history_visits` and schema 5 only the profiles' engine, so today's library
+    /// `site_visits` table, schema 4 only `history_visits`, schema 5 the profiles' engine and schema 6 Boosts, so today's library
     /// without those, at version 2, is that file.
     @discardableResult
     func writeSchemaTwoLibrary(at url: URL) throws -> BrowserState {
@@ -45,7 +45,7 @@ import Testing
         store.close()
         let raw = try RawDatabase(url)
         #expect(raw.execute("DROP TABLE site_visits; DROP TABLE history_visits") == SQLITE_OK)
-        #expect(raw.removeProfileEngines() == SQLITE_OK)
+        #expect(raw.removeBoostsAndProfileEngines() == SQLITE_OK)
         #expect(raw.execute("PRAGMA user_version = 2") == SQLITE_OK)
         #expect(raw.scalar("SELECT count(*) FROM archive") == 1)
         return saved
@@ -333,7 +333,7 @@ import Testing
         do {
             let raw = try RawDatabase(older.database)
             #expect(raw.execute("DROP TABLE history_visits") == SQLITE_OK)
-            #expect(raw.removeProfileEngines() == SQLITE_OK)
+            #expect(raw.removeBoostsAndProfileEngines() == SQLITE_OK)
             #expect(raw.execute("PRAGMA user_version = 3") == SQLITE_OK)
         }
         try LoonStore(url: older.database).close()
@@ -420,5 +420,35 @@ import Testing
         #expect(!exists(crest) && !exists(loon.appendingPathComponent("crest.sqlite")))
         #expect(names(folder) == copies)
         #expect(try copies.map { try fileBytes(folder.appendingPathComponent($0)) } == bytes)
+    }
+}
+
+extension LibraryBackupTests {
+    /// Boosts belong to the library and its daily copy, in creation order, not edit order.
+    @Test func boostsInTheDailyCopy() throws {
+        let url = try #require(URL(string: "https://www.YouTube.com/watch"))
+        var first = try #require(Boost(name: "Reading", url: url))
+        #expect(first.site == "youtube.com")
+        #expect(Boost.site(of: URL(string: "https://music.youtube.com")) == "music.youtube.com")
+        let second = try #require(Boost(name: "Comments", url: url))
+        let removed = try #require(Boost(name: "Sidebar", url: url))
+        let clock = TestClock()
+        let store = try LoonStore(url: dir.database, clock: { clock.now })
+        try store.perform([.addBoost(first), .addBoost(removed), .addBoost(second)])
+        first.css = "body { font-size: 18px }"
+        first.look.font = "Georgia"
+        first.source = .arc
+        first.selectors = ["#comments"]
+        first.scriptText = "document.title = 'Not run'"
+        try store.perform([.deleteBoost(removed.id), .changeBoost(first), .switchBoost(second.id, enabled: false)])
+        clock.advance(24 * 3600)
+        let backup = try #require(try store.dailyBackup()?.make())
+        let copy = try LoonStore(url: backup)
+        defer { copy.close(); store.close() }
+        let rows = copy.state.boosts
+        #expect(rows.map(\.id) == [first.id, second.id])
+        #expect(rows.last?.enabled == false)
+        first.changed = try #require(rows.first?.changed)
+        #expect(rows.first == first)
     }
 }

@@ -285,7 +285,7 @@ final class ArchivedTabsTests: ShellTestCase {
         XCTAssertEqual(morning.detailLabel.stringValue, "\(host) · Work")
         XCTAssertEqual(latest.icon.frame.size, NSSize(width: 16, height: 16))
         XCTAssertEqual(archive.table.rect(ofRow: try XCTUnwrap(archive.row(of: ids[3]))).height, 36)
-        XCTAssertEqual(archive.table.rect(ofRow: 0).height, ArchivedTabsView.headingHeight)
+        XCTAssertEqual(archive.table.rect(ofRow: 0).height, DayHeadingView.height)
         XCTAssertEqual(archive.selectedTab?.title, "Latest page", "the newest tab is selected")
         XCTAssertFalse(latest.restoreButton.isHidden, "the selected row shows Restore")
         XCTAssertTrue(morning.restoreButton.isHidden, "other rows do not")
@@ -403,6 +403,7 @@ final class ArchivedTabsTests: ShellTestCase {
     // MARK: Keyboard
 
     func testKeyboardPathsMoveRestoreAndGoRoundTheLibrary() throws {
+        try answerTabAndSpaceAsTheActiveApp()
         let ids = try seed()
         window.showLibrary(nil)
         let first = try XCTUnwrap(archive.selectedTab)
@@ -674,6 +675,30 @@ final class ArchivedTabsModelTests: XCTestCase {
         XCTAssertFalse(ArchivedTabs.matches(cafe, query: "cafe elsewhere"), "every word must match")
         XCTAssertEqual(cafe.detail, "menu.example · Réading")
         XCTAssertEqual(tab("Gone", 1, space: nil).detail, "example.com · Space deleted")
+    }
+
+    /// The archive, History and the files panel write a day in the time zone of the calendar they are handed. The two
+    /// zones are 25 hours apart, so no Mac's own time zone writes both of their days right.
+    @MainActor func testDayHeadingsAreWrittenInTheCalendarsTimeZone() throws {
+        for zone in ["Pacific/Kiritimati", "Pacific/Pago_Pago"] {
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = try XCTUnwrap(TimeZone(identifier: zone))
+            let now = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 12, day: 7, hour: 12)))
+            let then = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 12, day: 5, minute: 30)))
+            let formatter = DateFormatter()
+            formatter.calendar = calendar
+            formatter.timeZone = calendar.timeZone
+            formatter.dateStyle = .long
+            let written = formatter.string(from: then)
+            let profile = ProfileID(), url = try XCTUnwrap(URL(string: "https://example.com/x"))
+
+            let tab = ArchivedTab(id: NodeID(), profileID: profile, title: "Old", url: url, spaceID: nil, spaceName: "Home",
+                                  archivedAt: then)
+            XCTAssertEqual(ArchivedTabs.rows([tab], calendar: calendar, now: now), [.heading(written), .tab(tab)], zone)
+            let visit = HistoryVisit(id: 1, profileID: profile, url: url, title: "Old", visitedAt: then)
+            XCTAssertEqual(HistoryWindowController.rows([visit], calendar: calendar, now: now), [.heading(written), .visit(visit)], zone)
+            XCTAssertEqual(ShelfController.byDay([then], date: { $0 }, calendar: calendar, now: now).map(\.title), [written], zone)
+        }
     }
 }
 

@@ -71,13 +71,13 @@ final class AppIconController: NSObject, NSMenuDelegate {
         super.init()
     }
 
-    /// A hidden run's: the choice, date and region its options give (the seasons, now and the system's
+    /// A hidden run's: the choice, date and region its options give (the default icon, now and the system's
     /// region otherwise), never the person's preference, which it neither reads nor writes.
     convenience init(hiddenRun options: LaunchOptions, iconsDirectory: URL? = AppIconController.bundledIcons) {
         var environment = Environment()
         if let date = options.appIconDate { environment.now = { date } }
         if let region = options.appIconRegion { environment.regionCode = { region } }
-        self.init(defaults: nil, choice: options.appIconChoice ?? .seasonal, iconsDirectory: iconsDirectory,
+        self.init(defaults: nil, choice: options.appIconChoice ?? .default, iconsDirectory: iconsDirectory,
                   environment: environment)
     }
 
@@ -239,6 +239,12 @@ final class AppIconController: NSObject, NSMenuDelegate {
         let image = Self.image(bitmap, points: Self.menuImagePoints)
         menuImages[icon] = image
         return image
+    }
+
+    /// `icon`'s artwork as an image of `points`, read in the background; nil in a build without it.
+    func artwork(_ icon: AppIcon, points: CGFloat) async -> NSImage? {
+        guard let url = iconsDirectory?.appending(path: "\(icon.id).png") else { return nil }
+        return await Self.image(at: url, points: points, priority: .userInitiated)
     }
 
     /// Reads the eight menu images in the background, so the submenu opens without decoding artwork.

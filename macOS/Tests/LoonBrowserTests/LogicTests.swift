@@ -49,6 +49,20 @@ final class AddressInputTests: XCTestCase {
         XCTAssertNil(input.resolve("   "))
     }
 
+    /// Intent: an address is never sent to the search engine (docs/privacy.md, Searches), whatever follows its host.
+    func testAnAddressHoldingAnotherAddressOrASpaceAfterItsHostOpens() {
+        XCTAssertEqual(url("web.archive.org/web/2024/https://example.com/"), "https://web.archive.org/web/2024/https://example.com/")
+        XCTAssertEqual(url("login.example.com/authorize?state=abc123&redirect_uri=https://app.example.com/cb"),
+                       "https://login.example.com/authorize?state=abc123&redirect_uri=https://app.example.com/cb")
+        XCTAssertEqual(url("https://contoso.sharepoint.com/sites/HR/Shared Documents/Plan%20B.docx"),
+                       "https://contoso.sharepoint.com/sites/HR/Shared%20Documents/Plan%20B.docx", "%20 is not encoded again")
+        XCTAssertEqual(url("contoso.sharepoint.com/sites/HR/Shared Documents"),
+                       "https://contoso.sharepoint.com/sites/HR/Shared%20Documents")
+        for text in ["https://example.com is down", "what is https://example.com", "and/or", "and/or in logic", "node.js? pros/cons"] {
+            XCTAssertEqual(query(text), text, "still a search")
+        }
+    }
+
     func testSearchEncoding() {
         XCTAssertEqual(input.resolve("a&b=c #1+2")?.url.absoluteString, "https://search.example/?q=a%26b%3Dc%20%231%2B2")
         XCTAssertEqual(input.resolve("café")?.url.absoluteString, "https://search.example/?q=caf%C3%A9")
@@ -202,8 +216,10 @@ final class LaunchOptionsTests: XCTestCase {
         XCTAssertEqual(options.startURLs, [URL(string: "http://127.0.0.1:8000/")!])
         XCTAssertTrue(options.discardProfileAfterCheck)
         let held = try LaunchOptions.parse(["--background-check", "/tmp/r.json", "--data-dir", "/tmp/loon-x", "--hold",
-                                            "--check-extension", "/tmp/ext.zip"], defaults: base)
+                                            "--check-extension", "/tmp/ext.zip", "--await-element", "#summary.valid #result-number"],
+                                           defaults: base)
         XCTAssertTrue(held.holdAfterCheck)
+        XCTAssertEqual(held.awaitElement, "#summary.valid #result-number")
         XCTAssertEqual(held.checkExtension?.path(), "/tmp/ext.zip")
         let split = try LaunchOptions.parse(["--background-check", "/tmp/r.json", "--data-dir", "/tmp/loon-x", "--split",
                                              "http://127.0.0.1:8000/a", "http://localhost:8000/b"], defaults: base)
@@ -240,7 +256,7 @@ final class LaunchOptionsTests: XCTestCase {
     func testBackgroundCheckFlagsNeedBackgroundCheck() throws {
         let checkOnly: [[String]] = [["--screenshot", "/tmp/s.png"], ["--library-screenshot", "/tmp/l.png"],
                                      ["--discard-profile"], ["--hold"], ["--check-extension", "/tmp/ext"],
-                                     ["--command-bar", "github"], ["--check-proxy", "8899"], ["--app-icon", "stargazer"],
+                                     ["--command-bar", "github"], ["--check-proxy", "8899"], ["--await-element", "#result-number"], ["--app-icon", "stargazer"],
                                      ["--app-icon-date", "2026-12-10"], ["--app-icon-region", "AU"]]
         for flag in checkOnly {
             XCTAssertThrowsError(try LaunchOptions.parse(flag, defaults: base), flag[0]) { error in
@@ -285,5 +301,32 @@ final class SidebarChromeTests: XCTestCase {
                                         appearance: try XCTUnwrap(NSAppearance(named: .darkAqua)))
         XCTAssertLessThan(chrome.tertiary.alphaComponent, 1)
         XCTAssertLessThanOrEqual(chrome.tertiary.alphaComponent, chrome.secondary.alphaComponent)
+    }
+}
+
+/// Arc badges favorites with their unread counts (its release notes: "Slack, Twitter, GCal, and Gmail now have custom
+/// badging"); Loon reads the count sites put in their titles. The titles are the forms those sites use.
+@MainActor
+final class FavoriteUnreadCountTests: XCTestCase {
+    func testCountsComeFromTheTitlesStartOrAfterInbox() {
+        XCTAssertEqual(FavoriteTile.unreadCount(inTitle: "Inbox (3) - someone@example.com - Gmail"), 3)
+        XCTAssertEqual(FavoriteTile.unreadCount(inTitle: "(12) Home / X"), 12)
+        XCTAssertEqual(FavoriteTile.unreadCount(inTitle: "(2) WhatsApp"), 2)
+        XCTAssertEqual(FavoriteTile.unreadCount(inTitle: "(1) Discord | #general | Loon"), 1)
+        XCTAssertEqual(FavoriteTile.unreadCount(inTitle: "(20+) Facebook"), 20)
+    }
+
+    func testOtherNumbersInParenthesesAreNotCounts() {
+        XCTAssertNil(FavoriteTile.unreadCount(inTitle: "Inbox - someone@example.com - Gmail"))
+        XCTAssertNil(FavoriteTile.unreadCount(inTitle: "Heat (1995) - IMDb"))
+        XCTAssertNil(FavoriteTile.unreadCount(inTitle: "Python 3.13 (64-bit) download"))
+        XCTAssertNil(FavoriteTile.unreadCount(inTitle: "(0) Home / X"))
+        XCTAssertNil(FavoriteTile.unreadCount(inTitle: "Home / X"))
+    }
+
+    func testABadgeShowsAtMost99Plus() {
+        XCTAssertEqual(FavoriteTile.badgeText(7), "7")
+        XCTAssertEqual(FavoriteTile.badgeText(99), "99")
+        XCTAssertEqual(FavoriteTile.badgeText(100), "99+")
     }
 }

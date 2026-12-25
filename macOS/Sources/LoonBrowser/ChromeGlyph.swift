@@ -5,12 +5,13 @@
 
 import AppKit
 
-/// Original Lucide 0.468.0 vector geometry, under ISC / Feather MIT. See Lucide-NOTICE.txt.
+/// Original Lucide 0.468.0 vector geometry, under ISC / Feather MIT (see Lucide-NOTICE.txt), and Loon's own Boost wand.
 /// This renderer takes only bundled constants, never a site's bytes or URLs.
 @MainActor
 enum ChromeGlyph {
-    /// Keyed by the symbol name the chrome asks for; each draws the Lucide icon named beside its geometry.
-    private static let glyphs: [String: (lucide: String, paths: String)] = [
+    /// Keyed by the symbol name the chrome asks for; each draws the Lucide icon named beside its geometry, or
+    /// Loon's own drawing where that is nil.
+    private static let glyphs: [String: (lucide: String?, paths: String)] = [
         "sidebar.left": ("panel-left", #"<rect width="18" height="18" x="3" y="3" rx="2" /><path d="M9 3v18" />"#),
         "chevron.left": ("chevron-left", #"<path d="m15 18-6-6 6-6" />"#),
         "chevron.right": ("chevron-right", #"<path d="m9 18 6-6-6-6" />"#),
@@ -21,9 +22,11 @@ enum ChromeGlyph {
         "plus": ("plus", #"<path d="M5 12h14" /><path d="M12 5v14" />"#),
         "xmark": ("x", #"<path d="M18 6 6 18" /><path d="m6 6 12 12" />"#),
         "easel": ("presentation", #"<path d="M2 3h20" /><path d="M21 3v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V3" /><path d="m7 21 5-5 5 5" />"#),
+        // Boosts: the system's wand scatters three stars around its stick, too much to read at 16 pt.
+        "wand.and.stars": (nil, #"<path d="M15.5 2.5 17 7l4.5 1.5L17 10l-1.5 4.5L14 10 9.5 8.5 14 7z" fill="black" /><path d="M3 21 15.5 8.5" />"#),
     ]
     /// The Lucide icons the chrome draws, which Lucide-NOTICE.txt and Credits.html must name.
-    static var lucideNames: Set<String> { Set(glyphs.values.map(\.lucide)) }
+    static var lucideNames: Set<String> { Set(glyphs.values.compactMap(\.lucide)) }
     private static var originals: [String: NSImage] = [:]
     static func image(_ name: String, label: String, size: CGFloat) -> NSImage? {
         guard let paths = glyphs[name]?.paths else { return nil }

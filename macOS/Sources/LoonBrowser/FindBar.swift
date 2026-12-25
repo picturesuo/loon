@@ -41,9 +41,9 @@ final class PageFinder {
 final class FindBar: NSView, NSTextFieldDelegate {
     let field = NSTextField()
     let statusLabel = NSTextField(labelWithString: "")
-    let previousButton = SidebarViewController.iconButton("chevron.up", "Previous Match", id: "find.previous", size: 24)
-    let nextButton = SidebarViewController.iconButton("chevron.down", "Next Match", id: "find.next", size: 24)
-    let doneButton = SidebarViewController.iconButton("xmark", "Close Find Bar", id: "find.done", size: 24)
+    let previousButton = BarButton(symbol: "chevron.up", label: "Previous Match", id: "find.previous", side: 24)
+    let nextButton = BarButton(symbol: "chevron.down", label: "Next Match", id: "find.next", side: 24)
+    let doneButton = BarButton(symbol: "xmark", label: "Close Find Bar", id: "find.done", side: 24)
 
     var onQueryChange: ((String) -> Void)?
     var onNext: (() -> Void)?
@@ -120,6 +120,12 @@ final class FindBar: NSView, NSTextFieldDelegate {
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    // The fill is opaque, so the outline casts the same shadow the drawn bar did.
+    override func layout() {
+        super.layout()
+        castShadowFromOutline(cornerRadius: Theme.sheetCorner)
+    }
 
     override var wantsUpdateLayer: Bool { true }
     override func updateLayer() {

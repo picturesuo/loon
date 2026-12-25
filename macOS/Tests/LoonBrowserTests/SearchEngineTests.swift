@@ -43,21 +43,23 @@ final class SearchEngineTests: ShellTestCase {
         return general
     }
 
-    /// Picks `title` in one of the pane's pop-up menus, as a click on it does.
-    private func pick(_ title: String, in popup: NSPopUpButton, file: StaticString = #filePath, line: UInt = #line) throws {
-        let item = try XCTUnwrap(popup.item(withTitle: title), "\(title) is offered", file: file, line: line)
-        popup.select(item)
-        XCTAssertTrue(popup.sendAction(popup.action, to: popup.target), file: file, line: line)
+    /// The tile of `profile`, the window's when nil.
+    private func tile(in general: GeneralSettingsPane, of profile: ProfileID? = nil) throws -> BoostMenuTile {
+        try XCTUnwrap(general.searchEngineTile(for: profile ?? window.profileID), "the profile has its tile")
     }
 
-    /// The engine menu as the pane shows it: each title, the chosen one marked with a leading ✓.
-    private func ticks(in general: GeneralSettingsPane) -> [String] {
-        let popup = general.searchEnginePopup
-        return popup.itemArray.filter { !$0.isSeparatorItem }.map { ($0 === popup.selectedItem ? "✓ " : "") + $0.title }
+    /// Picks `title` in a tile's menu, as a click on it does.
+    private func pick(_ title: String, in tile: BoostMenuTile, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(tile.choose(title), "\(title) is offered", file: file, line: line)
     }
 
-    private func chosen(in general: GeneralSettingsPane) -> String? {
-        ticks(in: general).first { $0.hasPrefix("✓") }
+    /// The engine menu as the tile shows it: each title, the chosen one marked with a leading ✓.
+    private func ticks(in tile: BoostMenuTile) -> [String] {
+        tile.choicesMenu().items.filter { !$0.isSeparatorItem }.map { ($0.state == .on ? "✓ " : "") + $0.title }
+    }
+
+    private func chosen(in tile: BoostMenuTile) -> String? {
+        ticks(in: tile).first { $0.hasPrefix("✓") }
     }
 
     /// A second profile with its own window.
@@ -79,7 +81,7 @@ final class SearchEngineTests: ShellTestCase {
         return proxy
     }
 
-    /// Waits until `tab`'s search was refused by the proxy and returns the address the tab asked for.
+    /// Waits until `tab`'s request was refused by the proxy and returns the address the tab asked for.
     private func searchedAddress(of tab: BrowserTab, host: String, proxy: CheckProxy,
                                  file: StaticString = #filePath, line: UInt = #line) async throws -> String? {
         try await wait("the proxy to refuse \(host)", file: file, line: line) { proxy.lines.contains("refused \(host):443") }
@@ -100,6 +102,37 @@ final class SearchEngineTests: ShellTestCase {
         try launcher(of: target, typing: text).rows.first { $0.kind == .searchWeb }?.rowTitle
     }
 
+    // MARK: Addresses
+
+    /// Intent: ⌘L then Return opens the page's own address and never searches for it (docs/privacy.md, Searches), in
+    /// a browser window's address field and in a little window's.
+    func testReturnOnThePagesUneditedAddressOpensItInFullAndSearchesNothing() async throws {
+        let tab = try await openTab("/page/seed", title: "Page seed")
+        browser.openLittleWindow(url: server.url("/page/little"))
+        let little = try XCTUnwrap(browser.littleWindows.values.first), littleTab = try XCTUnwrap(little.tab)
+        try await waitForLoad(littleTab, title: "Page little")
+        let proxy = try routeThroughRefusingProxy([window])
+
+        func pressReturn(on address: String, in tab: BrowserTab, field: AddressField) async throws {
+            let url = try XCTUnwrap(URL(string: address))
+            try XCTUnwrap(tab.webView).loadSimulatedRequest(URLRequest(url: url), responseHTML: "<title>Private</title><h1>Private page</h1>")
+            try await waitForLoad(tab, title: "Private")
+            field.focus()
+            XCTAssertEqual("https://" + field.stringValue, address, "the field hides the scheme")
+            try XCTUnwrap(field.textField.currentEditor() as? NSTextView).doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        }
+        try await pressReturn(on: "https://intranet/hr/salaries?id=7", in: tab, field: window.sidebar.addressField)
+        let reopened = try await searchedAddress(of: tab, host: "intranet", proxy: proxy)
+        XCTAssertEqual(reopened, "https://intranet/hr/salaries?id=7")
+        try await saveScreenshot("return-on-unedited-address")
+
+        try await pressReturn(on: "https://nas.local/files", in: littleTab, field: little.addressField)
+        let littleReopened = try await searchedAddress(of: littleTab, host: "nas.local", proxy: proxy)
+        XCTAssertEqual(littleReopened, "https://nas.local/files", "not over plain http")
+        try saveViewScreenshot("return-on-unedited-address-little", view: try XCTUnwrap(little.window?.contentView))
+        XCTAssertEqual(Set(proxy.lines), ["refused intranet:443", "refused nas.local:443"], "no search engine was asked")
+    }
+
     // MARK: Choosing
 
     func testEachProfileSearchesWithItsOwnEngineFromTheAddressFieldAndTheLauncher() async throws {
@@ -107,19 +140,18 @@ final class SearchEngineTests: ShellTestCase {
         let work = try otherProfileWindow()
         let homeName = try XCTUnwrap(browser.state.profiles[home.profileID]?.name)
         let general = try self.general(from: home)
-        XCTAssertEqual(general.searchProfilePopup.titleOfSelectedItem, homeName, "Settings opens on the window's profile")
-        XCTAssertEqual(general.searchProfilePopup.itemTitles, [homeName, "Work"])
-        XCTAssertEqual(ticks(in: general), ["✓ Google", "DuckDuckGo", "Bing", "Brave Search", "Ecosia", "Kagi", "Startpage",
-                                            "Perplexity", "Custom…"], "a profile that chose nothing searches with Google")
+        XCTAssertEqual(general.searchEngineTiles.map(\.tile.label), [homeName, "Work"], "a tile for each profile, named after it")
+        let homeTile = try tile(in: general, of: home.profileID), workTile = try tile(in: general, of: work.profileID)
+        XCTAssertEqual(ticks(in: homeTile), ["✓ Google", "DuckDuckGo", "Bing", "Brave Search", "Ecosia", "Kagi", "Startpage",
+                                             "Perplexity", "Custom…"], "a profile that chose nothing searches with Google")
 
-        try pick("DuckDuckGo", in: general.searchEnginePopup)
-        try pick("Work", in: general.searchProfilePopup)
-        XCTAssertEqual(chosen(in: general), "✓ Google", "the other profile still searches with Google")
-        try pick("Kagi", in: general.searchEnginePopup)
+        pick("DuckDuckGo", in: homeTile)
+        XCTAssertEqual(chosen(in: workTile), "✓ Google", "the other profile still searches with Google")
+        pick("Kagi", in: workTile)
         XCTAssertEqual(browser.store.searchEngine(for: home.profileID), .duckDuckGo)
         XCTAssertEqual(browser.store.searchEngine(for: work.profileID), .kagi)
-        XCTAssertEqual(chosen(in: try self.general(from: home)), "✓ DuckDuckGo")
-        XCTAssertEqual(chosen(in: try self.general(from: work)), "✓ Kagi")
+        XCTAssertEqual(chosen(in: homeTile), "✓ DuckDuckGo")
+        XCTAssertEqual([homeTile.value, workTile.value], ["DuckDuckGo", "Kagi"], "each tile names its profile's engine")
 
         XCTAssertEqual(try searchRowTitle(of: home, typing: "loon birds"), "Search DuckDuckGo for “loon birds”")
         home.commandBar?.close(restoringFocus: false)
@@ -157,9 +189,9 @@ final class SearchEngineTests: ShellTestCase {
 
     func testACustomAddressIsUsedOnlyWhenItIsHTTPSWithThePlaceholderAndOtherwiseSaysWhy() async throws {
         let general = try self.general(from: window)
-        try pick("Custom…", in: general.searchEnginePopup)
+        try pick("Custom…", in: tile(in: general))
         let prompt = try XCTUnwrap(general.customSearchEnginePrompt, "Custom… asks for an address")
-        XCTAssertEqual(chosen(in: general), "✓ Google", "the engine in use stays chosen while the address is asked for")
+        XCTAssertEqual(chosen(in: try tile(in: general)), "✓ Google", "the engine in use stays chosen while the address is asked for")
         func enter(_ text: String) {
             prompt.field.stringValue = text
             prompt.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: prompt.field))
@@ -188,7 +220,7 @@ final class SearchEngineTests: ShellTestCase {
         prompt.confirm()
 
         XCTAssertEqual(browser.store.searchEngine(for: window.profileID).template, "https://find.test/search?q=%s")
-        XCTAssertEqual(chosen(in: general), "✓ Custom (find.test)…")
+        XCTAssertEqual(chosen(in: try tile(in: general)), "✓ Custom (find.test)…")
         XCTAssertEqual(try searchRowTitle(of: window, typing: "loon birds"), "Search find.test for “loon birds”")
         window.commandBar?.close(restoringFocus: false)
 
@@ -198,22 +230,20 @@ final class SearchEngineTests: ShellTestCase {
         let searched = try await searchedAddress(of: tab, host: "find.test", proxy: proxy)
         XCTAssertEqual(searched, "https://find.test/search?q=loon%20birds")
 
-        try pick("Custom (find.test)…", in: general.searchEnginePopup)
+        try pick("Custom (find.test)…", in: tile(in: general))
         let again = try XCTUnwrap(general.customSearchEnginePrompt)
         XCTAssertEqual(again.field.stringValue, "https://find.test/search?q=%s", "the address in use is there to edit")
     }
 
     func testAPrivateWindowSearchesWithTheEngineOfTheProfileItWasOpenedFrom() throws {
-        try pick("Ecosia", in: try general(from: window).searchEnginePopup)
+        try pick("Ecosia", in: tile(in: general(from: window)))
         try performMenu("File", "New Private Window")
         let privateWindow = try XCTUnwrap(browser.privateBrowsers.last?.windows.first)
         XCTAssertEqual(privateWindow.context.addressInput.searchTemplate, SearchEngine.ecosia.template)
         let fromPrivate = try general(from: privateWindow)
-        XCTAssertEqual(fromPrivate.searchProfilePopup.titleOfSelectedItem, browser.state.profiles[window.profileID]?.name,
-                       "Settings opened from the private window shows the profile it was opened from")
-        XCTAssertEqual(chosen(in: fromPrivate), "✓ Ecosia")
+        XCTAssertEqual(chosen(in: try tile(in: fromPrivate)), "✓ Ecosia")
 
-        try pick("Brave Search", in: fromPrivate.searchEnginePopup)
+        try pick("Brave Search", in: tile(in: fromPrivate))
         XCTAssertEqual(browser.store.searchEngine(for: window.profileID), .braveSearch, "the opening profile's engine changed")
         XCTAssertEqual(window.context.addressInput.searchTemplate, SearchEngine.braveSearch.template)
         XCTAssertEqual(privateWindow.context.addressInput.searchTemplate, SearchEngine.braveSearch.template)
@@ -223,7 +253,7 @@ final class SearchEngineTests: ShellTestCase {
         searchesWithLaunchTemplate = true
         try relaunch()
         window.newTab()
-        try pick("Perplexity", in: try general(from: window).searchEnginePopup)
+        try pick("Perplexity", in: tile(in: general(from: window)))
         XCTAssertEqual(browser.store.searchEngine(for: window.profileID), .perplexity, "the choice is still kept")
         XCTAssertEqual(try searchRowTitle(of: window, typing: "alpha"), "Search the web for “alpha”",
                        "the launch address has no engine to name")

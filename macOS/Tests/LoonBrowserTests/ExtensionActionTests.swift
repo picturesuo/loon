@@ -63,6 +63,25 @@ final class ExtensionActionTests: ShellTestCase {
         try await settle(settings)
     }
 
+    /// Deleting a profile closes its open popup, which stayed on screen with no profile behind it.
+    func testDeletingTheProfileClosesItsPopup() async throws {
+        let profile = ProfileID(), space = SpaceID()
+        try browser.tryPerform([.createProfile(id: profile, name: "Doomed", firstSpaceID: space)])
+        profileIDs.insert(profile.rawValue)
+        window = browser.openWindow(space: space)
+        window.newTab()
+        let (id, settings) = try await installMessenger()
+        let coordinator = try XCTUnwrap(browser.extensionCoordinators[profile])
+        try XCTUnwrap(window.content.extensionActions.button(for: id)).performClick(nil)
+        try await wait("popup") { coordinator.presentedPopups.count == 1 }
+        browser.confirmationHandler = { $0.kind == .deleteProfile }
+        window.deleteProfile(profile)
+        XCTAssertNil(browser.state.profiles[profile])
+        XCTAssertTrue(coordinator.presentedPopups.isEmpty, "the deletion closes the popup")
+        await browser.waitForProfileRemovals()
+        try await settle(settings)
+    }
+
     func testDisablingRemovesTheButton() async throws {
         let (id, settings) = try await installMessenger()
         await settings.setEnabled(false, for: id)
@@ -185,6 +204,23 @@ final class ExtensionActionTests: ShellTestCase {
         coordinator.popoverDidClose(Notification(name: NSPopover.didCloseNotification, object: NSPopover()))
         XCTAssertEqual(coordinator.presentedPopups.count, 1, "D14: the presented popup stays open")
         coordinator.dismissPopup()
+        try await settle(settings)
+    }
+
+    // Goal: the extension toolbar rebuilds once per tab switch, and still shows the tab's own badge.
+    func testATabSwitchRebuildsTheToolbarOnceAndKeepsEachTabsBadge() async throws {
+        let (id, settings) = try await installMessenger()
+        let badged = try XCTUnwrap(window.selectedTab)
+        let plain = try XCTUnwrap(window.newTab(url: server.url("/page/plain")))
+        try await waitForLoad(plain, title: "Page plain")
+        for tab in [badged, plain, badged] {
+            var rebuilds = 0
+            FlowTrace.sink = { event in if event.name == "ExtensionToolbar", event.kind == .end { rebuilds += 1 } }
+            window.select(node: tab.nodeID)
+            FlowTrace.sink = nil
+            XCTAssertEqual(rebuilds, 1, "one rebuild switching to \(tab.title)")
+        }
+        XCTAssertEqual(window.content.extensionActions.button(for: id)?.badgeText, "1", "the badged page's badge is back")
         try await settle(settings)
     }
 

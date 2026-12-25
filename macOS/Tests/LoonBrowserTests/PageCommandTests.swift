@@ -48,23 +48,36 @@ final class PageCommandTests: ShortcutTestCase {
         XCTAssertTrue(try XCTUnwrap((controller ?? window).window).makeFirstResponder(try XCTUnwrap(tab.webView)))
     }
 
+    /// The PDFs that answered the print panels so far, in order.
+    var printedFiles: [URL] = []
+    var everyPDFIsWritten: Bool { printedFiles.allSatisfy { (PDFDocument(url: $0)?.pageCount ?? 0) > 0 } }
+
     /// Answers each print panel with Save as PDF, numbering the files; the function returned waits until every PDF
     /// so far is written and gives each one's text.
     func printToPDF(_ label: String) -> @MainActor () async throws -> [String] {
         let folder = artifactsDirectory() ?? dataDirectory!
-        var files: [URL] = []
-        browser.printPanelAnswer = { operation in
-            let file = folder.appending(path: "printed-\(label)-\(files.count + 1).pdf")
-            files.append(file)
+        browser.printPanelAnswer = { [unowned self] operation in
+            let file = folder.appending(path: "printed-\(label)-\(printedFiles.count + 1).pdf")
+            printedFiles.append(file)
             operation.showsPrintPanel = false
             operation.showsProgressPanel = false
             operation.printInfo.jobDisposition = .save
             operation.printInfo.dictionary()[NSPrintInfo.AttributeKey.jobSavingURL.rawValue] = file
         }
         return { [unowned self] in
-            try await wait("every PDF is written") { files.allSatisfy { (PDFDocument(url: $0)?.pageCount ?? 0) > 0 } }
-            return files.map { PDFDocument(url: $0)?.string ?? "" }
+            try await wait("every PDF is written") { everyPDFIsWritten }
+            return printedFiles.map { PDFDocument(url: $0)?.string ?? "" }
         }
+    }
+
+    /// Runs the main thread as an open menu does until the PDFs so far are written: pages print, while what WebKit
+    /// leaves to a timer of the default mode, turning the window's drawing back on after a job, stays pending.
+    func keepAMenuOpenUntilEveryPDFIsWritten() {
+        let deadline = Date(timeIntervalSinceNow: 15)
+        while !everyPDFIsWritten, Date() < deadline {
+            RunLoop.main.run(mode: .eventTracking, before: Date(timeIntervalSinceNow: 0.02))
+        }
+        XCTAssertTrue(everyPDFIsWritten, "the page printed while the menu was open")
     }
 
     // MARK: Menu bar, keys and when they apply
@@ -203,6 +216,23 @@ final class PageCommandTests: ShortcutTestCase {
         XCTAssertFalse(chatText.contains("Last edited just now"), "and not the other side")
         XCTAssertTrue(docsText.contains("Last edited just now"), "the notes printed: \(docsText)")
         XCTAssertFalse(docsText.contains("Can you check the plan?"))
+    }
+
+    /// A crash that ended a full test run: the end of one print job turned the window's drawing back on under the next,
+    /// whose thread then drew the window. An open menu holds that end back until Print is chosen again.
+    func testPrintingAgainFromAMenuOpenAsTheLastJobEndedPrintsBoth() async throws {
+        installMenu(for: window)
+        let printed = printToPDF("again")
+        _ = try await openTab("/split-docs", title: "Project Notes")
+        let print = try menuItem("File", "Print…")
+
+        try choose(print)
+        keepAMenuOpenUntilEveryPDFIsWritten()
+        try choose(print)
+
+        let texts = try await printed()
+        XCTAssertEqual(texts.count, 2)
+        for text in texts { XCTAssertTrue(text.contains("Last edited just now"), "the notes printed: \(text)") }
     }
 
     func testShareOffersThePagesAddressAndTitle() async throws {

@@ -236,23 +236,32 @@ final class DefaultBrowserTests: ShellTestCase {
         browser.startDefaultBrowserOffer()
         let sidebar = window.sidebar
         var shown: [CGFloat] = []
-        for (width, title) in [(180.0, "Make Loon Default"), (220, "Make Loon Default"), (260, "Make Loon Your Default Browser")] {
+        for width in [180.0, 220, 260] {
             var settings = try XCTUnwrap(browser.state.spaces[window.spaceID]).settings
             settings.sidebarWidth = width
             browser.perform([.updateSpaceSettings(window.spaceID, settings)], in: window)
             window.window?.contentView?.layoutSubtreeIfNeeded()
-            let offer = sidebar.defaultBrowserButton.convert(sidebar.defaultBrowserButton.bounds, to: sidebar.view)
+            let offer = sidebar.defaultBrowserCard.convert(sidebar.defaultBrowserCard.bounds, to: sidebar.view)
+            let button = sidebar.defaultBrowserButton.convert(sidebar.defaultBrowserButton.bounds, to: sidebar.view)
             let dismiss = sidebar.dismissDefaultBrowser.convert(sidebar.dismissDefaultBrowser.bounds, to: sidebar.view)
             let news = sidebar.newsButton.convert(sidebar.newsButton.bounds, to: sidebar.view)
             let bar = sidebar.spaceBar.convert(sidebar.spaceBar.bounds, to: sidebar.view)
             shown.append(sidebar.view.frame.width)
-            XCTAssertEqual(sidebar.defaultBrowserButton.title, title, "at \(width) pt")
-            XCTAssertGreaterThanOrEqual(offer.width, sidebar.defaultBrowserButton.intrinsicContentSize.width, "the title shows whole at \(width) pt")
-            XCTAssertLessThanOrEqual(dismiss.maxX, sidebar.view.bounds.maxX - 10, "the dismiss button is inside at \(width) pt")
+            // The bigger offer asked for on Dec 18: a card with a full-width button, its title whole at every width.
+            XCTAssertEqual(sidebar.defaultBrowserButton.title, "Make Loon Default", "at \(width) pt")
+            XCTAssertGreaterThanOrEqual(button.width, sidebar.defaultBrowserButton.intrinsicContentSize.width, "the title shows whole at \(width) pt")
+            XCTAssertGreaterThanOrEqual(button.width, offer.width - 20.5, "the button spans the card at \(width) pt")
+            XCTAssertGreaterThanOrEqual(button.height, 28, "at \(width) pt")
+            XCTAssertTrue(offer.contains(dismiss), "the dismiss button is inside the card at \(width) pt")
+            XCTAssertLessThanOrEqual(offer.maxX, sidebar.view.bounds.maxX - 8, "the card is inside the sidebar at \(width) pt")
             XCTAssertFalse(offer.intersects(news) || offer.intersects(bar) || news.intersects(bar), "rows overlap at \(width) pt")
             // The view is flipped or not; either way the offer is the farthest of the three from the space bar.
             let order = sidebar.view.isFlipped ? [offer.midY, news.midY, bar.midY] : [-offer.midY, -news.midY, -bar.midY]
             XCTAssertEqual(order, order.sorted(), "offer, What's New, then the space bar at \(width) pt")
+            // A test run has no app icon of its own: the card shows Beanie, the default, for the screenshots.
+            if let artwork = AppIconShellTests.artwork {
+                sidebar.defaultBrowserCard.iconView.image = NSImage(contentsOf: artwork.appending(path: "beanie.png"))
+            }
             try await saveScreenshot("default-browser-offer-\(Int(width))", appearance: .aqua)
             try await saveScreenshot("default-browser-offer-\(Int(width))-dark", appearance: .darkAqua)
         }

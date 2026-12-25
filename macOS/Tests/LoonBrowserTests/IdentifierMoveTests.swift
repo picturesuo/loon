@@ -81,7 +81,8 @@ final class IdentifierMoveTests: XCTestCase {
         let moved = preferences.domain(move.current) ?? [:]
         XCTAssertEqual(moved["NSWindow Frame LoomBrowserWindow"] as? String, "40 60 1200 800 0 0 1512 949 ", file: file, line: line)
         XCTAssertEqual(moved[AppIcon.Choice.key] as? String, "stargazer", file: file, line: line)
-        XCTAssertNil(preferences.domain(move.earlier), "the earlier preferences are removed", file: file, line: line)
+        // A removed domain reads back as nil on macOS 26 and as an empty one on macOS 27.
+        XCTAssertEqual(preferences.domain(move.earlier)?.count ?? 0, 0, "the earlier preferences are removed", file: file, line: line)
     }
 
     func testMovesWebsiteDataHTTPStorageAndPreferences() throws {
@@ -138,7 +139,7 @@ final class IdentifierMoveTests: XCTestCase {
             XCTAssertTrue(message.contains(earlier("WebKit").path(percentEncoded: false)) && message.contains(current("WebKit").path(percentEncoded: false)), message)
         }
         XCTAssertEqual(try files(library), before, "nothing moved or removed")
-        XCTAssertNotNil(preferences.domain(move.earlier), "the earlier preferences stay")
+        XCTAssertEqual(preferences.domain(move.earlier)?.count, 2, "the earlier preferences stay")
     }
 
     /// A folder under the current identifier that holds no file, such as one a refused launch left, is replaced.

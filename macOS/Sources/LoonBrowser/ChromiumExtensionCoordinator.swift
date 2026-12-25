@@ -13,7 +13,9 @@ import LoonExtensions
 /// windows and tabs, tells them of tab and window changes, and shows their toolbar popups.
 @MainActor
 final class ChromiumExtensionCoordinator {
-    unowned let application: BrowserApplication
+    /// Weak: a bridge request or tab event under way when the application shuts down outlives it, and then finds it
+    /// gone rather than reading a freed object.
+    private weak var application: BrowserApplication?
     let profileID: ProfileID
     let host: ChromiumExtensionHost
     let manager: ChromiumExtensionManager
@@ -63,7 +65,7 @@ final class ChromiumExtensionCoordinator {
         } else {
             Task { try? await self.startBridge() }
         }
-        application.extensionsDidChange(in: profileID)
+        application?.extensionsDidChange(in: profileID)
     }
 
     /// Brings Chromium's list in line with Loon's when the profile starts, if it has extensions turned on.
@@ -123,7 +125,9 @@ final class ChromiumExtensionCoordinator {
             page.attach(browser)
             self.bridgeWindow = window
             self.bridge = page
-            try await page.waitUntilLoaded()
+            // No limit: nobody is shown this wait, and giving up on a slow page would leave it open with no one
+            // answering, while extensions' requests already wait in it.
+            try await page.waitUntilLoaded(seconds: nil)
             Task { await self.answer(page) }
         }
         startingBridge = task
@@ -223,7 +227,7 @@ final class ChromiumExtensionCoordinator {
                 target.window.controller.select(node: target.tab.nodeID)
             }
             if let pinned = properties["pinned"] as? Bool,
-               application.state.nodes[target.tab.nodeID]?.isKept != pinned {
+               try live().state.nodes[target.tab.nodeID]?.isKept != pinned {
                 target.window.controller.toggleKeep(target.tab.nodeID)
             }
             return try await object(for: target.tab, visible: visible)
@@ -264,6 +268,7 @@ final class ChromiumExtensionCoordinator {
             let data = args[safe: 0] as? [String: Any] ?? [:]
             let urls = try ((data["url"] as? [String]) ?? (data["url"] as? String).map { [$0] } ?? [])
                 .map { try resolve($0, for: request.sender) }
+            let application = try live()
             let controller = application.openWindow(space: application.state.profiles[profileID]?.lastSelectedSpaceID)
             for (index, url) in urls.enumerated() {
                 _ = controller.newTab(url: url, activate: index == 0)?.ensureWebView()
@@ -273,7 +278,7 @@ final class ChromiumExtensionCoordinator {
             return after.object(created, populate: true, visible: visible)
         case "windows.update":
             let found = try window(args[safe: 0] as? Int ?? -3)
-            if (args[safe: 1] as? [String: Any])?["focused"] as? Bool == true, !application.isHidden {
+            if (args[safe: 1] as? [String: Any])?["focused"] as? Bool == true, try live().isHidden == false {
                 found.controller.showWindow(nil)
             }
             return world.object(found, populate: false, visible: visible)
@@ -301,7 +306,7 @@ final class ChromiumExtensionCoordinator {
         defer {
             if changes {
                 actions[chromiumID] = state
-                application.extensionsDidChange(in: profileID)
+                application?.extensionsDidChange(in: profileID)
             }
         }
         switch name {
@@ -360,7 +365,7 @@ final class ChromiumExtensionCoordinator {
             showPopup(for: id, in: tab)
             return
         }
-        Task {
+        _ = Task {
             let world = try await snapshot()
             guard let found = world.tabs.first(where: { $0.tab === tab }) else { return }
             let visible = visibility(for: chromiumID)
@@ -371,7 +376,7 @@ final class ChromiumExtensionCoordinator {
     }
 
     func showPopup(for id: ExtensionID, in tab: BrowserTab) {
-        guard let chromiumID = host.chromiumID(id), let context = manager.context(),
+        guard let application, let chromiumID = host.chromiumID(id), let context = manager.context(),
               let popup = buttonState(for: id, in: tab)?.popup, !popup.isEmpty else { return }
         dismissPopup()
         let url = "chrome-extension://\(chromiumID)/\(popup.trimmingPrefix("/"))"
@@ -426,7 +431,7 @@ final class ChromiumExtensionCoordinator {
     func tabActivated(_ tab: BrowserTab) {
         guard bridge != nil else { return }
         // Read through a snapshot, which finds the page's Chromium tab id, so the id is the one tabs.query gives.
-        Task {
+        _ = Task {
             try await waitForPage(of: tab)
             let world = try await snapshot()
             guard let found = world.tabs.first(where: { $0.tab === tab }) else { return }
@@ -441,7 +446,7 @@ final class ChromiumExtensionCoordinator {
         let seen = TabSeen(url: tab.url, title: tab.title, loading: tab.isLoading)
         guard lastSeen[tab.nodeID] != seen else { return }
         lastSeen[tab.nodeID] = seen
-        Task {
+        _ = Task {
             let world = try await snapshot()
             guard let found = world.tabs.first(where: { $0.tab === tab }) else { return }
             send("tabs.onUpdated") { chromiumID in
@@ -457,7 +462,7 @@ final class ChromiumExtensionCoordinator {
 
     func tabOpened(_ tab: BrowserTab) {
         guard bridge != nil else { return }
-        Task {
+        _ = Task {
             try await waitForPage(of: tab)
             let world = try await snapshot()
             guard let found = world.tabs.first(where: { $0.tab === tab }) else { return }
@@ -488,7 +493,13 @@ final class ChromiumExtensionCoordinator {
 
     // MARK: Loon's tabs and windows as extensions see them
 
+    private func live() throws -> BrowserApplication {
+        guard let application else { throw ChromiumExtensionError.engineUnavailable }
+        return application
+    }
+
     private func snapshot() async throws -> BridgeWorld {
+        let application = try live()
         let controllers = application.windows.filter { $0.profileID == profileID }
         var pages: [(BrowserTab, BrowserWindowController)] = []
         for controller in controllers {
@@ -568,7 +579,7 @@ final class ChromiumExtensionCoordinator {
     }
 
     private func order(of tab: BrowserTab) -> (Int, Double) {
-        guard let node = application.state.nodes[tab.nodeID] else { return (3, 0) }
+        guard let node = application?.state.nodes[tab.nodeID] else { return (3, 0) }
         let rank = switch node.container { case .favorites: 0; case .kept: 1; case .temporary: 2 }
         return (rank, Double(node.position))
     }

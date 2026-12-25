@@ -16,8 +16,8 @@ import LoonCore
 @MainActor
 final class SpaceBar: NSView {
     weak var sidebar: SidebarViewController?
-    /// Holds the chips, laid out by frame from `SpaceStripLayout`.
-    let chipStrip = ChipStripView()
+    /// Holds the chips, laid out by frame from `SpaceStripLayout`; flipped, so the first row is at the top.
+    let chipStrip = FlippedView()
     /// Opens the downloads panel.
     let trayButton = TrayButton()
     /// Opens and closes the creation panel.
@@ -44,6 +44,7 @@ final class SpaceBar: NSView {
 
     init() {
         super.init(frame: .zero)
+        trackPointer([.mouseEnteredAndExited, .mouseMoved, .activeInActiveApp])
         identifier = NSUserInterfaceItemIdentifier("spaces.bar")
         chipStrip.identifier = NSUserInterfaceItemIdentifier("spaces.chips")
         buttonFill.isHidden = true
@@ -78,8 +79,7 @@ final class SpaceBar: NSView {
         let state = browser.state
         let profile = state.profiles[browser.profileID]!
         // A private window has one space and makes none: only its File Library button shows.
-        // The recent files' View Library pill stands where the spaces are while it shows.
-        chipStrip.isHidden = browser.application.isPrivate || browser.recentFiles?.isOpen == true
+        chipStrip.isHidden = browser.application.isPrivate
         createButton.isHidden = browser.application.isPrivate
         trayButton.tint = chrome?.secondary ?? .secondaryLabelColor
         createButton.contentTintColor = chrome?.secondary ?? .secondaryLabelColor
@@ -125,17 +125,6 @@ final class SpaceBar: NSView {
     }
 
     // MARK: Hover and press
-
-    private var tracking: NSTrackingArea?
-
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if let tracking { removeTrackingArea(tracking) }
-        let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .mouseMoved, .activeInActiveApp, .inVisibleRect],
-                                  owner: self, userInfo: nil)
-        addTrackingArea(area)
-        tracking = area
-    }
 
     override func mouseEntered(with event: NSEvent) { hover(at: convert(event.locationInWindow, from: nil)) }
     override func mouseMoved(with event: NSEvent) { hover(at: convert(event.locationInWindow, from: nil)) }
@@ -203,7 +192,7 @@ final class SpaceBar: NSView {
         createButton.setTurned(true, animated: !ShelfController.reduceMotion)
     }
 
-    /// The + panel's entries, in groups from the top: a space or folder, an easel, a split or tab. Each acts on
+    /// The + panel's entries, in groups from the top: a space or folder, a split or tab. Each acts on
     /// this bar's window whichever window is key, and shows the shortcut the menu bar gives the same command.
     func creationEntries() -> [[CreationPanel.Entry]] {
         typealias Entry = CreationPanel.Entry
@@ -212,8 +201,6 @@ final class SpaceBar: NSView {
                    action: #selector(BrowserWindowController.newSpace(_:)), shortcut: .newSpace),
              Entry(id: "create.folder", title: "New Folder", symbol: "folder",
                    action: #selector(BrowserWindowController.newFolder(_:)), shortcut: .newFolder)],
-            [Entry(id: "create.easel", title: "New Easel", symbol: "scribble",
-                   action: #selector(BrowserWindowController.newEasel(_:)), shortcut: .newEasel)],
             [Entry(id: "create.split", title: "New Split", symbol: "rectangle.split.2x1",
                    action: #selector(BrowserWindowController.openInSplitView(_:)), shortcut: .openInSplitView),
              Entry(id: "create.tab", title: "New Tab", symbol: "plus.square",
@@ -241,7 +228,7 @@ final class SpaceBar: NSView {
 /// Navigation is on, so the creation panel has a keyboard path; Space opens it. While the panel is open the +
 /// is turned 45 degrees into an x, as in Arc.
 @MainActor
-final class CreateButton: NSButton {
+final class CreateButton: BarButton {
     /// The + itself: two strokes on a layer of their own, so the turn is Core Animation's and AppKit's redraws of
     /// the button never reset it.
     let glyph = CAShapeLayer()
@@ -251,18 +238,13 @@ final class CreateButton: NSButton {
     private(set) var isTurned = false
 
     init() {
-        super.init(frame: .zero)
-        bezelStyle = .accessoryBarAction
-        isBordered = false
+        super.init(side: BarButtonFill.buttonSide)
         imagePosition = .noImage
         title = ""
         identifier = NSUserInterfaceItemIdentifier("spaces.create")
         toolTip = "New"
         setAccessibilityLabel("New")
         setAccessibilityHelp("Choose something to create, such as a tab, a split, a folder or a space")
-        translatesAutoresizingMaskIntoConstraints = false
-        widthAnchor.constraint(equalToConstant: BarButtonFill.buttonSide).isActive = true
-        heightAnchor.constraint(equalToConstant: BarButtonFill.buttonSide).isActive = true
         wantsLayer = true
         let path = CGMutablePath(), half = Self.glyphSide / 2
         path.move(to: CGPoint(x: 0, y: half)); path.addLine(to: CGPoint(x: Self.glyphSide, y: half))
@@ -315,16 +297,6 @@ final class CreateButton: NSButton {
         setAccessibilityExpanded(turned)
     }
 
-    /// Told when the button is held down and let go, so the bar can darken its fill.
-    var pressed: ((Bool) -> Void)?
-
-    override func mouseDown(with event: NSEvent) {
-        pressed?(true)
-        // A button's mouseDown tracks the press itself and returns once it is let go.
-        super.mouseDown(with: event)
-        pressed?(false)
-    }
-
     override var canBecomeKeyView: Bool { !isHiddenOrHasHiddenAncestor }
 
     private var hasKeyboardFocus = false { didSet { if hasKeyboardFocus != oldValue { needsDisplay = true } } }
@@ -354,19 +326,20 @@ final class CreateButton: NSButton {
     }
 }
 
-/// One space's button in the space bar: its icon, at full strength for the current space and at 40 % for the
-/// others with no plate behind either, as in Arc, or a dot when the strip is short of room (`SpaceStripLayout`). A dot keeps everything else: the name as tooltip and VoiceOver label, the
-/// space menu, drops and the arrow keys.
+/// One space's button in the space bar, as in Arc: its icon (an emoji or symbol about 13 pt across, a letter 10 pt tall),
+/// in its own colors at full strength for the current space and in gray at 55 % for the others, with no plate behind
+/// either; or a dot when the strip is short of room (`SpaceStripLayout`). A dot keeps everything else: the name as tooltip and VoiceOver label,
+/// the space menu, drops and the arrow keys.
 @MainActor
 final class SpaceChip: NSButton {
     let spaceID: SpaceID
     private weak var bar: SpaceBar?
     private var springTimer: Timer?
-    private var dropHighlight = false { didSet { needsDisplay = true } }
+    private var dropHighlight = false { didSet { updateStrength(); needsDisplay = true } }
     private(set) var isSelectedSpace = false
     private var accent = NSColor.controlAccentColor
     /// Whether this chip is the window's first responder, drawn as an edge.
-    private(set) var hasKeyboardFocus = false { didSet { if hasKeyboardFocus != oldValue { needsDisplay = true } } }
+    private(set) var hasKeyboardFocus = false { didSet { if hasKeyboardFocus != oldValue { updateStrength(); needsDisplay = true } } }
 
     init(spaceID: SpaceID, bar: SpaceBar) {
         self.spaceID = spaceID
@@ -377,6 +350,7 @@ final class SpaceChip: NSButton {
         imagePosition = .noImage
         // AppKit's ring shows only in the key window; the chip draws its own edge, as the favorites' tiles do.
         focusRingType = .none
+        wantsLayer = true
         identifier = NSUserInterfaceItemIdentifier("space.chip")
         target = self
         action = #selector(clicked)
@@ -390,19 +364,62 @@ final class SpaceChip: NSButton {
     var isDot = false {
         didSet {
             guard isDot != oldValue else { return }
+            updateStrength()
             image = isDot ? nil : icon
             needsDisplay = true
         }
     }
     /// The space's icon, shown when the chip is not a dot.
     private var icon: NSImage?
+    /// The icon in gray, which the chip shows while its space is not the window's.
+    private var quietIcon: NSImage?
     /// The color of a dot.
     private var quiet = NSColor.secondaryLabelColor
+    /// Whether the chip has shown its space once, so a space shown as current from the start does not hop.
+    private var hasShownSpace = false
+    /// When the icon began to hop because its space was opened, on `CACurrentMediaTime`'s clock, while it hops.
+    private(set) var hopStart: CFTimeInterval?
+    private lazy var hopClock = MotionClock { [weak self] in self?.showHopFrame() }
     /// A dot's diameter.
     static let dotDiameter: CGFloat = 6
-    /// The icon's size, which draws an emoji or symbol about 14 pt across, as Arc's, and how strongly a space other
-    /// than the current one is drawn.
-    static let iconSize: CGFloat = 12, otherSpaceStrength: CGFloat = 0.4
+    /// How strongly a space other than the current one is drawn. Arc's other spaces, measured in its bar, are a mid
+    /// gray about as dark as this over the sidebar.
+    static let otherSpaceStrength: CGFloat = 0.55
+
+    /// The size `Theme.spaceIcon` is asked for, by kind of icon, so an emoji or symbol comes out about 13 pt across
+    /// as Arc's do and a letter 10 pt tall: an emoji is drawn larger than its font size, a symbol smaller than its
+    /// point size and a letter smaller still.
+    static func iconSize(for icon: String?) -> CGFloat {
+        guard let icon else { return 16 }
+        return Theme.isPictureIcon(icon) ? 14 : 12
+    }
+
+    /// The icon this chip shows for `space`: an emoji in its own colors, a symbol or letter in `ink`.
+    static func icon(for space: Space, ink: NSColor) -> NSImage {
+        Theme.spaceIcon(space.icon, name: space.name, size: iconSize(for: space.icon), color: ink)
+    }
+
+    /// `image` in gray: its own lightness and transparency without its colors, as Arc shows the spaces other than the
+    /// current one, so a colorful emoji stays as quiet as a symbol.
+    static func monochrome(_ image: NSImage) -> NSImage {
+        NSImage(size: image.size, flipped: false) { rect in
+            // The icon's lightness over a gray's hue and saturation, then the icon's own transparency. A saturation
+            // blend of gray over the icon instead leaves a Display P3 window's wide-gamut emoji colors (the books'
+            // lavender pages) partly tinted.
+            NSColor.gray.setFill()
+            rect.fill()
+            image.draw(in: rect, from: .zero, operation: .luminosity, fraction: 1)
+            image.draw(in: rect, from: .zero, operation: .destinationIn, fraction: 1)
+            return true
+        }
+    }
+
+    private func setIcon(_ space: Space) {
+        let icon = Self.icon(for: space, ink: ink)
+        self.icon = icon
+        quietIcon = Self.monochrome(icon)
+        image = isDot ? nil : icon
+    }
 
     /// A button with neither image nor title (a dot) is otherwise an unknown element to VoiceOver.
     override func accessibilityRole() -> NSAccessibility.Role? { .button }
@@ -410,20 +427,76 @@ final class SpaceChip: NSButton {
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
     func configure(_ space: Space, selected: Bool, compact: Bool, quiet: NSColor) {
+        if selected, !isSelectedSpace, hasShownSpace, !ShelfController.reduceMotion {
+            hop()
+        } else if !selected {
+            endHop()
+        }
+        hasShownSpace = true
         isSelectedSpace = selected
+        updateStrength()
         accent = NSColor(space.settings.accent)
         self.quiet = quiet
-        icon = Theme.spaceIcon(space.icon, name: space.name, size: Self.iconSize, color: Self.iconColor)
-        image = isDot ? nil : icon
+        setIcon(space)
         setAccessibilitySelected(selected)
         toolTip = space.name
         setAccessibilityLabel(selected ? "\(space.name), current space" : space.name)
-        menu = bar?.browser?.spaceMenu(for: space.id)
         needsDisplay = true
     }
 
-    /// Every space's icon is drawn in the label color; the chip sets its strength.
-    static let iconColor = NSColor.labelColor
+    /// The icon hops up `IconMotion.hopHeight` and settles: its space was just opened.
+    private func hop() {
+        let start = CACurrentMediaTime()
+        hopStart = start
+        hopClock.run(until: start + IconMotion.hopDuration)
+    }
+
+    private func showHopFrame() {
+        if let hopStart, CACurrentMediaTime() - hopStart >= IconMotion.hopDuration { endHop() }
+        needsDisplay = true
+    }
+
+    private func endHop() {
+        guard hopStart != nil else { return }
+        hopStart = nil
+        hopClock.stop()
+        needsDisplay = true
+    }
+
+    /// How far above its place the icon is drawn now, in points.
+    var hopOffset: CGFloat {
+        hopStart.map { IconMotion.hop(CACurrentMediaTime() - $0) * IconMotion.hopHeight } ?? 0
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        // A bar taken out of its window does not redraw unseen.
+        if window == nil { endHop() }
+    }
+
+    /// The space menu, made when something asks for it (a right-click, VoiceOver's Show Menu) rather than at every
+    /// reload of the bar, which every command causes.
+    override var menu: NSMenu? {
+        get { super.menu ?? bar?.browser?.spaceMenu(for: spaceID) }
+        set { super.menu = newValue }
+    }
+
+    // Keep rings and dots at full strength; otherwise the layer can fade the icon without redrawing it.
+    private func updateStrength() {
+        alphaValue = strength(selected: isSelectedSpace)
+    }
+
+    /// How strongly the chip shows when its space is, or is not, the window's.
+    func strength(selected: Bool) -> CGFloat {
+        selected || isDot || dropHighlight || hasKeyboardFocus ? 1 : Self.otherSpaceStrength
+    }
+
+    /// The color of a symbol or letter: the sidebar's own ink at the label color's strength. A symbol drawn in the
+    /// label color itself came out in the sidebar as pale as the other spaces' icons, half as dark as a letter.
+    /// Read from the bar's chrome when there is one, which the sidebar brings up to date before the chips hear of
+    /// an appearance change.
+    private var ink: NSColor { (bar?.chrome?.secondary ?? quiet).withAlphaComponent(Self.inkStrength) }
+    static let inkStrength: CGFloat = 0.85
 
     /// A chip under a drag is filled and ringed in the sidebar's accent, as the favorites' drop bar is, whichever
     /// space the chip stands for.
@@ -435,8 +508,7 @@ final class SpaceChip: NSButton {
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
         guard let space = bar?.browser?.state.spaces[spaceID] else { return }
-        icon = Theme.spaceIcon(space.icon, name: space.name, size: Self.iconSize, color: Self.iconColor)
-        image = isDot ? nil : icon
+        setIcon(space)
     }
 
     override func draw(_ dirtyRect: NSRect) {
@@ -459,12 +531,14 @@ final class SpaceChip: NSButton {
             quiet.setFill()
             let d = Self.dotDiameter
             NSBezierPath(ovalIn: NSRect(x: bounds.midX - d / 2, y: bounds.midY - d / 2, width: d, height: d)).fill()
-        } else if let icon {
+        } else if let icon = isSelectedSpace ? icon : quietIcon ?? icon {
             let size = icon.size
-            let rect = NSRect(x: (bounds.midX - size.width / 2).rounded(), y: (bounds.midY - size.height / 2).rounded(),
+            var rect = NSRect(x: (bounds.midX - size.width / 2).rounded(), y: (bounds.midY - size.height / 2).rounded(),
                               width: size.width, height: size.height)
+            // Up the screen whichever way the chip's y runs; a button's runs down.
+            rect.origin.y += isFlipped ? -hopOffset : hopOffset
             icon.draw(in: rect, from: .zero, operation: .sourceOver,
-                      fraction: isSelectedSpace ? 1 : Self.otherSpaceStrength, respectFlipped: true, hints: nil)
+                      fraction: !isSelectedSpace && (dropHighlight || hasKeyboardFocus) ? Self.otherSpaceStrength : 1, respectFlipped: true, hints: nil)
         }
     }
 
@@ -560,12 +634,6 @@ final class SpaceChip: NSButton {
         guard let browser = bar?.browser, let location = dropLocation(for: ids) else { return false }
         return browser.moveNodes(ids, to: location, takeSelection: false)
     }
-}
-
-/// Holds the space chips. Flipped, so the first row is at the top.
-@MainActor
-final class ChipStripView: NSView {
-    override var isFlipped: Bool { true }
 }
 
 /// The rounded fill behind a bar button under the pointer, darker while it is pressed, as in Arc.

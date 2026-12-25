@@ -10,7 +10,7 @@ import WebKit
 ///
 /// A focused `WKWebView` shows each key equivalent to the page before the menu bar sees it, and
 /// passes it on only if the page did not handle it, so a page that cancels Command keys could keep a
-/// person from closing its tab (or Peek), opening a new one, typing an address or searching their tabs. Those
+/// person from closing its tab (or Peek), opening a new one, typing an address, focusing the sidebar or searching their tabs. Those
 /// commands belong to the browser: their shortcuts are declined here and go on, the usual AppKit way,
 /// to the menu bar, which validates and performs them once. Every other key, such as find, zoom and
 /// editing shortcuts, still goes to the page first, as do these in a window where their command
@@ -19,6 +19,7 @@ import WebKit
 final class PageWebView: WKWebView {
     /// The menu bar commands a page may not take over.
     static let browserActions: Set<Selector> = [
+        #selector(BrowserWindowController.focusSidebar(_:)),
         #selector(BrowserWindowController.closeTab(_:)),
         #selector(BrowserWindowController.newTab(_:)),
         #selector(BrowserWindowController.openLocation(_:)),
@@ -45,6 +46,25 @@ final class PageWebView: WKWebView {
     /// greeting.
     var onMediaMessage: ((String, [String: Any], WKFrameInfo) -> Any?)?
 
+    private var fullScreenEnd: NSKeyValueObservation?
+
+    /// Takes the page out of its window for good. A page taken from WebKit's full screen window would leave that window
+    /// on the screen, empty, so it leaves full screen first.
+    func removeOnceOutOfFullScreen() {
+        guard isShowingFullScreen else { return removeFromSuperview() }
+        // WebKit says it is out twice: before it puts the page back, and after.
+        fullScreenEnd = observe(\.fullscreenState) { [weak fullScreenWindow = window] page, _ in
+            MainActor.assumeIsolated {
+                guard !page.isShowingFullScreen, page.window !== fullScreenWindow else { return }
+                DispatchQueue.main.async {
+                    page.fullScreenEnd = nil
+                    page.removeFromSuperview()
+                }
+            }
+        }
+        leaveFullScreen()
+    }
+
     // MARK: The right-click menu
 
     /// The link under the latest right-click, as `PageContextMenu.script` reported it; nil when that click was on no
@@ -70,6 +90,17 @@ final class PageWebView: WKWebView {
     @objc func openContextMenuLink(_ sender: NSMenuItem) {
         guard let choice = sender.representedObject as? PageContextMenu.Choice else { return }
         onOpenLink?(choice.link, choice.place)
+    }
+
+    // MARK: Printing
+
+    /// Draws only on the main thread. WebKit's print thread has this view draw before a job if the window draws by
+    /// itself, and the views it asks on the way up belong to the main thread, so Swift would stop the app. The drawing
+    /// can wait: the window draws again once the job ends. Turning the window's own drawing off before a job is no
+    /// substitute, since the end of an earlier job turns it back on at any time.
+    override nonisolated func displayIfNeeded() {
+        guard Thread.isMainThread else { return }
+        MainActor.assumeIsolated { super.displayIfNeeded() }
     }
 
     // MARK: Dropping a page to split

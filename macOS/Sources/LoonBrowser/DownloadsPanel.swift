@@ -11,8 +11,8 @@ import QuickLookThumbnailing
 import UniformTypeIdentifiers
 import WebKit
 
-/// A page Loon saved as a picture with Capture Page, to a place the person chose. Captures, like downloads,
-/// are listed for the session they were made in; nothing is read back from disk at launch.
+/// A page Loon saved as a picture with Capture Page, in the folder macOS saves screenshots in. Captures, like
+/// downloads, are listed for the session they were made in; nothing is read back from disk at launch.
 struct PageCapture: Identifiable, Equatable {
     let id = UUID()
     let profileID: ProfileID
@@ -21,6 +21,23 @@ struct PageCapture: Identifiable, Equatable {
     /// The page's title and address when it was captured, which its row is named after.
     var pageTitle = ""
     var pageURL: URL?
+
+    /// Writes a capture into `folder` as `name`, or as `name` with the first number from 2 that no file there has,
+    /// such as "Tide tables 2.png", and returns the file. No file already there is replaced.
+    nonisolated static func write(_ data: Data, named name: String, in folder: URL) throws -> URL {
+        let stem = (name as NSString).deletingPathExtension, ext = (name as NSString).pathExtension
+        for number in 1...999 {
+            let candidate = number == 1 ? name : "\(stem) \(number)" + (ext.isEmpty ? "" : ".\(ext)")
+            let file = folder.appending(path: candidate, directoryHint: .notDirectory)
+            do {
+                try data.write(to: file, options: .withoutOverwriting)
+                return file
+            } catch CocoaError.fileWriteFileExists {
+                continue
+            }
+        }
+        throw CocoaError(.fileWriteFileExists)
+    }
 }
 
 /// One file of the File Library, which lists them all together: a download of this session, a page capture, or a
@@ -107,8 +124,9 @@ enum ShelfItem {
     }
 
     /// What the second line says: progress, a failure, or when it was saved. `seconds` counts a file under a minute
-    /// old in seconds ("35 seconds ago"), as Arc's library hover does, rather than saying Just now.
-    func status(now: Date = Date(), seconds: Bool = false) -> String {
+    /// old in seconds ("35 seconds ago"), as Arc's library hover does, rather than saying Just now. `exists` is
+    /// `fileExists`, which the caller has already read from disk.
+    func status(exists: Bool, now: Date = Date(), seconds: Bool = false) -> String {
         if case .download(let item) = self {
             switch item.state {
             case .inProgress: return "\(Int(item.progress * 100))%"
@@ -117,7 +135,7 @@ enum ShelfItem {
             case .finished: break
             }
         }
-        guard fileExists else { return "Moved or deleted" }
+        guard exists else { return "Moved or deleted" }
         let age = now.timeIntervalSince(date)
         // Under a second the formatter says "in 0 seconds".
         if age < (seconds ? 1 : 60) { return "Just now" }
@@ -214,16 +232,13 @@ final class ClosureMenuItem: NSMenuItem {
     @objc private func runClosure() { run() }
 }
 
-/// The Library's Back and Capture Page buttons: a filled pill with its title. Drawn here rather than with a system
-/// bezel, whose shapes differ by release.
+/// The Library's Back and Capture Page buttons: a filled pill with its symbol and title.
 @MainActor
-final class ShelfFooterButton: NSButton {
+final class ShelfFooterButton: PillButton {
     static let height: CGFloat = 28
-    private var hovering = false { didSet { if hovering != oldValue { needsDisplay = true } } }
-    private var hoverArea: NSTrackingArea?
 
     init(title: String, symbol: String, label: String, id: String) {
-        super.init(frame: .zero)
+        super.init(height: Self.height, padding: 24)
         self.title = title
         image = Theme.symbol(symbol, label, pointSize: 14, weight: .medium)
         imagePosition = .imageLeading
@@ -231,59 +246,13 @@ final class ShelfFooterButton: NSButton {
         // A borderless button draws an enabled title in mid grey, which on the filled pill reads as disabled;
         // a label tint keeps it primary, and AppKit still dims it while the button is disabled.
         contentTintColor = .labelColor
-        isBordered = false
         font = .systemFont(ofSize: 12, weight: .medium)
         setAccessibilityLabel(label)
         toolTip = label
         identifier = NSUserInterfaceItemIdentifier(id)
-        translatesAutoresizingMaskIntoConstraints = false
-        heightAnchor.constraint(equalToConstant: Self.height).isActive = true
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
-
-    override var intrinsicContentSize: NSSize {
-        var size = super.intrinsicContentSize
-        size.width += 24
-        return size
-    }
-
-    // In the Library's Tab loop even with Keyboard Navigation off, so Back and Capture Page have a keyboard path.
-    override var canBecomeKeyView: Bool { !isHiddenOrHasHiddenAncestor }
-
-    private var shape: NSBezierPath {
-        NSBezierPath(roundedRect: bounds, xRadius: bounds.height / 2, yRadius: bounds.height / 2)
-    }
-
-    override func draw(_ dirtyRect: NSRect) {
-        Theme.controlFill.setFill()
-        shape.fill()
-        // The pill already has its fill at rest, so hover and press darken it.
-        if isEnabled && (isHighlighted || hovering) {
-            Theme.hoverFill.setFill()
-            shape.fill()
-        }
-        super.draw(dirtyRect)
-    }
-
-    override var focusRingMaskBounds: NSRect { bounds }
-    override func drawFocusRingMask() { shape.fill() }
-
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if hoverArea == nil {
-            let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect], owner: self)
-            addTrackingArea(area)
-            hoverArea = area
-        }
-    }
-
-    override func mouseEntered(with event: NSEvent) { hovering = true }
-    override func mouseExited(with event: NSEvent) { hovering = false }
-    override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        hovering = false
-    }
 }
 
 /// The File Library's search: a filled field with 10 pt corners and no border, its text and buttons centered in
@@ -563,12 +532,12 @@ final class ShelfRowBackgroundView: NSTableRowView {
     var accent = NSColor.controlAccentColor { didSet { needsDisplay = true; restateCell() } }
     private(set) var isHovering = false
 
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        trackingAreas.forEach(removeTrackingArea)
-        addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
-                                       owner: self))
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        trackPointer([.mouseEnteredAndExited, .activeAlways])
     }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
     override func mouseEntered(with event: NSEvent) { setHovering(true) }
     override func mouseExited(with event: NSEvent) { setHovering(false) }
@@ -761,6 +730,8 @@ final class ShelfRowView: NSTableCellView {
     private(set) var iconFit = IconFit.fileIcon
     /// The item and phase the icon was drawn for.
     private var iconKey: RowKey?
+    /// Whether the file was there when the row was last configured: read once per update, never on hover.
+    private var fileIsThere = false
     weak var owner: ShelfRowOwner?
     private var thumbnailRequest: QLThumbnailGenerator.Request?
     private var iconWidth: NSLayoutConstraint!
@@ -907,7 +878,7 @@ final class ShelfRowView: NSTableCellView {
     /// with the keyboard is the focused one); Cancel for as long as the download runs.
     private func updateButtons() {
         guard let item else { return }
-        revealButton.isHidden = !(item.fileExists && (isRowSelected || isRowHovered))
+        revealButton.isHidden = !(fileIsThere && (isRowSelected || isRowHovered))
         cancelButton.isHidden = !item.isInProgress
         // The text runs to the row's edge while no button shows: in a 180 pt sidebar the button's room is
         // what a download's size needs.
@@ -925,11 +896,12 @@ final class ShelfRowView: NSTableCellView {
         self.item = item
         applyInk()
         let exists = item.fileExists
+        fileIsThere = exists
         let shown = owner?.displayNames.flatMap { item.shortName(from: $0, exists: exists) } ?? item.name
         nameLabel.stringValue = shown
         let site = item.site
         showSite(site)
-        let status = item.status(seconds: true)
+        let status = item.status(exists: exists, seconds: true)
         statusLabel.stringValue = status
         let size = item.downloadSize()
         detailsLabel.stringValue = size ?? ""
@@ -949,7 +921,7 @@ final class ShelfRowView: NSTableCellView {
         toolTip = exists ? "\(item.name)\nDouble-click to open" : item.name
         if changed || icon.image == nil {
             iconKey = item.rowKey
-            showIcon(for: item)
+            showIcon(for: item, exists: exists)
         }
     }
 
@@ -962,13 +934,15 @@ final class ShelfRowView: NSTableCellView {
 
     /// The file type's icon at once, then a small picture of the file itself: a page capture's top-left corner,
     /// filling the tile, or what Quick Look makes of any other file.
-    private func showIcon(for item: ShelfItem) {
+    private func showIcon(for item: ShelfItem, exists: Bool) {
         if let request = thumbnailRequest { QLThumbnailGenerator.shared.cancel(request) }
         thumbnailRequest = nil
         let type = UTType(filenameExtension: (item.name as NSString).pathExtension) ?? .data
-        show(item.fileExists ? NSWorkspace.shared.icon(forFile: item.file!.path(percentEncoded: false))
-                             : NSWorkspace.shared.icon(for: type), fit: .fileIcon)
-        guard item.fileExists, let file = item.file else { return }
+        guard exists, let file = item.file else {
+            show(NSWorkspace.shared.icon(for: type), fit: .fileIcon)
+            return
+        }
+        show(NSWorkspace.shared.icon(forFile: file.path(percentEncoded: false)), fit: .fileIcon)
         let scale = window?.backingScaleFactor ?? 2
         let id = item.id
         if case .capture = item {
@@ -1047,7 +1021,7 @@ final class ShelfRowView: NSTableCellView {
 /// recent files. It fills a ring while files download and shows a dot for a file that finished, a capture saved
 /// or a screenshot taken, while neither was showing.
 @MainActor
-final class TrayButton: NSButton {
+final class TrayButton: BarButton {
     /// The pointer came onto the button (true) or left it (false).
     var onHover: ((Bool) -> Void)?
     /// Progress of the downloads under way, nil when none is.
@@ -1057,38 +1031,18 @@ final class TrayButton: NSButton {
     var accent: NSColor = .controlAccentColor { didSet { needsDisplay = true } }
 
     init() {
-        super.init(frame: .zero)
+        super.init(side: BarButtonFill.buttonSide)
+        trackPointer([.mouseEnteredAndExited, .activeInKeyWindow])
         image = Theme.symbol("tray.and.arrow.down", "File Library", pointSize: 14, weight: .medium)
-        bezelStyle = .accessoryBarAction
-        isBordered = false
         imagePosition = .imageOnly
         setButtonType(.pushOnPushOff)
         identifier = NSUserInterfaceItemIdentifier("spaces.downloads")
         // No tooltip: resting on the button shows the recent files, which a tooltip would cover.
         setAccessibilityHelp("Show this session’s downloads and screenshots in the File Library")
-        translatesAutoresizingMaskIntoConstraints = false
-        widthAnchor.constraint(equalToConstant: BarButtonFill.buttonSide).isActive = true
-        heightAnchor.constraint(equalToConstant: BarButtonFill.buttonSide).isActive = true
         updateAccessibility()
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
-
-    /// Told when the button is held down and let go, so the space bar can darken its fill.
-    var pressed: ((Bool) -> Void)?
-
-    override func mouseDown(with event: NSEvent) {
-        pressed?(true)
-        // A button's mouseDown tracks the press itself and returns once it is let go.
-        super.mouseDown(with: event)
-        pressed?(false)
-    }
-
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        for area in trackingAreas where area.owner === self { removeTrackingArea(area) }
-        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
-    }
 
     override func mouseEntered(with event: NSEvent) { onHover?(true) }
     override func mouseExited(with event: NSEvent) { onHover?(false) }
@@ -1182,8 +1136,9 @@ extension BrowserWindowController {
     /// Whether Capture Page has a page to capture: a live page on screen with the keyboard.
     var canCapturePage: Bool { focusedPane.canFind }
 
-    /// File > Capture Page…, the Library's Capture Page… and the launcher: saves a picture of the page with the keyboard
-    /// as a PNG, where the person chooses in the standard save sheet. The saved file joins the File Library.
+    /// File > Capture Page, the Library's Capture Page and the launcher: saves a picture of the page with the keyboard
+    /// as a PNG at once, named after the page, in the folder macOS saves screenshots in. The saved file joins the
+    /// File Library.
     @objc func capturePage(_ sender: Any?) {
         guard canCapturePage, let tab = selectedTab, let page = tab.pageView else { return }
         let profile = profileID
@@ -1195,14 +1150,20 @@ extension BrowserWindowController {
             do {
                 let image = try await page.pagePicture(afterScreenUpdates: afterScreenUpdates)
                 guard let data = Self.png(of: image) else { throw CocoaError(.fileWriteUnknown) }
-                guard let destination = await self.application.chooseCaptureDestination(suggestedName: name, in: self) else { return }
-                try data.write(to: destination, options: .atomic)
+                guard let folder = self.application.captureFolder else { return }
+                // A network volume or a folder permission prompt must not block the browser's main thread.
+                let destination = try await Task.detached(priority: .userInitiated) {
+                    try PageCapture.write(data, named: name, in: folder)
+                }.value
                 let capture = PageCapture(profileID: profile, file: destination, savedAt: Date(),
                                           pageTitle: pageTitle, pageURL: pageURL)
                 self.application.captures.append(capture)
                 for window in self.application.windows where window.profileID == profile {
                     window.fileJoinedLibrary(capture.id, choosing: window === self)
                 }
+                // No sheet named the place, so the notice does.
+                let folderName = FileManager.default.displayName(atPath: folder.path(percentEncoded: false))
+                self.sidebar.showNotice("Saved “\(destination.lastPathComponent)” to \(folderName).", style: .info, duration: 4)
                 NSAccessibility.post(element: self.sidebar.spaceBar.trayButton, notification: .announcementRequested,
                                      userInfo: [.announcement: "Page saved", .priority: NSAccessibilityPriorityLevel.medium.rawValue])
             } catch {
@@ -1215,7 +1176,10 @@ extension BrowserWindowController {
     static func captureName(for title: String) -> String {
         let cleaned = title.components(separatedBy: CharacterSet(charactersIn: "/:\\")).joined(separator: "-")
             .trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: ".")))
-        return (cleaned.isEmpty ? "Page" : String(cleaned.prefix(80))) + ".png"
+        // Leave room in a 255-byte path component for the number and extension, even with a long emoji title.
+        var stem = String(cleaned.prefix(80))
+        while stem.utf8.count > 240 { stem.removeLast() }
+        return (stem.isEmpty ? "Page" : stem) + ".png"
     }
 
     static func png(of image: NSImage) -> Data? {
@@ -1225,16 +1189,7 @@ extension BrowserWindowController {
 }
 
 extension BrowserApplication {
-    /// Asks where to save a capture with the standard save sheet. A hidden browser never shows one, so it saves
-    /// nothing unless a test answers for the person.
-    func chooseCaptureDestination(suggestedName: String, in window: BrowserWindowController) async -> URL? {
-        if let override = captureDestinationOverride { return override(suggestedName) }
-        guard !isHidden, let host = window.window else { return nil }
-        let panel = NSSavePanel()
-        panel.nameFieldStringValue = suggestedName
-        panel.allowedContentTypes = [.png]
-        panel.canCreateDirectories = true
-        let response = await panel.beginSheetModal(for: host)
-        return response == .OK ? panel.url : nil
-    }
+    /// The folder Capture Page saves in: the one macOS saves screenshots in. A hidden browser has none unless a test
+    /// names one, so it never writes into the person's own folders.
+    var captureFolder: URL? { captureFolderOverride ?? (isHidden ? nil : ScreenshotLocation.folder()) }
 }

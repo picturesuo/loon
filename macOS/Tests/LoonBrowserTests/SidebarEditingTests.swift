@@ -71,6 +71,40 @@ final class SidebarEditingTests: ShellTestCase {
         XCTAssertEqual(cell(of: folder)?.titleLabel.stringValue, "Research")
     }
 
+    /// Sends the outline's double action for `row`, as AppKit does on a double-click's second click.
+    private func doubleClick(row: Int) throws {
+        let outline = sidebar.outlineView
+        let action = try XCTUnwrap(outline.doubleAction, "a double-click has an action of its own")
+        outline.clickedRowForTesting = row
+        defer { outline.clickedRowForTesting = nil }
+        XCTAssertTrue(NSApp.sendAction(action, to: outline.target, from: outline))
+    }
+
+    /// A double-click on a folder's or a tab's row renames it in place, as one on the space's name does (the Arc
+    /// comparison of pinned tabs and folders); on the New Tab row it does nothing more than its click.
+    func testADoubleClickOnARowRenamesIt() async throws {
+        let folder = try makeFolder()
+        try doubleClick(row: sidebar.row(of: folder))
+        XCTAssertEqual(sidebar.renamingNodeID, folder)
+        let editor = try XCTUnwrap(window.window?.firstResponder as? NSTextView, "the rename field is editing")
+        editor.selectAll(nil)
+        editor.insertText("Reading", replacementRange: editor.selectedRange())
+        editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        XCTAssertEqual(state.nodes[folder]?.title, "Reading")
+
+        let tab = try await openTab("/page/news", title: "Page news")
+        try doubleClick(row: sidebar.row(of: tab.nodeID))
+        XCTAssertEqual(sidebar.renamingNodeID, tab.nodeID)
+        try await saveScreenshot("double-click-rename-tab")
+        let tabEditor = try XCTUnwrap(window.window?.firstResponder as? NSTextView)
+        tabEditor.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
+        XCTAssertNil(sidebar.renamingNodeID)
+
+        let tabs = sidebar.outlineView.row(forItem: sidebar.item(.section(.temporary)))
+        try doubleClick(row: tabs)
+        XCTAssertNil(sidebar.renamingNodeID, "the New Tab row has no name to change")
+    }
+
     /// Starting another rename ends the one in progress as a click elsewhere would: its draft goes to its own node.
     func testStartingAnotherRenameSavesTheFirstToItsOwnNode() throws {
         let first = try makeFolder("Research"), second = try makeFolder("Reading")

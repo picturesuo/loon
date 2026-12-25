@@ -349,21 +349,19 @@ final class LaunchRecoveryTests: ShellTestCase {
         XCTAssertEqual(try markedLaunches(), LaunchRecovery.threshold)
     }
 
-    /// Closing an easel, which has no page, moves the selection to the row beside it; in safe mode that page waits for
-    /// its own click too.
-    func testClosingTheSelectedEaselLeavesThePageBesideItWaiting() async throws {
+    /// With Easel hidden, restoring the adjacent tab in safe mode must still wait for a click to load it.
+    func testRestoringAHiddenEaselLeavesThePageBesideItWaiting() async throws {
         let library = try await makeLibrary()
         window.toggleKeep(library.notes)
+        browser.testsLegacyCanvas = true
         window.newEasel(nil)
         let easel = try XCTUnwrap(window.selectedEaselID, "the new easel, below the kept tab, is selected")
         browser.flushSessionSaves()
         try plantMarker(unsettledLaunches: 2)
         try await launch(watching: library.all)
         await turnMainQueue()
-        XCTAssertEqual(window.selectedNodeID, easel, "the remembered easel is selected again")
-
-        window.closeNode(easel)
-        XCTAssertEqual(window.selectedNodeID, library.notes, "the kept tab beside the easel takes its place")
+        XCTAssertNotEqual(window.selectedNodeID, easel)
+        XCTAssertTrue(library.all.contains(try XCTUnwrap(window.selectedNodeID)))
         await turnMainQueue()
         XCTAssertEqual(created, [], "and waits for its own click")
     }

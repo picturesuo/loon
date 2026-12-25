@@ -3,6 +3,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
+import CryptoKit
 import Foundation
 import XCTest
 
@@ -24,7 +25,7 @@ final class ReleaseScriptTests: XCTestCase {
     /// the entitlements its build gave it and Loon.app gets macOS/App/Loon.entitlements with the hardened runtime.
     func testSigningGoesInsideOutAndEachHelperKeepsItsEntitlements() throws {
         let fixture = try Fixture(test: self)
-        let out = fixture.releases.appending(path: "Loon-0.1.0-424")
+        let out = fixture.releases.appending(path: "Loon-\(fixture.version)-424")
         let result = try fixture.release(["--app", fixture.stubApp.path, "--out", out.path], build: "424")
         XCTAssertEqual(result.status, 0, result.output)
 
@@ -70,13 +71,13 @@ final class ReleaseScriptTests: XCTestCase {
     /// file; the app carries LOON_BUILD_NUMBER and its commit; the script attaches images only hidden and read-only.
     func testReleaseFolderHoldsAnImageZipSymbolsNotesAndSumsThatVerify() throws {
         let fixture = try Fixture(test: self)
-        let out = fixture.releases.appending(path: "Loon-0.1.0-424")
+        let out = fixture.releases.appending(path: "Loon-\(fixture.version)-424")
         let result = try fixture.release(["--app", fixture.stubApp.path, "--out", out.path], build: "424")
         XCTAssertEqual(result.status, 0, result.output)
         XCTAssertTrue(result.output.contains("not notarized: LOON_NOTARY_PROFILE is unset"), result.output)
         XCTAssertEqual(try fixture.calls("xcrun") + fixture.calls("spctl"), [])
 
-        let files = ["Loon-0.1.0-424.dSYM.zip", "Loon-0.1.0-424.dmg", "Loon-0.1.0-424.zip", "loon.rb", "release-notes.md", "release.json"]
+        let files = ["Loon-\(fixture.version)-424.dSYM.zip", "Loon-\(fixture.version)-424.dmg", "Loon-\(fixture.version)-424.zip", "loon.rb", "release-notes.md", "release.json"]
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: out.path).sorted(),
                        (files + ["Loon.app", "SHA256SUMS"]).sorted())
         let sums = try String(contentsOf: out.appending(path: "SHA256SUMS"), encoding: .utf8)
@@ -87,10 +88,10 @@ final class ReleaseScriptTests: XCTestCase {
         let commit = try fixture.git(["rev-parse", "HEAD"]).trimmingCharacters(in: .whitespacesAndNewlines)
         let info = try plist(out.appending(path: "Loon.app/Contents/Info.plist"))
         XCTAssertEqual(info["CFBundleVersion"] as? String, "424")
-        XCTAssertEqual(info["CFBundleShortVersionString"] as? String, "0.1.0")
+        XCTAssertEqual(info["CFBundleShortVersionString"] as? String, fixture.version)
         XCTAssertEqual(info["LoonSourceCommit"] as? String, commit)
 
-        let image = out.appending(path: "Loon-0.1.0-424.dmg")
+        let image = out.appending(path: "Loon-\(fixture.version)-424.dmg")
         let imageInfo = try XCTUnwrap(PropertyListSerialization.propertyList(
             from: Data(try run("/usr/bin/hdiutil", ["imageinfo", "-plist", image.path], stderr: false).output.utf8), format: nil) as? [String: Any])
         XCTAssertEqual(imageInfo["Format"] as? String, "ULFO")
@@ -105,10 +106,10 @@ final class ReleaseScriptTests: XCTestCase {
         }
 
         let unpacked = fixture.scratch.appending(path: "unpacked")
-        XCTAssertEqual(try run("/usr/bin/ditto", ["-x", "-k", out.appending(path: "Loon-0.1.0-424.zip").path, unpacked.path]).status, 0)
+        XCTAssertEqual(try run("/usr/bin/ditto", ["-x", "-k", out.appending(path: "Loon-\(fixture.version)-424.zip").path, unpacked.path]).status, 0)
         XCTAssertEqual(try plist(unpacked.appending(path: "Loon.app/Contents/Info.plist"))["CFBundleVersion"] as? String, "424")
         XCTAssertEqual(try run("/usr/bin/codesign", ["--verify", "--strict", "--deep", unpacked.appending(path: "Loon.app").path]).status, 0)
-        XCTAssertEqual(try run("/usr/bin/ditto", ["-x", "-k", out.appending(path: "Loon-0.1.0-424.dSYM.zip").path, unpacked.path]).status, 0)
+        XCTAssertEqual(try run("/usr/bin/ditto", ["-x", "-k", out.appending(path: "Loon-\(fixture.version)-424.dSYM.zip").path, unpacked.path]).status, 0)
         let shipped = try uuids(out.appending(path: "Loon.app/Contents/MacOS/Loon"))
         XCTAssertFalse(shipped.isEmpty)
         XCTAssertEqual(try uuids(unpacked.appending(path: "Loon.app.dSYM")), shipped, "the symbols are the shipped executable's")
@@ -116,9 +117,9 @@ final class ReleaseScriptTests: XCTestCase {
         let notes = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: fixture.notes)) as? [String: String])
         let body = try XCTUnwrap(notes["body"]), title = try XCTUnwrap(notes["title"]), notesID = try XCTUnwrap(notes["id"])
         XCTAssertEqual(try String(contentsOf: out.appending(path: "release-notes.md"), encoding: .utf8),
-                       "# Loon 0.1.0 (424)\n\n## \(title)\n\n\(body)\n\nRequires macOS 15.4 or later on a Mac with Apple silicon.\n")
+                       "# Loon \(fixture.version) (424)\n\n## \(title)\n\n\(body)\n\nRequires macOS 15.4 or later on a Mac with Apple silicon.\n")
         let record = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: out.appending(path: "release.json"))) as? [String: Any])
-        XCTAssertEqual(record["version"] as? String, "0.1.0")
+        XCTAssertEqual(record["version"] as? String, fixture.version)
         XCTAssertEqual(record["build"] as? Int, 424)
         XCTAssertEqual(record["commit"] as? String, commit)
         XCTAssertEqual(record["notesId"] as? String, notesID)
@@ -139,14 +140,14 @@ final class ReleaseScriptTests: XCTestCase {
     func testNotarizationSubmitsTheImageThenStaplesAndAssessesBeforeTheZip() throws {
         let fixture = try Fixture(test: self)
         try fixture.useStandInIdentity()
-        let out = fixture.releases.appending(path: "Loon-0.1.0-424")
+        let out = fixture.releases.appending(path: "Loon-\(fixture.version)-424")
         let result = try fixture.release(["--app", fixture.stubApp.path, "--out", out.path], build: "424",
                                          extra: ["LOON_SIGN_IDENTITY": Fixture.identity, "LOON_NOTARY_PROFILE": "loon-notary"])
         XCTAssertEqual(result.status, 0, result.output)
         XCTAssertFalse(result.output.contains("not notarized"), result.output)
 
         let signings = try fixture.calls("codesign").filter { $0.contains("--sign") }
-        XCTAssertTrue(signings.contains { $0.last?.hasSuffix("/Loon-0.1.0-424.dmg") == true }, "\(signings)")
+        XCTAssertTrue(signings.contains { $0.last?.hasSuffix("/Loon-\(fixture.version)-424.dmg") == true }, "\(signings)")
         for call in signings {
             let identity = call.firstIndex(of: "--sign").map { call.index(after: $0) }
             XCTAssertEqual(identity.map { call[$0] }, Fixture.identity, "\(call)")
@@ -155,19 +156,19 @@ final class ReleaseScriptTests: XCTestCase {
 
         let calls = try fixture.calls(nil).filter { ["xcrun", "spctl"].contains($0.first ?? "") }.map { call in
             call.map { argument in
-                argument.contains("/.Loon-0.1.0-424.partial.") ? "<release>/" + URL(filePath: argument).lastPathComponent : argument
+                argument.contains("/.Loon-\(fixture.version)-424.partial.") ? "<release>/" + URL(filePath: argument).lastPathComponent : argument
             }
         }
         XCTAssertEqual(calls, [
-            ["xcrun", "notarytool", "submit", "<release>/Loon-0.1.0-424.dmg", "--keychain-profile", "loon-notary", "--wait",
+            ["xcrun", "notarytool", "submit", "<release>/Loon-\(fixture.version)-424.dmg", "--keychain-profile", "loon-notary", "--wait",
              "--output-format", "json"],
-            ["xcrun", "stapler", "staple", "<release>/Loon-0.1.0-424.dmg"],
+            ["xcrun", "stapler", "staple", "<release>/Loon-\(fixture.version)-424.dmg"],
             ["xcrun", "stapler", "staple", "<release>/Loon.app"],
-            ["spctl", "-a", "-vv", "-t", "open", "--context", "context:primary-signature", "<release>/Loon-0.1.0-424.dmg"],
+            ["spctl", "-a", "-vv", "-t", "open", "--context", "context:primary-signature", "<release>/Loon-\(fixture.version)-424.dmg"],
             ["spctl", "-a", "-vv", "-t", "exec", "<release>/Loon.app"],
         ])
         let unpacked = fixture.scratch.appending(path: "unpacked")
-        XCTAssertEqual(try run("/usr/bin/ditto", ["-x", "-k", out.appending(path: "Loon-0.1.0-424.zip").path, unpacked.path]).status, 0)
+        XCTAssertEqual(try run("/usr/bin/ditto", ["-x", "-k", out.appending(path: "Loon-\(fixture.version)-424.zip").path, unpacked.path]).status, 0)
         XCTAssertEqual(try String(contentsOf: unpacked.appending(path: "Loon.app/Contents/CodeResources"), encoding: .utf8),
                        Fixture.ticket, "the ZIP holds the stapled app")
         let record = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: out.appending(path: "release.json"))) as? [String: Any])
@@ -182,18 +183,18 @@ final class ReleaseScriptTests: XCTestCase {
     /// app's Mac and macOS requirements, and a step that removes the quarantine mark Homebrew puts on the app.
     func testTheCaskDownloadsThisReleasesImageAndRemovesTheQuarantineMark() throws {
         let fixture = try Fixture(test: self)
-        let out = fixture.releases.appending(path: "Loon-0.1.0-424")
+        let out = fixture.releases.appending(path: "Loon-\(fixture.version)-424")
         let result = try fixture.release(["--app", fixture.stubApp.path, "--out", out.path], build: "424",
                                          extra: ["LOON_RELEASE_REPOSITORY": "example/loon-fork"])
         XCTAssertEqual(result.status, 0, result.output)
 
         let cask = try String(contentsOf: out.appending(path: "loon.rb"), encoding: .utf8)
         let lines = cask.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
-        let imageSum = try run("/usr/bin/shasum", ["-a", "256", "Loon-0.1.0-424.dmg"], in: out).output.prefix(64)
+        let imageSum = try run("/usr/bin/shasum", ["-a", "256", "Loon-\(fixture.version)-424.dmg"], in: out).output.prefix(64)
         XCTAssertEqual(lines.first, #"cask "loon" do"#)
-        XCTAssertTrue(lines.contains(#"version "0.1.0,424""#), cask)
+        XCTAssertTrue(lines.contains(#"version "\#(fixture.version),424""#), cask)
         XCTAssertTrue(lines.contains(#"sha256 "\#(imageSum)""#), cask)
-        // Homebrew fills version.csv.first and .second from "0.1.0,424".
+        // Homebrew splits the cask version into the app version and build number.
         XCTAssertTrue(lines.contains(#"url "https://github.com/example/loon-fork/releases/download/v#{version.csv.first}/Loon-#{version.csv.first}-#{version.csv.second}.dmg""#), cask)
         XCTAssertTrue(lines.contains(#"homepage "https://github.com/example/loon-fork""#), cask)
         XCTAssertTrue(lines.contains("depends_on arch: :arm64"), cask)
@@ -218,7 +219,7 @@ final class ReleaseScriptTests: XCTestCase {
     func testAReleaseByAnotherSignerIsRefusedUnlessNewSigner() throws {
         let fixture = try Fixture(test: self)
         try fixture.useStandInIdentity()
-        let first = fixture.releases.appending(path: "Loon-0.1.0-423")
+        let first = fixture.releases.appending(path: "Loon-\(fixture.version)-423")
         let kept = "A1B2C3D4E5F60718293A4B5C6D7E8F9012345678"
         let signed = try fixture.release(["--app", fixture.stubApp.path, "--out", first.path], build: "423",
                                          extra: ["LOON_SIGN_IDENTITY": Fixture.identity, "STANDIN_LEAF": kept])
@@ -227,7 +228,7 @@ final class ReleaseScriptTests: XCTestCase {
         XCTAssertEqual(record["designatedRequirement"] as? String,
                        #"identifier "io.github.picturesuo.loon" and certificate leaf = H"\#(kept)""#)
 
-        let next = fixture.releases.appending(path: "Loon-0.1.0-424")
+        let next = fixture.releases.appending(path: "Loon-\(fixture.version)-424")
         let other = try fixture.release(["--app", fixture.stubApp.path, "--out", next.path, "--same-notes"], build: "424",
                                         extra: ["LOON_SIGN_IDENTITY": Fixture.identity, "STANDIN_LEAF": "0000000000000000000000000000000000000000"])
         XCTAssertEqual(other.status, 65, other.output)
@@ -243,7 +244,7 @@ final class ReleaseScriptTests: XCTestCase {
                                        extra: ["LOON_SIGN_IDENTITY": Fixture.identity, "STANDIN_LEAF": kept])
         XCTAssertEqual(same.status, 0, same.output)
 
-        let moved = try fixture.release(["--app", fixture.stubApp.path, "--out", fixture.releases.appending(path: "Loon-0.1.0-425").path,
+        let moved = try fixture.release(["--app", fixture.stubApp.path, "--out", fixture.releases.appending(path: "Loon-\(fixture.version)-425").path,
                                          "--same-notes", "--new-signer"], build: "425",
                                         extra: ["LOON_SIGN_IDENTITY": Fixture.identity, "STANDIN_LEAF": "0000000000000000000000000000000000000000"])
         XCTAssertEqual(moved.status, 0, moved.output)
@@ -253,7 +254,7 @@ final class ReleaseScriptTests: XCTestCase {
     /// Apple's notary service rejects ad hoc signatures.
     func testANotaryProfileWithoutASigningIdentityIsRefused() throws {
         let fixture = try Fixture(test: self)
-        let out = fixture.releases.appending(path: "Loon-0.1.0-424")
+        let out = fixture.releases.appending(path: "Loon-\(fixture.version)-424")
         let result = try fixture.release(["--app", fixture.stubApp.path, "--out", out.path], build: "424",
                                          extra: ["LOON_NOTARY_PROFILE": "loon-notary"])
         XCTAssertEqual(result.status, 64, result.output)
@@ -276,7 +277,7 @@ final class ReleaseScriptTests: XCTestCase {
 
         let numbered = try fixture.release([], build: "424", in: shallow)
         XCTAssertEqual(numbered.status, 0, numbered.output)
-        let out = shallow.appending(path: "macOS/.build/releases/Loon-0.1.0-424")
+        let out = shallow.appending(path: "macOS/.build/releases/Loon-\(fixture.version)-424")
         XCTAssertEqual(try plist(out.appending(path: "Loon.app/Contents/Info.plist"))["CFBundleVersion"] as? String, "424")
     }
 
@@ -289,7 +290,7 @@ final class ReleaseScriptTests: XCTestCase {
         try fixture.compileDylib(to: stray, installName: "@rpath/libstray.dylib")
         XCTAssertEqual(try run("/usr/bin/codesign", ["--remove-signature", stray.path]).status, 0)
 
-        let out = fixture.releases.appending(path: "Loon-0.1.0-424")
+        let out = fixture.releases.appending(path: "Loon-\(fixture.version)-424")
         let result = try fixture.release(["--app", fixture.stubApp.path, "--out", out.path], build: "424")
         XCTAssertNotEqual(result.status, 0, result.output)
         XCTAssertTrue(result.output.contains("Contents/Resources/libstray.dylib: not signed"), result.output)
@@ -317,7 +318,7 @@ final class ReleaseScriptTests: XCTestCase {
         let fixture = try Fixture(test: self)
         let result = try fixture.release([], build: nil)
         XCTAssertEqual(result.status, 0, result.output)
-        let out = fixture.checkout.appending(path: "macOS/.build/releases/Loon-0.1.0-2")
+        let out = fixture.checkout.appending(path: "macOS/.build/releases/Loon-\(fixture.version)-2")
         XCTAssertEqual(result.output.split(separator: "\n").last.map(String.init), out.path)
         XCTAssertEqual(try String(contentsOf: fixture.buildLog, encoding: .utf8),
                        "--output \(fixture.checkout.appending(path: "macOS/.build/release").path)\n")
@@ -334,10 +335,10 @@ final class ReleaseScriptTests: XCTestCase {
     /// passed, a ReleaseNotes.json id other than the previous release's.
     func testTheNextReleaseNeedsAHigherBuildAndNewNotesUnlessSameNotes() throws {
         let fixture = try Fixture(test: self)
-        let first = try fixture.release(["--app", fixture.stubApp.path, "--out", fixture.releases.appending(path: "Loon-0.1.0-423").path],
+        let first = try fixture.release(["--app", fixture.stubApp.path, "--out", fixture.releases.appending(path: "Loon-\(fixture.version)-423").path],
                                         build: "423")
         XCTAssertEqual(first.status, 0, first.output)
-        let next = fixture.releases.appending(path: "Loon-0.1.0-424")
+        let next = fixture.releases.appending(path: "Loon-\(fixture.version)-424")
         let notes = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: fixture.notes)) as? [String: Any])
         let notesId = try XCTUnwrap(notes["id"] as? String)
 
@@ -354,6 +355,56 @@ final class ReleaseScriptTests: XCTestCase {
         XCTAssertEqual(allowed.status, 0, allowed.output)
         let record = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: next.appending(path: "release.json"))) as? [String: Any])
         XCTAssertEqual(record["notesId"] as? String, notesId)
+    }
+
+    /// Automatic updates: a release must be installable by existing copies, which trust only their embedded update key.
+    func testUpdaterReleaseRequiresMatchingKeyAndPublishesTheSignedArchive() throws {
+        let fixture = try Fixture(test: self)
+        try fixture.useStandInIdentity()
+        let out = fixture.releases.appending(path: "Loon-\(fixture.version)-424")
+        let infoPath = "Contents/Info.plist"
+        let info = try plist(fixture.stubApp.appending(path: infoPath))
+        let key = try XCTUnwrap(info["SUPublicEDKey"] as? String)
+        func release(key: String) throws -> (status: Int32, output: String) {
+            try fixture.release(["--app", fixture.stubApp.path, "--out", out.path], build: "424",
+                                extra: ["LOON_SIGN_IDENTITY": "Loon Release Signing", "STANDIN_KEY": key])
+        }
+        let missing = try release(key: key)
+        XCTAssertEqual(missing.status, 65, missing.output)
+        XCTAssertTrue(missing.output.contains("require Sparkle.framework"), missing.output)
+        try fixture.addSparkle()
+        let mismatch = try release(key: Curve25519.Signing.PrivateKey().publicKey.rawRepresentation.base64EncodedString())
+        XCTAssertEqual(mismatch.status, 65, mismatch.output)
+        XCTAssertTrue(mismatch.output.contains("does not match"), mismatch.output)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: out.path))
+        guard mismatch.status != 0 else { return }
+
+        let result = try release(key: key)
+        XCTAssertEqual(result.status, 0, result.output)
+        let released = try plist(out.appending(path: "Loon.app/\(infoPath)"))
+        XCTAssertEqual(released["LoonUpdatesEnabled"] as? Bool, true)
+        // Sparkle refuses to start with a signed feed unless it can verify the archive before extraction.
+        XCTAssertEqual(released["SURequireSignedFeed"] as? Bool, true)
+        XCTAssertEqual(released["SUVerifyUpdateBeforeExtraction"] as? Bool, true)
+        let archive = "Loon-\(fixture.version)-424.zip"
+        let feed = try XMLDocument(contentsOf: out.appending(path: "appcast.xml"))
+        let item = try XCTUnwrap(feed.nodes(forXPath: "/rss/channel/item").first as? XMLElement)
+        XCTAssertEqual(item.elements(forName: "sparkle:version").first?.stringValue, "424")
+        XCTAssertEqual(item.elements(forName: "sparkle:shortVersionString").first?.stringValue, fixture.version)
+        let notes = try JSONDecoder().decode([String: String].self, from: Data(contentsOf: fixture.notes))
+        XCTAssertEqual(item.elements(forName: "description").first?.stringValue,
+                       try XCTUnwrap(notes["title"]) + "\n\n" + XCTUnwrap(notes["body"]))
+        let enclosure = try XCTUnwrap(item.elements(forName: "enclosure").first)
+        XCTAssertEqual(enclosure.attribute(forName: "url")?.stringValue,
+                       "https://github.com/picturesuo/loon/releases/download/v\(fixture.version)/\(archive)")
+        let bytes = try Data(contentsOf: out.appending(path: archive))
+        XCTAssertEqual(enclosure.attribute(forName: "length")?.stringValue, String(bytes.count))
+        XCTAssertEqual(enclosure.attribute(forName: "sparkle:edSignature")?.stringValue,
+                       Data(SHA512.hash(data: bytes)).base64EncodedString())
+        let sums = try run("/usr/bin/shasum", ["-a", "256", "-c", "SHA256SUMS"], in: out)
+        XCTAssertEqual(sums.status, 0, sums.output)
+        XCTAssertTrue(sums.output.contains("appcast.xml: OK"), sums.output)
+        XCTAssertTrue(try String(contentsOf: out.appending(path: "loon.rb"), encoding: .utf8).contains("auto_updates true"))
     }
 
     // MARK: Helpers
@@ -413,6 +464,7 @@ private struct Fixture {
     static let ticket = "stand-in notarization ticket"
     static let identity = "Developer ID Application: Stand-in (TEAMID0000)"
 
+    let version: String
     let test: ReleaseScriptTests
     let scratch: URL
     let checkout: URL
@@ -435,14 +487,17 @@ private struct Fixture {
         bin = scratch.appending(path: "bin")
         stubApp = scratch.appending(path: "stub/Loon.app")
         releases = scratch.appending(path: "releases")
+        let source = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let info = try Data(contentsOf: source.appending(path: "macOS/App/Info.plist"))
+        let values = try PropertyListSerialization.propertyList(from: info, format: nil) as? [String: Any]
+        version = try XCTUnwrap(values?["CFBundleShortVersionString"] as? String)
         for folder in [checkout.appending(path: "scripts"), checkout.appending(path: "macOS/App"), bin, stubApp, releases] {
             try fm.createDirectory(at: folder, withIntermediateDirectories: true)
         }
         let scratch = scratch
         test.addTeardownBlock { try? FileManager.default.removeItem(at: scratch) }
 
-        let source = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent()
         try fm.copyItem(at: source.appending(path: "scripts/release-macos.sh"), to: checkout.appending(path: "scripts/release-macos.sh"))
         for name in ["Info.plist", "Loon.entitlements", "ReleaseNotes.json"] {
             try fm.copyItem(at: source.appending(path: "macOS/App/\(name)"), to: checkout.appending(path: "macOS/App/\(name)"))
@@ -476,6 +531,35 @@ private struct Fixture {
             esac
             """)
         try script(bin.appending(path: "spctl"), "\(record)\necho \"${@: -1}: accepted\" >&2\necho 'source=Notarized Developer ID' >&2")
+    }
+
+    func addSparkle() throws {
+        let framework = stubApp.appending(path: "Contents/Frameworks/Sparkle.framework")
+        try compileDylib(to: framework.appending(path: "Sparkle"), installName: "@rpath/Sparkle.framework/Sparkle")
+        try writePlist(["CFBundleExecutable": "Sparkle", "CFBundleIdentifier": "org.sparkle-project.Sparkle",
+                        "CFBundlePackageType": "FMWK", "CFBundleName": "Sparkle"], to: framework.appending(path: "Resources/Info.plist"))
+        let tools = checkout.appending(path: "macOS/.build/artifacts/sparkle/Sparkle/bin")
+        try FileManager.default.createDirectory(at: tools, withIntermediateDirectories: true)
+        try script(tools.appending(path: "generate_keys"), """
+            [ "$*" = "--account loon-release -p" ] || exit 64
+            echo "$STANDIN_KEY"
+            """)
+        // A digest binds the signature field to the actual ZIP without accessing a signing identity.
+        try script(tools.appending(path: "sign_update"), """
+            set -eu -o pipefail
+            [ "$1 $2" = "--account loon-release" ] || exit 64
+            shift 2
+            digest() { /usr/bin/openssl dgst -sha512 -binary "$1" | /usr/bin/base64; }
+            case "$1" in
+              -p) digest "$2" ;;
+              --verify) case "$2" in
+                *.xml) grep -q '<!-- signed -->' "$2" ;;
+                *) [ "$(digest "$2")" = "$3" ] ;;
+              esac ;;
+              *.xml) echo '<!-- signed -->' >> "$1" ;;
+              *) exit 64 ;;
+            esac
+            """)
     }
 
     /// Replaces the `codesign` recorder with a stand-in for a Developer ID identity, so no keychain is read: it

@@ -184,6 +184,7 @@ public enum PageEffect: Hashable, Sendable {
     case settleDownloadOnly
     case releaseWebView
     case redraw
+    case redrawProgress         // only the load progress changed: less than a redraw, which shows it too
 }
 
 public enum Surface: Hashable, Sendable { case start, page, failed, crashed, noPage, closed }
@@ -252,7 +253,8 @@ public enum PageLifecycle {
             next.lifecycle = .live
             replaceCurrent(&next, with: Navigation(token: nil, target: pending, initiator: .shell, phase: .requested))
             next.zoom = initialZoom ?? 1
-            return (next, [.createWebView(initialZoom: initialZoom), restoresSession ? .restoreSession : .load(pending)])
+            // A page going live changes its row in every window that lists it, not only the pane that shows it.
+            return (next, [.createWebView(initialZoom: initialZoom), restoresSession ? .restoreSession : .load(pending), .redraw])
         case .attachView(let rememberedZoom):
             guard pending == nil else { return reduceWithoutView(state, .show(rememberedZoom: rememberedZoom),
                                                                  pending: pending, restoresSession: restoresSession) }
@@ -499,7 +501,7 @@ public enum PageLifecycle {
 
         case .progressChanged(let progress):
             next.progress = progress  // T48
-            return (next, [.redraw])
+            return (next, [.redrawProgress])
         }
     }
 

@@ -284,10 +284,19 @@ final class SplitRowTests: ShellTestCase {
                 try assertSplitRow(Array(tabs.prefix(count)), focused: tabs[count - 1])
                 let cell = try splitCell()
                 for half in cell.halves {
-                    let wide = half.frame.width >= NodeCellView.halfTitleMinimumWidth
-                    XCTAssertEqual(half.titleLabel.isHidden, !wide, "\(count) pages at \(Int(width)) pt")
-                    if !wide { XCTAssertEqual(half.icon.frame.midX, half.bounds.midX, accuracy: 1) }
-                    else { XCTAssertGreaterThan(half.titleLabel.frame.width, 0) }
+                    if half.titleLabel.isHidden { XCTAssertEqual(half.icon.frame.midX, half.bounds.midX, accuracy: 1) }
+                    else {
+                        // Words or none: a shown title has room for its first two letters and the ellipsis (plus the
+                        // label cell's 4 pt of padding), never the ellipsis alone four pages once showed beside each icon.
+                        let font = try XCTUnwrap(half.titleLabel.font)
+                        let least = (String(half.titleLabel.stringValue.prefix(2)) + "…") as NSString
+                        XCTAssertGreaterThanOrEqual(half.titleLabel.frame.width, least.size(withAttributes: [.font: font]).width + 4,
+                                                    "\(count) pages at \(Int(width)) pt show some of each title")
+                    }
+                }
+                if width == 320 || count == 2 {
+                    XCTAssertTrue(cell.halves.allSatisfy { !$0.titleLabel.isHidden },
+                                  "two pages, and any split at the widest sidebar, show words: \(count) pages at \(Int(width)) pt")
                 }
                 if artifactsDirectory() != nil {
                     try await Task.sleep(for: .milliseconds(150))

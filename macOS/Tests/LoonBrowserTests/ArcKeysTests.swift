@@ -11,7 +11,7 @@ import XCTest
 
 /// The keys an Arc user's hands already know do the same in Loon. Where Loon used one of them for something
 /// else, Arc's meaning won and Loon's command moved: Move Up and Down and the folder moves to ⌃⌥⌘ with an arrow.
-/// Every key here is offered to the page first, so a web app can still keep it.
+/// Of the keys below only ⌥⌘S is reserved in browser windows. Web app windows keep it too.
 @MainActor
 final class ArcKeysTests: ShortcutTestCase {
     let sKey: CGKeyCode = 1, jKey: CGKeyCode = 38, vKey: CGKeyCode = 9, twoKey: CGKeyCode = 19, oneKey: CGKeyCode = 18
@@ -29,7 +29,7 @@ final class ArcKeysTests: ShortcutTestCase {
         var modifiers = item.keyEquivalentModifierMask.intersection([.command, .shift, .option, .control])
         if item.keyEquivalent != item.keyEquivalent.lowercased() { modifiers.insert(.shift) }
         let names: [(NSEvent.ModifierFlags, String)] = [(.control, "⌃"), (.option, "⌥"), (.shift, "⇧"), (.command, "⌘")]
-        let key = [up: "↑", down: "↓", left: "←", right: "→", "\t": "⇥"][item.keyEquivalent] ?? item.keyEquivalent.uppercased()
+        let key = [up: "↑", down: "↓", left: "←", right: "→", "\t": "⇥", " ": "Space"][item.keyEquivalent] ?? item.keyEquivalent.uppercased()
         return names.filter { modifiers.contains($0.0) }.map(\.1).joined() + key
     }
 
@@ -51,9 +51,11 @@ final class ArcKeysTests: ShortcutTestCase {
         var titles: [String: String] = [:]
         for item in Self.allItems(MainMenu.make()) where !item.keyEquivalent.isEmpty { titles[Self.shortcut(of: item)] = item.title }
         let expected: [(String, String)] = [
+            // Focus Sidebar has a reserved shortcut and a page-first alternate.
+            ("⌥⌘S", "Focus Sidebar"), ("⌃Space", "Focus Sidebar"),
             // Arc's meanings.
             ("⌘S", "Toggle Sidebar"), ("⌥⌘↓", "Select Next Tab"), ("⌥⌘↑", "Select Previous Tab"),
-            ("⌥⌘→", "Next Space"), ("⌥⌘←", "Previous Space"), ("⌥⌘V", "Paste as New Tab"), ("⇧⌘2", "Capture Page…"),
+            ("⌥⌘→", "Next Space"), ("⌥⌘←", "Previous Space"), ("⌥⌘V", "Paste as New Tab"), ("⇧⌘2", "Capture Page"),
             ("⇧⌘J", "Show File Library"), ("⌃⇧-", "Remove from Split View"),
             ("⌃⇧1", "Focus Pane 1"), ("⌃⇧2", "Focus Pane 2"), ("⌃⇧3", "Focus Pane 3"), ("⌃⇧4", "Focus Pane 4"),
             ("⇧⌘C", "Copy Link"),
@@ -63,7 +65,7 @@ final class ArcKeysTests: ShortcutTestCase {
             ("⌃⇥", "Recent Tabs Forward"), ("⌃⇧⇥", "Recent Tabs Backward"), ("⌃`", "Recent Tabs Backward"),
             // Loon's keys that stay.
             ("⌃⌘S", "Toggle Sidebar"), ("⌃⌘→", "Next Space"),
-            ("⌃⌘←", "Previous Space"), ("⇧⌘S", "Capture Page…"), ("⌥⌘L", "Show File Library"), ("⌃⌘N", "New Space"),
+            ("⌃⌘←", "Previous Space"), ("⇧⌘S", "Capture Page"), ("⌥⌘L", "Show File Library"), ("⌃⌘N", "New Space"),
             ("⌃⌥⌘N", "New Folder"), ("⌥⌘G", "New Folder with Item"),
         ]
         for (key, title) in expected { XCTAssertEqual(titles[key], title, key) }
@@ -75,7 +77,11 @@ final class ArcKeysTests: ShortcutTestCase {
             .map { ($0.title, Self.shortcut(of: $0)) }, uniquingKeysWith: { first, _ in first })
         XCTAssertEqual(LauncherCommand.toggleSidebar.shortcut, shown["Toggle Sidebar"])
         XCTAssertEqual(LauncherCommand.downloads.shortcut, shown["Show File Library"])
-        XCTAssertEqual(LauncherCommand.capturePage.shortcut, shown["Capture Page…"])
+        XCTAssertEqual(LauncherCommand.capturePage.shortcut, shown["Capture Page"])
+        XCTAssertEqual(LauncherCommand.copyLink.shortcut, shown["Copy Link"])
+        XCTAssertEqual(LauncherCommand.closeTab.shortcut, shown["Close Tab"])
+        XCTAssertEqual(LauncherCommand.newPrivateWindow.shortcut, shown["New Private Window"])
+        XCTAssertEqual(LauncherCommand.newLittleWindow.shortcut, shown["New Little Window"])
     }
 
     // MARK: Pages first
@@ -204,7 +210,7 @@ final class ArcKeysTests: ShortcutTestCase {
         installMenu(for: window)
         let tab = try await openTab("/page/capture", title: "Page capture")
         focusPage(tab)
-        try await expectPress(twoKey, [.maskCommand, .maskShift], performs: ["Capture Page…"])
+        try await expectPress(twoKey, [.maskCommand, .maskShift], performs: ["Capture Page"])
         focusPage(tab)
         try await expectPress(jKey, [.maskCommand, .maskShift], performs: ["Show File Library"])
         XCTAssertEqual(window.shelf?.isOpen, true, "⇧⌘J opens the File Library")
@@ -300,6 +306,52 @@ final class ArcKeysTests: ShortcutTestCase {
         XCTAssertEqual(tab.url, server.url(path), "the page still keeps its address")
     }
 
+    /// Arc's command bar copies the URL and closes the tab by name. Typing "copy" leads with the clean link rather
+    /// than its Markdown, and "close tab" leads with Close Tab rather than Clear Tabs, which archives the other tabs.
+    func testTheLauncherCopiesTheLinkAndClosesTheTabByName() async throws {
+        let path = "/page/shared?id=7&utm_source=newsletter"
+        let others = [try await openTab("/page/one", title: "Page one"), try await openTab("/page/two", title: "Page two")]
+        let tab = try await openTab(path, title: "Page shared")
+        let board = pasteboard(nil)
+        window.sidebar.addressField.pasteboard = board
+        window.showCommandBar(nil)
+        let launcher = try XCTUnwrap(window.commandBar)
+
+        launcher.setQuery("copy")
+        XCTAssertEqual(launcher.results.prefix(2).map(\.title), ["Copy Link", "Copy Link as Markdown"])
+        XCTAssertEqual(launcher.selectedEntry?.title, "Copy Link")
+        XCTAssertEqual(launcher.selectedEntry.map(launcher.actionLabel(for:)), "Run")
+        launcher.activateSelection()
+        XCTAssertFalse(launcher.isOpen)
+        XCTAssertEqual(board.string(forType: .string), server.url("/page/shared?id=7").absoluteString,
+                       "the link the menu bar's Copy Link gives, without tracking")
+
+        window.showCommandBar(nil)
+        launcher.setQuery("close tab")
+        XCTAssertEqual(launcher.selectedEntry?.title, "Close Tab")
+        launcher.activateSelection()
+        XCTAssertFalse(launcher.isOpen)
+        let open = temporaryNodes.map(\.id)
+        XCTAssertFalse(open.contains(tab.nodeID), "the shown tab closed")
+        for other in others { XCTAssertTrue(open.contains(other.nodeID), "\(other.title) stays open, nothing archived") }
+    }
+
+    /// Arc's command bar opens an incognito window and Little Arc; the launcher finds Loon's twins by those words.
+    func testTheLauncherOpensAPrivateWindowAndALittleWindowByArcsWords() throws {
+        window.showCommandBar(nil)
+        let launcher = try XCTUnwrap(window.commandBar)
+        launcher.setQuery("incognito")
+        XCTAssertEqual(launcher.selectedEntry?.title, "New Private Window")
+        launcher.activateSelection()
+        XCTAssertEqual(browser.privateBrowsers.count, 1, "a private window opened")
+
+        window.showCommandBar(nil)
+        launcher.setQuery("little arc")
+        XCTAssertEqual(launcher.selectedEntry?.title, "New Little Window")
+        launcher.activateSelection()
+        XCTAssertEqual(browser.littleWindows.count, 1, "a little window opened, as ⌥⌘N does")
+    }
+
     // MARK: Back and Forward lists
 
     func testBackAndForwardListThePagesHistoryAndGoOrOpenInANewTab() async throws {
@@ -334,6 +386,24 @@ final class ArcKeysTests: ShortcutTestCase {
         XCTAssertTrue(window.selectedTab === tab, "the new tab opens behind")
         XCTAssertEqual(tab.title, "Page one")
         XCTAssertEqual(forward.historyMenu()?.items.count, 3, "the tab's own history is untouched")
+    }
+
+    /// VoiceOver presses Back without a click, and right after a shortcut that still goes back in this tab (bug fix: the
+    /// press took the shortcut's ⌘ for a ⌘-click and opened the page before in a new tab instead).
+    func testBackPressedWithoutAClickAfterAShortcutGoesBack() async throws {
+        installMenu(for: window)
+        let tab = try await openTab("/page/one", title: "Page one")
+        tab.load(server.url("/page/two"))
+        try await waitForLoad(tab, title: "Page two")
+        focusPage(tab)
+        try await expectPress(equalsKey, performs: ["Zoom In"])
+        XCTAssertEqual(NSApp.currentEvent?.modifierFlags.contains(.command), true, "the shortcut is still the last event")
+
+        let tabs = temporaryNodes.map(\.id)
+        // The answer says nothing here: AppKit gives false for this button even as the press acts.
+        _ = window.sidebar.backButton.accessibilityPerformPress()
+        XCTAssertEqual(temporaryNodes.map(\.id), tabs, "no new tab opens")
+        try await wait("back to page one") { tab.title == "Page one" && !tab.isLoading }
     }
 }
 

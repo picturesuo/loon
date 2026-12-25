@@ -10,7 +10,7 @@ import WebKit
 /// that way, nearest first, and choosing one goes straight to it. A ⌘-click on the button or on a listed page
 /// opens that page in a new tab instead, behind this one unless Shift is held too, as a ⌘-click on a link does.
 @MainActor
-final class HistoryButton: NSButton {
+final class HistoryButton: BarButton {
     enum Direction { case back, forward }
     let direction: Direction
     /// The page the button navigates, read at each press.
@@ -19,25 +19,24 @@ final class HistoryButton: NSButton {
     var willNavigate: () -> Void = {}
     /// How long the button is held before the list opens instead of a click.
     static let pressDelay: TimeInterval = 0.4
+    /// A mouse click on the button is under way. Only then is `NSApp.currentEvent` this press's own: it stays the last
+    /// event once handled, and WebKit makes a shortcut its page left alone current again, so a press without a click
+    /// (VoiceOver's, say) would take that shortcut's ⌘ for a ⌘-click.
+    private var isClicked = false
 
     /// `arrows` draws Arc's sidebar arrows at 15 pt; without it the button keeps the 14 pt chevrons of the split
     /// panes' headers.
-    init(_ direction: Direction, id: String, size: CGFloat = 28, arrows: Bool = false) {
+    init(_ direction: Direction, id: String, size: CGFloat = 28, arrows: Bool = false, plateCorner: CGFloat? = nil) {
         self.direction = direction
         let label = direction == .back ? "Back" : "Forward"
-        super.init(frame: .zero)
+        super.init(side: size, plateCorner: plateCorner)
         image = arrows
             ? Theme.symbol(direction == .back ? "arrow.left" : "arrow.right", label, pointSize: 15, weight: .medium)
             : Theme.symbol(direction == .back ? "chevron.left" : "chevron.right", label, pointSize: 14, weight: .medium)
-        bezelStyle = .accessoryBarAction
-        isBordered = false
         imagePosition = .imageOnly
         setAccessibilityLabel(label)
         toolTip = label
         identifier = NSUserInterfaceItemIdentifier(id)
-        translatesAutoresizingMaskIntoConstraints = false
-        widthAnchor.constraint(equalToConstant: size).isActive = true
-        heightAnchor.constraint(equalToConstant: size).isActive = true
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
@@ -68,19 +67,22 @@ final class HistoryButton: NSButton {
     override func menu(for event: NSEvent) -> NSMenu? { isEnabled ? historyMenu() : nil }
 
     override func mouseDown(with event: NSEvent) {
+        isClicked = true
+        defer { isClicked = false }
         guard isEnabled, !event.modifierFlags.contains(.command), let window else { return super.mouseDown(with: event) }
+        // NSButton draws its press only once its own tracking starts, which is after the wait below.
+        highlight(true)
+        defer { highlight(false) }
         // A release or a drag within the delay is an ordinary click, left queued for NSButton's own tracking.
         let early = window.nextEvent(matching: [.leftMouseUp, .leftMouseDragged], until: Date(timeIntervalSinceNow: Self.pressDelay),
                                      inMode: .eventTracking, dequeue: false)
         if early != nil { return super.mouseDown(with: event) }
         guard let menu = historyMenu() else { return super.mouseDown(with: event) }
-        highlight(true)
         menu.popUp(positioning: nil, at: NSPoint(x: 0, y: isFlipped ? bounds.maxY + 4 : bounds.minY - 4), in: self)
-        highlight(false)
     }
 
     override func sendAction(_ action: Selector?, to target: Any?) -> Bool {
-        let flags = NSApp.currentEvent?.modifierFlags ?? []
+        let flags = isClicked ? NSApp.currentEvent?.modifierFlags ?? [] : []
         guard flags.contains(.command) else { return super.sendAction(action, to: target) }
         openNearestInNewTab(activate: flags.contains(.shift))
         return true
