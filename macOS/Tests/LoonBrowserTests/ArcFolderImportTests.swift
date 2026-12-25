@@ -675,7 +675,7 @@ final class ArcFolderImportTests: ShellTestCase {
         XCTAssertEqual(opened().count, 1)
         let parts = try XCTUnwrap(URLComponents(url: url, resolvingAgainstBaseURL: false))
         XCTAssertEqual(parts.scheme, "mailto")
-        XCTAssertEqual(parts.path, "support@picturesuo.com")
+        XCTAssertEqual(parts.path, "support@loonbrowser.com")
         XCTAssertEqual(parts.queryItems?.first { $0.name == "subject" }?.value, "How my move from Arc to Loon went")
         XCTAssertEqual(parts.queryItems?.first { $0.name == "body" }?.value, message)
         XCTAssertEqual(pasteboard.string(forType: .string), nil, "Open in Mail copies nothing")
@@ -723,7 +723,7 @@ final class ArcFolderImportTests: ShellTestCase {
         let answer = try XCTUnwrap(opened().first)
         XCTAssertEqual(opened().count, 1)
         let parts = try XCTUnwrap(URLComponents(url: answer, resolvingAgainstBaseURL: false))
-        XCTAssertEqual(parts.path, "support@picturesuo.com")
+        XCTAssertEqual(parts.path, "support@loonbrowser.com")
         XCTAssertEqual(parts.queryItems?.first { $0.name == "body" }?.value,
                        "Still using Loon a week after moving from Arc: yes\n\n"
                        + "Loon filled in the lines above and sent nothing. Change anything before you send it.")
