@@ -166,13 +166,15 @@ final class FullScreenVideoTests: ShellTestCase {
 
     private func openVideo() async throws -> BrowserTab {
         let tab = try XCTUnwrap(window.newTab(url: site.url("/video")))
-        try await waitForLoad(tab, title: "Video")
         // WebKit takes a page no display shows as hidden, and refuses it full screen. It looks again as the window comes in.
+        // It also draws no video on a hidden page, whose load then sometimes waits for the first picture for good, so the
+        // page is shown before the wait.
         let page = try XCTUnwrap(tab.webView), selector = NSSelectorFromString("_setWindowOcclusionDetectionEnabled:")
         typealias Set = @convention(c) (AnyObject, Selector, Bool) -> Void
         unsafeBitCast(page.method(for: selector), to: Set.self)(page, selector, false)
         nsWindow.orderOut(nil)
         nsWindow.orderBack(nil)
+        try await waitForLoad(tab, title: "Video")
         try await waitAsync("the video to play") {
             (try? await self.js("return !document.hidden && !video.paused && video.readyState > 2", in: tab)) as? Bool == true
         }
