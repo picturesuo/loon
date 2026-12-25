@@ -1,4 +1,4 @@
-<!-- The Christmas ad's loon: a Santa hat and a gift drawn over the app's plain icon, cropped to its tile.
+<!-- The Christmas ad's loon: a Santa hat drawn over the app's plain icon, cropped to its tile.
      site/christmas.png is this file as a browser draws it at 408 by 408. The icon is clipped inside its tile's
      edge because the page rounds the corners differently, which would leave that edge as a line. -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="100 100 824 824">
@@ -12,11 +12,4 @@
   <path d="M650 568 790 574" stroke="#fffdf9" stroke-width="48" stroke-linecap="round"/>
   <circle cx="596" cy="416" r="36" fill="#e6d2bc"/>
   <circle cx="596" cy="416" r="31" fill="#fffdf9"/>
-  <!-- Gift -->
-  <rect x="750" y="764" width="112" height="92" rx="9" fill="#2f6b52"/>
-  <rect x="741" y="738" width="130" height="36" rx="9" fill="#3b7d61"/>
-  <rect x="794" y="738" width="24" height="118" fill="#bd4845"/>
-  <path d="M806 738C782 698 748 708 758 732 764 745 787 743 806 738Z" fill="#bd4845"/>
-  <path d="M806 738C830 698 864 708 854 732 848 745 825 743 806 738Z" fill="#bd4845"/>
-  <circle cx="806" cy="736" r="10" fill="#8c2e2d"/>
 </svg>
