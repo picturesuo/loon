@@ -215,7 +215,9 @@
   form.addEventListener('submit', function (e) {
     e.preventDefault();
     if (busy) return;
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.value)) {
+    // The browser's own check still answers with noValidate on. The service also wants a dot in the domain and at
+    // most 254 characters, and its refusal would read here as a failure to try again.
+    if (!email.validity.valid || email.value.length > 254 || !/@.+\.[^.]{2,}$/.test(email.value)) {
       say('That email doesn’t look right.', true);
       email.focus();
       return;

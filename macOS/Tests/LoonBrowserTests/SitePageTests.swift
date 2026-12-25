@@ -52,8 +52,10 @@ final class SitePageTests: XCTestCase {
 
     func testABadEmailIsRefusedOnThePageAndAGoodOneJoinsThenUndoDeletesIt() async throws {
         try await open("#join", signUp: true)
-        try await submit("ada@lake")
-        try await expect(Self.error, "That email doesn’t look right.")
+        for bad in ["ada@lake", "ada.byron@lake", "ada,bob@example.com", String(repeating: "a", count: 243) + "@example.com"] {
+            try await submit(bad)
+            try await expect(Self.error, "That email doesn’t look right.")
+        }
         XCTAssertEqual(sent, [])
 
         try await submit("ada@example.com")

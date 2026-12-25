@@ -161,9 +161,19 @@ window, a Boost that changes a page's layout can still make the page itself load
 address as any web host does. It has no analytics, sets no cookies and loads nothing from another site. Your browser
 keeps your Dark mode choice, and, until you close the tab, your place in the page's own Back and Forward.
 
-The site's source also holds a Sign up form for an email when a new Loon is out. It is hidden and takes no addresses
-yet. When it opens, pressing Sign up sends the address you typed to `join.loonbrowser.com`, and Undo or Leave any time
-sends it once more to have it deleted. It is not an account, and Loon itself never uses it.
+The Sign up tab takes an email address for a message when a new Loon is out. It is not an account, and Loon itself
+never uses it. Pressing Sign up sends the address you typed to `join.loonbrowser.com`, and Undo or Leave any time sends
+it once more to have it deleted.
+
+- **What is kept:** your email address, in a database in the Loon maker's Cloudflare account. No name, date, IP address,
+  cookie or browser is kept with it. Beside the list is one count of the sign-ups on the last day there were any,
+  which limits how many a day can bring.
+- **What Cloudflare sees:** your IP address as the request passes, as any web host does. The service logs no requests.
+- **What leaving does:** it deletes the address at once. For 7 days after that, Cloudflare can still restore the database
+  to an earlier moment, as it can for every database it holds; then the address is gone from there too.
+- **Release emails** go out from the Loon maker's Gmail, so Google handles your address too, and an email already sent
+  stays in its Sent folder. Every address is in Bcc, so nobody on the list sees another's.
+- **No email confirms a sign-up,** so someone else could type your address. Leave any time removes it, whoever added it.
 
 ## Checking it yourself
 
