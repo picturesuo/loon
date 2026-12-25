@@ -116,14 +116,17 @@
         <p class="home-note" data-when="no-sign-up">Used Arc? <a href="arc-backup.html">You can still get your tabs out</a>: what still works, what&rsquo;s gone, and what to do first.</p>
         <p class="home-note" data-when="sign-up" hidden><a href="#join" data-go="join">Get an email when a new Loon is out</a></p>
       </header>
-      <figure class="shot">
+      <!-- site/demo/demo.js swaps the picture and its caption for a working drawing of Loon's window with five steps
+           to try; without JavaScript the picture stays. -->
+      <figure class="shot" id="loon-demo">
         <div class="pond">
           <span class="ripples" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
-          <video class="clip" src="clip-tabs.mp4" poster="clip-tabs.jpg" width="1280" height="820" muted loop playsinline preload="metadata"
-                 aria-label="Loon's window moving from page to page: two favorites, a folder of kept tabs and two open tabs in one space"></video>
+          <img class="clip" src="clip-tabs.jpg" width="1280" height="820"
+               alt="Loon's window: two favorites, a folder of kept tabs and two open tabs in one space">
         </div>
         <figcaption>Loon itself: favorites, a folder and today&rsquo;s tabs in one space.</figcaption>
       </figure>
+      <script src="demo/demo.js" defer></script>
     </div>
   </section>
 

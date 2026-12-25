@@ -1,0 +1,346 @@
+/* SPDX-License-Identifier: MPL-2.0
+   This Source Code Form is subject to the terms of the Mozilla Public
+   License, v. 2.0. If a copy of the MPL was not distributed with this
+   file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+/* The working drawing of Loon's window (demo.js). Every class starts ld- so the page's own names never reach in.
+   Sizes follow macOS/Sources/LoonBrowser/Theme.swift a little under 1:1 (sidebar 250 pt, rows 39 pt with a 36 pt
+   plate, 14 pt titles, 16 pt site icons, 11 pt corners), the launcher's CommandBarView.swift, and shrink with the drawing's own width, so it reads at
+   its real size on a laptop and stays legible on a phone. The chrome is Loon's Light or Dark, following the page:
+   the system setting unless the page saved a choice on <html data-theme>, and so are the pages inside, in the
+   site's typeface. Tokens the page defines (--glass-2, --rule, --shadow, --ink, --ink-2, --card, --lake) are used
+   with fallbacks, so the drawing also stands on a page that has none of them. */
+.ld {
+  --ld-chrome: #f4f4f5;
+  --ld-gutter: #eeeeef;
+  --ld-ink: #1d1d1f;
+  --ld-ink-2: #6e6e73;
+  --ld-ink-3: #98989d;
+  --ld-fill: rgba(0, 0, 0, .06);
+  --ld-hover: rgba(0, 0, 0, .05);
+  --ld-plate: #fff;
+  --ld-plate-shadow: 0 1px 2px rgba(0, 0, 0, .12), 0 0 0 .5px rgba(0, 0, 0, .06);
+  --ld-line: rgba(0, 0, 0, .1);
+  --ld-page: #fbfcfb;
+  --ld-card: #fff;
+  --ld-page-ink: #1d2733;
+  --ld-page-ink-2: #5d6873;
+  --ld-sheet: #f6f6f7;
+  --ld-shade: transparent;
+  --ld-dim: rgba(20, 24, 30, .12);
+  --ld-acc: #237a9e;
+  --ld-side: 236px;
+  --ld-row: 35px;
+  --ld-size: 13.5px;
+  --ld-h: 500px;
+  container: ld / inline-size;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .ld {
+    --ld-chrome: #323232; --ld-gutter: #3e3e3e; --ld-ink: #f5f5f7; --ld-ink-2: #a1a1a6; --ld-ink-3: #7c7c80; --ld-fill: rgba(255, 255, 255, .1);
+    --ld-hover: rgba(255, 255, 255, .09); --ld-plate: rgba(255, 255, 255, .16); --ld-plate-shadow: 0 1px 2px rgba(0, 0, 0, .3);
+    --ld-line: rgba(255, 255, 255, .16); --ld-page: #14252c; --ld-card: #1e333b; --ld-page-ink: #eef1f4; --ld-page-ink-2: #a8b0b8;
+    --ld-sheet: #2c2c2e; --ld-shade: rgba(0, 0, 0, .28); --ld-dim: rgba(0, 0, 0, .35);
+  }
+}
+:root[data-theme='dark'] .ld {
+  --ld-chrome: #323232; --ld-gutter: #3e3e3e; --ld-ink: #f5f5f7; --ld-ink-2: #a1a1a6; --ld-ink-3: #7c7c80; --ld-fill: rgba(255, 255, 255, .1);
+  --ld-hover: rgba(255, 255, 255, .09); --ld-plate: rgba(255, 255, 255, .16); --ld-plate-shadow: 0 1px 2px rgba(0, 0, 0, .3);
+  --ld-line: rgba(255, 255, 255, .16); --ld-page: #14252c; --ld-card: #1e333b; --ld-page-ink: #eef1f4; --ld-page-ink-2: #a8b0b8;
+  --ld-sheet: #2c2c2e; --ld-shade: rgba(0, 0, 0, .28); --ld-dim: rgba(0, 0, 0, .35);
+}
+
+.ld [hidden] { display: none !important; }
+.ld-sr { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* Buttons in the drawing start bare; :where keeps this reset below every ld- rule. */
+:where(.ld) :where(button) { margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: inherit; cursor: pointer; }
+.ld-i { display: block; flex: none; }
+
+/* The window, in the same round frame as the page's other pictures of Loon. */
+.ld-frame {
+  position: relative; padding: 6px; border-radius: 22px; background: var(--glass-2, rgba(255, 255, 255, .7));
+  box-shadow: 0 0 0 1px var(--rule, rgba(0, 0, 0, .08)), 0 24px 48px -16px var(--shadow, rgba(0, 0, 0, .2));
+}
+.ld-win {
+  position: relative; display: flex; height: var(--ld-h); overflow: hidden; border-radius: 16px; background: var(--ld-chrome);
+  color: var(--ld-ink); font: 400 var(--ld-size)/1.3 -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', system-ui, sans-serif;
+  text-align: left; letter-spacing: 0; -webkit-user-select: none; user-select: none;
+}
+.ld-win button:focus-visible, .ld-step:focus-visible { outline: 2px solid var(--lake-2, var(--ld-acc)); outline-offset: 1px; border-radius: 9px; }
+/* Inside the list, whose scrolling would clip a ring drawn around the row. */
+.ld-list button:focus-visible { outline-offset: -2px; }
+
+/* The sidebar */
+.ld-side { display: flex; flex-direction: column; flex: none; width: var(--ld-side); min-width: 0; padding: 0 8px; }
+.ld-top { display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 4px 0 6px; color: var(--ld-ink-3); }
+.ld-lights { display: flex; gap: 8px; margin-right: 6px; }
+.ld-lights i { width: 12px; height: 12px; border-radius: 50%; background: #ff5f57; box-shadow: inset 0 0 0 .5px rgba(0, 0, 0, .15); }
+.ld-lights i:nth-child(2) { background: #febc2e; }
+.ld-lights i:nth-child(3) { background: #28c840; }
+/* The window buttons and the sidebar button wait for the pointer, as in Loon. */
+.ld-lights, .ld-lights + .ld-i { opacity: 0; transition: opacity .15s ease; }
+.ld-top:hover .ld-lights, .ld-top:hover .ld-lights + .ld-i { opacity: 1; }
+.ld-fill { flex: 1; }
+.ld-addr {
+  display: flex; align-items: center; gap: 7px; height: 32px; margin: 2px 0 10px; padding: 0 10px; border-radius: 11px;
+  background: var(--ld-fill); color: var(--ld-ink); font-size: .93em; white-space: nowrap; overflow: hidden;
+}
+.ld-addr .ld-i { color: var(--ld-ink-2); }
+.ld-addr .ld-i:last-child { margin-left: auto; }
+.ld-addr:hover { background: var(--ld-hover); box-shadow: inset 0 0 0 100px var(--ld-fill); }
+.ld-host { overflow: hidden; text-overflow: ellipsis; }
+.ld-favs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
+.ld-fav { display: grid; place-items: center; height: 44px; border-radius: 11px; background: var(--ld-fill); }
+.ld-fav:hover { box-shadow: inset 0 0 0 100px var(--ld-hover); }
+.ld-fav.on { background: var(--ld-plate); box-shadow: var(--ld-plate-shadow); }
+.ld-site {
+  display: grid; place-items: center; flex: none; width: 16px; height: 16px; border-radius: 4.5px;
+  color: #fff; font: 700 10px/1 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+}
+.ld-glyph { border-radius: 5px; }
+
+.ld-list { flex: 1; min-height: 0; overflow: hidden auto; scrollbar-width: none; }
+.ld-head { display: flex; align-items: center; gap: 10px; height: 30px; margin: 0; padding: 0 10px; font-weight: 600; }
+.ld-head .ld-i { color: var(--ld-ink-2); }
+.ld-row {
+  display: flex; align-items: center; gap: 10px; width: 100%; height: var(--ld-row); padding: 0 10px;
+  border-radius: 11px; white-space: nowrap;
+}
+.ld-row:hover { background: var(--ld-hover); }
+.ld-row.on { padding-right: 34px; background: var(--ld-plate); box-shadow: var(--ld-plate-shadow); font-weight: 500; }
+.ld-shown { position: relative; }
+.ld-close { position: absolute; top: 50%; right: 7px; display: grid; place-items: center; width: 22px; height: 22px; margin-top: -11px; border-radius: 6px; color: var(--ld-ink-2); }
+.ld-close:hover { background: var(--ld-hover); color: var(--ld-ink); }
+.ld-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ld-child { padding-left: 28px; }
+.ld-folder .ld-t { font-weight: 700; }
+.ld-folder .ld-i { color: var(--ld-ink-2); }
+.ld-chev { width: 12px; margin: 0 -6px 0 -4px; color: var(--ld-ink-2); transition: transform .15s ease; }
+.ld-folder.closed .ld-chev { transform: rotate(-90deg); }
+.ld-new { color: var(--ld-ink-2); }
+.ld-line { height: 1px; margin: 7px 10px 9px; background: var(--ld-line); }
+.ld-split { display: flex; gap: 4px; width: 100%; height: calc(var(--ld-row) + 4px); padding: 3px; border-radius: 11px; }
+.ld-split:hover { background: var(--ld-hover); }
+.ld-split.on { background: var(--ld-plate); box-shadow: var(--ld-plate-shadow); }
+.ld-half {
+  display: flex; flex: 1; align-items: center; gap: 6px; min-width: 0; padding: 0 7px; border-radius: 8px;
+  background: var(--ld-fill); font-size: .9em; white-space: nowrap;
+}
+.ld-split.on .ld-half { background: transparent; box-shadow: inset 0 0 0 .5px var(--ld-line); }
+.ld-split.on .ld-half.focus { box-shadow: inset 0 0 0 1.5px var(--ld-acc); }
+.ld-dragging { opacity: .35; }
+
+/* The bar at the bottom: downloads, one button per space (the current one dark, the others grey) and +. */
+.ld-bottom { display: flex; flex: none; align-items: center; justify-content: space-between; height: 48px; padding: 0 2px; color: var(--ld-ink-2); }
+.ld-dl, .ld-plus { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; }
+.ld-plus:hover { background: var(--ld-hover); }
+.ld-spaces { display: flex; gap: 4px; }
+.ld-space { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; color: var(--ld-ink-2); opacity: .55; }
+.ld-space:hover { background: var(--ld-hover); opacity: 1; }
+.ld-space.on { color: var(--ld-ink); opacity: 1; }
+
+/* The page area */
+.ld-main { display: flex; flex: 1; gap: 8px; min-width: 0; padding: 8px; background: var(--ld-gutter); }
+.ld-pane {
+  position: relative; display: flex; flex: 1; flex-direction: column; min-width: 0; overflow: hidden; border-radius: 11px;
+  background: var(--ld-page); box-shadow: 0 0 0 .5px rgba(0, 0, 0, .08), 0 1px 3px rgba(0, 0, 0, .07);
+}
+.ld-split-on .ld-pane.focus { box-shadow: 0 0 0 2px var(--ld-acc), 0 1px 3px rgba(0, 0, 0, .07); }
+.ld-pbar {
+  display: flex; flex: none; align-items: center; gap: 4px; height: 32px; padding: 0 6px;
+  color: var(--ld-page-ink); font-size: 11.5px; font-weight: 600;
+}
+.ld-pnav { display: flex; gap: 8px; padding-left: 2px; }
+.ld-pnav .ld-i:not(:last-child) { opacity: .5; }
+.ld-ph { flex: 1; min-width: 0; overflow: hidden; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
+.ld-ph .ld-i { display: inline-block; margin-right: 5px; vertical-align: -2px; }
+.ld-ib { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 6px; color: var(--ld-ink-2); }
+.ld-ib:hover { background: var(--ld-hover); color: var(--ld-ink); }
+.ld-page {
+  flex: 1; min-height: 0; overflow: hidden auto; container: ldpage / inline-size; color: var(--ld-page-ink);
+  font-family: var(--font, ui-rounded, system-ui, sans-serif); -webkit-user-select: text; user-select: text;
+}
+.ld-band { padding: 34px 40px 30px; color: #fff; }
+.ld-pt { margin: 0; font-size: 28px; font-weight: 700; line-height: 1.1; letter-spacing: -.01em; }
+.ld-ps { margin: 8px 0 0; font-size: 15px; opacity: .88; }
+.ld-body { padding: 22px 40px 28px; }
+.ld-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+.ld-card { display: flex; flex-direction: column; gap: 3px; padding: 14px 16px; border-radius: 12px; background: var(--ld-card); box-shadow: 0 0 0 .5px rgba(0, 0, 0, .06); }
+.ld-card b { font-size: 15px; }
+.ld-card span { color: var(--ld-page-ink-2); font-size: 13px; }
+.ld-say { margin: 0 0 14px; color: var(--ld-page-ink-2); font-size: 14px; }
+.ld-link {
+  display: inline-block; margin-top: 22px; color: var(--lake, #1d6e8f); font-size: 15px; font-weight: 600;
+  text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 3px;
+}
+.ld-link:hover, .ld-out:hover { color: var(--ld-page-ink); }
+/* Search results and the page a result opens. */
+.ld-hits { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.ld-hit {
+  display: flex; flex-direction: column; gap: 3px; width: 100%; padding: 12px 14px; border-radius: 12px;
+  background: var(--ld-card); box-shadow: 0 0 0 .5px rgba(0, 0, 0, .06); color: inherit; text-align: left;
+}
+.ld-hit:hover { box-shadow: 0 0 0 1.5px var(--ld-acc); }
+.ld-hit b { font-size: 15px; }
+.ld-hit span { display: -webkit-box; overflow: hidden; color: var(--ld-page-ink-2); font-size: 13px; line-height: 1.4; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.ld-back {
+  display: inline-flex; align-items: center; gap: 4px; margin: 0 0 14px -6px; padding: 4px 8px; border-radius: 8px;
+  color: var(--ld-page-ink-2); font-size: 13px; font-weight: 600;
+}
+.ld-back:hover { background: var(--ld-card); color: var(--ld-page-ink); }
+.ld-ext { max-width: 62ch; margin: 0; font-size: 15px; line-height: 1.55; }
+.ld-thumb { float: right; max-width: 38%; max-height: 180px; margin: 0 0 12px 18px; border-radius: 10px; object-fit: cover; }
+.ld-out {
+  display: inline-block; clear: both; margin-top: 18px; color: var(--lake, #1d6e8f); font-size: 14px; font-weight: 600;
+  text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 3px;
+}
+/* Dragging a page onto the page area: the third it would land in lights up in the space's accent. */
+.ld-is-dragging, .ld-is-dragging * { cursor: grabbing !important; }
+.ld-drop {
+  position: absolute; top: 6px; bottom: 6px; left: 6px; z-index: 3; display: grid; place-items: center; width: calc(33.3% - 6px);
+  border: 2px solid var(--ld-acc); border-radius: 9px; background: color-mix(in srgb, var(--ld-acc) 20%, transparent);
+  pointer-events: none;
+}
+.ld-drop.after { left: auto; right: 6px; }
+.ld-ghost {
+  position: fixed; top: 0; left: 0; z-index: 50; display: flex; align-items: center; gap: 10px; width: 200px; height: 34px; padding: 0 10px;
+  border-radius: 10px; background: var(--ld-sheet); color: var(--ld-ink); box-shadow: 0 8px 24px rgba(0, 0, 0, .22);
+  font: 13px -apple-system, BlinkMacSystemFont, system-ui, sans-serif; pointer-events: none; white-space: nowrap; overflow: hidden;
+}
+
+/* The launcher, centred on the whole window about a third of the way down. Only Dark shades the window under it. */
+.ld-scrim { position: absolute; inset: 0; z-index: 10; background: var(--ld-shade); }
+.ld-launch {
+  position: absolute; top: 30%; left: 50%; width: min(620px, calc(100% - 24px)); transform: translateX(-50%); overflow: hidden;
+  border-radius: 14px; background: var(--ld-sheet); box-shadow: 0 18px 50px rgba(0, 0, 0, .34), 0 0 0 1px var(--ld-line);
+}
+.ld-lf { display: flex; align-items: center; gap: 12px; height: 54px; padding: 0 20px; color: var(--ld-ink-2); }
+.ld-lf input {
+  flex: 1; min-width: 0; padding: 0; border: 0; outline: 0; background: none; color: var(--ld-ink); caret-color: var(--ld-acc);
+  font: 500 17px -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+}
+.ld-lf input:focus-visible { outline: none; }
+.ld-lf input::placeholder { color: var(--ld-ink-3); }
+.ld-list-l { margin: 0 9px; padding: 4px 0 7px; border-top: 1px solid var(--ld-line); }
+.ld-list-l:empty { display: none; }
+.ld-li { display: flex; align-items: center; gap: 8px; height: 38px; margin-bottom: 3px; padding: 0 9px; border-radius: 6px; white-space: nowrap; cursor: pointer; }
+.ld-li:hover { background: var(--ld-hover); }
+/* Loon fills the chosen row with the space's colour, as Arc does. */
+.ld-li.on { background: var(--ld-acc); color: #fff; }
+.ld-gi, .ld-gl, .ld-go { display: grid; place-items: center; flex: none; width: 24px; height: 24px; border-radius: 5px; }
+.ld-gl, .ld-go { background: var(--ld-fill); }
+.ld-gl { color: color-mix(in srgb, var(--ld-acc) 70%, var(--ld-ink)); }
+.ld-lt { flex: 1; min-width: 0; overflow: hidden; color: var(--ld-ink-2); text-overflow: ellipsis; }
+.ld-lt b { color: var(--ld-ink); font-weight: 600; }
+.ld-cue { color: var(--ld-ink-2); font-weight: 500; }
+.ld-go { color: var(--ld-ink-2); }
+.ld-li.on :is(.ld-lt, b, .ld-cue) { color: #fff; }
+.ld-li.on .ld-gl { background: rgba(255, 255, 255, .2); color: #fff; }
+.ld-li.on .ld-go { background: #fff; color: var(--ld-acc); }
+
+/* Peek: the linked page in a rounded panel over the page area, 90 % of its size. */
+.ld-peek { position: absolute; top: 8px; right: 8px; bottom: 8px; left: calc(var(--ld-side) + 8px); z-index: 8; border-radius: 11px; background: var(--ld-dim); }
+.ld-pk {
+  position: absolute; top: 5%; left: 5%; display: flex; flex-direction: column; width: 90%; height: 90%; overflow: hidden;
+  border-radius: 12px; background: var(--ld-page); box-shadow: 0 20px 50px rgba(0, 0, 0, .3), 0 0 0 .5px rgba(0, 0, 0, .1);
+}
+.ld-pkbar { display: flex; flex: none; align-items: center; gap: 6px; height: 36px; padding: 0 6px; background: var(--ld-chrome); color: var(--ld-ink-2); font-size: 12px; font-weight: 500; }
+.ld-pkbar .ld-ib { width: 26px; height: 26px; }
+.ld-pkh { flex: 1; min-width: 0; overflow: hidden; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Under the window: one line, then the five steps, each ticking when it is done; the odd one out fills its row. */
+/* Clear of the outer ripple, which reaches 11 % of the window's height below it. */
+.ld-under { position: relative; margin-top: 64px; }
+.ld-note { margin: 0 0 12px; color: var(--ink-2, #4a5866); font-size: .95rem; }
+.ld-steps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
+.ld-steps li:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.ld-step {
+  display: flex; align-items: flex-start; gap: 10px; width: 100%; height: 100%; padding: 14px 14px 14px 12px; border-radius: 18px;
+  background: var(--card, #fff); color: var(--ink, #16283a); text-align: left;
+  box-shadow: 0 0 0 1px var(--rule, rgba(0, 0, 0, .08)); transition: box-shadow .15s ease, transform .15s ease;
+}
+@media (hover: hover) { .ld-step:hover { box-shadow: 0 0 0 1.5px var(--lake, #2f6f9f), 0 10px 22px -14px var(--shadow, rgba(0, 0, 0, .4)); transform: translateY(-1px); } }
+.ld-n {
+  display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 50%;
+  background: color-mix(in srgb, var(--lake, #2f6f9f) 16%, transparent); color: var(--lake, #2f6f9f); font-weight: 850; font-size: .9rem;
+}
+.ld-step.done .ld-n { background: var(--pine, #2f6b55); color: var(--card, #fff); }
+.ld-sw { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+.ld-st { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.ld-sw b { font-size: 1rem; font-weight: 850; line-height: 1.3; }
+.ld-how { margin-top: 2px; color: var(--ink-2, #4a5866); font-size: .88rem; line-height: 1.4; }
+.ld-how kbd { font-size: .72rem; }
+.ld-nw { white-space: nowrap; }
+.ld-show { flex: none; color: var(--lake, #2f6f9f); font-size: .84rem; font-weight: 800; }
+
+/* Movement: spaces slide in from the side they are on, the launcher and Peek fade up. None with Reduce Motion. */
+@media (prefers-reduced-motion: no-preference) {
+  .ld-list.from-right { animation: ld-in-r .26s cubic-bezier(.2, .8, .2, 1); }
+  .ld-list.from-left { animation: ld-in-l .26s cubic-bezier(.2, .8, .2, 1); }
+  .ld-launch, .ld-pk { animation: ld-up .16s ease-out; }
+  .ld-scrim, .ld-peek { animation: ld-fade .14s ease-out; }
+}
+@keyframes ld-in-r { from { transform: translateX(24px); opacity: 0; } }
+@keyframes ld-in-l { from { transform: translateX(-24px); opacity: 0; } }
+@keyframes ld-up { from { transform: translate(var(--ld-x, 0), 8px) scale(.98); opacity: 0; } }
+@keyframes ld-fade { from { opacity: 0; } }
+.ld-launch { --ld-x: -50%; }
+@media (prefers-reduced-motion: reduce) {
+  .ld *, .ld *::before { transition: none !important; animation: none !important; }
+}
+
+/* Narrower drawings: a smaller sidebar, then (on a phone) Loon's own compact rows. */
+@container ld (max-width: 760px) {
+  .ld-win { --ld-side: 196px; --ld-row: 32px; --ld-size: 13px; --ld-h: 460px; }
+  .ld-pnav { display: none; }
+  .ld-band { padding: 26px 26px 22px; }
+  .ld-body { padding: 18px 26px 22px; }
+  .ld-pt { font-size: 23px; }
+}
+@container ld (max-width: 520px) {
+  .ld-win { --ld-side: 148px; --ld-row: 29px; --ld-size: 12px; --ld-h: 430px; border-radius: 14px; }
+  .ld-frame { padding: 4px; border-radius: 18px; }
+  .ld-side { padding: 0 5px; }
+  .ld-top { height: 30px; gap: 6px; }
+  .ld-lights, .ld-lights + .ld-i { display: none; }
+  .ld-addr { height: 26px; margin-bottom: 8px; padding: 0 8px; border-radius: 9px; }
+  .ld-addr .ld-i:first-child { display: none; }
+  .ld-favs { gap: 4px; margin-bottom: 8px; }
+  .ld-fav { height: 32px; border-radius: 9px; }
+  .ld-head { height: 26px; padding: 0 8px; gap: 8px; }
+  .ld-row { gap: 8px; padding: 0 8px; border-radius: 9px; }
+  .ld-child { padding-left: 20px; }
+  .ld-site { width: 14px; height: 14px; font-size: 9px; }
+  .ld-split { flex-direction: column; height: auto; gap: 3px; }
+  .ld-half { flex: none; height: 26px; }
+  .ld-bottom { height: 40px; }
+  .ld-dl { display: none; }
+  .ld-spaces { gap: 0; }
+  .ld-space, .ld-plus { width: 28px; height: 28px; }
+  /* Two pages side by side would be too narrow to read here, so a split shows them in rows, as Loon's four do. */
+  .ld-main { flex-direction: column; padding: 5px; gap: 5px; }
+  .ld-lf { height: 46px; padding: 0 14px; }
+  .ld-lf input { font-size: 16px; }
+  .ld-li { height: 36px; }
+  .ld-li:not(.on) :is(.ld-cue, .ld-go) { display: none; }
+  .ld-peek { top: 5px; right: 5px; bottom: 5px; left: calc(var(--ld-side) + 5px); }
+  .ld-steps { grid-template-columns: 1fr; }
+}
+
+/* A narrow page (a split pane, a Peek, a phone) sets its words smaller; last, so it wins over the drawing's sizes. */
+@container ldpage (max-width: 330px) {
+  .ld-band { padding: 20px 18px 18px; }
+  .ld-pt { font-size: 19px; }
+  .ld-ps { font-size: 13px; }
+  .ld-body { padding: 14px 18px 20px; }
+  .ld-cards { grid-template-columns: 1fr; gap: 8px; }
+  .ld-card { padding: 10px 12px; }
+  .ld-card b { font-size: 14px; }
+  .ld-card span, .ld-link { font-size: 12.5px; }
+}
+@container ldpage (max-width: 240px) {
+  .ld-band { padding: 14px 14px 12px; }
+  .ld-pt { font-size: 16px; }
+  .ld-ps { margin-top: 4px; font-size: 12px; }
+  .ld-body { padding: 10px 14px 14px; }
+}

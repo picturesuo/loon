@@ -358,11 +358,13 @@ figcaption strong { color: var(--ink); font-weight: 850; }
     -webkit-mask: var(--pines) bottom / 100% 100% no-repeat; mask: var(--pines) bottom / 100% 100% no-repeat;
   }
   .js .theme { min-height: 32px; }
-  .js .card { margin: 10px 10px 10px 0; border-radius: 20px; box-shadow: 0 1px 2px var(--shadow), 0 20px 50px -20px var(--shadow), 0 0 0 1px var(--glass); overflow-y: auto; }
+  /* Hidden sideways so the ripples around Loon's window, under the words below 1440px, never add a sideways scroll bar. */
+  .js .card { margin: 10px 10px 10px 0; border-radius: 20px; box-shadow: 0 1px 2px var(--shadow), 0 20px 50px -20px var(--shadow), 0 0 0 1px var(--glass); overflow: hidden auto; }
 }
-/* With room for both, the start tab sets its words beside Loon's window. */
-@media (min-width: 1240px) {
-  .js .home .hero { display: grid; grid-template-columns: minmax(0, 26rem) minmax(0, 1fr); column-gap: clamp(44px, 5vw, 80px); align-items: center; max-width: 1180px; min-height: calc(100svh - 160px); }
+/* With room for both, the start tab sets its words beside Loon's window; the window needs about 560px to be tried
+   at a readable size, so narrower screens put it under the words. */
+@media (min-width: 1440px) {
+  .js .home .hero { display: grid; grid-template-columns: minmax(0, 26rem) minmax(0, 1fr); column-gap: clamp(40px, 3.2vw, 64px); align-items: center; max-width: 1240px; min-height: calc(100svh - 160px); }
   .js .home .shot { margin: 0; }
 }
 
@@ -386,7 +388,8 @@ figcaption strong { color: var(--ink); font-weight: 850; }
   .js .tablist:has([data-when='sign-up']:not([hidden])) .tab { gap: 7px; padding: 6px 5px; }
   .js .tab .tab-name { display: none; }
   .js .tab[aria-current] .tab-name { display: inline; }
-  .js .card { grid-area: card; margin: 0 8px; border-radius: 22px; box-shadow: 0 1px 2px var(--shadow), 0 18px 40px -18px var(--shadow); }
+  /* Clipped sideways so the ripples around Loon's window never widen the page. */
+  .js .card { grid-area: card; margin: 0 8px; border-radius: 22px; box-shadow: 0 1px 2px var(--shadow), 0 18px 40px -18px var(--shadow); overflow-x: clip; }
   .js .favs { grid-area: favs; margin: 24px 16px 0; padding-top: 0; }
   .js .foot { grid-area: foot; }
 }
