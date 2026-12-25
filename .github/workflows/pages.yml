@@ -53,6 +53,9 @@ jobs:
           if gh api "repos/${{ github.repository }}/releases/latest" --silent 2>/dev/null; then flags="$flags --release"; fi
           if gh api repos/picturesuo/homebrew-tap/contents/Casks/loon.rb --silent 2>/dev/null; then flags="$flags --cask"; fi
           if [ -f .github/FUNDING.yml ]; then flags="$flags --sponsors"; fi
+          # The Christmas ad promises only the next month of building, so it comes off by itself on
+          # January 25, 2027 (UTC), one month after Christmas Day.
+          if [ "$(date -u +%Y%m%d)" -lt 20270125 ]; then flags="$flags --christmas"; fi
           # Once the page serves from loonbrowser.com, this address only forwards there.
           if curl -fsI https://loonbrowser.com/ >/dev/null; then flags="--forward-to https://loonbrowser.com"; fi
           site/build.sh _site $flags
