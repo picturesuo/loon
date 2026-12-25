@@ -207,7 +207,7 @@ a.button.ghost:hover { color: var(--ink); box-shadow: 0 0 0 1.5px var(--lake) in
 .home-note { margin: 20px 0 0; max-width: 30em; color: var(--ink-2); font-size: .95rem; }
 .home-note a { color: var(--ink); font-weight: 800; }
 /* The Christmas ad (build.sh --christmas). */
-.gift-loon { display: block; margin-bottom: 14px; border-radius: 31px; box-shadow: 0 10px 24px var(--shadow), 0 0 0 4px var(--glass-2); }
+.santa-loon { display: block; margin-bottom: 14px; border-radius: 20px; box-shadow: 0 10px 24px var(--shadow), 0 0 0 4px var(--glass-2); }
 [data-when='christmas'] { text-wrap: balance; }
 .home-note[data-when='christmas']:not([hidden]) ~ .home-note { margin-top: 10px; }
 
