@@ -207,7 +207,7 @@ sky-and-water wash behind the window whose colours change with the open tab, lak
 rings spreading like ripples around the start tab's clip. The home page is drawn as Loon's own window: a sidebar with Back and
 Forward, an address pill, four favourites (Download, the source, the Arc guide and the support address), the
 Loon start tab and numbered tabs 1 to 6, one per section, which open in a raised card beside it (keys 1 to 6,
-Esc for the start tab). A seventh, Sign up, stays hidden for now ([below](#the-sign-up-tab)). The start tab
+Esc for the start tab). A seventh, Sign up, shows when the build passes `--sign-up` ([below](#the-sign-up-tab)). The start tab
 shows what Loon does, the Download button with the release's version and a clip of Loon's window. On a phone the tabs become a strip of numbered keys above the card; without JavaScript
 it is one scrolling page. Each tab keeps its `#address`, and the page's earlier addresses (`#tour`, `#more`,
 `#cost`, `#install`, `#support`) still open the tab their part moved into. The script switches the tabs, plays
@@ -232,7 +232,7 @@ builds with `--forward-to https://loonbrowser.com`: each page then only sends vi
 the folder:
 
 ```sh
-site/build.sh --release --cask --sponsors
+site/build.sh --release --cask --sponsors --sign-up
 python3 -m http.server --directory site/_site
 ```
 
@@ -240,19 +240,52 @@ python3 -m http.server --directory site/_site
 
 Tab 7, `#join`, takes an email address for a message when a new Loon is out. It makes no account. The tab, the link
 to it on the start tab and the words on tab 5 that go with it carry `data-when="sign-up"`; the words they replace
-carry `data-when="no-sign-up"`. `build.sh --sign-up` swaps them. No workflow passes it yet, because the service the
-form posts to does not exist, and until then `#join` opens the start tab.
+carry `data-when="no-sign-up"`. `build.sh --sign-up` swaps them, and both workflows that build the site pass it.
+Without it `#join` opens the start tab.
 
-The page needs this of `https://join.loonbrowser.com`:
+`site/join/` is the service behind it, a Cloudflare Worker with one D1 database, on Cloudflare's free plan. The page
+needs this of `https://join.loonbrowser.com`:
 
 - `POST /join` adds an address and `POST /leave` deletes it. Undo and Leave any time both use `/leave`.
 - Each post is an ordinary form with `email` and `website`. `website` is a trap that people never see, so a post
-  that fills it is not a person's.
+  that fills it is refused.
+- Both give the same answer whether or not the address was on the list, so nobody can test who signed up.
+- Only a post whose `Origin` is `https://loonbrowser.com` is answered, and 1,000 sign-ups a day are taken
+  (`JOINS_PER_DAY` in `worker.js`). One for an address already listed counts too, or the count would tell who is.
 - The page's script reads only whether the status is a success, so the answer needs an `Access-Control-Allow-Origin`
   for the site. Any other status, or none in 15 seconds, shows "Try again."
 - Without JavaScript the browser goes to the answer itself, so it should be a page a person can read.
 
 `SitePageTests` build the page both ways and use it in WebKit against a stand-in for the service.
+`node --test site/join/worker.test.mjs` runs the service itself over SQLite.
+
+To set the service up in a new account, sign in with `npx wrangler@4.177.0 login`, then from `site/join/`:
+
+```sh
+npx wrangler@4.177.0 deploy                                            # makes the database, the Worker and its address
+npx wrangler@4.177.0 d1 execute loon-join --remote --file schema.sql   # once: makes the tables
+```
+
+The first deploy writes the new database's `database_id` into `wrangler.jsonc`. Undo that edit and do not commit it:
+Wrangler finds the database by its name, and the id belongs to one account. After a change to `worker.js`, only
+`deploy` is needed. [privacy.md](privacy.md#the-website) says what the service
+keeps: a change that keeps or logs more changes that page first.
+
+### Sending a release email
+
+`site/join/list.sh` prints the list in groups of up to 500 to paste into **Bcc**, never To or Cc. Gmail sends to at most
+[500 people a day](https://support.google.com/mail/answer/22839), so a full group is the whole day: leave To empty and
+send nothing else from that account until the next day, or Gmail stops it from sending for up to 24 hours. Run the
+script again for each release rather than keeping a copy, so that people who left are gone from it.
+
+A release email may count as commercial under the US CAN-SPAM Act, so treat it as one
+([the FTC's guide](https://www.ftc.gov/business-guidance/resources/can-spam-act-compliance-guide-business)). Each needs:
+
+- a true sender and subject line;
+- a way to leave: a link to `https://loonbrowser.com/#join` with the words "Leave any time", and a deletion for anyone who
+  replies asking to leave instead. The law allows 10 business days and wants the link to work for 30 days after sending;
+- a valid postal address: a street address, a post office box registered with the US Postal Service, or a private mailbox
+  registered with a commercial mail receiving agency.
 
 ## Tests
 

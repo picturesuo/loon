@@ -41,6 +41,7 @@ scripts/test.sh --package-path Packages/LoonCore
 scripts/test.sh --package-path Packages/LoonRuntime
 scripts/test.sh --package-path Packages/LoonExtensions
 scripts/test.sh --package-path macOS --skip PackagedAppTests
+node --test site/join/worker.test.mjs    # the website's sign-up service; Node 24 or later
 ```
 
 `PackagedAppTests` run the built app and add real download quarantine records, so run them only on

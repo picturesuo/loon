@@ -76,6 +76,17 @@ jobs:
           --skip PageLifecycleShellTests/testTheShellFollowsTheCoreThroughRandomSteps
           --skip ProfileDeletionTests/testQuitRightAfterDeletingAProfileFinishesOnTheNextLaunch
 
+  join:
+    name: Sign-up service
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Test
+        run: node --test site/join/worker.test.mjs
+
   build:
     name: Release build
     runs-on: xcode-27
