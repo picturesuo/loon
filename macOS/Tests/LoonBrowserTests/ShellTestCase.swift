@@ -31,6 +31,7 @@ class ShellTestCase: XCTestCase {
     nonisolated(unsafe) private var brokenConstraints: [String] = []
     /// The profile stores the tests have opened since WebKit's network process was last ended.
     private static var storesOpened = 0
+    static var storesPerNetworkProcess = 50
 
     /// How near a laid-out length must be to a design value where half a point counts. A 1x display, such as a hosted
     /// runner's, has no half points to lay out on.
@@ -178,7 +179,7 @@ class ShellTestCase: XCTestCase {
     /// stores. macOS 27's limit has not been counted, so 50 leaves room.
     private func endWornNetworkProcess() async {
         Self.storesOpened += profileIDs.count
-        guard Self.storesOpened >= 50 else { return }
+        guard Self.storesOpened >= Self.storesPerNetworkProcess else { return }
         Self.storesOpened = 0
         // WebKit gives each app a network process of its own, so this one serves only the tests.
         let store = WKWebsiteDataStore.nonPersistent()
@@ -187,6 +188,7 @@ class ShellTestCase: XCTestCase {
         guard worn > 0 else { return }
         // It ignores SIGTERM.
         kill(worn, SIGKILL)
+        print("PROBE network process \(worn) ended")
         try? await wait("WebKit's new network process") { ![0, worn].contains(networkProcess()) }
     }
 

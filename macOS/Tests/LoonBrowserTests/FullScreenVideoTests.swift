@@ -166,6 +166,7 @@ final class FullScreenVideoTests: ShellTestCase {
 
     private func openVideo() async throws -> BrowserTab {
         let tab = try XCTUnwrap(window.newTab(url: site.url("/video")))
+        await watchLoad(of: tab)
         try await waitForLoad(tab, title: "Video")
         // WebKit takes a page no display shows as hidden, and refuses it full screen. It looks again as the window comes in.
         let page = try XCTUnwrap(tab.webView), selector = NSSelectorFromString("_setWindowOcclusionDetectionEnabled:")
@@ -231,4 +232,162 @@ final class FullScreenVideoTests: ShellTestCase {
         let bitmap = try XCTUnwrap(image.tiffRepresentation.flatMap(NSBitmapImageRep.init(data:)))
         try XCTUnwrap(bitmap.representation(using: .png, properties: [:])).write(to: directory.appending(path: "\(name).png"))
     }
+
+    // MARK: Probe
+
+    /// The closing test again, with WebKit's network process never ended, or ended just before it.
+    private func repeatClosing(ending: Bool) async throws {
+        ShellTestCase.storesPerNetworkProcess = ending ? 1 : .max
+        try await testClosingTheVideosTabEndsFullScreen()
+    }
+
+    /// Prints how long a page took that needs over 5 seconds to load, and what it was doing meanwhile.
+    private func watchLoad(of tab: BrowserTab) async {
+        func loaded() -> Bool { !tab.isLoading && tab.committedNavigationCount > 0 && tab.title == "Video" }
+        let began = Date()
+        func seconds() -> String { String(format: "%.1f s", Date().timeIntervalSince(began)) }
+        while !loaded(), Date().timeIntervalSince(began) < 5 { try? await Task.sleep(for: .milliseconds(20)) }
+        guard !loaded() else { return }
+        for _ in 0..<12 where !loaded() {
+            let view = tab.webView
+            print("PROBE STALL \(name) \(seconds()): loading \(tab.isLoading), commits \(tab.committedNavigationCount), title '\(tab.title)', progress \(view?.estimatedProgress ?? -1), web process \(Self.number("_webProcessIdentifier", of: view)), graphics process \(Self.number("_gpuProcessIdentifier", of: view)), server saw \(site.requests.map(\.path))")
+            // A page whose process is stuck never answers, so nothing waits for it.
+            Task { @MainActor in
+                let state = """
+                    const v = document.getElementById('video');
+                    return [document.readyState, document.hidden, v && ['ready', v.readyState, 'network', v.networkState, 'paused', v.paused, 'time', v.currentTime, 'error', v.error && v.error.message].join(' ')].join(' | ')
+                    """
+                let answer = (try? await view?.callAsyncJavaScript(state, contentWorld: .page)) as? String
+                print("PROBE STALL page says \(answer ?? "nothing") at \(seconds())")
+            }
+            try? await Task.sleep(for: .seconds(5))
+        }
+        print("PROBE STALL \(name) \(loaded() ? "loaded" : "still not loaded") after \(seconds())")
+        for line in await Self.mediaLog() { print("PROBE LOG \(line)") }
+    }
+
+    private static func number(_ key: String, of object: NSObject?) -> String {
+        guard let object, object.responds(to: Selector((key))) else { return "unknown" }
+        return "\(object.value(forKey: key) ?? "none")"
+    }
+
+    /// What macOS logged for WebKit's processes and sound in the last 90 seconds, errors and media only.
+    nonisolated private static func mediaLog() async -> [String] {
+        await Task.detached {
+            let log = Process(), output = Pipe()
+            log.executableURL = URL(filePath: "/usr/bin/log")
+            log.arguments = ["show", "--last", "90s", "--style", "compact", "--info", "--predicate",
+                             "process BEGINSWITH \"com.apple.WebKit\" OR process == \"coreaudiod\" OR process == \"mediaserverd\" OR process == \"xctest\" AND subsystem == \"com.apple.WebKit\""]
+            log.standardOutput = output
+            log.standardError = output
+            log.standardInput = FileHandle.nullDevice
+            do { try log.run() } catch { return ["could not read the log: \(error)"] }
+            let text = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+            log.waitUntilExit()
+            let words = ["media", "audio", "video", "timeout", "timed out", "unresponsive", "terminat", "crash", "hang", "loading", " e ", " f "]
+            let lines = text.split(separator: "\n").filter { line in words.contains { line.lowercased().contains($0) } }.map { String($0.prefix(300)) }
+            return ["\(lines.count) lines kept"] + lines.prefix(150) + ["..."] + lines.suffix(250)
+        }.value
+    }
+
+    func testRepeatA01() async throws { try await repeatClosing(ending: false) }
+    func testRepeatA02() async throws { try await repeatClosing(ending: false) }
+    func testRepeatA03() async throws { try await repeatClosing(ending: false) }
+    func testRepeatA04() async throws { try await repeatClosing(ending: false) }
+    func testRepeatA05() async throws { try await repeatClosing(ending: false) }
+    func testRepeatA06() async throws { try await repeatClosing(ending: false) }
+    func testRepeatA07() async throws { try await repeatClosing(ending: false) }
+    func testRepeatA08() async throws { try await repeatClosing(ending: false) }
+    func testRepeatA09() async throws { try await repeatClosing(ending: false) }
+    func testRepeatA10() async throws { try await repeatClosing(ending: false) }
+    func testRepeatA11() async throws { try await repeatClosing(ending: false) }
+    func testRepeatA12() async throws { try await repeatClosing(ending: false) }
+    func testRepeatA13() async throws { try await repeatClosing(ending: false) }
+    func testRepeatA14() async throws { try await repeatClosing(ending: false) }
+    func testRepeatA15() async throws { try await repeatClosing(ending: false) }
+    func testRepeatA16() async throws { try await repeatClosing(ending: false) }
+    func testRepeatA17() async throws { try await repeatClosing(ending: false) }
+    func testRepeatA18() async throws { try await repeatClosing(ending: false) }
+    func testRepeatA19() async throws { try await repeatClosing(ending: false) }
+    func testRepeatA20() async throws { try await repeatClosing(ending: false) }
+    func testRepeatA21() async throws { try await repeatClosing(ending: false) }
+    func testRepeatA22() async throws { try await repeatClosing(ending: false) }
+    func testRepeatA23() async throws { try await repeatClosing(ending: false) }
+    func testRepeatA24() async throws { try await repeatClosing(ending: false) }
+    func testRepeatA25() async throws { try await repeatClosing(ending: false) }
+    func testRepeatA26() async throws { try await repeatClosing(ending: false) }
+    func testRepeatA27() async throws { try await repeatClosing(ending: false) }
+    func testRepeatA28() async throws { try await repeatClosing(ending: false) }
+    func testRepeatA29() async throws { try await repeatClosing(ending: false) }
+    func testRepeatA30() async throws { try await repeatClosing(ending: false) }
+    func testRepeatA31() async throws { try await repeatClosing(ending: false) }
+    func testRepeatA32() async throws { try await repeatClosing(ending: false) }
+    func testRepeatA33() async throws { try await repeatClosing(ending: false) }
+    func testRepeatA34() async throws { try await repeatClosing(ending: false) }
+    func testRepeatA35() async throws { try await repeatClosing(ending: false) }
+    func testRepeatA36() async throws { try await repeatClosing(ending: false) }
+    func testRepeatA37() async throws { try await repeatClosing(ending: false) }
+    func testRepeatA38() async throws { try await repeatClosing(ending: false) }
+    func testRepeatA39() async throws { try await repeatClosing(ending: false) }
+    func testRepeatA40() async throws { try await repeatClosing(ending: false) }
+    func testRepeatA41() async throws { try await repeatClosing(ending: false) }
+    func testRepeatA42() async throws { try await repeatClosing(ending: false) }
+    func testRepeatA43() async throws { try await repeatClosing(ending: false) }
+    func testRepeatA44() async throws { try await repeatClosing(ending: false) }
+    func testRepeatA45() async throws { try await repeatClosing(ending: false) }
+    func testRepeatA46() async throws { try await repeatClosing(ending: false) }
+    func testRepeatA47() async throws { try await repeatClosing(ending: false) }
+    func testRepeatA48() async throws { try await repeatClosing(ending: false) }
+    func testRepeatA49() async throws { try await repeatClosing(ending: false) }
+    func testRepeatA50() async throws { try await repeatClosing(ending: false) }
+    func testRepeatB01() async throws { try await repeatClosing(ending: true) }
+    func testRepeatB02() async throws { try await repeatClosing(ending: true) }
+    func testRepeatB03() async throws { try await repeatClosing(ending: true) }
+    func testRepeatB04() async throws { try await repeatClosing(ending: true) }
+    func testRepeatB05() async throws { try await repeatClosing(ending: true) }
+    func testRepeatB06() async throws { try await repeatClosing(ending: true) }
+    func testRepeatB07() async throws { try await repeatClosing(ending: true) }
+    func testRepeatB08() async throws { try await repeatClosing(ending: true) }
+    func testRepeatB09() async throws { try await repeatClosing(ending: true) }
+    func testRepeatB10() async throws { try await repeatClosing(ending: true) }
+    func testRepeatB11() async throws { try await repeatClosing(ending: true) }
+    func testRepeatB12() async throws { try await repeatClosing(ending: true) }
+    func testRepeatB13() async throws { try await repeatClosing(ending: true) }
+    func testRepeatB14() async throws { try await repeatClosing(ending: true) }
+    func testRepeatB15() async throws { try await repeatClosing(ending: true) }
+    func testRepeatB16() async throws { try await repeatClosing(ending: true) }
+    func testRepeatB17() async throws { try await repeatClosing(ending: true) }
+    func testRepeatB18() async throws { try await repeatClosing(ending: true) }
+    func testRepeatB19() async throws { try await repeatClosing(ending: true) }
+    func testRepeatB20() async throws { try await repeatClosing(ending: true) }
+    func testRepeatB21() async throws { try await repeatClosing(ending: true) }
+    func testRepeatB22() async throws { try await repeatClosing(ending: true) }
+    func testRepeatB23() async throws { try await repeatClosing(ending: true) }
+    func testRepeatB24() async throws { try await repeatClosing(ending: true) }
+    func testRepeatB25() async throws { try await repeatClosing(ending: true) }
+    func testRepeatB26() async throws { try await repeatClosing(ending: true) }
+    func testRepeatB27() async throws { try await repeatClosing(ending: true) }
+    func testRepeatB28() async throws { try await repeatClosing(ending: true) }
+    func testRepeatB29() async throws { try await repeatClosing(ending: true) }
+    func testRepeatB30() async throws { try await repeatClosing(ending: true) }
+    func testRepeatB31() async throws { try await repeatClosing(ending: true) }
+    func testRepeatB32() async throws { try await repeatClosing(ending: true) }
+    func testRepeatB33() async throws { try await repeatClosing(ending: true) }
+    func testRepeatB34() async throws { try await repeatClosing(ending: true) }
+    func testRepeatB35() async throws { try await repeatClosing(ending: true) }
+    func testRepeatB36() async throws { try await repeatClosing(ending: true) }
+    func testRepeatB37() async throws { try await repeatClosing(ending: true) }
+    func testRepeatB38() async throws { try await repeatClosing(ending: true) }
+    func testRepeatB39() async throws { try await repeatClosing(ending: true) }
+    func testRepeatB40() async throws { try await repeatClosing(ending: true) }
+    func testRepeatB41() async throws { try await repeatClosing(ending: true) }
+    func testRepeatB42() async throws { try await repeatClosing(ending: true) }
+    func testRepeatB43() async throws { try await repeatClosing(ending: true) }
+    func testRepeatB44() async throws { try await repeatClosing(ending: true) }
+    func testRepeatB45() async throws { try await repeatClosing(ending: true) }
+    func testRepeatB46() async throws { try await repeatClosing(ending: true) }
+    func testRepeatB47() async throws { try await repeatClosing(ending: true) }
+    func testRepeatB48() async throws { try await repeatClosing(ending: true) }
+    func testRepeatB49() async throws { try await repeatClosing(ending: true) }
+    func testRepeatB50() async throws { try await repeatClosing(ending: true) }
 }
