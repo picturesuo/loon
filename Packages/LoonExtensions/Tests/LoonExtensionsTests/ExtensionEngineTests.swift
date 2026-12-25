@@ -472,9 +472,11 @@ final class ExtensionEngineTests: XCTestCase {
         let packages = try FileManager.default.contentsOfDirectory(atPath: profile.storageDirectory.appending(path: "packages").path)
         XCTAssertTrue(packages.isEmpty, "uninstall removes package files")
 
+        // Enabling also injects into the page already open, so a load after the reinstall would count a second visit.
+        try await harness.load(tab, "/page.html")
         let reinstalled = try await installMessenger(in: profile)
         XCTAssertNotEqual(reinstalled, id)
-        let reply2 = try await messengerReply(tab)
+        let reply2 = try await awaitMessengerReply(tab)
         XCTAssertEqual(reply2["visits"] as? Int, 1, "a reinstall starts with empty storage")
     }
 
