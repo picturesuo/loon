@@ -29,6 +29,8 @@ class ShellTestCase: XCTestCase {
     /// The constraints AppKit reported it had to break, which XCTest records at warning severity: views asked for two
     /// layouts at once, and AppKit chose one. XCTest records issues on the test's own thread, the main thread here.
     nonisolated(unsafe) private var brokenConstraints: [String] = []
+    /// The profile stores the tests have opened since WebKit's network process was last ended.
+    private static var storesOpened = 0
 
     /// How near a laid-out length must be to a design value where half a point counts. A 1x display, such as a hosted
     /// runner's, has no half points to lay out on.
@@ -139,6 +141,7 @@ class ShellTestCase: XCTestCase {
             }
             XCTAssertTrue(removed, "the synthetic test profile \(id) was deleted (WebKit's last answer: \(lastError))")
         }
+        await endWornNetworkProcess()
         try? FileManager.default.removeItem(at: dataDirectory)
         XCTAssertFalse(visible, "a test window became visible")
         XCTAssertFalse(NSApp.isActive, "the test process became the active app")
@@ -167,6 +170,24 @@ class ShellTestCase: XCTestCase {
         for store in stores {
             await store.removeData(ofTypes: [WKWebsiteDataTypeMemoryCache], modifiedSince: .distantPast)
         }
+    }
+
+    /// Ends WebKit's network process after every 50 stores; WebKit starts a new one by itself. The process takes file
+    /// permissions for each profile's store and never gives them back. Once they run out, WebKit cannot save a new
+    /// profile's cookies, and clearing one site's data loses the other sites' cookies too. macOS 26 allows about 190
+    /// stores. macOS 27's limit has not been counted, so 50 leaves room.
+    private func endWornNetworkProcess() async {
+        Self.storesOpened += profileIDs.count
+        guard Self.storesOpened >= 50 else { return }
+        Self.storesOpened = 0
+        // WebKit gives each app a network process of its own, so this one serves only the tests.
+        let store = WKWebsiteDataStore.nonPersistent()
+        func networkProcess() -> pid_t { (store.value(forKey: "_networkProcessIdentifier") as? NSNumber)?.int32Value ?? 0 }
+        let worn = networkProcess()
+        guard worn > 0 else { return }
+        // It ignores SIGTERM.
+        kill(worn, SIGKILL)
+        try? await wait("WebKit's new network process") { ![0, worn].contains(networkProcess()) }
     }
 
     // MARK: Helpers
