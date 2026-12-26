@@ -1,0 +1,33 @@
+name: Collect results
+# Temporary: puts the finished test jobs' own result files and logs on a temporary branch, then both branches are deleted.
+on:
+  push:
+    branches: [tmp/collect-results]
+concurrency: {group: collect, cancel-in-progress: true}
+permissions:
+  actions: read
+  contents: write
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          mkdir r; runs="51937132709 51965132202 $(gh api "repos/$GH_REPO/actions/runs?branch=tmp/next-version-j" --jq ".workflow_runs[0].id")"
+          jobs() { for run in $runs; do gh api "repos/$GH_REPO/actions/runs/$run/jobs" --jq '.jobs[] | "\(.run_id) \(.id) \(.status) \(.started_at) \(.name)"'; done; }
+          # Waits for more ended jobs than were already collected.
+          for ((i = 0; i < 330; i++)); do jobs > r/jobs.txt; [ "$(grep -c ' completed ' r/jobs.txt)" -gt 5 ] && break; sleep 60; done
+          for run in $runs; do
+            gh api "repos/$GH_REPO/actions/runs/$run/artifacts" --jq '.artifacts[] | "\(.id) \(.name)"' | while read -r id name; do
+              mkdir -p "r/$run-$name"; gh api "repos/$GH_REPO/actions/artifacts/$id/zip" > a.zip && unzip -qo a.zip -d "r/$run-$name"; done
+            gh api "repos/$GH_REPO/actions/runs/$run/jobs" --jq '.jobs[] | select(.status == "completed") | "\(.id) \(.name)"' | while read -r id name; do
+              curl -sSL -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GH_REPO/actions/jobs/$id/logs" -o "r/$run-$(tr ' /' '--' <<< "$name").job.log" -w "$name %{http_code}\n" || true; done
+          done
+          find r -type f -size +40M -delete; du -sh r
+          git config user.name github-actions; git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git checkout -q --orphan results; git rm -rq --cached .; git add r; git commit -qm "test: results"
+          git push -qf origin HEAD:refs/heads/tmp/collected-results
