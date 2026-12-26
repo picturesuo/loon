@@ -35,7 +35,7 @@ enum ArcMoveCheckIn {
     static let reminderDays = 7
     static let reminderText = "A week ago you moved from Arc to Loon and asked for this one reminder. Do you still use Loon?"
     /// Where Open in Mail addresses the message: Loon's support address, which reaches its maker.
-    static let recipient = "support@picturesuo.com"
+    static let recipient = "support@loonbrowser.com"
     static let subject = "How my move from Arc to Loon went"
     static let reminderSubject = "Still using Loon a week after moving from Arc"
     static let footer = "Loon filled in the lines above and sent nothing. Change anything before you send it."

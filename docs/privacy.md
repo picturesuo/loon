@@ -102,7 +102,7 @@ A last line says Loon filled the message in and sent nothing.
 It holds no identifier: no name, email or account, no Loon version, Mac model or system version, and no
 device, install or tracking ID. Loon sends nothing. **Copy Message** puts the message on your clipboard,
 for you to paste and send where you choose; **Open in Mail** opens it in your own mail app, addressed to
-support@picturesuo.com, where you can change it and must press Send yourself. Whoever receives it sees
+support@loonbrowser.com, where you can change it and must press Send yourself. Whoever receives it sees
 what you sent and the address you sent it from. Cancel, or closing the window, hands nothing over and
 keeps nothing.
 

@@ -342,7 +342,7 @@ figcaption strong { color: var(--ink); font-weight: 850; }
   .js .fav { min-height: 42px; padding: 0; border-radius: 12px; }
   /* A tile's name shows as a tip under it while pointed at or focused, as a browser's favourite does. */
   .js .fav-name {
-    position: absolute; top: calc(100% + 5px); left: 50%; z-index: 3; transform: translateX(-50%); display: none; overflow: visible;
+    position: absolute; top: calc(100% - 8px); left: 50%; z-index: 3; transform: translateX(-50%); display: none; overflow: visible;
     padding: 3px 9px; border-radius: 8px; background: var(--ink); color: var(--card); font-size: 12px; font-weight: 700; pointer-events: none;
   }
   .js .favs li:first-child .fav-name { left: 0; transform: none; }

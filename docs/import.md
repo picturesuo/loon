@@ -48,7 +48,7 @@ was skipped, never a name or an address), which reason brought you (A, keeping a
 picking up where you left off; C, being able to export again; or something else), and whether you
 want one reminder. The reminder box starts unticked. **Copy Message** puts the message on the
 clipboard to paste in a reply or message; **Open in Mail** opens it in your mail app addressed to
-support@picturesuo.com, where you press Send. Cancel keeps nothing.
+support@loonbrowser.com, where you press Send. Cancel keeps nothing.
 
 Ticking the reminder keeps one date, 7 days on, in the library. The first window opened after that
 date shows one notice asking whether you still use Loon, with **Yes** and **No**, and the date is
