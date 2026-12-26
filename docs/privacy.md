@@ -174,8 +174,10 @@ it once more to have it deleted.
 - **Release emails:** none has gone out yet, and the list is only in that database.
   [Buttondown](https://buttondown.com/legal/privacy) will send them, each to one person. It gets the list just before the
   first one goes out and keeps an address until that person leaves. From then on, leaving on the site or through the link
-  in an email deletes the address from both. Buttondown's backups can hold it for 2 more days. Loon will keep
-  Buttondown's open and click tracking off.
+  in an email deletes the address from both. Buttondown's backups can hold it for 2 more days. Once Buttondown
+  is set up, leaving on the site also sends the address there to be deleted, even if Buttondown never had it. Its log of
+  requests keeps the address, [by its own account](https://buttondown.com/blog/the-great-pruning) for around 90 days. Loon
+  will keep Buttondown's open and click tracking off.
 - **No email confirms a sign-up,** so someone else could type your address. Leave any time removes it, whoever added it.
 
 Cloudflare forwards mail you send to support@loonbrowser.com to the Loon maker's Gmail, so both handle it. Answers go out

@@ -246,12 +246,13 @@ Without it `#join` opens the start tab.
 `site/join/` is the service behind it, a Cloudflare Worker with one D1 database, on Cloudflare's free plan. The page
 needs this of `https://join.loonbrowser.com`:
 
-- `POST /join` adds an address and `POST /leave` deletes it. Undo and Leave any time both use `/leave`.
+- `POST /join` adds an address and `POST /leave` deletes it. Undo and Leave any time both use `/leave`. Buttondown posts
+  to `/left` ([below](#sending-a-release-email)).
 - Each post is an ordinary form with `email` and `website`. `website` is a trap that people never see, so a post
   that fills it is refused.
 - Both give the same answer whether or not the address was on the list, so nobody can test who signed up.
-- Only a post whose `Origin` is `https://loonbrowser.com` is answered, and 1,000 sign-ups a day are taken
-  (`JOINS_PER_DAY` in `worker.js`). One for an address already listed counts too, or the count would tell who is.
+- Except at `/left`, only a post whose `Origin` is `https://loonbrowser.com` is answered, and 1,000 sign-ups a day are
+  taken (`JOINS_PER_DAY` in `worker.js`). One for an address already listed counts too, or the count would tell who is.
 - The page's script reads only whether the status is a success, so the answer needs an `Access-Control-Allow-Origin`
   for the site. Any other status, or none in 15 seconds, shows "Try again."
 - Without JavaScript the browser goes to the answer itself, so it should be a page a person can read.
@@ -268,24 +269,54 @@ npx wrangler@4.177.0 d1 execute loon-join --remote --file schema.sql   # once: m
 
 The first deploy writes the new database's `database_id` into `wrangler.jsonc`. Undo that edit and do not commit it:
 Wrangler finds the database by its name, and the id belongs to one account. After a change to `worker.js`, only
-`deploy` is needed. [privacy.md](privacy.md#the-website) says what the service
-keeps: a change that keeps or logs more changes that page first.
+`deploy` is needed, once the [Buttondown secrets](#sending-a-release-email) are set.
+[privacy.md](privacy.md#the-website) says what the service keeps: a change that keeps or logs more changes that page first.
 
 ### Sending a release email
 
-`site/join/list.sh` prints the list in groups of up to 500 to paste into **Bcc**, never To or Cc. Gmail sends to at most
-[500 people a day](https://support.google.com/mail/answer/22839), so a full group is the whole day: leave To empty and
-send nothing else from that account until the next day, or Gmail stops it from sending for up to 24 hours. Run the
-script again for each release rather than keeping a copy, so that people who left are gone from it.
+[Buttondown](https://buttondown.com) sends release emails from support@loonbrowser.com. It is free up to 100 people, then
+$9 a month. Cloudflare holds the list; Buttondown holds a copy, which each release brings up to date:
+
+1. Put everyone Buttondown shows as unsubscribed through Leave any time, in case their leave message never arrived.
+2. Run `site/join/list.sh > ~/loon-list.csv`, outside the repository so that it cannot be committed, and import that file
+   at Buttondown. People already there are left as they are.
+3. Once the import has finished, which can take hours, run the same command again. Put everyone Buttondown shows who is
+   not in the new file through Leave any time: they left meanwhile, or their delete there failed. Buttondown's own Delete
+   button would keep a hidden record of them. Then delete the file.
+4. Write the email, send Buttondown's test copy to yourself and read it. Then send it to everyone.
+
+Leaving deletes an address from both. The site's Undo and Leave any time post to `/leave`, which deletes it here and then
+at Buttondown. The link in an email makes Buttondown post to `/left`, which reads the address from Buttondown by its id and
+does the same. If either service cannot be reached the answer is a failure: the page says to try again, and Buttondown
+sends its message again up to 5 times. After 5 failed messages in a row Buttondown turns the webhook off and emails you.
+Turn it on again and do step 1, because Buttondown does not send the messages that failed.
+
+Set this up once, before the first email and in this order, or nobody can leave:
+
+1. At Buttondown, turn off open and click tracking. Turn off the Portal too: it lets people change their address there,
+   and leaving would then miss the old one here.
+2. Make an API key that can write subscribers and nothing else, and a webhook that sends `subscriber.unsubscribed` to
+   `https://join.loonbrowser.com/left` with a long random signing key.
+3. From `site/join/`, set both secrets, then deploy. Each `secret put` asks for its value:
+
+```sh
+npx wrangler@4.177.0 secret put BUTTONDOWN_API_KEY
+npx wrangler@4.177.0 secret put BUTTONDOWN_SIGNING_KEY
+npx wrangler@4.177.0 deploy
+```
 
 A release email may count as commercial under the US CAN-SPAM Act, so treat it as one
 ([the FTC's guide](https://www.ftc.gov/business-guidance/resources/can-spam-act-compliance-guide-business)). Each needs:
 
 - a true sender and subject line;
-- a way to leave: a link to `https://loonbrowser.com/#join` with the words "Leave any time", and a deletion for anyone who
-  replies asking to leave instead. The law allows 10 business days and wants the link to work for 30 days after sending;
+- a way to leave: the unsubscribe link Buttondown puts in each email, and a deletion for anyone who replies asking to
+  leave instead. The law allows 10 business days and wants the link to work for 30 days after sending;
 - a valid postal address: a street address, a post office box registered with the US Postal Service, or a private mailbox
-  registered with a commercial mail receiving agency.
+  registered with a commercial mail receiving agency. Buttondown
+  [lets its users print its own](https://buttondown.com/blog/can-spam-can-do): 304 S. Jones Blvd #3567, Las Vegas NV 89107.
+
+To answer mail at support@loonbrowser.com from that address, add it under Gmail's **Send mail as** with
+[Resend](https://resend.com)'s mail server.
 
 ## Tests
 
