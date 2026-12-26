@@ -169,11 +169,17 @@ it once more to have it deleted.
   cookie or browser is kept with it. Beside the list is one count of the sign-ups on the last day there were any,
   which limits how many a day can bring.
 - **What Cloudflare sees:** your IP address as the request passes, as any web host does. The service logs no requests.
-- **What leaving does:** it deletes the address at once. For 7 days after that, Cloudflare can still restore the database
-  to an earlier moment, as it can for every database it holds; then the address is gone from there too.
-- **Release emails** go out from the Loon maker's Gmail, so Google handles your address too, and an email already sent
-  stays in its Sent folder. Every address is in Bcc, so nobody on the list sees another's.
+- **What leaving does:** it deletes the address from that database at once. For 7 days after that, Cloudflare can still
+  restore the database to an earlier moment, as it can for every database it holds; then the address is gone from there too.
+- **Release emails:** none has gone out yet, and the list is only in that database.
+  [Buttondown](https://buttondown.com/legal/privacy) will send them, each to one person. It gets the list just before the
+  first one goes out and keeps an address until that person leaves. From then on, leaving on the site or through the link
+  in an email deletes the address from both. Buttondown's backups can hold it for 2 more days. Loon will keep
+  Buttondown's open and click tracking off.
 - **No email confirms a sign-up,** so someone else could type your address. Leave any time removes it, whoever added it.
+
+Cloudflare forwards mail you send to support@loonbrowser.com to the Loon maker's Gmail, so both handle it. Answers go out
+from Gmail, and will go through [Resend](https://resend.com/legal/privacy-policy) once that is set up.
 
 ## Checking it yourself
 
