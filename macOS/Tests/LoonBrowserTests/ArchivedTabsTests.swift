@@ -8,17 +8,15 @@ import LoonCore
 import XCTest
 @testable import LoonBrowser
 
-/// Archived tabs in the sidebar Library, driven hidden through the real window, menu item, launcher, field editor,
-/// table and buttons. The approved redesign moved archived tabs out of the separate Library window into the
-/// sidebar Library, behind a Files and Archived tabs switch at its top, and retired that window; the restore checks
-/// here are the ones that window had.
+/// The Library's Archived Tabs, driven hidden through the real window, menu item, launcher, field editor, table and
+/// buttons.
 @MainActor
 final class ArchivedTabsTests: ShellTestCase {
     var state: BrowserState { browser.state }
     var home: SpaceID { window.spaceID }
     var profile: ProfileID { window.profileID }
     var shelf: ShelfController { window.shelf! }
-    var archive: ArchivedTabsView { shelf.overlay.archive }
+    var archive: ArchivedTabsView { shelf.view.archive }
     var nsWindow: NSWindow { window.window! }
 
     // MARK: Helpers
@@ -123,20 +121,20 @@ final class ArchivedTabsTests: ShellTestCase {
         let windowsBefore = NSApp.windows.count
         try performMenu("History", "Show Library")
         XCTAssertTrue(shelf.isOpen)
-        XCTAssertEqual(shelf.category, .archived)
+        XCTAssertEqual(shelf.section, .archived)
         XCTAssertTrue(searchIsFocused, "the archive's search has the keyboard")
         XCTAssertFalse(archive.isHidden)
-        XCTAssertTrue(shelf.overlay.grid.enclosingScrollView?.isHidden == true, "the file grid is not shown")
+        XCTAssertTrue(shelf.view.grid.enclosingScrollView?.isHidden == true, "the file grid is not shown")
         XCTAssertEqual(NSApp.windows.count, windowsBefore, "no Library window was made")
-        XCTAssertEqual(shelf.overlay.accessibilityLabel(), "Library")
+        XCTAssertEqual(shelf.view.accessibilityLabel(), "Library")
 
-        // Opened on the files, Show Library moves it to Archived tabs and gives the search the keyboard.
+        // Opened on Downloads, Show Library moves it to Archived Tabs and gives the search the keyboard.
         shelf.close(restoringFocus: false)
         window.showDownloads(nil)
-        XCTAssertEqual(shelf.category, .files)
+        XCTAssertEqual(shelf.section, .downloads)
         try performMenu("History", "Show Library")
         XCTAssertTrue(shelf.isOpen)
-        XCTAssertEqual(shelf.category, .archived)
+        XCTAssertEqual(shelf.section, .archived)
         XCTAssertTrue(searchIsFocused)
 
         // The key equivalent itself, as AppKit offers it to the menu bar; hidden test windows are never key, so the
@@ -158,7 +156,7 @@ final class ArchivedTabsTests: ShellTestCase {
         XCTAssertFalse(claimedByWindow, "the window leaves ⇧⌘L to the menu bar")
         if !claimedByWindow { XCTAssertTrue(menu.performKeyEquivalent(with: event), "the menu bar claims ⇧⌘L") }
         XCTAssertTrue(shelf.isOpen, "⇧⌘L opens it")
-        XCTAssertEqual(shelf.category, .archived)
+        XCTAssertEqual(shelf.section, .archived)
         XCTAssertTrue(searchIsFocused)
     }
 
@@ -172,7 +170,7 @@ final class ArchivedTabsTests: ShellTestCase {
         XCTAssertFalse(bar.isOpen)
         let shelf = try XCTUnwrap(window.shelf, "the launcher made the Library")
         XCTAssertTrue(shelf.isOpen)
-        XCTAssertEqual(shelf.category, .archived)
+        XCTAssertEqual(shelf.section, .archived)
         XCTAssertTrue(searchIsFocused)
         // Found by what it holds, too.
         shelf.close(restoringFocus: false)
@@ -185,65 +183,71 @@ final class ArchivedTabsTests: ShellTestCase {
     func testShowLibraryFromAWebAppWindowOpensItsProfilesBrowserWindow() throws {
         let app = NodeID()
         try browser.tryPerform([.addWebApp(id: app, url: url("/page/notes"), title: "Notes", displayMode: .window,
-                                           at: Location(.kept(home)))])
+                                           at: Location(.kept(profile)))])
         let appWindow = try XCTUnwrap(browser.openAppWindow(app))
         appWindow.showLibrary(nil)
         let shelf = try XCTUnwrap(window.shelf, "the browser window showing the profile made its Library")
         XCTAssertTrue(shelf.isOpen, "the browser window showing the profile opened its Library")
-        XCTAssertEqual(shelf.category, .archived)
+        XCTAssertEqual(shelf.section, .archived)
     }
 
-    // MARK: Switch and list
+    // MARK: Rail and list
 
-    /// The Library has no rail: a switch at its top, beside the window's buttons, chooses Files or Archived tabs with
-    /// its count, and the files keep their one grid across the panel's whole 420 pt with 193 pt tiles.
-    func testTheSwitchChoosesFilesOrArchivedTabsWithItsCountAndTheFilesKeepTheirGrid() throws {
+    /// The ask: a rail of Media, Downloads and Archived Tabs down the sidebar's edge, at the sizes measured in Arc.
+    func testTheRailChoosesMediaDownloadsOrArchivedTabs() throws {
         _ = try seed()
         _ = try addOtherProfile()
-        window.showDownloads(nil)
-        let overlay = shelf.overlay, toggle = overlay.librarySwitch
+        window.toggleLibrary(nil)
+        nsWindow.setContentSize(NSSize(width: 1280, height: 820))
         nsWindow.contentView?.layoutSubtreeIfNeeded()
-        func frame(_ view: NSView) -> NSRect { view.convert(view.bounds, to: nil) }
-        let panel = frame(overlay.panel)
-        // Window coordinates run up: the switch sits above the search, past the window's buttons.
-        XCTAssertGreaterThanOrEqual(frame(toggle).minY, frame(overlay.search).maxY, "the switch is above Search files")
-        XCTAssertGreaterThanOrEqual(frame(toggle).minX - panel.minX, ShelfOverlayView.buttonsInset, "clear of the window's buttons")
-        XCTAssertEqual(frame(toggle.files).width, frame(toggle.archived).width, "two equal halves")
-        XCTAssertEqual(frame(overlay.scroll).width, 420, "the grid spans the panel, with no rail beside it")
-        XCTAssertEqual(frame(overlay.search).minX - panel.minX, 12, "Search files starts at the panel's inset")
-        let tile = shelf.collectionView(overlay.grid, layout: try XCTUnwrap(overlay.grid.collectionViewLayout),
-                                        sizeForItemAt: IndexPath(item: 0, section: 0))
-        XCTAssertEqual(tile.width, 193, "two 193 pt tiles across")
+        let view = shelf.view, rail = view.rail
+        func frame(_ part: NSView) -> NSRect {
+            let rect = part.convert(part.bounds, to: view)
+            return view.isFlipped ? rect : NSRect(x: rect.minX, y: view.bounds.height - rect.maxY, width: rect.width, height: rect.height)
+        }
+        XCTAssertEqual(rail.buttons.map(\.section), [.media, .downloads, .archived])
+        XCTAssertEqual(rail.buttons.map(frame), [NSRect(x: 8, y: 135, width: 97, height: 80), NSRect(x: 8, y: 235, width: 97, height: 80),
+                                                NSRect(x: 8, y: 335, width: 97, height: 80)])
+        XCTAssertEqual(frame(rail.backButton), NSRect(x: 8, y: 820 - 24 - 16, width: 32, height: 32), "Back at the rail's foot")
+        XCTAssertEqual(frame(view.scroll).minX, 112, "the list starts beside the rail")
+        XCTAssertEqual(frame(view.scroll).width, 304)
+        XCTAssertEqual(frame(view.search).origin, NSPoint(x: 120, y: 10))
+        XCTAssertEqual(frame(view.dateFilter).maxX, 408, "the search and its filter end where the rows do")
+        XCTAssertEqual(rail.chosen, .media)
 
-        XCTAssertTrue(toggle.files.isChosen)
-        XCTAssertFalse(toggle.archived.isChosen)
-        XCTAssertNil(toggle.files.count, "Files shows no count")
-        XCTAssertEqual(toggle.files.accessibilityLabel(), "Files")
-        XCTAssertEqual(toggle.archived.count, 3, "this profile's three archived tabs, not the other profile's")
-        XCTAssertEqual(toggle.archived.accessibilityLabel(), "Archived tabs, 3")
-        XCTAssertEqual(toggle.archived.accessibilityRole(), .radioButton)
-
-        toggle.archived.performClick(nil)
-        XCTAssertEqual(shelf.category, .archived)
-        XCTAssertTrue(toggle.archived.isChosen)
-        XCTAssertFalse(toggle.files.isChosen)
-        XCTAssertEqual(toggle.archived.accessibilityValue() as? Int, 1)
+        let archived = rail.button(for: .archived)
+        XCTAssertEqual(archived.accessibilityRole(), .radioButton)
+        archived.performClick(nil)
+        XCTAssertEqual(shelf.section, .archived)
+        XCTAssertEqual(rail.chosen, .archived)
+        XCTAssertEqual(archived.accessibilityValue() as? Int, 1)
         XCTAssertFalse(archive.isHidden)
-        XCTAssertTrue(overlay.search.isHidden && overlay.dateFilter.isHidden && overlay.captureButton.isHidden
-                      && overlay.scroll.isHidden)
-        XCTAssertFalse(overlay.backButton.isHidden, "Back stays at the foot")
-        XCTAssertGreaterThanOrEqual(frame(toggle).minY, frame(archive.search).maxY, "the archive's search is under the switch")
-        toggle.files.performClick(nil)
-        XCTAssertEqual(shelf.category, .files)
+        XCTAssertEqual(archive.tabs.count, 3, "this profile's three archived tabs, not the other profile's")
+        XCTAssertTrue(view.search.isHidden && view.dateFilter.isHidden && view.captureButton.isHidden && view.scroll.isHidden
+                      && view.downloadsScroll.isHidden)
+        XCTAssertFalse(rail.backButton.isHidden, "Back stays at the foot")
+        nsWindow.contentView?.layoutSubtreeIfNeeded()
+        XCTAssertEqual(frame(archive.search), NSRect(x: 120, y: 10, width: 288, height: 36), "the archive's search spans the list")
+        rail.button(for: .media).performClick(nil)
+        XCTAssertEqual(shelf.section, .media)
         XCTAssertTrue(archive.isHidden)
-        XCTAssertFalse(overlay.search.isHidden)
-
-        // Closing another tab counts at once.
-        try browser.tryPerform([.closeTab(try XCTUnwrap(state.nodes.values.first { $0.title == "Scratch" }?.id))])
-        XCTAssertEqual(toggle.archived.count, 4)
+        XCTAssertFalse(view.search.isHidden)
     }
 
-    /// The plan's rows: grouped Today, Yesterday and by date, newest first; 36 pt, a 16 pt icon, the title, then the
+    /// In a short window the gaps between the rail's buttons give way before the buttons do.
+    func testTheRailFitsAShortWindow() {
+        func fit(_ height: CGFloat) -> [CGFloat] {
+            let fit = LibraryRail.fit(3, inHeight: height)
+            return [fit.button, fit.gap]
+        }
+        XCTAssertEqual(fit(820), [80, 20])
+        XCTAssertEqual(fit(443), [80, 10])
+        XCTAssertEqual(fit(440), [80, 8])
+        XCTAssertEqual(fit(420), [73, 8])
+        XCTAssertEqual(fit(300), [56, 8], "and stop at 56 pt")
+    }
+
+    /// The plan's rows: grouped Today, Yesterday and by date, newest first; 56 pt, a 16 pt icon, the title over the
     /// site and the space it was closed in; only the selected row shows Restore.
     func testRowsAreGroupedByDayNewestFirstWithTheSiteAndSpace() throws {
         let work = SpaceID()
@@ -283,8 +287,11 @@ final class ArchivedTabsTests: ShellTestCase {
         XCTAssertEqual(latest.titleLabel.stringValue, "Latest page")
         XCTAssertEqual(latest.detailLabel.stringValue, "\(host) · Studio")
         XCTAssertEqual(morning.detailLabel.stringValue, "\(host) · Work")
+        latest.layoutSubtreeIfNeeded()
+        XCTAssertEqual(latest.titleLabel.frame.minX, latest.detailLabel.frame.minX, "the site and space sit under the title")
+        XCTAssertGreaterThanOrEqual(latest.titleLabel.frame.minY, latest.detailLabel.frame.maxY)
         XCTAssertEqual(latest.icon.frame.size, NSSize(width: 16, height: 16))
-        XCTAssertEqual(archive.table.rect(ofRow: try XCTUnwrap(archive.row(of: ids[3]))).height, 36)
+        XCTAssertEqual(archive.table.rect(ofRow: try XCTUnwrap(archive.row(of: ids[3]))).height, 56)
         XCTAssertEqual(archive.table.rect(ofRow: 0).height, DayHeadingView.height)
         XCTAssertEqual(archive.selectedTab?.title, "Latest page", "the newest tab is selected")
         XCTAssertFalse(latest.restoreButton.isHidden, "the selected row shows Restore")
@@ -295,7 +302,7 @@ final class ArchivedTabsTests: ShellTestCase {
         try command(#selector(NSResponder.moveDown(_:)))
         XCTAssertTrue(try cell("Latest page").restoreButton.isHidden)
         XCTAssertFalse(try cell("Morning page").restoreButton.isHidden, "Restore follows the selection")
-        XCTAssertEqual(archive.accessibilityLabel(), "Archived tabs", "the view is named as the switch's half is")
+        XCTAssertEqual(archive.accessibilityLabel(), "Archived Tabs", "the view is named as the rail names it")
     }
 
     // MARK: Search
@@ -333,12 +340,11 @@ final class ArchivedTabsTests: ShellTestCase {
         window.showLibrary(nil)
         XCTAssertEqual(titles, [])
         XCTAssertEqual(archive.emptyText, "No archived tabs")
-        XCTAssertEqual(shelf.overlay.librarySwitch.archived.count, 0)
     }
 
     /// Review of this change: each opening starts at the newest tab, a new search scrolls its selection into view
-    /// (Return acts on the selection), files count as seen only when the files show, and switching halves takes the
-    /// keyboard out of the half that hides.
+    /// (Return acts on the selection), files count as seen only when their section shows, and choosing a section takes
+    /// the keyboard out of the one that hides.
     func testEachOpeningStartsAtTheNewestTabAndLeavesTheFilesAlone() throws {
         _ = try seed()
         var commands: [Command] = []
@@ -379,23 +385,24 @@ final class ArchivedTabsTests: ShellTestCase {
         nsWindow.contentView?.layoutSubtreeIfNeeded()
         XCTAssertTrue(selectionIsInView(), "Return acts on a tab in view")
 
-        // Archived tabs leave the new-file dot as it was; the files clear it.
+        // Archived Tabs and Downloads leave a new screenshot's dot as it was; Media clears it.
         shelf.close(restoringFocus: false)
-        window.unseenDownloads.insert(UUID())
+        let screenshot = Screenshot(file: dataDirectory.appending(path: "Screenshot 2026-12-07 at 5.22.19 PM.png"), takenAt: Date())
+        browser.screenshots.append(screenshot)
+        window.unseenDownloads.insert(screenshot.id)
         window.showLibrary(nil)
-        XCTAssertFalse(window.unseenDownloads.isEmpty, "no file was shown")
-        XCTAssertFalse(shelf.showsFiles)
-        shelf.choose(.files)
-        XCTAssertTrue(shelf.showsFiles)
-        XCTAssertTrue(window.unseenDownloads.isEmpty, "the files were shown")
+        shelf.choose(.downloads)
+        XCTAssertEqual(window.unseenDownloads, [screenshot.id], "the screenshot was not shown")
+        shelf.choose(.media)
+        XCTAssertTrue(window.unseenDownloads.isEmpty, "Media showed it")
 
-        // The keyboard leaves Search files, the date filter or Capture Page when Archived tabs takes their place.
-        for holder in [shelf.overlay.search, shelf.overlay.dateFilter, shelf.overlay.captureButton] as [NSView] {
-            shelf.choose(.files)
+        // The keyboard leaves the search, the date filter or Capture Page when Archived Tabs takes their place.
+        for holder in [shelf.view.search, shelf.view.dateFilter, shelf.view.captureButton] as [NSView] {
+            shelf.choose(.media)
             XCTAssertTrue(nsWindow.makeFirstResponder(holder))
             shelf.choose(.archived)
-            // On the switch's Archived tabs half, never left on the window as a hidden control's would be.
-            XCTAssertTrue(nsWindow.firstResponder === shelf.overlay.librarySwitch.archived,
+            // On the rail's Archived Tabs, never left on the window as a hidden control's would be.
+            XCTAssertTrue(nsWindow.firstResponder === shelf.view.rail.button(for: .archived),
                           "\(holder.identifier?.rawValue ?? "\(holder)") handed the keyboard on, now \(String(describing: nsWindow.firstResponder))")
         }
     }
@@ -414,12 +421,11 @@ final class ArchivedTabsTests: ShellTestCase {
         try command(#selector(NSResponder.moveUp(_:)))
         XCTAssertEqual(archive.selectedTab?.id, first.id, "Up stops at the first tab, never on a heading")
 
-        // The Tab loop: the switch's two halves, the search, the list and Back; the hidden file controls are passed
-        // over.
-        let overlay = shelf.overlay
-        let loop: [NSView] = overlay.librarySwitch.buttons + [archive.search, archive.table, overlay.backButton]
+        // The Tab loop: the chosen rail button, the search, the list and Back; the hidden file controls are passed over.
+        let back = shelf.view.rail.backButton
+        let loop: [NSView] = [shelf.view.rail.button(for: .archived), archive.search, archive.table]
         XCTAssertTrue(nsWindow.makeFirstResponder(archive.table))
-        for expected in [overlay.backButton] + loop.dropLast() {
+        for expected in [back] + loop {
             try key("\t", keyCode: 48)
             let reached = expected === archive.search ? searchIsFocused : nsWindow.firstResponder === expected
             XCTAssertTrue(reached, "Tab reaches \(expected.identifier?.rawValue ?? "\(expected)"), not \(String(describing: nsWindow.firstResponder))")
@@ -519,7 +525,7 @@ final class ArchivedTabsTests: ShellTestCase {
     func testRestoringWhenItsSpaceWasDeletedUsesTheShownSpaceAndSaysSo() throws {
         let ids = try seed()
         let other = try addOtherProfile()
-        try browser.tryPerform([.deleteSpace(ids.work, discardKeptItems: true)])
+        try browser.tryPerform([.deleteSpace(ids.work)])
         XCTAssertNil(state.archive[ids.lost]?.spaceID, "the archive entry lost its space")
         window.showLibrary(nil)
         let lost = try tab("Inbox")
@@ -544,11 +550,11 @@ final class ArchivedTabsTests: ShellTestCase {
         XCTAssertEqual(guestWindow.profileID, other.profile)
         guestWindow.showLibrary(nil)
         let guestShelf = try XCTUnwrap(guestWindow.shelf)
-        XCTAssertEqual(guestShelf.overlay.archive.tabs.map(\.title), ["Guest Only"])
+        XCTAssertEqual(guestShelf.view.archive.tabs.map(\.title), ["Guest Only"])
         window.showLibrary(nil)
         XCTAssertFalse(titles.contains("Guest Only"))
 
-        let guestTab = try XCTUnwrap(guestShelf.overlay.archive.tabs.first)
+        let guestTab = try XCTUnwrap(guestShelf.view.archive.tabs.first)
         let nodes = state.nodes.count
         XCTAssertFalse(shelf.restore(guestTab), "this window refuses the other profile's tab")
         XCTAssertEqual(state.nodes.count, nodes)
@@ -723,7 +729,7 @@ extension PackagedAppTests {
         let old = NodeID(), guestTab = NodeID(), other = ProfileID(), otherSpace = SpaceID()
         try store.perform([
             .renameSpace(space, name: "Studio"),
-            .openTab(url: server.url("/page/kept"), title: "Kept Page", at: Location(.kept(space))),
+            .openTab(url: server.url("/page/kept"), title: "Kept Page", at: Location(.kept(store.state.selectedProfile.id))),
             .openTab(id: old, url: server.url("/page/old"), title: "Old Page", at: Location(.temporary(space))),
             .closeTab(old),
             .createProfile(id: other, name: "Guest", firstSpaceID: otherSpace, firstSpaceName: "Elsewhere"),

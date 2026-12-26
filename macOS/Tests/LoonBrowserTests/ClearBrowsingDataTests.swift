@@ -193,7 +193,7 @@ final class ClearBrowsingDataTests: ShellTestCase {
         let fixtureSite = try XCTUnwrap(SiteMemory.site(of: server.url("/")))
         XCTAssertEqual(browser.store.siteVisits[profile].map { Set($0.keys) }, ["https://older.example", fixtureSite])
         window.showLibrary(nil)
-        let archive = try XCTUnwrap(window.shelf?.overlay.archive)
+        let archive = try XCTUnwrap(window.shelf?.view.archive)
         XCTAssertEqual(Set(archive.tabs.map(\.title)), ["Older", "Recent"])
         let history = browser.showHistory(for: profile)
         await history.settled()
@@ -212,7 +212,7 @@ final class ClearBrowsingDataTests: ShellTestCase {
         XCTAssertEqual(try browser.store.historyVisits(in: other).map(\.title), ["Theirs"])
         await history.settled()
         XCTAssertEqual(history.emptyLabel.stringValue, "No history", "the open History window follows")
-        XCTAssertEqual(window.sidebar.noticeView.text, "Browsing data cleared for this profile.")
+        XCTAssertEqual(window.shelf?.view.noticeView.text, "Browsing data cleared for this profile.", "said in the open Library")
 
         try relaunch()
         XCTAssertNil(browser.state.archive[recent])

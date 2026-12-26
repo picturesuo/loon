@@ -43,6 +43,16 @@ final class BoostPanelView: NSView {
     }
 
     override func cancelOperation(_ sender: Any?) { onCancel?() }
+
+    // The page under the panel still hears the pointer move, and WebKit sets the page's cursor except where AppKit
+    // found a cursor rect. Views in the panel with a cursor rect of their own keep it.
+    override func resetCursorRects() { addCursorRect(bounds, cursor: .arrow) }
+}
+
+/// The Boost's CSS. A text view sets the text cursor itself, without a cursor rect, so the page under the panel would
+/// set its own over it; the scroll view's `documentCursor` is a cursor rect.
+final class BoostCodeView: NSTextView {
+    override func cursorUpdate(with event: NSEvent) { superview?.cursorUpdate(with: event) }
 }
 
 /// A rounded control of the Boost panel and Settings: a name at the leading edge, what it is set to after it, and a
@@ -52,10 +62,22 @@ class BoostTile: NSButton {
     enum Form {
         /// A row as wide as its place.
         case tile
-        /// Sized to its words, the symbol before the name: Reset, Edit.
+        /// Sized to its words, or to what it is set to: Reset, Edit, a profile. A button's symbol comes before them, a
+        /// menu's arrows after.
         case pill
         /// Only what it is set to and its symbol, with no fill of its own, on a `SettingTile`.
         case plain
+    }
+    /// How a pill stands out from the ones beside it.
+    enum Tone {
+        /// Words in the accent, on its tint.
+        case accent
+        /// Plain words on the tiles' own fill, beside a pill that is the likelier choice.
+        case quiet
+        /// The one choice a page asks for: the accent itself.
+        case solid
+        /// Something that cannot be undone: red words on the tiles' own fill.
+        case destructive
     }
     static let height: CGFloat = 36
     static let corner: CGFloat = 10
@@ -69,18 +91,17 @@ class BoostTile: NSButton {
     var symbol: String? { didSet { needsDisplay = true } }
     var isOn = false { didSet { if isOn != oldValue { needsDisplay = true } } }
     let form: Form
-    /// A pill for something that cannot be undone: red words on the tiles' own fill.
-    let isDestructive: Bool
+    let tone: Tone
     private var hovering = false
 
     static let destructiveInk = Theme.adaptive(light: NSColor(srgbRed: 0.84, green: 0, blue: 0.08, alpha: 1),
                                                dark: NSColor(srgbRed: 1, green: 0.42, blue: 0.4, alpha: 1))
 
-    init(label: String, symbol: String?, form: Form = .tile, isDestructive: Bool = false) {
+    init(label: String, symbol: String?, form: Form = .tile, tone: Tone = .accent) {
         self.label = label
         self.symbol = symbol
         self.form = form
-        self.isDestructive = isDestructive
+        self.tone = tone
         super.init(frame: .zero)
         trackPointer([.mouseEnteredAndExited, .activeAlways])
         title = ""
@@ -111,7 +132,7 @@ class BoostTile: NSButton {
         switch form {
         case .tile: return NSSize(width: NSView.noIntrinsicMetric, height: Self.height)
         case .pill:
-            let text = (label as NSString).size(withAttributes: [.font: labelFont]).width
+            let text = (pillWords as NSString).size(withAttributes: [.font: labelFont]).width
             return NSSize(width: ceil(text) + (symbol == nil ? 22 : 36), height: Self.pillHeight)
         case .plain:
             guard !value.isEmpty else { return NSSize(width: Self.pillHeight, height: Self.pillHeight) }
@@ -125,13 +146,29 @@ class BoostTile: NSButton {
         return NSBezierPath(roundedRect: bounds, xRadius: radius, yRadius: radius)
     }
 
-    /// A pill that is not destructive stays in the accent while it can act.
-    private var isLit: Bool { isOn || (form == .pill && isEnabled && !isDestructive) }
+    /// An accent pill stays in the accent while it can act.
+    private var isLit: Bool { isOn || (form == .pill && isEnabled && tone == .accent) }
+    private var pillWords: String { value.isEmpty ? label : value }
+    /// Whether a pill's symbol follows its words.
+    var symbolTrails: Bool { false }
+
+    private var isSolid: Bool { form == .pill && isEnabled && tone == .solid }
+
+    private var ink: NSColor {
+        guard isEnabled else { return .tertiaryLabelColor }
+        guard form == .pill else { return .labelColor }
+        return switch tone {
+        case .accent: .controlAccentColor
+        case .quiet: .labelColor
+        case .solid: .alternateSelectedControlTextColor
+        case .destructive: Self.destructiveInk
+        }
+    }
 
     private var glyph: NSImage? {
         let pointSize: CGFloat = switch form { case .tile: 13; case .pill: 11; case .plain: value.isEmpty ? 13 : 11 }
         return symbol.flatMap { Theme.symbol($0, label, pointSize: pointSize, weight: .semibold) }?
-            .withSymbolConfiguration(.init(paletteColors: [!isEnabled ? .tertiaryLabelColor : isLit ? .controlAccentColor : .secondaryLabelColor]))
+            .inked(!isEnabled ? .tertiaryLabelColor : isLit ? .controlAccentColor : .secondaryLabelColor)
     }
 
     override func mouseEntered(with event: NSEvent) { hovering = true; needsDisplay = true }
@@ -140,7 +177,7 @@ class BoostTile: NSButton {
     override func draw(_ dirtyRect: NSRect) {
         let accent = NSColor.controlAccentColor
         if form != .plain {
-            (isLit ? accent.withAlphaComponent(0.16) : Self.fill).setFill()
+            (isLit ? accent.withAlphaComponent(0.16) : isSolid ? accent : Self.fill).setFill()
             shape.fill()
         }
         if isEnabled && (isHighlighted || hovering) {
@@ -159,14 +196,18 @@ class BoostTile: NSButton {
         var leading: CGFloat = form == .plain ? Self.plainInset : 12
         var trailing = bounds.width - leading
         if form != .plain {
-            let ink: NSColor = !isEnabled ? .tertiaryLabelColor : form == .tile ? .labelColor : isDestructive ? Self.destructiveInk : accent
-            let words = NSAttributedString(string: label, attributes: [.font: labelFont, .foregroundColor: ink])
+            let style = NSMutableParagraphStyle()
+            style.lineBreakMode = .byTruncatingTail
+            let words = NSAttributedString(string: form == .pill ? pillWords : label,
+                                           attributes: [.font: labelFont, .foregroundColor: ink, .paragraphStyle: style])
             let size = words.size()
             if form == .pill {
                 let gap: CGFloat = glyph.map { $0.size.width + 4 } ?? 0
-                let x = (bounds.width - size.width - gap) / 2
-                drawGlyph(at: x)
-                words.draw(at: NSPoint(x: x + gap, y: (bounds.height - size.height) / 2))
+                let width = min(size.width, bounds.width - 20 - gap)
+                let x = (bounds.width - width - gap) / 2
+                drawGlyph(at: symbolTrails ? x + width + 4 : x)
+                words.draw(with: NSRect(x: symbolTrails ? x : x + gap, y: (bounds.height - size.height) / 2, width: ceil(width), height: size.height),
+                           options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
                 return
             }
             words.draw(at: NSPoint(x: leading, y: (bounds.height - size.height) / 2))
@@ -201,8 +242,10 @@ final class BoostMenuTile: BoostTile {
     var choices: () -> [SiteSettingRow.Choice] = { [] }
     private var shownChoices: [SiteSettingRow.Choice] = []
 
-    init(label: String, symbol: String = "chevron.up.chevron.down", form: Form = .tile) {
-        super.init(label: label, symbol: symbol, form: form)
+    override var symbolTrails: Bool { true }
+
+    init(label: String, symbol: String = "chevron.up.chevron.down", form: Form = .tile, tone: Tone = .accent) {
+        super.init(label: label, symbol: symbol, form: form, tone: tone)
         target = self
         action = #selector(showChoices)
         setAccessibilityHelp("Shows the choices")
@@ -286,11 +329,18 @@ class SettingTile: NSView {
     let titleLabel: NSTextField
     let detailLabel: NSTextField?
     private let toggle: NSSwitch?
+    private var trailingEdge: NSLayoutConstraint?
+    /// How far the last control stays from the tile's edge.
+    var trailingInset: CGFloat {
+        get { -(trailingEdge?.constant ?? 0) }
+        set { trailingEdge?.constant = -newValue }
+    }
 
-    /// `stretches` gives the controls the whole width beside the name, for a slider.
-    init(_ title: String, detail: String? = nil, symbol: String? = nil, tall: Bool = false, controls: [NSView] = [],
-         stretches: Bool = false) {
-        titleLabel = NSTextField(labelWithString: title)
+    /// `icon` is drawn as it is, in place of `symbol`. `stretches` gives the controls the whole width beside the name,
+    /// for a slider. `wraps` lets a long name take more lines, and the tile more height, rather than be cut short.
+    init(_ title: String, detail: String? = nil, symbol: String? = nil, icon: NSImage? = nil, tall: Bool = false,
+         controls: [NSView] = [], stretches: Bool = false, wraps: Bool = false, trailingInset: CGFloat = 12) {
+        titleLabel = wraps ? NSTextField(wrappingLabelWithString: title) : NSTextField(labelWithString: title)
         detailLabel = detail.map { NSTextField(labelWithString: $0) }
         toggle = detail == nil ? controls.lazy.compactMap { $0 as? NSSwitch }.first : nil
         super.init(frame: .zero)
@@ -303,35 +353,52 @@ class SettingTile: NSView {
         names.alignment = .leading
         names.spacing = 1
         for label in [titleLabel, detailLabel].compactMap({ $0 }) {
-            label.lineBreakMode = .byTruncatingTail
+            if !wraps { label.lineBreakMode = .byTruncatingTail }
             label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         }
         let trailing = NSStackView(views: controls)
         trailing.spacing = 8
-        let icon = symbol.map { name in
-            let view = NSImageView(image: Theme.symbol(name, title, pointSize: 13, weight: .semibold) ?? NSImage())
+        let image = icon ?? symbol.map { Theme.symbol($0, title, pointSize: 13, weight: .semibold) ?? NSImage() }
+        let picture = image.map { image in
+            let view = NSImageView(image: image)
             view.contentTintColor = .secondaryLabelColor
             view.setAccessibilityElement(false)
             return view
         }
-        for view in [icon, names, trailing].compactMap({ $0 }) {
+        for view in [picture, names, trailing].compactMap({ $0 }) {
             view.translatesAutoresizingMaskIntoConstraints = false
             view.setContentHuggingPriority(.defaultHigh, for: .horizontal)
             addSubview(view)
             view.centerYAnchor.constraint(equalTo: centerYAnchor).isActive = true
         }
-        if let icon {
-            icon.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12).isActive = true
-            names.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 8).isActive = true
+        if let picture {
+            picture.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12).isActive = true
+            names.leadingAnchor.constraint(equalTo: picture.trailingAnchor, constant: 8).isActive = true
         } else {
             names.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12).isActive = true
         }
+        let trailingEdge = trailing.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -trailingInset)
+        self.trailingEdge = trailingEdge
+        let height = detail != nil || tall ? Self.tallHeight : BoostTile.height
         NSLayoutConstraint.activate([
-            heightAnchor.constraint(equalToConstant: detail != nil || tall ? Self.tallHeight : BoostTile.height),
-            trailing.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12),
-            stretches ? trailing.leadingAnchor.constraint(equalTo: names.trailingAnchor, constant: 8)
+            trailingEdge,
+            stretches || wraps ? trailing.leadingAnchor.constraint(equalTo: names.trailingAnchor, constant: 8)
                 : trailing.leadingAnchor.constraint(greaterThanOrEqualTo: names.trailingAnchor, constant: 8),
         ])
+        if wraps {
+            // The controls keep their own width and the name fills the rest, which is the width it wraps at.
+            trailing.setHuggingPriority(.required, for: .horizontal)
+            controls.forEach { $0.setContentHuggingPriority(.required, for: .horizontal) }
+            let fitted = heightAnchor.constraint(equalToConstant: height)
+            fitted.priority = .defaultLow
+            NSLayoutConstraint.activate([
+                titleLabel.widthAnchor.constraint(equalTo: names.widthAnchor), fitted,
+                heightAnchor.constraint(greaterThanOrEqualToConstant: height),
+                names.topAnchor.constraint(greaterThanOrEqualTo: topAnchor, constant: 9),
+            ])
+        } else {
+            heightAnchor.constraint(equalToConstant: height).isActive = true
+        }
     }
 
     required init?(coder: NSCoder) { nil }

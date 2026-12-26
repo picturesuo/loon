@@ -104,6 +104,24 @@ class MediaReportHandler : public CefV8Handler {
     IMPLEMENT_REFCOUNTING(MediaReportHandler);
 };
 
+/// The text input script, Chromium's counterpart of WebKit's `PageSleep.textInputScript`, which says why each of these
+/// events counts: `notify` hears the first text a document is given.
+const char *const kTextInputScript = R"JS(
+(function (notify) {
+  var entered = false;
+  function typesText(event) {
+    var field = event.composedPath()[0];
+    return (event.key || '').length === 1 && !event.metaKey && !event.ctrlKey &&
+      (field.isContentEditable || /^(input|textarea)$/i.test(field.tagName));
+  }
+  ['input', 'beforeinput', 'paste', 'drop', 'keydown'].forEach(function (type) {
+    addEventListener(type, function (event) {
+      if (!entered && (type !== 'keydown' || typesText(event))) { entered = true; notify(); }
+    }, true);
+  });
+})
+)JS";
+
 /// The link script: a click with ⌥ (and nothing else) or ⌥⌘ held on a link to a web page, whose default the page left
 /// alone, goes to Loon instead of Chromium, which would download it or open it in a background tab. It listens on the
 /// window, after the page's own handlers on the way there, and only to events the person made. A link in a frame
@@ -153,13 +171,18 @@ const char *const kMediaScript = R"JS(
     heard.forEach(function (el) { if (el.isConnected) found.add(el); else heard.delete(el); });
     return Array.from(found);
   }
+  // Chromium lists no audio tracks, but counts the audio it decoded; it counts none for a call's or a camera's stream.
+  function hasAudio(el) {
+    var stream = el.srcObject;
+    return stream && stream.getAudioTracks ? stream.getAudioTracks().length > 0 : el.webkitAudioDecodedByteCount !== 0;
+  }
   function send() {
     queued = false;
     var audible = false, playing = false;
     elements().forEach(function (el) {
       if (el.paused || el.ended) return;
       playing = true;
-      if (el.volume > 0 && !el.muted) audible = true;
+      if (el.volume > 0 && !el.muted && hasAudio(el)) audible = true;
     });
     paused = paused.filter(function (el) { return el.isConnected && el.paused; });
     var resumable = paused.length > 0;
@@ -176,7 +199,8 @@ const char *const kMediaScript = R"JS(
     if (event.type === 'play') paused = paused.filter(function (other) { return other !== el; });
     soon();
   }
-  ['play', 'playing', 'pause', 'ended', 'volumechange', 'emptied', 'loadstart', 'loadedmetadata'].forEach(function (type) {
+  ['play', 'playing', 'pause', 'ended', 'volumechange', 'emptied', 'loadstart', 'loadedmetadata',
+   'timeupdate'].forEach(function (type) {  // timeupdate: a clip's audio may be decoded only after it started
     document.addEventListener(type, heardFrom, true);
   });
   addEventListener('pagehide', function (event) { if (!event.persisted) { last = ''; report(); } }, true);
@@ -228,9 +252,7 @@ class LoonRendererApp : public CefApp, public CefRenderProcessHandler {
     // Each script gets its native functions as arguments, never as globals, so the page cannot call them.
     void OnContextCreated(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame,
                           CefRefPtr<CefV8Context> context) override {
-        // The first text typed in a document; Loon keeps a page with typed text awake, as it does on WebKit.
-        Install(context, "(function(notify){addEventListener('input',function(){notify()},{capture:true,once:true})})",
-                {CefV8Value::CreateFunction("notify", new TextInputHandler(frame))});
+        Install(context, kTextInputScript, {CefV8Value::CreateFunction("notify", new TextInputHandler(frame))});
         Install(context, kLinkScript,
                 {CefV8Value::CreateFunction("notify", new LinkClickHandler(frame)), CefV8Value::CreateBool(frame->IsMain())});
         CefRefPtr<CefV8Value> command =

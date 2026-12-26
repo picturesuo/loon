@@ -188,6 +188,24 @@ final class NodeCellView: NSTableCellView {
     private var iconCentered: NSLayoutConstraint!
     /// How far a full row's icon starts into its cell (`SidebarOutlineView.frameOfCell`).
     static let iconInset: CGFloat = 5
+    // The row's other measures, in points. Its constraints place its parts by them, and a space swipe's drawing of the
+    // row (`SpaceSwipeDrawing`) puts the same parts in the same places.
+    /// A half's icon from its start, and its title from its end.
+    static let halfIconInset: CGFloat = 7
+    static let halfIconGap: CGFloat = 6
+    static let halfCorner: CGFloat = 6
+    /// From the row's end to the last thing in it.
+    static let endInset: CGFloat = 14
+    static let closeSide: CGFloat = 24
+    /// Between the badge, the media glyphs and the close button.
+    static let accessoryGap: CGFloat = 2
+    /// Between the title and the first thing after it.
+    static let titleGap: CGFloat = 4
+    static let badgeWidth: CGFloat = 16
+    static let glyphWidth: CGFloat = 16
+    static let speakerSide: CGFloat = 20
+    static let mediaGap: CGFloat = 1
+    static var closeMark: NSImage? { Theme.symbol("xmark", "Close Tab", pointSize: 10, weight: .bold) }
 
     init(half: Bool = false) {
         isHalf = half
@@ -205,7 +223,7 @@ final class NodeCellView: NSTableCellView {
         titleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         badge.translatesAutoresizingMaskIntoConstraints = false
         badge.contentTintColor = .tertiaryLabelColor
-        closeButton.image = Theme.symbol("xmark", "Close Tab", pointSize: 10, weight: .bold)
+        closeButton.image = Self.closeMark
         closeButton.isBordered = false
         closeButton.bezelStyle = .accessoryBarAction
         closeButton.contentTintColor = .secondaryLabelColor
@@ -217,36 +235,35 @@ final class NodeCellView: NSTableCellView {
         renameWell.translatesAutoresizingMaskIntoConstraints = false
         for glyph in [cameraGlyph, microphoneGlyph] {
             glyph.translatesAutoresizingMaskIntoConstraints = false
-            glyph.widthAnchor.constraint(equalToConstant: 16).isActive = true
+            glyph.widthAnchor.constraint(equalToConstant: Self.glyphWidth).isActive = true
             glyph.isHidden = true
         }
         speakerButton.isBordered = false
         speakerButton.bezelStyle = .accessoryBarAction
         speakerButton.identifier = NSUserInterfaceItemIdentifier("tab.speaker")
         speakerButton.translatesAutoresizingMaskIntoConstraints = false
-        speakerButton.widthAnchor.constraint(equalToConstant: 20).isActive = true
-        speakerButton.heightAnchor.constraint(equalToConstant: 20).isActive = true
+        speakerButton.widthAnchor.constraint(equalToConstant: Self.speakerSide).isActive = true
+        speakerButton.heightAnchor.constraint(equalToConstant: Self.speakerSide).isActive = true
         speakerButton.isHidden = true
         mediaStack.orientation = .horizontal
-        mediaStack.spacing = 1
+        mediaStack.spacing = Self.mediaGap
         mediaStack.translatesAutoresizingMaskIntoConstraints = false
         mediaStack.setHuggingPriority(.required, for: .horizontal)
         for view in [cameraGlyph, microphoneGlyph, speakerButton] { mediaStack.addArrangedSubview(view) }
         mediaStack.isHidden = true
-        for view in [icon, titleLabel, closeButton] { addSubview(view) }
+        for view in [icon, titleLabel] { addSubview(view) }
         NSLayoutConstraint.activate([
             // A 16 pt site icon in full rows and halves alike.
             icon.centerYAnchor.constraint(equalTo: centerYAnchor),
             icon.widthAnchor.constraint(equalToConstant: Theme.siteIconSize),
             icon.heightAnchor.constraint(equalToConstant: Theme.siteIconSize),
-            titleLabel.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: half ? 6 : Theme.rowIconGap),
+            titleLabel.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: half ? Self.halfIconGap : Theme.rowIconGap),
             titleLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
-            closeButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: half ? -3 : -14),
-            closeButton.centerYAnchor.constraint(equalTo: centerYAnchor),
-            closeButton.widthAnchor.constraint(equalToConstant: half ? 18 : 24),
-            closeButton.heightAnchor.constraint(equalToConstant: half ? 18 : 24),
+            // Its size stays with the button while it is out of the row; `place` gives it its position.
+            closeButton.widthAnchor.constraint(equalToConstant: half ? 18 : Self.closeSide),
+            closeButton.heightAnchor.constraint(equalToConstant: half ? 18 : Self.closeSide),
         ])
-        iconLeading = icon.leadingAnchor.constraint(equalTo: leadingAnchor, constant: half ? 7 : Self.iconInset)
+        iconLeading = icon.leadingAnchor.constraint(equalTo: leadingAnchor, constant: half ? Self.halfIconInset : Self.iconInset)
         iconCentered = icon.centerXAnchor.constraint(equalTo: centerXAnchor)
         iconLeading.isActive = true
         layoutAccessories()
@@ -254,7 +271,7 @@ final class NodeCellView: NSTableCellView {
         imageView = icon
         if half {
             wantsLayer = true
-            layer?.cornerRadius = 6
+            layer?.cornerRadius = Self.halfCorner
             closeButton.image = Theme.symbol("xmark", "Close Tab", pointSize: 9, weight: .bold)
             setAccessibilityElement(true)
             setAccessibilityRole(.button)
@@ -292,9 +309,13 @@ final class NodeCellView: NSTableCellView {
     /// the label cell's 4 pt of padding). Narrower, a title would show as an ellipsis alone, which says nothing.
     func fitsTitle(inWidth width: CGFloat) -> Bool {
         guard isHalf, let font = titleLabel.font else { return false }
-        // The icon's 7 pt inset, the icon, the 6 pt gap before the title and the title's 7 pt from the half's end.
-        let room = width - (7 + Theme.siteIconSize + 6 + 7)
-        let least = (String(titleLabel.stringValue.prefix(2)) + "…") as NSString
+        return Self.halfFits(titleLabel.stringValue, font: font, inWidth: width)
+    }
+
+    static func halfFits(_ title: String, font: NSFont, inWidth width: CGFloat) -> Bool {
+        // The icon's inset, the icon, the gap before the title and the title's inset from the half's end.
+        let room = width - (halfIconInset + Theme.siteIconSize + halfIconGap + halfIconInset)
+        let least = (String(title.prefix(2)) + "…") as NSString
         return room >= least.size(withAttributes: [.font: font]).width + 4
     }
 
@@ -320,11 +341,20 @@ final class NodeCellView: NSTableCellView {
         layer.borderColor = accent.cgColor
     }
 
-    /// Puts one of the parts few rows show into the row the first time it shows. AppKit lays out hidden views too, and
-    /// with all of them in every row a space switch spent most of its time there.
+    /// Puts one of the parts few rows show into the row the first time it shows; the close button, which every
+    /// page's row shows in turn, each time it shows (`layoutAccessories` takes it out again). AppKit lays out hidden
+    /// views too, and with all of them in every row a space switch spent most of its time there. However late a part
+    /// comes, the row's parts keep one order, which VoiceOver reads them in: the title, the media glyphs and the
+    /// badge as they came, the close button, the spinner.
     private func place(_ part: NSView) {
         guard part.superview == nil else { return }
         switch part {
+        case closeButton:
+            if spinner.superview === self { addSubview(closeButton, positioned: .below, relativeTo: spinner) } else { addSubview(closeButton) }
+            NSLayoutConstraint.activate([
+                closeButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: isHalf ? -3 : -Self.endInset),
+                closeButton.centerYAnchor.constraint(equalTo: centerYAnchor),
+            ])
         case renameWell:
             addSubview(renameWell, positioned: .below, relativeTo: nil)
             NSLayoutConstraint.activate([
@@ -342,9 +372,13 @@ final class NodeCellView: NSTableCellView {
                 spinner.heightAnchor.constraint(equalToConstant: 16),
             ])
         default:
-            addSubview(part, positioned: .below, relativeTo: closeButton)
+            if let next = [closeButton, spinner].first(where: { $0.superview === self }) {
+                addSubview(part, positioned: .below, relativeTo: next)
+            } else {
+                addSubview(part)
+            }
             part.centerYAnchor.constraint(equalTo: centerYAnchor).isActive = true
-            if part === badge { badge.widthAnchor.constraint(equalToConstant: 16).isActive = true }
+            if part === badge { badge.widthAnchor.constraint(equalToConstant: Self.badgeWidth).isActive = true }
         }
     }
 
@@ -354,6 +388,7 @@ final class NodeCellView: NSTableCellView {
         guard shown != accessoriesShown else { return }
         accessoriesShown = shown
         NSLayoutConstraint.deactivate(accessoryEnds)
+        if closeButton.isHidden { closeButton.removeFromSuperview() } else { place(closeButton) }
         var ends: [NSLayoutConstraint] = []
         // From the row's end leftward: the close button sits at the end; each accessory ends where the last began.
         var edge = closeButton.isHidden ? trailingAnchor : closeButton.leadingAnchor
@@ -361,13 +396,13 @@ final class NodeCellView: NSTableCellView {
         var atClose = !closeButton.isHidden
         for accessory in [badge, mediaStack] as [NSView] where !accessory.isHidden {
             place(accessory)
-            ends.append(accessory.trailingAnchor.constraint(equalTo: edge, constant: atRowEnd ? -14 : -2))
+            ends.append(accessory.trailingAnchor.constraint(equalTo: edge, constant: atRowEnd ? -Self.endInset : -Self.accessoryGap))
             edge = accessory.leadingAnchor
             atRowEnd = false
             atClose = false
         }
-        let title = titleLabel.trailingAnchor.constraint(equalTo: edge, constant: atRowEnd ? (isHalf ? -7 : -14)
-                                                         : atClose && isHalf ? -2 : -4)
+        let title = titleLabel.trailingAnchor.constraint(equalTo: edge, constant: atRowEnd ? (isHalf ? -Self.halfIconInset : -Self.endInset)
+                                                         : atClose && isHalf ? -2 : -Self.titleGap)
         // A half is sized by its row, as narrow as a quarter of the narrowest sidebar and briefly zero wide before
         // its first layout; its title gives way there instead of AppKit breaking a constraint.
         if isHalf { title.priority = .defaultHigh }
@@ -376,11 +411,41 @@ final class NodeCellView: NSTableCellView {
         accessoryEnds = ends
     }
 
-    /// The speaker's tooltip and spoken name: what a click does, and on a page that makes sound through Web Audio,
-    /// that muting leaves that sound playing.
+    /// The speaker's tooltip and spoken name: what a click does, and on a page whose Web Audio Loon cannot mute
+    /// (`BrowserTab.makesUnmutableSound`), that muting leaves that sound playing.
     static func speakerHelp(muted: Bool, unmutable: Bool) -> String {
         let action = muted ? "Unmute Tab" : "Mute Tab"
         return unmutable ? action + "\nThis page also plays sound through Web Audio, which muting can’t silence." : action
+    }
+
+    /// A camera or microphone glyph, or the speaker, of a live page's row.
+    struct MediaMark {
+        var image: NSImage?
+        var tint: NSColor
+        var help: String
+    }
+
+    /// The camera glyph, the microphone glyph and the speaker `tab`'s row shows, each nil while it shows none. `ink` is
+    /// the row's quiet color, which a paused camera or microphone and the speaker take.
+    static func media(of tab: BrowserTab, ink: NSColor) -> (camera: MediaMark?, microphone: MediaMark?, speaker: MediaMark?) {
+        func glyph(_ state: WKMediaCaptureState, on: String, off: String, name: String, tint: NSColor) -> MediaMark? {
+            guard state != .none else { return nil }
+            let muted = state == .muted
+            return MediaMark(image: Theme.symbol(muted ? off : on, muted ? "\(name) paused" : "Using \(name.lowercased())",
+                                                 pointSize: 10, weight: .semibold),
+                             tint: muted ? ink : tint,
+                             help: muted ? "This page’s \(name.lowercased()) is paused" : "This page is using your \(name.lowercased())")
+        }
+        var speaker: MediaMark?
+        if tab.playsSound {
+            let help = speakerHelp(muted: tab.isMuted, unmutable: tab.makesUnmutableSound)
+            speaker = MediaMark(image: Theme.symbol(tab.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill",
+                                                    String(help.prefix { $0 != "\n" }), pointSize: 10, weight: .semibold),
+                                tint: ink, help: help)
+        }
+        return (glyph(tab.cameraCaptureState, on: "video.fill", off: "video.slash.fill", name: "Camera", tint: .systemGreen),
+                glyph(tab.microphoneCaptureState, on: "mic.fill", off: "mic.slash.fill", name: "Microphone", tint: .systemOrange),
+                speaker)
     }
 
     /// Shows the page's camera, microphone and sound, or hides them all for a half, a folder or no live page.
@@ -389,27 +454,20 @@ final class NodeCellView: NSTableCellView {
             mediaStack.isHidden = true
             return
         }
-        func show(_ glyph: NSImageView, _ state: WKMediaCaptureState, on: String, off: String, name: String, tint: NSColor) {
-            glyph.isHidden = state == .none
-            guard state != .none else { return }
-            let muted = state == .muted
-            glyph.image = Theme.symbol(muted ? off : on, muted ? "\(name) paused" : "Using \(name.lowercased())",
-                                       pointSize: 10, weight: .semibold)
-            glyph.contentTintColor = muted ? (chrome?.secondary ?? .secondaryLabelColor) : tint
-            glyph.toolTip = muted ? "This page’s \(name.lowercased()) is paused" : "This page is using your \(name.lowercased())"
+        let marks = Self.media(of: tab, ink: chrome?.secondary ?? .secondaryLabelColor)
+        for (glyph, mark) in [(cameraGlyph, marks.camera), (microphoneGlyph, marks.microphone)] {
+            glyph.isHidden = mark == nil
+            guard let mark else { continue }
+            glyph.image = mark.image
+            glyph.contentTintColor = mark.tint
+            glyph.toolTip = mark.help
         }
-        show(cameraGlyph, tab.cameraCaptureState, on: "video.fill", off: "video.slash.fill", name: "Camera", tint: .systemGreen)
-        show(microphoneGlyph, tab.microphoneCaptureState, on: "mic.fill", off: "mic.slash.fill", name: "Microphone",
-             tint: .systemOrange)
-        speakerButton.isHidden = !(tab.playsSound || tab.isMuted)
-        if !speakerButton.isHidden {
-            let help = Self.speakerHelp(muted: tab.isMuted, unmutable: tab.makesUnmutableSound)
-            let spoken = String(help.prefix { $0 != "\n" })
-            speakerButton.image = Theme.symbol(tab.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill", spoken,
-                                               pointSize: 10, weight: .semibold)
-            speakerButton.contentTintColor = chrome?.secondary ?? .secondaryLabelColor
-            speakerButton.toolTip = help
-            speakerButton.setAccessibilityLabel(spoken)
+        speakerButton.isHidden = marks.speaker == nil
+        if let mark = marks.speaker {
+            speakerButton.image = mark.image
+            speakerButton.contentTintColor = mark.tint
+            speakerButton.toolTip = mark.help
+            speakerButton.setAccessibilityLabel(String(mark.help.prefix { $0 != "\n" }))
         }
         mediaStack.isHidden = cameraGlyph.isHidden && microphoneGlyph.isHidden && speakerButton.isHidden
     }
@@ -420,7 +478,7 @@ final class NodeCellView: NSTableCellView {
         var parts: [String] = []
         if tab.cameraCaptureState == .active { parts.append("using camera") }
         if tab.microphoneCaptureState == .active { parts.append("using microphone") }
-        if tab.isMuted { parts.append("muted") } else if tab.playsSound { parts.append("playing sound") }
+        if tab.playsSound { parts.append(tab.isMuted ? "muted" : "playing sound") }
         return parts.map { ", " + $0 }.joined()
     }
 
@@ -477,13 +535,10 @@ final class NodeCellView: NSTableCellView {
         // sidebar with a link.
         setAccessibilityHelp(node.url.map { "\(title)\n\($0.absoluteString)" } ?? title)
         let loaded = tab?.hasPageView == true
-        // An unloaded kept tab reads quieter than one with a live page, its icon too, as in the Library.
-        let quiet = node.kind.isPage && !loaded && tab == nil
-        titleLabel.textColor = quiet ? (chrome?.secondary ?? .secondaryLabelColor) : .labelColor
-        let url = node.kind == .webApp ? node.homeURL ?? node.url : tab?.iconURL ?? node.url
-        var artwork = node.kind.isPage ? icons.artwork(for: url) : nil
-        if let own = artwork, let chrome { artwork = SiteIconPlate.image(own, on: chrome.background) }
-        icon.alphaValue = Theme.siteIconAlpha(quiet: quiet, hasArtwork: artwork != nil)
+        let site = Self.siteIcon(of: node, tab: tab, icons: icons, chrome: chrome)
+        let url = site.url, artwork = site.artwork
+        titleLabel.textColor = site.quiet ? (chrome?.secondary ?? .secondaryLabelColor) : .labelColor
+        icon.alphaValue = site.alpha
         var accessibility = shown
         // The row shows no site; its icon does, so VoiceOver hears the site a short name left out.
         if let site = name?.droppedSite { accessibility += ", \(site)" }
@@ -502,16 +557,7 @@ final class NodeCellView: NSTableCellView {
             icon.contentTintColor = nil
             accessibility += ", web app"
         case .tab:
-            if let tab, tab.isCrashed || tab.pageError != nil {
-                icon.image = Theme.symbol("exclamationmark.triangle.fill", "Problem", pointSize: 12)
-                icon.contentTintColor = .systemOrange
-            } else if BrowserTab.isBlankURL(node.url), tab?.hasPageView != true {
-                icon.image = Theme.symbol("circle.dashed", "New Tab", pointSize: 12)
-                icon.contentTintColor = .tertiaryLabelColor
-            } else {
-                icon.image = artwork ?? Theme.monogram(for: url?.host(), size: Theme.siteIconSize)
-                icon.contentTintColor = nil
-            }
+            (icon.image, icon.contentTintColor) = Self.tabIcon(of: node, tab: tab, site: site)
         }
         badge.contentTintColor = chrome?.tertiary ?? .tertiaryLabelColor
         closeButton.contentTintColor = chrome?.secondary ?? .secondaryLabelColor
@@ -521,7 +567,7 @@ final class NodeCellView: NSTableCellView {
             if let split { accessibility += ", in split view \(split.spoken)" }
         } else if let split {
             // Selecting any of its pages shows the split again.
-            badge.image = Theme.symbol(split.symbol, "In split view, \(split.spoken)", pointSize: 12, weight: .medium)
+            badge.image = Self.splitBadge(split)
             badge.isHidden = false
             accessibility += ", in split view \(split.spoken)"
         } else if node.kind == .webApp {
@@ -540,12 +586,49 @@ final class NodeCellView: NSTableCellView {
         setAccessibilityLabel(accessibility)
         showMedia(of: node.kind.isPage ? tab : nil)
         closeButton.setAccessibilityLabel(node.isKept ? "Close (keeps the row)" : "Close Tab")
-        // A site with a saved icon shows it from the moment its page starts loading; the spinner is for one
-        // that has only its letter.
-        let loading = (tab?.isLoading ?? false) && !(tab?.isCrashed ?? false) && artwork == nil
-        icon.isHidden = loading
-        if loading { place(spinner); spinner.startAnimation(nil) } else { spinner.stopAnimation(nil) }
+        icon.isHidden = site.loading
+        if site.loading { place(spinner); spinner.startAnimation(nil) } else { spinner.stopAnimation(nil) }
         updateClose()
+    }
+
+    /// What a row shows of its page's site, from the store.
+    struct SiteIcon {
+        /// The page the icon is of: a web app's home, otherwise the live page's or the saved address.
+        var url: URL?
+        /// The site's saved icon, on a plate where it would not show on the sidebar; nil leaves the site's letter.
+        var artwork: NSImage?
+        /// An unloaded kept tab reads quieter than one with a live page, its icon too, as in the Library.
+        var quiet: Bool
+        var alpha: CGFloat
+        /// A site with a saved icon shows it from the moment its page starts loading; the spinner is for one that has
+        /// only its letter.
+        var loading: Bool
+    }
+
+    static func siteIcon(of node: Node, tab: BrowserTab?, icons: FavoriteIcons, chrome: SidebarChrome?) -> SiteIcon {
+        let quiet = node.kind.isPage && tab == nil
+        let url = node.kind == .webApp ? node.homeURL ?? node.url : tab?.iconURL ?? node.url
+        var artwork = node.kind.isPage ? icons.artwork(for: url) : nil
+        if let own = artwork, let chrome { artwork = SiteIconPlate.image(own, on: chrome.background) }
+        return SiteIcon(url: url, artwork: artwork, quiet: quiet, alpha: Theme.siteIconAlpha(quiet: quiet, hasArtwork: artwork != nil),
+                        loading: (tab?.isLoading ?? false) && !(tab?.isCrashed ?? false) && artwork == nil)
+    }
+
+    /// A tab's icon and the tint it takes: a warning for a page that crashed or failed, a dashed circle for a blank tab
+    /// with no page, else its site's icon or letter.
+    static func tabIcon(of node: Node, tab: BrowserTab?, site: SiteIcon) -> (image: NSImage?, tint: NSColor?) {
+        if let tab, tab.isCrashed || tab.pageError != nil {
+            return (Theme.symbol("exclamationmark.triangle.fill", "Problem", pointSize: 12), .systemOrange)
+        }
+        if BrowserTab.isBlankURL(node.url), tab?.hasPageView != true {
+            return (Theme.symbol("circle.dashed", "New Tab", pointSize: 12), .tertiaryLabelColor)
+        }
+        return (site.artwork ?? Theme.monogram(for: site.url?.host(), size: Theme.siteIconSize), nil)
+    }
+
+    /// The badge of a page in a split whose pages do not share one row.
+    static func splitBadge(_ split: SplitPosition) -> NSImage? {
+        Theme.symbol(split.symbol, "In split view, \(split.spoken)", pointSize: 12, weight: .medium)
     }
 
     /// Draws the folder open or shut, or, within `IconMotion.folderDuration` of `movedAt`, the frame of its front's
@@ -589,10 +672,15 @@ final class NodeCellView: NSTableCellView {
     override func layout() {
         super.layout()
         guard nameForms.count > 1, titleLabel.currentEditor() == nil, let font = titleLabel.font else { return }
-        // The label's cell keeps a little padding on each side of its text.
-        let room = titleLabel.bounds.width - 4
-        let fitting = nameForms.first { ($0 as NSString).size(withAttributes: [.font: font]).width <= room } ?? nameForms[nameForms.count - 1]
+        let fitting = Self.form(of: nameForms, fitting: titleLabel.bounds.width, font: font)
         if titleLabel.stringValue != fitting { titleLabel.stringValue = fitting }
+    }
+
+    /// The longest of a short name's `forms` that fits a title `width` wide, the shortest when none does.
+    static func form(of forms: [String], fitting width: CGFloat, font: NSFont) -> String {
+        // The label's cell keeps a little padding on each side of its text.
+        let room = width - 4
+        return forms.first { ($0 as NSString).size(withAttributes: [.font: font]).width <= room } ?? forms[forms.count - 1]
     }
 
     /// `edge` is the ring around the title while it is renamed, the address field's editing ring color.
@@ -730,7 +818,7 @@ final class RenameWell: NSView {
     }
 }
 
-/// The row under the kept items: a thin line (only while there are kept items to set apart) and a quiet
+/// The row under the kept items: a thin line (only while kept rows show above it) and a quiet
 /// New Tab row, whose button opens the launcher. It stands for the Tabs section, which has no heading. While the
 /// pointer is over it and there is something to clear, Clear shows at the line's right end.
 @MainActor

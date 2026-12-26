@@ -4,6 +4,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 import Foundation
+import LoonWebKit
 import XCTest
 @testable import LoonBrowser
 
@@ -38,7 +39,7 @@ final class UserAgentTests: XCTestCase {
     }
 
     private func name(safari app: URL, macOS major: Int, _ minor: Int) -> String {
-        BrowserProfile.applicationName(
+        WebKitPage.applicationName(
             safariApp: app, operatingSystem: OperatingSystemVersion(majorVersion: major, minorVersion: minor, patchVersion: 0))
     }
 

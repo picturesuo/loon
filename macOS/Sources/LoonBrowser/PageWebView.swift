@@ -4,6 +4,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 import AppKit
+import LoonCore
 import WebKit
 
 /// The web view every page is shown in.
@@ -37,14 +38,49 @@ final class PageWebView: WKWebView {
     /// Set by the page area showing this view: a click into the page, or the page taking the keyboard,
     /// gives its side of a split view the focus before the page handles the click.
     var onFocusRequest: (() -> Void)?
-    /// Set by the page's tab: a key press or key command reached the page, so it may hold typed text that
-    /// WebKit's saved state would not bring back.
-    var onKeyInput: (() -> Void)?
     /// Set by the page's tab: one of the page's documents received text input (`PageSleep.textInputScript`).
     var onTextInput: (() -> Void)?
+    /// The latest `runWaitingScript`, and who hears its answer.
+    var waitingScript = 0
+    var onWaitingScriptAnswer: (@MainActor (Any?) -> Void)?
+
+    func waitingScriptAnswered(_ script: Int, with answer: Any?) {
+        guard script == waitingScript, let completion = onWaitingScriptAnswer else { return }
+        onWaitingScriptAnswer = nil
+        completion(answer is NSNull ? nil : answer)
+    }
+
+    /// Routes the answers of `runWaitingScript` to the page's own view.
+    final class WaitingScriptMessages: NSObject, WKScriptMessageHandler {
+        static let name = "loonWaitingScript"
+
+        func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+            MainActor.assumeIsolated {
+                guard let body = message.body as? [Any], body.count == 2, let script = body[0] as? Int else { return }
+                (message.webView as? PageWebView)?.waitingScriptAnswered(script, with: body[1])
+            }
+        }
+    }
     /// Set by the page's tab: a frame's `PageMedia.script` reported, by its own identifier. Returns the reply to a
     /// greeting.
     var onMediaMessage: ((String, [String: Any], WKFrameInfo) -> Any?)?
+
+    /// Holds the page to the window WebKit has just moved it to. The constraints that held it in Loon's ended with the move,
+    /// and WebKit brings them back after. Without its own the page shrinks to nothing as soon as anything in WebKit's window
+    /// is laid out by constraints, as the sidebar's edge is, also from an earlier time: WebKit keeps the window.
+    func fillFullScreenWindow() {
+        guard let superview else { return }
+        NSLayoutConstraint.activate([
+            topAnchor.constraint(equalTo: superview.topAnchor),
+            leadingAnchor.constraint(equalTo: superview.leadingAnchor),
+            trailingAnchor.constraint(equalTo: superview.trailingAnchor),
+            bottomAnchor.constraint(equalTo: superview.bottomAnchor),
+        ])
+    }
+
+    func exitFullScreen() {
+        Task { _ = try? await runScript("await document.exitFullscreen()", arguments: [:]) }
+    }
 
     private var fullScreenEnd: NSKeyValueObservation?
 
@@ -65,12 +101,25 @@ final class PageWebView: WKWebView {
         leaveFullScreen()
     }
 
+    /// Set by the page's tab: the view got another width.
+    var onWidthChange: (() -> Void)?
+
+    override func setFrameSize(_ newSize: NSSize) {
+        let width = frame.width
+        super.setFrameSize(newSize)
+        if frame.width != width { onWidthChange?() }
+    }
+
     // MARK: The right-click menu
 
     /// The link under the latest right-click, as `PageContextMenu.script` reported it; nil when that click was on no
     /// link Loon opens in a tab. Forgotten as a right-click goes down and when the menu closes, so a menu never offers
     /// the link of an earlier click.
     var contextMenuLink: URL?
+    /// The text selected under the latest right-click, as `PageContextMenu.script` reported it; forgotten with the link.
+    var contextMenuText: String?
+    /// Set by the page's tab: what the profile searches with, for the menu's Search with item.
+    var searchInput: (() -> AddressInput?)?
     /// Set by the page's tab: the places its link menu offers, in order.
     var linkMenuPlaces: (() -> [PageContextMenu.Place])?
     /// Set by the page's tab: the person chose to open `link` in `place` from the menu.
@@ -80,16 +129,27 @@ final class PageWebView: WKWebView {
         super.willOpenMenu(menu, with: event)
         PageContextMenu.offer(linkMenuPlaces?() ?? [], for: contextMenuLink, in: menu, target: self,
                               action: #selector(openContextMenuLink(_:)))
+        PageContextMenu.offerSearch(contextMenuText, engineName: searchInput?()?.searchEngineName, in: menu, target: self,
+                                    action: #selector(searchContextMenuText(_:)))
+        PageContextMenu.tidy(menu)
     }
 
     override func didCloseMenu(_ menu: NSMenu, with event: NSEvent?) {
         super.didCloseMenu(menu, with: event)
         contextMenuLink = nil
+        contextMenuText = nil
     }
 
     @objc func openContextMenuLink(_ sender: NSMenuItem) {
         guard let choice = sender.representedObject as? PageContextMenu.Choice else { return }
         onOpenLink?(choice.link, choice.place)
+    }
+
+    /// Search with: the words in a new tab in front, beside the page, with the engine the profile searches with.
+    @objc func searchContextMenuText(_ sender: NSMenuItem) {
+        guard let text = sender.representedObject as? String, let input = searchInput?(),
+              case .search(_, let url) = input.search(text) else { return }
+        onOpenLink?(url, .newTab)
     }
 
     // MARK: Printing
@@ -159,13 +219,14 @@ final class PageWebView: WKWebView {
     override func mouseDown(with event: NSEvent) {
         onFocusRequest?()
         // A Control-click opens the right-click menu.
-        if event.modifierFlags.contains(.control) { contextMenuLink = nil }
+        if event.modifierFlags.contains(.control) { contextMenuLink = nil; contextMenuText = nil }
         super.mouseDown(with: event)
     }
 
     override func rightMouseDown(with event: NSEvent) {
         onFocusRequest?()
         contextMenuLink = nil
+        contextMenuText = nil
         super.rightMouseDown(with: event)
     }
 
@@ -185,7 +246,6 @@ final class PageWebView: WKWebView {
         if Self.browserCommand(for: event, in: self, menu: NSApp.mainMenu) != nil { return false }
         // WebKit claims every key offered here while the view has the keyboard, and only then.
         if window?.firstResponder === self, dialogKeyHandler?(event) == true { return true }
-        if window?.firstResponder === self { onKeyInput?() }
         return super.performKeyEquivalent(with: event)
     }
 
@@ -193,7 +253,6 @@ final class PageWebView: WKWebView {
         if dialogKeyHandler?(event) == true { return }
         if event.keyCode == Self.escapeKeyCode, event.modifierFlags.intersection(.deviceIndependentFlagsMask).isEmpty,
            escapeHandler?() == true { return }
-        onKeyInput?()
         super.keyDown(with: event)
     }
 

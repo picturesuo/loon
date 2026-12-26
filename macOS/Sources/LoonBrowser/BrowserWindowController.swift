@@ -9,9 +9,9 @@ import LoonExtensions
 import LoonRuntime
 import WebKit
 
-/// One browser window. It shows one space at a time: the profile's favorites, the space's kept
-/// tree and its temporary tabs, all read from the store. Which space it shows and which node it
-/// has selected are this window's own runtime state; everything durable goes through commands.
+/// One browser window. It shows one space at a time: the profile's favorites and kept
+/// tree and the space's temporary tabs, all read from the store. Which space it shows and which
+/// node it has selected are this window's own runtime state; everything durable goes through commands.
 @MainActor
 public final class BrowserWindowController: NSWindowController {
     unowned let application: BrowserApplication
@@ -98,25 +98,48 @@ public final class BrowserWindowController: NSWindowController {
     var easel: EaselViewController?
     /// The window's command bar, created when first opened.
     var commandBar: CommandBarController?
-    /// The window's downloads panel, created when first opened.
+    /// The library as the launcher and the address field search it, held from the first read while either is open
+    /// until both have closed, with what it was read for.
+    private var heldSearchList: (list: SearchList, revision: Int, profile: ProfileID, space: SpaceID)?
+    /// Times the library was read into a search list, for tests.
+    private(set) var searchListsRead = 0
+    var holdsSearchList: Bool { heldSearchList != nil }
+    /// The window's Library, created when first opened (`library`).
     var shelf: ShelfController?
     /// The recent files that rise from the strip while the pointer rests on its File Library button.
     var recentFiles: RecentFilesController?
     /// Downloads, captures and screenshots that arrived while the File Library was closed; its button shows a dot for them.
     var unseenDownloads: Set<UUID> = []
+    /// New screenshots whose pictures are over the File Library button or on their way into it, oldest first.
+    var hoveringScreenshots: [ScreenshotHover] = []
     /// How many times the window redrew from the store, for tests and benchmarks.
     private(set) var syncCount = 0
+    /// The space the window last drew, at the store's revision of it then.
+    private var drawn: (space: SpaceID, revision: Int)?
+    /// Whether the library holds something else than the window shows. The launcher, the address suggestions and the
+    /// File Library list more than the window's space, so with one of them open every commit counts.
+    var isOutOfDate: Bool {
+        drawn?.space != spaceID || drawn?.revision != application.store.revision(ofSpace: spaceID)
+            || isSearching || shelf?.isOpen == true
+    }
     /// Follows the sidebar hiding and showing (menu, ⌘S, ⌘L): the hidden sidebar's edge listens for the pointer,
     /// the window buttons hide with it, and docking puts a peek away.
     private var sidebarCollapse: NSKeyValueObservation?
     /// What `afterFullScreen` runs once the page is back in this window.
     private var waitingForFullScreen: ((BrowserWindowController) -> Void)?
+    /// Where a Chromium page in full screen fills this window.
+    private(set) lazy var fullScreenCover: FullScreenCover = {
+        let cover = FullScreenCover(window: window!)
+        cover.onChange = { [weak self] in self?.peek.followFullScreenPage() }
+        return cover
+    }()
     /// The hidden sidebar's peek over the page.
     private(set) lazy var peek = SidebarPeek(browser: self)
     /// The docked sidebar's slide in and out.
     private(set) lazy var sidebarSlide = SidebarSlide(browser: self)
     /// ⌃⇥'s switch to a recent tab, and the pictures of this window's pages its cards show.
     private(set) lazy var recentTabs = RecentTabsSwitcher(browser: self)
+    let fullScreenBar = FullScreenBarView()
     /// The linked page shown over the page area, made when a link first opens in a Peek.
     private(set) var linkPeek: LinkPeek?
     /// Whether this window offered its launcher for the empty page it shows now. Cleared when it shows a tab,
@@ -179,15 +202,20 @@ public final class BrowserWindowController: NSWindowController {
         splitController.onUserResize = { [weak self] in self?.sidebarWasResized() }
         splitController.onToggleSidebar = { [weak self] in
             guard let self else { return }
+            let libraryHadKeyboard = sidebar.library?.hasKeyboard == true
+            closeLibrary()
+            if libraryHadKeyboard { focusShownPage() }
             if fullScreenPage == nil { sidebarSlide.toggle() } else { afterFullScreen { $0.sidebarSlide.open() } }
         }
         // The launcher is centered in the page area, so it follows the divider as it moves.
-        splitController.onResize = { [weak self] in
-            self?.commandBar?.updatePlacement()
-            self?.shelf?.place()
-        }
+        splitController.onResize = { [weak self] in self?.commandBar?.updatePlacement() }
         pageArea.onPaneLayout = { [weak self] in self?.commandBar?.updatePlacement() }
-        pageArea.onSplitChange = { [weak self] in self?.peek.updateWindowButtons() }
+        fullScreenBar.onMove = { [weak self] bar in
+            guard let self, let window = self.window, bar !== window else { return }
+            // macOS also rests the bar over the window's top unseen, as on the way back from another desktop.
+            let isSeen = bar.occlusionState.contains(.visible)
+            sidebar.setFullScreen(true, covered: isSeen ? max(0, window.frame.maxY - bar.frame.minY) : 0)
+        }
         window.contentViewController = splitController
         window.setContentSize(NSSize(width: 1280, height: 820))
         peek.install()
@@ -199,8 +227,11 @@ public final class BrowserWindowController: NSWindowController {
                 self.peek.sidebarVisibilityChanged()
                 self.updateSidebarCollapsing()
                 self.commandBar?.updatePlacement()
-                if self.sidebarItem.isCollapsed { self.recentFiles?.hide() }
-                self.shelf?.place()
+                if self.sidebarItem.isCollapsed {
+                    self.recentFiles?.hide()
+                    // The docked Library hides with its column, however that came to hide; one in the peek stays.
+                    if !self.peek.isShown { self.closeLibrary() }
+                }
                 // Showing the sidebar takes width from a split; hiding it gives width back.
                 if self.state.splitViews[self.spaceID] != nil || self.pendingPane != nil { self.showPages() }
             }
@@ -227,7 +258,9 @@ public final class BrowserWindowController: NSWindowController {
         pane.onExtensionActionsReload = { [weak self] in self?.sitePanel?.extensionsDidReload() }
         pane.onFocusRequest = { [weak self] pane in self?.focus(pane) }
         pane.onPageWillLeave = { [weak self] tab in
-            guard let self, tab.host === self else { return }
+            // A page being released gets no picture: it would be thrown away, and taking it keeps the page alive,
+            // and playing, until it is done.
+            guard let self, tab.host === self, self.application.liveTabs[tab.nodeID] === tab else { return }
             self.recentTabs.pictures.capture(tab, in: self.window)
         }
     }
@@ -259,9 +292,28 @@ public final class BrowserWindowController: NSWindowController {
 
     func hidesEasel(_ node: Node) -> Bool { node.kind == .easel && !application.showsEasels }
 
+    /// The library as the launcher and the address field search it. Read again only when the library changed, or
+    /// the window shows another space, since the last read; one typed letter after another searches the same list.
+    var searchList: SearchList {
+        let revision = application.store.stateRevision, profile = profileID
+        if let held = heldSearchList, held.revision == revision, held.profile == profile, held.space == spaceID { return held.list }
+        let list = CommandBarSearch.list(in: state, profile: profile, currentSpace: spaceID)
+        searchListsRead += 1
+        // A read for anything else, such as a test asking which commands the launcher offers, is not held.
+        if isSearching { heldSearchList = (list, revision, profile, spaceID) } else { heldSearchList = nil }
+        return list
+    }
+
+    private var isSearching: Bool { commandBar?.isOpen == true || sidebar.suggestions.isActive }
+
+    /// Lets the search list go once neither the launcher nor the address field's suggestions are open.
+    func dropSearchListIfUnused() {
+        if !isSearching { heldSearchList = nil }
+    }
+
     func isVisible(_ node: Node) -> Bool {
         guard !hidesEasel(node) else { return false }
-        return node.container == .kept(spaceID) || node.container == .temporary(spaceID) || node.container == .favorites(profileID)
+        return node.container == .kept(profileID) || node.container == .temporary(spaceID) || node.container == .favorites(profileID)
     }
 
     /// Tabs and apps in sidebar order: favorites, the kept tree (inside expanded folders), then
@@ -270,7 +322,7 @@ public final class BrowserWindowController: NSWindowController {
     public var leafOrder: [NodeID] { leaves(withHiddenEasels: false) }
 
     private func leaves(withHiddenEasels: Bool) -> [NodeID] {
-        [.favorites(profileID), .kept(spaceID), .temporary(spaceID)].flatMap { leaves(in: $0, withHiddenEasels: withHiddenEasels) }
+        [.favorites(profileID), .kept(profileID), .temporary(spaceID)].flatMap { leaves(in: $0, withHiddenEasels: withHiddenEasels) }
     }
 
     private func leaves(in container: Container, withHiddenEasels: Bool) -> [NodeID] {
@@ -312,7 +364,7 @@ public final class BrowserWindowController: NSWindowController {
     func hasLeaves(atLeast count: Int, tabsOnly: Bool = false) -> Bool {
         guard count > 0 else { return true }
         let state = self.state
-        let favorites = Container.favorites(profileID), kept = Container.kept(spaceID), temporary = Container.temporary(spaceID)
+        let favorites = Container.favorites(profileID), kept = Container.kept(profileID), temporary = Container.temporary(spaceID)
         var found = 0
         for node in state.nodes.values {
             switch node.container {
@@ -355,6 +407,8 @@ public final class BrowserWindowController: NSWindowController {
         defer { FlowTrace.end(windowSync) }
         syncCount += 1
         lastProfileID = profileID
+        // Noted before drawing, so a commit made while the window draws asks for another redraw.
+        drawn = (spaceID, application.store.revision(ofSpace: spaceID))
         if let selected = selectedNodeID {
             let stillHere = state.nodes[selected].map(isVisible) ?? false
             let hostedElsewhere = application.liveTabs[selected].map { $0.host !== self } ?? false
@@ -456,18 +510,30 @@ public final class BrowserWindowController: NSWindowController {
         SidebarViewController.shownWidth(stored, inWindowOfWidth: contentWidth)
     }
 
-    /// Keeps the sidebar from being dragged wider than this window may show it (`SidebarWidth`).
-    func updateSidebarLimits() {
-        let widest = CGFloat(SidebarWidth.maximum(inWindowOfWidth: contentWidth))
-        if sidebarItem.maximumThickness != widest { sidebarItem.maximumThickness = widest }
+    /// How wide the sidebar stands now: as wide as this window shows the stored width, or the Library's own width while
+    /// that takes its place, which is never saved.
+    var shownColumnWidth: CGFloat {
+        shelf?.isDrawn == true ? LibraryView.width : CGFloat(shownSidebarWidth(state.sidebar.width))
     }
 
-    /// Puts the divider where the space's stored width is shown in this window (at least the shell's narrowest,
-    /// at most its widest for a window this wide). Setting the divider is not a resize by the person, so it
-    /// never writes that width back.
+    /// Keeps the sidebar from being dragged wider than this window may show it (`SidebarWidth`), and the docked Library
+    /// from being dragged at all.
+    func updateSidebarLimits() {
+        let isFixed = shelf?.isDrawn == true && !sidebarItem.isCollapsed
+        let narrowest = isFixed ? LibraryView.width : SidebarViewController.minimumWidth
+        let widest = isFixed ? LibraryView.width : CGFloat(SidebarWidth.maximum(inWindowOfWidth: contentWidth))
+        // The lower limit is never above the upper one on the way.
+        if narrowest < sidebarItem.minimumThickness { sidebarItem.minimumThickness = narrowest }
+        if sidebarItem.maximumThickness != widest { sidebarItem.maximumThickness = widest }
+        if sidebarItem.minimumThickness != narrowest { sidebarItem.minimumThickness = narrowest }
+    }
+
+    /// Puts the divider where the stored width is shown in this window (at least the shell's narrowest,
+    /// at most its widest for a window this wide), or where the Library ends. Setting the divider is not a resize by the
+    /// person, so it never writes that width back.
     func applySidebarWidth() {
         updateSidebarLimits()
-        let shown = shownSidebarWidth(space.settings.sidebarWidth)
+        let shown = shownColumnWidth
         if !sidebarItem.isCollapsed, abs(sidebarWidth - shown) > 0.5, !splitController.isUserResizing {
             splitController.splitView.setPosition(shown, ofDividerAt: 0)
         }
@@ -481,6 +547,7 @@ public final class BrowserWindowController: NSWindowController {
 
     /// Docks the sidebar for something it is about to show or take the keyboard for: its column is open as this returns.
     func showSidebar() {
+        closeLibrary()
         sidebarSlide.open()
         if sidebarItem.isCollapsed { sidebarSlide.finish() }
     }
@@ -500,25 +567,23 @@ public final class BrowserWindowController: NSWindowController {
 
     private func sidebarWasResized() {
         // A hidden column has no width of the person's: what AppKit reports while it hides or opens is its own.
-        guard !sidebarItem.isCollapsed else { return }
+        // The Library's width is its own too.
+        guard !sidebarItem.isCollapsed, shelf?.isDrawn != true else { return }
         if shownSplit != nil { updateWindowMinimumSize() }
-        // The width and its space as they are now: a space switch before the save must not change either (D08).
         // AppKit reports layout's own frame changes of the split view as divider moves too, so the latest width
         // reported wins, as when the timer read the width it found. Never more than the widest this window shows.
         updateSidebarLimits()
         let width = min(sidebarWidth.rounded(), SidebarWidth.maximum(inWindowOfWidth: contentWidth))
-        sidebar.widthDragged(SpaceSettings.sidebarWidthRange.clamp(width), in: spaceID)
+        sidebar.widthDragged(SidebarLayout.widthRange.clamp(width))
     }
 
-    /// Saves a dragged sidebar width to `space`, unless it is the width already shown there.
-    func saveSidebarWidth(_ width: Double, for space: SpaceID) {
-        guard var settings = state.spaces[space]?.settings else { return }
+    /// Saves a dragged sidebar width, which every space shows, unless it is the width already shown.
+    func saveSidebarWidth(_ width: Double) {
         // Compared with where the divider sits for the stored width, so a stored width narrower than the
         // narrowest, or wider than the widest, is rewritten only when the person moved the divider
         // somewhere else. Setting the divider reports itself as a move too (`sidebarWasResized`).
-        guard abs(shownSidebarWidth(settings.sidebarWidth) - width) >= 1 else { return }
-        settings.sidebarWidth = width
-        application.perform([.updateSpaceSettings(space, settings)], in: self)
+        guard abs(shownSidebarWidth(state.sidebar.width) - width) >= 1 else { return }
+        application.perform([.setSidebarWidth(width)], in: self)
     }
 
     /// Where this window is, for the next launch to reopen it there (`BrowserApplication.restoreWindows`).
@@ -540,12 +605,13 @@ public final class BrowserWindowController: NSWindowController {
         let transition = spaceMotion.prepare(in: self, to: destination, step: step)
         if id != spaceID { sidebar.addressField.abandonEditing() }
         defer { commandBar?.revalidateSiteCompletion() }
-        // A width dragged in this space is saved to it before another one shows.
+        // A width dragged moments ago is saved before the next space shows, which sets the divider to the saved one.
         sidebar.spaceWillChange(changing: id != spaceID)
         // A share dragged in this space is saved to this space's split before another one shows.
         saveSplitResize()
         discardUntouchedBlankTabs()
         let previousProfile = profileID
+        let staysInProfile = destination.profileID == previousProfile
         spaceID = id
         selectedNodeID = nil
         // The panel lists one profile's files; another profile's new ones are not this window's news.
@@ -559,7 +625,7 @@ public final class BrowserWindowController: NSWindowController {
                 host.focusWindow(nil)
             }
         }
-        sidebar.reloadingOnce {
+        sidebar.reloadingOnce(keepingScroll: staysInProfile) {
             application.perform([.selectSpace(id)], in: self)
             restoreSelection()
         }
@@ -586,7 +652,7 @@ public final class BrowserWindowController: NSWindowController {
         let candidates = [preferred, lastShown[space.id], space.selectedNodeID].compactMap { $0 }.compactMap(rowStandingIn)
         return candidates.first { id in
             guard let node = state.nodes[id], !hidesEasel(node),
-                  [.kept(space.id), .temporary(space.id), .favorites(space.profileID)].contains(node.container) else { return false }
+                  [.kept(space.profileID), .temporary(space.id), .favorites(space.profileID)].contains(node.container) else { return false }
             return !(node.kind == .webApp && node.displayMode == .window)
                 && (application.liveTabs[id].map { $0.host === self || $0.host == nil } ?? true)
         }
@@ -745,12 +811,19 @@ public final class BrowserWindowController: NSWindowController {
         create(from: 0)
     }
 
-    /// Gives the address field keyboard focus. An explicit request (⌘L, ⌘T) shows a collapsed
-    /// sidebar first; otherwise a hidden field is left alone, so nothing is typed out of sight.
+    /// Gives the address field keyboard focus. An explicit request (⌘L, ⌘T) brings a hidden sidebar out as
+    /// a peek, which the edit holds and which slides away after it, so the sidebar stays hidden as the person
+    /// chose; otherwise a hidden field is left alone, so nothing is typed out of sight.
     func focusAddressField(revealingSidebar: Bool) {
+        // An open Library hides the field, as a hidden sidebar does.
+        if shelf?.isOpen == true {
+            guard revealingSidebar else { return }
+            closeLibrary()
+        }
         if !sidebarSlide.isDocked {
             guard revealingSidebar else { return }
-            showSidebar()
+            peek.reveal()
+            window?.contentView?.layoutSubtreeIfNeeded()
         }
         sidebar.addressField.focus()
     }
@@ -775,7 +848,8 @@ public final class BrowserWindowController: NSWindowController {
     /// before the switch so the switch loads it and not some other page.
     func showFound(node id: NodeID) {
         guard let node = state.nodes[id], !hidesEasel(node) else { return }
-        if let space = node.container.spaceID, space != spaceID {
+        if !isVisible(node), let space = node.container.spaceID
+            ?? state.profileID(of: node.container).flatMap({ state.profiles[$0]?.lastSelectedSpaceID }) {
             application.perform([.activate(id)], in: self)
             // The space opens on the found item, not on the page this window last showed there.
             lastShown[space] = id
@@ -785,7 +859,7 @@ public final class BrowserWindowController: NSWindowController {
         select(node: id)
     }
 
-    /// Opens the closed folders holding the item, and the item itself when it is a folder, shows its space's kept items
+    /// Opens the closed folders holding the item, and the item itself when it is a folder, shows the kept items
     /// when they are hidden, and scrolls its sidebar row into view.
     func reveal(_ id: NodeID) {
         var commands: [Command] = []
@@ -794,8 +868,8 @@ public final class BrowserWindowController: NSWindowController {
             if node.kind == .folder, !node.isExpanded { commands.insert(.setFolderExpanded(node.id, true), at: 0) }
             current = node.parentID
         }
-        if case .kept(let space) = state.nodes[id]?.container, state.spaces[space]?.keptCollapsed == true {
-            commands.insert(.setKeptCollapsed(space, false), at: 0)
+        if case .kept = state.nodes[id]?.container, state.sidebar.hidesKeptItems {
+            commands.insert(.setHidesKeptItems(false), at: 0)
         }
         if !commands.isEmpty {
             application.perform(commands, in: self)
@@ -938,7 +1012,7 @@ public final class BrowserWindowController: NSWindowController {
         let next = id == selectedNodeID ? (shownSplit?.successor(of: id) ?? neighbour(of: id)) : nil
         // Read before the page closes: the home page's title may be in its history.
         let reset = homeReset(of: id)
-        application.saveSessionNow(id)
+        application.prepareToClose([id])
         if node.kind == .tab, !node.isKept, BrowserTab.isBlankURL(node.url) {
             application.perform([.deleteNode(id)], in: self)
         } else {
@@ -1010,8 +1084,10 @@ public final class BrowserWindowController: NSWindowController {
 
     /// Shows `url` in this window's Peek, over the page `source` shows.
     func openPeek(_ url: URL, from source: BrowserTab) {
-        if linkPeek == nil { linkPeek = LinkPeek(browser: self) }
-        linkPeek?.open(url, from: source)
+        afterFullScreen { browser in
+            if browser.linkPeek == nil { browser.linkPeek = LinkPeek(browser: browser) }
+            browser.linkPeek?.open(url, from: source)
+        }
     }
 
     // MARK: Extensions
@@ -1062,12 +1138,16 @@ extension BrowserWindowController: TabHost, TabPresenting {
         // Another window on the space, or any window of the profile for a favorite, lists the same page.
         for other in application.windows where other !== self && other.profileID == profileID { other.sidebar.refresh(tab) }
         pane(showing: tab)?.refresh(tab)
+        // The question shows in the page's place, under the cover.
+        if !tab.prompts.isEmpty, tab.pageView === fullScreenCover.page { fullScreenCover.leave() }
         if tab === selectedTab {
             window?.title = tab.displayTitle
         }
     }
 
     func tabFullScreenDidChange(_ tab: BrowserTab) {
+        // Under the peek, which comes out over the page.
+        if let page = tab.chromiumView { fullScreenCover.follow(page, isFullScreen: page.isShowingFullScreen, below: peek.hover) }
         peek.followFullScreenPage()
         // WebKit says it is out twice: before it puts the page back, and after.
         guard let page = tab.pageView, !page.isShowingFullScreen, page.window === window else { return }
@@ -1084,7 +1164,7 @@ extension BrowserWindowController: TabHost, TabPresenting {
         }
     }
 
-    /// The page this window shows that is full screen in WebKit's own window.
+    /// The page this window shows that is in full screen, over this window or in WebKit's own.
     var fullScreenPage: (any PageView)? {
         (pageArea.panes.map(\.shownTab) + [linkPeek?.tab]).lazy.compactMap { $0?.pageView }.first { $0.isFullScreen(outside: self.window) }
     }
@@ -1093,8 +1173,8 @@ extension BrowserWindowController: TabHost, TabPresenting {
     /// page has left full screen.
     func afterFullScreen(_ action: @escaping (BrowserWindowController) -> Void) {
         guard let fullScreenPage else { return action(self) }
-        waitingForFullScreen = action
         fullScreenPage.leaveFullScreen()
+        if self.fullScreenPage == nil { action(self) } else { waitingForFullScreen = action }
     }
 
     func tabProgressDidChange(_ tab: BrowserTab) { pane(showing: tab)?.refreshProgress(tab) }
@@ -1156,7 +1236,7 @@ extension BrowserWindowController: TabHost, TabPresenting {
     /// A link clicked in a page shown here opens in a Peek when Settings > General says so.
     func tab(_ tab: BrowserTab, peeks url: URL, shift: Bool) -> Bool {
         guard let node = state.nodes[tab.nodeID], pane(showing: tab) != nil else { return false }
-        let fromKeptPage = node.container == .favorites(profileID) || node.container == .kept(spaceID)
+        let fromKeptPage = node.container == .favorites(profileID) || node.container == .kept(profileID)
         guard LinkPeekPolicy.opensPeek(link: url, from: tab.committedURL, fromKeptPage: fromKeptPage, shift: shift,
                                        settings: application.linkSettings) else { return false }
         openPeek(url, from: tab)
@@ -1202,10 +1282,13 @@ extension BrowserWindowController: NSWindowDelegate {
         if let mouseDownMonitor { NSEvent.removeMonitor(mouseDownMonitor) }
         mouseDownMonitor = nil
         // Closing a window keeps its spaces and tabs; their pages unload with saved history.
-        for (id, tab) in application.liveTabs where tab.host === self {
+        let unloaded = application.liveTabs.filter { $0.value.host === self }.map(\.key)
+        for id in unloaded {
             application.saveSessionNow(id)
             application.unload(id)
         }
+        // No commit says those pages closed, so nothing else would tell the windows that list them too.
+        for other in application.windows where other !== self { other.sidebar.updateRows(unloaded) }
         recentTabs.pictures.removeAll()
         closeExtensionWindows()
         application.windowDidClose(self)
@@ -1238,19 +1321,36 @@ extension BrowserWindowController: NSWindowDelegate {
         nativeTransition = .fullScreen
         peek.isEnteringFullScreen = true
     }
-    public func windowWillExitFullScreen(_ notification: Notification) { nativeTransition = .fullScreen }
+    public func windowWillExitFullScreen(_ notification: Notification) {
+        nativeTransition = .fullScreen
+        // Before the title bar goes back over the page.
+        fullScreenBar.removeFromSuperview()
+    }
     public func windowDidFailToEnterFullScreen(_ window: NSWindow) {
         peek.isEnteringFullScreen = false
         nativeTransitionDidEnd()
+        fullScreenCover.changeFailed()
     }
-    public func windowDidFailToExitFullScreen(_ window: NSWindow) { nativeTransitionDidEnd() }
+    public func windowDidFailToExitFullScreen(_ window: NSWindow) {
+        coverFullScreenBar()
+        nativeTransitionDidEnd()
+        fullScreenCover.changeFailed()
+    }
     public func windowDidEnterFullScreen(_ notification: Notification) {
         pageArea.setFullScreen(true)
         sidebar.setFullScreen(true)
         peek.isEnteringFullScreen = false
         peek.updateWindowButtons()
+        coverFullScreenBar()
         updateWindowMinimumSize()
         nativeTransitionDidEnd()
+    }
+    private func coverFullScreenBar() {
+        guard let bar = window?.standardWindowButton(.closeButton)?.superview else { return }
+        fullScreenBar.frame = bar.bounds
+        fullScreenBar.autoresizingMask = [.width, .height]
+        // Over what AppKit paints there and under the window buttons.
+        bar.addSubview(fullScreenBar, positioned: .below, relativeTo: bar.subviews.first { $0 is NSButton })
     }
     public func windowDidExitFullScreen(_ notification: Notification) {
         pageArea.setFullScreen(false)

@@ -295,9 +295,7 @@ final class DownloadsPanelRowTests: ShellTestCase {
     func testTheListRisesFromTheStripInsideTheSidebar() async throws {
         try await startDownloads(2)
         for width in [180.0, 250, 320] {
-            var settings = window.space.settings
-            settings.sidebarWidth = width
-            browser.perform([.updateSpaceSettings(window.spaceID, settings)], in: window)
+            browser.perform([.setSidebarWidth(width)], in: window)
             recent.show()
             layout()
             if width == 320 { try await saveScreenshot("recent-files-over-the-strip") }
@@ -343,7 +341,11 @@ final class DownloadsPanelRowTests: ShellTestCase {
         window.sidebar.spaceBar.trayButton.performClick(nil)
         XCTAssertFalse(recent.isOpen)
         XCTAssertEqual(window.shelf?.isOpen, true)
-        XCTAssertEqual(window.shelf?.items.count, 7, "the Library lists all of them")
+        let shelf = try XCTUnwrap(window.shelf)
+        XCTAssertEqual(shelf.section, .media, "the section of the newest file, a capture")
+        XCTAssertEqual(shelf.items.map(\.name), ["Capture 1.png"])
+        shelf.choose(.downloads)
+        XCTAssertEqual(shelf.items.map(\.name), newest.dropFirst().map(\.name), "with the six downloads beside it, the Library lists all of them")
     }
 
     /// The plan's age line, as Arc's: a file under a minute old says how many seconds ago it was saved.
@@ -475,9 +477,7 @@ final class DownloadsPanelRowTests: ShellTestCase {
     /// no room for one and the text runs to the row's edge.
     func testADownloadsSizeShowsWholeInA180PointSidebar() async throws {
         try await startDownloads(1)
-        var settings = window.space.settings
-        settings.sidebarWidth = 180
-        browser.perform([.updateSpaceSettings(window.spaceID, settings)], in: window)
+        browser.perform([.setSidebarWidth(180)], in: window)
         recent.show()
         layout()
         let row = try cell(0)
@@ -485,6 +485,44 @@ final class DownloadsPanelRowTests: ShellTestCase {
         XCTAssertEqual(row.detailsLabel.stringValue, "4 KB")
         XCTAssertGreaterThanOrEqual(row.detailsLabel.frame.width, row.detailsLabel.intrinsicContentSize.width - 0.5, "the size is whole")
         XCTAssertGreaterThanOrEqual(row.statusLabel.frame.width, row.statusLabel.intrinsicContentSize.width - 0.5, "and so is the age")
+    }
+
+    /// The site a file came from shows whole before its age whenever the row has room for it, when the list opens
+    /// and after a download in it finishes. It used to tie with the line's own hugging and lose: a row read
+    /// "·Just now · 4 KB" or "1 1 second ago" in a 320 pt sidebar.
+    func testTheSiteShowsWholeWhenTheRowHasRoom() async throws {
+        let host = try XCTUnwrap(window.newTab(url: server.url("/page/downloads-host")))
+        try await wait("the host page", timeout: 30) { !host.isLoading && host.committedNavigationCount > 0 }
+        let webView = try XCTUnwrap(host.webView)
+        let center = self.center, profile = window.profileID, page = server.url("/page/downloads-host")
+        webView.startDownload(using: URLRequest(url: server.url("/file?name=site-row.bin"))) { download in
+            MainActor.assumeIsolated { center.adopt(download, profileID: profile, pageURL: page) }
+        }
+        try await wait("the download to finish", timeout: 60) { center.items.first?.state == .finished }
+        let download = try XCTUnwrap(center.items.first)
+        savedFiles[download.id] = download.destination
+        change(download) { self.writing($0, progress: 0.25) }
+        nextCapture += 1
+        let file = captureFolder.appending(path: "Capture \(nextCapture).png")
+        try png.write(to: file)
+        browser.captures.append(PageCapture(profileID: window.profileID, file: file, savedAt: Date(),
+                                            pageTitle: "Page capture", pageURL: page))
+        recent.show()
+        func assertSitesWhole(_ when: String) throws {
+            layout()
+            for row in 0..<recent.items.count {
+                let cell = try cell(row)
+                let site = try XCTUnwrap(cell.siteLabel, "\(when): row \(row) shows its site")
+                XCTAssertEqual(site.stringValue, "127.0.0.1")
+                XCTAssertGreaterThanOrEqual(site.frame.width, site.intrinsicContentSize.width - 0.5,
+                                            "\(when): row \(row)'s site is whole")
+                XCTAssertGreaterThanOrEqual(cell.statusLabel.frame.width, cell.statusLabel.intrinsicContentSize.width - 0.5,
+                                            "\(when): row \(row)'s status is whole")
+            }
+        }
+        try assertSitesWhole("opened")
+        change(download) { self.finished($0) }
+        try assertSitesWhole("after the download finished")
     }
 
     func testTheListRisesIntoPlaceUnlessReduceMotionIsOn() {

@@ -15,10 +15,7 @@ final class NarrowSidebarTests: ShellTestCase {
     var state: BrowserState { browser.state }
 
     private func setWidth(_ width: Double, of space: SpaceID, compact: Bool = false) throws {
-        var settings = try XCTUnwrap(state.spaces[space]).settings
-        settings.sidebarWidth = width
-        settings.compactMode = compact
-        browser.perform([.updateSpaceSettings(space, settings)], in: window)
+        browser.perform([.setSidebarWidth(width), .setCompactSidebar(compact)], in: window)
         window.window?.contentView?.layoutSubtreeIfNeeded()
     }
 
@@ -40,9 +37,9 @@ final class NarrowSidebarTests: ShellTestCase {
         let folder = NodeID(), longKept = NodeID(), fav = NodeID()
         let longTitle = "A long kept page title that never fits a narrow sidebar"
         try browser.tryPerform([
-            .createFolder(id: folder, title: "A folder with a rather long name for research", at: Location(.kept(home))),
-            .openTab(id: longKept, url: server.url("/page/inner"), title: longTitle, at: Location(.kept(home), parent: folder)),
-            .openTab(id: NodeID(), url: server.url("/page/kept"), title: "Kept page", at: Location(.kept(home))),
+            .createFolder(id: folder, title: "A folder with a rather long name for research", at: Location(.kept(window.profileID))),
+            .openTab(id: longKept, url: server.url("/page/inner"), title: longTitle, at: Location(.kept(window.profileID), parent: folder)),
+            .openTab(id: NodeID(), url: server.url("/page/kept"), title: "Kept page", at: Location(.kept(window.profileID))),
             .openTab(id: fav, url: server.url("/page/fav"), title: "Favorite with a long title", at: Location(.favorites(window.profileID))),
             .openTab(id: NodeID(), url: server.url("/page/fav2"), title: "Second favorite", at: Location(.favorites(window.profileID))),
             .openTab(id: NodeID(), url: server.url("/page/t1"), title: "Temporary tab with a long, long title", at: Location(.temporary(home), index: 0)),
@@ -59,11 +56,12 @@ final class NarrowSidebarTests: ShellTestCase {
                 let inset = window.sidebarWidth - sidebar.view.frame.width
                 XCTAssertEqual(window.sidebarWidth, max(width, SidebarViewController.minimumWidth + inset), accuracy: 0.5, context)
                 XCTAssertGreaterThanOrEqual(sidebar.view.frame.width, SidebarViewController.minimumWidth - 0.5, context)
-                XCTAssertEqual(state.spaces[space]?.settings.sidebarWidth, width, "the stored width is kept: \(context)")
+                XCTAssertEqual(state.sidebar.width, width, "the stored width is kept: \(context)")
 
                 // The window buttons and the navigation never meet.
                 let zoom = try XCTUnwrap(window.window?.standardWindowButton(.zoomButton))
                 let lights = frameInWindow(zoom), back = frameInWindow(sidebar.backButton)
+                XCTAssertLessThan(frameInWindow(sidebar.sidebarButton).maxY, lights.minY, "the sidebar button is under them: \(context)")
                 XCTAssertFalse(back.intersects(lights), "navigation keeps clear of the window buttons: \(context)")
                 XCTAssertFalse(back.intersects(frameInWindow(sidebar.sidebarButton)), "and of the sidebar button: \(context)")
 

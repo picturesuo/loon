@@ -288,9 +288,7 @@ final class SplitFirstPaneTests: ShellTestCase {
         let chat = try await openTab("/page/chat", title: "Page chat")
         window.select(notes)
         // The widest sidebar: a window grown for the third pane shows it wider than the narrow window did.
-        var settings = try XCTUnwrap(browser.state.spaces[window.spaceID]).settings
-        settings.sidebarWidth = SidebarWidth.maximum
-        browser.perform([.updateSpaceSettings(window.spaceID, settings)], in: window)
+        browser.perform([.setSidebarWidth(SidebarWidth.maximum)], in: window)
         nsWindow.setContentSize(NSSize(width: 760, height: 700))
         window.openSplitView(with: chat.nodeID)
         window.openSplitView()

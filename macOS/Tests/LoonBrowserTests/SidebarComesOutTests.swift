@@ -26,7 +26,7 @@ final class SidebarComesOutTests: ShellTestCase {
     private var root: NSView { nsWindow.contentView!.superview! }
     private var sidebar: SidebarViewController { window.sidebar }
     private var peek: SidebarPeek { window.peek }
-    /// Halfway down the window's left edge, away from the sidebar button's corner.
+    /// Halfway down the window's left edge.
     private let edge = NSPoint(x: 1, y: 500)
 
     override func setUp() async throws {
@@ -38,8 +38,9 @@ final class SidebarComesOutTests: ShellTestCase {
         for name in ["_inFullScreen", "_isInSomeVisibleSpace"] {
             let old = try XCTUnwrap(class_getInstanceMethod(NSWindow.self, NSSelectorFromString(name)).map(method_getImplementation))
             typealias Getter = @convention(c) (NSWindow, Selector) -> Bool
+            // AppKit gives a window made in this stand-in for full screen no size, so the title bar's stays out of it.
             replace(name, { window in
-                MainActor.assumeIsolated { Self.actsFullScreen } || unsafeBitCast(old, to: Getter.self)(window, NSSelectorFromString(name))
+                MainActor.assumeIsolated { Self.actsFullScreen && !(window is FullScreenBarStandIn) } || unsafeBitCast(old, to: Getter.self)(window, NSSelectorFromString(name))
             } as @convention(block) (NSWindow) -> Bool)
         }
         SidebarPeek.reduceMotionOverride = false
@@ -71,21 +72,22 @@ final class SidebarComesOutTests: ShellTestCase {
 
     // MARK: The journeys
 
-    func testTheButtonIsThereToClickBeforeTheSidebarComesOut() throws { try clickWhileHidden() }
-    func testTheButtonIsThereToClickBeforeTheSidebarComesOutInFullScreen() throws { enterFullScreen(); try clickWhileHidden() }
+    func testNothingHoversOverThePageBeforeTheSidebarComesOut() throws { try showWhileHidden() }
+    func testNothingHoversOverThePageBeforeTheSidebarComesOutInFullScreen() throws { enterFullScreen(); try showWhileHidden() }
 
-    private func clickWhileHidden() throws {
-        let place = center(sidebar.sidebarButton)
+    /// "That button should not be hovering", over the hidden sidebar's corner of the page: the pointer resting where the
+    /// window buttons and the sidebar button were finds the page alone. ⌘S then slides the sidebar out once.
+    private func showWhileHidden() throws {
+        let places = [NSPoint(x: 93, y: root.bounds.maxY - 24), center(sidebar.sidebarButton)]
         hideSidebar()
-        let looks = watch {
-            travel(to: place, in: 0.3)
-            // In full screen the screen's edge stops a hand that overshoots.
-            if Self.actsFullScreen { travel(to: NSPoint(x: 1, y: place.y), in: 0.1); rest(0.5); travel(to: place, in: 0.1) }
-            rest(0.5)
+        for place in places {
+            let looks = watch { travel(to: place, in: 0.3); rest(0.5) }
+            XCTAssertEqual(looks.map(\.width).max(), 0, "the sidebar stays in")
+            let hit = root.hitTest(root.superview.map { root.convert(place, to: $0) } ?? place)
+            XCTAssertTrue(hit?.isDescendant(of: window.pageArea.view) == true, "only the page is at \(place), not \(String(describing: hit))")
         }
-        XCTAssertEqual(looks.map(\.width).max(), 0, "the sidebar stays in until the click")
-        let after = watch { XCTAssertTrue(click() === peek.showButton, "a click on the button's place reaches the button"); rest(1) }
-        XCTAssertFalse(window.sidebarItem.isCollapsed, "one click shows the sidebar")
+        let after = watch { clicked = CACurrentMediaTime(); window.splitController.toggleSidebar(nil); rest(1) }
+        XCTAssertFalse(window.sidebarItem.isCollapsed, "one press shows the sidebar")
         assertOneSlide(after.map(\.width), after, from: 0, to: 250)
         assertOneSlide(after.map(\.page), after, from: 0, to: 250)
     }
@@ -165,7 +167,7 @@ final class SidebarComesOutTests: ShellTestCase {
             XCTAssertEqual(peek.phase, x < SidebarPeek.edgeWidth ? .shown : .hidden, "only Loon's edge brings it out, at x \(x)")
             XCTAssertEqual(Set(looks.map(\.panel)), [250], "the floating sidebar's widths, at x \(x)")
             sidebar.fireWidthTimer()
-            XCTAssertEqual(window.space.settings.sidebarWidth, 250, "the width kept for the space, at x \(x)")
+            XCTAssertEqual(browser.state.sidebar.width, 250, "the saved width, at x \(x)")
         }
     }
 
@@ -202,16 +204,111 @@ final class SidebarComesOutTests: ShellTestCase {
         XCTAssertTrue(peek.isShown, "coming back to the edge brings it out")
     }
 
-    /// A split's first card has its own buttons where the sidebar button would wait, so the whole edge listens there.
-    func testOverASplitTheEdgeListensUpToTheWindowsTop() async throws {
-        let left = try await openTab("/page/a", title: "Page a"), right = try await openTab("/page/b", title: "Page b")
-        window.select(left)
-        window.openSplitView(with: right.nodeID)
+    /// No button waits in the window's corner, so the whole edge listens.
+    func testTheEdgeListensUpToTheWindowsTop() throws {
         hideSidebar()
-        XCTAssertTrue(peek.showButton.isHidden)
         travel(to: NSPoint(x: 1, y: 890), in: 0.3)
         pump(1) { self.peek.isShown }
         XCTAssertTrue(peek.isShown)
+    }
+
+    /// The ask: the hidden sidebar, brought out at the left edge, slides away again once the pointer leaves it. In full
+    /// screen macOS keeps the title bar in a child window, above Loon's or, unseen, over its top, and a popover on the sidebar is a child window too.
+    func testTheSidebarGoesWhenThePointerLeavesItInFullScreen() {
+        enterFullScreen()
+        hideSidebar()
+        let bar = FullScreenBarStandIn(over: nsWindow)
+        nsWindow.addChildWindow(bar, ordered: .above)
+        XCTAssertEqual(bar.frame.width, nsWindow.frame.width)
+        defer { nsWindow.removeChildWindow(bar); bar.orderOut(nil) }
+        for covered in [0.0, 44] {
+            bar.cover(covered, of: nsWindow)
+            bringOut()
+            travel(to: away, in: 0.2)
+            XCTAssertTrue(pump(1) { self.peek.phase == .hidden }, "it is out with the bar \(covered) pt over the window")
+        }
+    }
+
+    /// AppKit says nothing of a pointer that is off the sidebar at its next reading, as after a flick or on another desktop.
+    func testTheSidebarGoesWhenAppKitMissesThePointerLeaving() {
+        hideSidebar()
+        bringOut()
+        XCTAssertFalse(pump(1) { !self.peek.isShown }, "it stays under a pointer that is still on it")
+        Self.pointer = away
+        track()
+        XCTAssertTrue(pump(1.5) { self.peek.phase == .hidden })
+    }
+
+    private let away = NSPoint(x: 900, y: 420)
+
+    private func bringOut() {
+        travel(to: edge, in: 0.2)
+        XCTAssertTrue(pump(2) { self.peek.phase == .shown }, "resting at the edge brings it out")
+    }
+
+    /// ⌘L keeps a hidden sidebar hidden and edits the address in the peek, also when it comes while the sidebar is still
+    /// on its way out.
+    func testEditingTheAddressWhileTheSidebarSlidesAwayPeeksIt() {
+        travel(to: NSPoint(x: 900, y: 420), in: 0.1)
+        window.splitController.toggleSidebar(nil)
+        XCTAssertFalse(window.sidebarItem.isCollapsed, "the sidebar is still sliding away")
+        window.openLocation(nil)
+        rest(1)
+        XCTAssertTrue(window.sidebarItem.isCollapsed, "the sidebar stays hidden")
+        XCTAssertEqual(peek.phase, .shown)
+        XCTAssertTrue(sidebar.addressField.isEditing, "the address is ready to type in")
+    }
+
+    /// The person's words: "make it so it doesnt need to be fully out for me to move the size of it".
+    func testDraggingTheFloatingSidebarsEdgeMovesItsSize() throws { try dragTheEdge() }
+    func testDraggingTheFloatingSidebarsEdgeMovesItsSizeInFullScreen() throws { enterFullScreen(); try dragTheEdge() }
+
+    private func dragTheEdge() throws {
+        hideSidebar()
+        bringOut()
+        // A timer says that it is out, on a slow Mac some milliseconds before the slide ends. A place read until then is
+        // left of the edge, and the drag keeps that distance.
+        let out = SidebarPeek.inset + 250
+        XCTAssertTrue(pump(2) { abs((self.drawn(self.sidebar.contentView)?.maxX ?? 0) - out) < 0.01 }, "it slides all the way out")
+        let page = drawn(window.content.webContainer)
+        // 180 and 320 pt are the docked sidebar's narrowest and widest.
+        for (distance, width) in [(40.0, 290.0), (-60, 230), (200, 320), (-300, 180), (45, 225)] {
+            travel(to: NSPoint(x: try XCTUnwrap(drawnNext(sidebar.contentView)).maxX, y: 420), in: 0.2)
+            var strays: [Double] = []
+            peek.pressedMouseButtons = { 1 }
+            let looks = try watch {
+                try drag(from: Self.pointer, by: distance, in: nsWindow) { place in
+                    Self.pointer = place
+                    let edge = min(max(place.x, SidebarPeek.inset + 180), SidebarPeek.inset + 320)
+                    strays.append((drawnNext(sidebar.contentView)?.maxX ?? 0) - edge)
+                }
+            }
+            peek.pressedMouseButtons = { 0 }
+            XCTAssertLessThan(strays.map(abs).max() ?? .infinity, 1, "the edge stays under the pointer: \(strays)")
+            XCTAssertEqual(browser.state.sidebar.width, width, "saved as the button is let go")
+            XCTAssertTrue(peek.isShown, "it stays out")
+            XCTAssertTrue(looks.allSatisfy(\.hidden), "without the docked sidebar")
+            XCTAssertEqual(pageSizes, [], "the page is not laid out again")
+            XCTAssertEqual(drawn(window.content.webContainer), page, "nor moved")
+        }
+        window.splitController.toggleSidebar(nil)
+        rest(0.5)
+        XCTAssertEqual(window.sidebarWidth, 225, accuracy: 0.5, "the docked sidebar has the same width")
+    }
+
+    func testLettingGoPastTheWidestLetsTheSidebarSlideBack() throws {
+        hideSidebar()
+        bringOut()
+        travel(to: NSPoint(x: SidebarPeek.inset + 250, y: 420), in: 0.2)
+        peek.pressedMouseButtons = { 1 }
+        try drag(from: Self.pointer, by: 300, in: nsWindow) { place in
+            Self.pointer = place
+            // Together well past the leave delay, most of it with the pointer off the panel.
+            pump(0.1)
+            XCTAssertTrue(peek.isShown, "it stays out while the button is down")
+        }
+        peek.pressedMouseButtons = { 0 }
+        XCTAssertTrue(pump(5) { track(); return self.peek.phase == .hidden }, "it goes once the pointer is let go away from it")
     }
 
     // MARK: Watching
@@ -223,7 +320,7 @@ final class SidebarComesOutTests: ShellTestCase {
     private var pageSizes: [NSSize] = []
     private var clicked = 0.0
 
-    private func watch(_ body: () -> Void) -> [Look] {
+    private func watch(_ body: () throws -> Void) rethrows -> [Look] {
         var looks = [look()]
         pageSizes = []
         let page = window.content.webContainer
@@ -243,8 +340,8 @@ final class SidebarComesOutTests: ShellTestCase {
             MainActor.assumeIsolated { looks.append(self.look()) }
         }
         CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
-        body()
-        CFRunLoopRemoveObserver(CFRunLoopGetMain(), observer, .commonModes)
+        defer { CFRunLoopRemoveObserver(CFRunLoopGetMain(), observer, .commonModes) }
+        try body()
         looks.append(look())
         return looks
     }
@@ -279,6 +376,14 @@ final class SidebarComesOutTests: ShellTestCase {
             layer = parent
         }
         return rect
+    }
+
+    /// Where the next frame shows a view. It is laid out and committed here: macOS may do that some milliseconds after a
+    /// change, and a wait that ends first reads the place from before it.
+    private func drawnNext(_ view: NSView) -> NSRect? {
+        nsWindow.layoutIfNeeded()
+        CATransaction.flush()
+        return drawn(view)
     }
 
     /// The values in order, each run of the same one (to half a point) once.

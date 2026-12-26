@@ -7,12 +7,25 @@ import AppKit
 import XCTest
 @testable import LoonBrowser
 
-/// The ask: whenever a screenshot is taken it goes into Loon's File Library, together with the downloads, in one
-/// list. macOS saves each screenshot into the folder its Screenshot setting names and marks it as a screen capture;
+/// The ask: whenever a screenshot is taken it goes into Loon's Library, in Media.
+/// macOS saves each screenshot into the folder its Screenshot setting names and marks it as a screen capture;
 /// Loon lists every one saved there while it runs. The tests watch a folder of their own, never the Desktop.
 @MainActor
 final class ScreenshotLibraryTests: ShellTestCase {
     private var folder: URL { dataDirectory.appending(path: "Screenshots", directoryHint: .isDirectory) }
+    private var tray: TrayButton { window.sidebar.spaceBar.trayButton }
+    /// The screenshots' pictures in view over the sidebar, oldest first.
+    private var pictures: [ScreenshotHover] { window.hoveringScreenshots.filter { $0.window != nil } }
+
+    override func setUp() async throws {
+        try await super.setUp()
+        ShelfController.reduceMotionOverride = false
+    }
+
+    override func tearDown() async throws {
+        ShelfController.reduceMotionOverride = nil
+        try await super.tearDown()
+    }
 
     private func png(_ color: NSColor) throws -> Data {
         let image = NSImage(size: NSSize(width: 160, height: 100), flipped: false) { rect in
@@ -59,13 +72,13 @@ final class ScreenshotLibraryTests: ShellTestCase {
         try files.moveItem(at: staging.appending(path: first), to: folder.appending(path: first))
         try await wait("the screenshot moved into the folder is listed") { self.browser.screenshots.count == 1 }
         XCTAssertEqual(browser.screenshots.first?.file.lastPathComponent, first)
-        XCTAssertTrue(window.sidebar.spaceBar.trayButton.hasUnseen, "the File Library button says something new arrived")
+        try await wait("the File Library button to say something new arrived") { self.window.sidebar.spaceBar.trayButton.hasUnseen }
 
-        window.showDownloads(nil)
-        let grid = try XCTUnwrap(window.shelf?.overlay.grid)
+        window.library.show(.media)
+        let grid = try XCTUnwrap(window.shelf?.view.grid)
         window.window?.contentView?.layoutSubtreeIfNeeded()
         let latest = try XCTUnwrap(grid.item(at: IndexPath(item: 0, section: 0)) as? LibraryTile)
-        try await wait("the saved window screenshot has a thumbnail") { (latest.tileView.image.image?.size.width ?? 0) > 100 }
+        try await wait("the saved window screenshot has a thumbnail") { latest.tileView.showsPicture }
         XCTAssertEqual(window.shelf?.items.first?.name, first)
         try await saveScreenshot("session-files", appearance: .darkAqua)
         window.shelf?.close(restoringFocus: false)
@@ -90,13 +103,13 @@ final class ScreenshotLibraryTests: ShellTestCase {
         // One list, newest first: screenshots and the page capture together, the earlier screenshot and the holiday
         // picture left out.
         let expected = [second, "Pricing page.png", "Atlas field notes.png"]
-        window.showDownloads(nil)
+        window.library.show(.media)
         let shelf = try XCTUnwrap(window.shelf)
         XCTAssertEqual(shelf.items.map(\.name), expected)
         XCTAssertFalse(window.sidebar.spaceBar.trayButton.hasUnseen, "opening the Library shows what was new")
         XCTAssertEqual(shelf.items.first.map { $0.status(exists: $0.fileExists) }, "Just now")
-        let tile = try XCTUnwrap(shelf.overlay.grid.item(at: IndexPath(item: 0, section: 0)) as? LibraryTile)
-        try await wait("the tile's short name") { tile.tileView.nameLabel.stringValue == "Screenshot 2026-12-07 at 5.23.02 PM" }
+        let tile = try XCTUnwrap(shelf.view.grid.item(at: IndexPath(item: 0, section: 0)) as? LibraryTile)
+        try await wait("the tile's short name") { tile.tileView.shownName == "Screenshot 2026-12-07 at 5.23.02 PM" }
         XCTAssertTrue(tile.tileView.accessibilityLabel()?.hasPrefix("Screenshot 2026-12-07 at 5.23.02 PM, screenshot, Just now, ") == true,
                       tile.tileView.accessibilityLabel() ?? "no label")
         let listed = shelf.items.map(\.id)
@@ -110,6 +123,109 @@ final class ScreenshotLibraryTests: ShellTestCase {
         // profile's capture.
         _ = try XCTUnwrap(window.createProfile())
         XCTAssertEqual(ShelfController.items(for: window).map(\.name), [second, "Pricing page.png"])
+    }
+
+    // MARK: On its way into the File Library
+
+    private func watchFolder() async throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        browser.watchScreenshots(in: folder)
+        let watcher = try XCTUnwrap(browser.screenshotWatcher)
+        try await wait("the first look in the folder") { watcher.lastLook != nil }
+    }
+
+    private func takeScreenshots(_ shots: (name: String, color: NSColor)...) async throws {
+        let count = browser.screenshots.count + shots.count
+        for shot in shots {
+            let file = folder.appending(path: shot.name)
+            try png(shot.color).write(to: file)
+            try markAsScreenshot(file)
+        }
+        try await wait("the new screenshots to be found") { self.browser.screenshots.count == count }
+    }
+
+    /// The ask: a screenshot shows over the Downloads button for about a second before it goes in, and two taken close
+    /// together both land.
+    func testTwoScreenshotsHoverOverTheButtonForASecondAndBothGoIn() async throws {
+        try await watchFolder()
+        try await takeScreenshots(("First.png", .systemOrange), ("Second.png", .systemTeal))
+        try await wait("both pictures") { self.pictures.count == 2 }
+        let shown = Date(), first = try XCTUnwrap(pictures.first), second = try XCTUnwrap(pictures.last)
+        let root = try XCTUnwrap(window.sidebar.contentView)
+        root.layoutSubtreeIfNeeded()
+        let button = tray.convert(tray.bounds, to: nil)
+        for picture in [first, second] {
+            let frame = picture.convert(picture.bounds, to: nil)
+            XCTAssertGreaterThan(frame.minY, button.maxY, "it is above the button")
+            XCTAssertLessThan(frame.minY - button.maxY, 30, "and close to it")
+            XCTAssertEqual(frame.minX, button.minX, accuracy: 0.5)
+            XCTAssertTrue(root.convert(root.bounds, to: nil).contains(frame), "all of it is in the sidebar")
+        }
+        XCTAssertNotEqual(first.frame.minY, second.frame.minY, "each can be seen")
+        XCTAssertFalse(tray.hasUnseen, "nothing has gone in yet")
+
+        for picture in [first, second] {
+            try await wait("a picture to go in") { picture.layer?.animation(forKey: ScreenshotHover.landingAnimationKey) != nil }
+            let layer = try XCTUnwrap(picture.layer)
+            let landing = try XCTUnwrap(layer.animation(forKey: ScreenshotHover.landingAnimationKey) as? CAAnimationGroup)
+            let shrink = try XCTUnwrap(landing.animations?.first as? CABasicAnimation)
+            // Core Animation itself says where the layer ends up.
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            layer.transform = try XCTUnwrap(shrink.toValue as? CATransform3D)
+            let end = layer.convert(layer.bounds, to: tray.layer)
+            layer.transform = CATransform3DIdentity
+            CATransaction.commit()
+            XCTAssertEqual(end.midX, tray.bounds.midX, accuracy: 0.5, "it goes into the middle of the button")
+            XCTAssertEqual(end.midY, tray.bounds.midY, accuracy: 0.5, "it goes into the middle of the button")
+            XCTAssertLessThan(end.width, tray.bounds.width)
+        }
+        XCTAssertGreaterThan(Date().timeIntervalSince(shown), 0.7, "they stayed for about a second")
+        try await wait("both pictures to be gone") { self.pictures.isEmpty }
+        XCTAssertTrue(tray.hasUnseen, "the button says something new is in it")
+        window.recentFilesList.show()
+        XCTAssertEqual(window.recentFilesList.items.map(\.name), ["Second.png", "First.png"])
+    }
+
+    /// The ask: with Reduce Motion on, the picture shows and goes without travel.
+    func testWithReduceMotionThePictureShowsAndGoesWithoutMoving() async throws {
+        ShelfController.reduceMotionOverride = true
+        try await watchFolder()
+        try await takeScreenshots(("Still.png", .systemOrange))
+        try await wait("the picture") { self.pictures.count == 1 }
+        let picture = try XCTUnwrap(pictures.first)
+        var moved = false
+        try await wait("the picture to go") {
+            moved = moved || picture.layer?.animationKeys()?.isEmpty == false
+            return self.pictures.isEmpty
+        }
+        XCTAssertFalse(moved)
+        XCTAssertTrue(tray.hasUnseen)
+    }
+
+    /// The ask: with the sidebar hidden, nothing comes out over the page.
+    func testWithTheSidebarHiddenNothingComesOut() async throws {
+        window.sidebarItem.isCollapsed = true
+        try await watchFolder()
+        try await takeScreenshots(("Hidden.png", .systemOrange))
+        XCTAssertEqual(window.hoveringScreenshots, [])
+        XCTAssertFalse(window.peek.isShown)
+        XCTAssertTrue(tray.hasUnseen, "the button says so once the sidebar is back")
+    }
+
+    /// A screenshot already seen in the recent files is not news: opening them takes its picture away, and one that
+    /// arrives while they are open is listed there at once.
+    func testTheOpenRecentFilesTakeThePicturesPlace() async throws {
+        try await watchFolder()
+        try await takeScreenshots(("Before.png", .systemOrange))
+        try await wait("the picture") { self.pictures.count == 1 }
+        window.recentFilesList.show()
+        XCTAssertEqual(pictures, [])
+        try await takeScreenshots(("During.png", .systemTeal))
+        XCTAssertEqual(window.hoveringScreenshots, [])
+        XCTAssertEqual(window.recentFilesList.items.map(\.name), ["During.png", "Before.png"])
+        window.recentFilesList.hide()
+        XCTAssertFalse(tray.hasUnseen)
     }
 }
 

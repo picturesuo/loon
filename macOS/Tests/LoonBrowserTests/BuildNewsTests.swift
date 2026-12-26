@@ -7,6 +7,16 @@ import AppKit
 import XCTest
 @testable import LoonBrowser
 
+/// Notes that do not load are left out without a word, and the release script's tests, which also read the real
+/// file, run only before a release.
+@MainActor
+final class ReleaseNotesTests: XCTestCase {
+    func testTheAppsOwnNotesLoad() {
+        XCTAssertNotNil(ReleaseNotes.load(CreditsTests.app.appending(path: "ReleaseNotes.json")),
+                        "macOS/App/ReleaseNotes.json needs an id, a title and a body that are not blank")
+    }
+}
+
 @MainActor
 final class BuildNewsTests: ShellTestCase {
     func testFirstSeenChangedAndRepeatedBuilds() throws {

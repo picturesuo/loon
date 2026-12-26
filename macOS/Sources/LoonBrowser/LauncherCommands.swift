@@ -12,7 +12,7 @@ enum LauncherCommand: String, CaseIterable, Hashable {
     case newWindow, newPrivateWindow, newLittleWindow, newSpace, newFolder, reopenClosedTab, closeTab
     case clearTabs
     case openSplitView, removeFromSplitView, closeSplitView
-    case downloads, capturePage
+    case fileLibrary, downloads, capturePage
     case printPage, sharePage, copyLink, copyMarkdownLink, duplicateTab
     case newBoost, zap, importFromArc
     case customizeSpace
@@ -34,8 +34,9 @@ enum LauncherCommand: String, CaseIterable, Hashable {
         case .openSplitView: ("Open in Split View", "split side by side pane add page", "⌃⇧=", "rectangle.split.2x1")
         case .removeFromSplitView: ("Remove from Split View", "split unsplit pane close leave take out", "⌃⇧-", "rectangle.badge.minus")
         case .closeSplitView: ("Close Split View", "split unsplit pane", nil, "rectangle")
-        case .downloads:
-            ("File Library", "downloads screenshots files saved captures tray", "⇧⌘J", "tray.and.arrow.down")
+        case .fileLibrary:
+            ("File Library", "media screenshots files saved captures pictures tray", "⌥⌘L", "tray.and.arrow.down")
+        case .downloads: ("Downloads", "files saved library", "⇧⌘J", "arrow.down.circle")
         case .capturePage: ("Capture Page", "screenshot snapshot picture image save png", "⇧⌘2", "camera.viewfinder")
         case .printPage: ("Print", "printer paper pdf", "⌘P", "printer")
         case .sharePage: ("Share", "send airdrop messages mail", nil, "square.and.arrow.up")
@@ -86,10 +87,13 @@ enum LauncherCommand: String, CaseIterable, Hashable {
 extension BrowserWindowController {
     /// The commands that can act in this window now, in the order the launcher lists them.
     var launcherCommands: [LauncherCommand] {
-        LauncherCommand.allCases.filter { command in
+        // What these ask of the library comes from the launcher's one reading of it, not a pass of their own at
+        // every typed letter.
+        let library = searchList, inUse = application.nodesInUse
+        return LauncherCommand.allCases.filter { command in
             switch command {
-            case .reopenClosedTab: return hasClosedTabs
-            case .clearTabs: return !clearableTabs.isEmpty
+            case .reopenClosedTab: return linkPeek?.canReopen == true || library.hasArchivedTabs
+            case .clearTabs: return library.spaceTabs.contains { !inUse.contains($0) }
             case .openSplitView: return selectedTab != nil && (shownSplit?.members.count ?? 0) < SplitView.maximumPages
             // The page with the keyboard, the one the menu item and ⌃⇧- take out, is a pane of the split on screen.
             case .removeFromSplitView: return selectedNodeID.map { shownSplit?.contains($0) == true } ?? false
@@ -128,6 +132,7 @@ extension BrowserWindowController {
         case .openSplitView: openSplitView()
         case .removeFromSplitView: selectedNodeID.map(removeFromSplitView)
         case .closeSplitView: closeSplitView()
+        case .fileLibrary: toggleLibrary(nil)
         case .downloads: showDownloads(nil)
         case .newBoost: editBoost()
         case .zap: startZap()

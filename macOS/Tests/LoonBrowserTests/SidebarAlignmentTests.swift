@@ -21,12 +21,11 @@ final class SidebarAlignmentTests: ShellTestCase {
     }
 
     func testFoldersHaveNoTriangleAndTheirIconsSitInTheIconColumnAtEveryDepth() throws {
-        let space = window.spaceID
         let folder = NodeID(), nested = NodeID(), inner = NodeID()
         try browser.tryPerform([
-            .createFolder(id: folder, title: "Research", at: Location(.kept(space))),
-            .createFolder(id: nested, title: "Archive", at: Location(.kept(space), parent: folder)),
-            .openTab(id: inner, url: server.url("/page/inner"), title: "Inner", at: Location(.kept(space), parent: nested)),
+            .createFolder(id: folder, title: "Research", at: Location(.kept(window.profileID))),
+            .createFolder(id: nested, title: "Archive", at: Location(.kept(window.profileID), parent: folder)),
+            .openTab(id: inner, url: server.url("/page/inner"), title: "Inner", at: Location(.kept(window.profileID), parent: nested)),
         ])
         window.setFolder(folder, expanded: true)
         window.setFolder(nested, expanded: true)
@@ -51,18 +50,19 @@ final class SidebarAlignmentTests: ShellTestCase {
     }
 
     /// The sidebar from its top down, as Arc lays it out (measured from pictures of it at 2x, after the report that the
-    /// sidebar's spacing looked strange): 32 pt toolbar buttons centered 24 pt below the top, reload's center 22 pt
-    /// from the right edge and Forward and Back 34 pt apart to its left; the 32 pt sidebar button 77 pt in on the same
-    /// line; a 36 pt address field 46 pt below the top, 8 pt from each edge; three 47 pt tiles to a row, 8 pt under
+    /// sidebar's spacing looked strange): 32 pt toolbar buttons, reload's center 22 pt from the right edge and Forward and
+    /// Back 34 pt apart to its left; a 36 pt address field 6 pt under them, 8 pt from each edge; three 47 pt tiles to a row, 8 pt under
     /// it, 8 pt apart and 8 pt in, which fill it exactly; the space heading's center 26 pt below the tiles; the first
     /// row's icon one 41 pt row below the heading's; and the line above New Tab 18 pt from both edges, 28.5 pt below
-    /// the last kept row's center, with New Tab's plus 58 pt below it.
+    /// the last kept row's center, with New Tab's plus 58 pt below it. The toolbar's row is Loon's own: the person asked
+    /// for the sidebar button "farther left underneath" the window buttons, so the row starts with it, 8 pt in, and is
+    /// centered 58 pt below the top, 34 pt under those buttons.
     func testTheToolbarAddressFieldTilesHeadingAndLineSitWhereArcsDo() throws {
         let sidebar = window.sidebar
         let ids = (0..<4).map { _ in NodeID() }, kept = NodeID()
         try browser.tryPerform(ids.enumerated().map { index, id in
             .openTab(id: id, url: server.url("/page/f\(index)"), title: "Pinned \(index)", at: Location(.favorites(window.profileID)))
-        } + [.openTab(id: kept, url: server.url("/page/kept"), title: "Kept", at: Location(.kept(window.spaceID)))])
+        } + [.openTab(id: kept, url: server.url("/page/kept"), title: "Kept", at: Location(.kept(window.profileID)))])
         window.window?.layoutIfNeeded()
         let root = sidebar.contentView!
         XCTAssertEqual(root.bounds.width, 250, accuracy: 0.01, "a new space's sidebar, the width Arc was measured at")
@@ -76,16 +76,16 @@ final class SidebarAlignmentTests: ShellTestCase {
         let back = frame(sidebar.backButton), forward = frame(sidebar.forwardButton), reload = frame(sidebar.reloadButton)
         for button in [back, forward, reload] {
             XCTAssertEqual(button.size, NSSize(width: 32, height: 32))
-            XCTAssertEqual(button.midY, 24, accuracy: 0.01, "toolbar buttons centered 24 pt below the top")
+            XCTAssertEqual(button.midY, 58, accuracy: 0.01, "toolbar buttons centered 58 pt below the top")
         }
         XCTAssertEqual(width - reload.midX, 22, accuracy: 0.5)
         XCTAssertEqual(reload.midX - forward.midX, 34, accuracy: 0.5)
         XCTAssertEqual(forward.midX - back.midX, 34, accuracy: 0.5)
 
-        XCTAssertEqual(frame(sidebar.sidebarButton), NSRect(x: 77, y: 8, width: 32, height: 32))
+        XCTAssertEqual(frame(sidebar.sidebarButton), NSRect(x: 8, y: 42, width: 32, height: 32))
 
         let address = frame(sidebar.addressField)
-        XCTAssertEqual(address.minY, 46, accuracy: 0.5)
+        XCTAssertEqual(address.minY, 80, accuracy: 0.5)
         XCTAssertEqual(address.height, 36)
         XCTAssertEqual(address.minX, 8)
         XCTAssertEqual(width - address.maxX, 8, accuracy: 0.5)
@@ -160,7 +160,7 @@ final class SidebarAlignmentTests: ShellTestCase {
     func testRowsHaveArcsIconSizeGapWordsAndSpacing() throws {
         let id = NodeID()
         try browser.tryPerform([.openTab(id: id, url: try XCTUnwrap(URL(string: "https://mail.example.com/inbox")), title: "Inbox",
-                                         at: Location(.kept(window.spaceID)))])
+                                         at: Location(.kept(window.profileID)))])
         window.window?.layoutIfNeeded()
         let row = window.sidebar.row(of: id)
         let cell = try XCTUnwrap(outline.view(atColumn: 0, row: row, makeIfNecessary: true) as? NodeCellView)

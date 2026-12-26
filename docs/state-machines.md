@@ -32,7 +32,7 @@ Every line reference is to commit `a2ecca3`.
 | D05 | `test_D05_permissionPromptDismissedByNavigationIsNotRememberedAsADenial` in `PageLifecycleShellTests.swift`, fixed | 2 | commit dismisses prompts with `safeDefault` `.deny` (:465, :364-368); the caller cannot tell it from an answer and remembers it (:549); later asks are refused silently (:541) |
 | D06 | `test_D06_extensionsSettingsOfADeletedProfileDoNotResurrectItsRuntime` in `ProfileRuntimeTests.swift`, fixed | 3 | settings' `host` calls `context(for:)` (ExtensionsSettings.swift:77), which recreates any profile's runtime and folders (BrowserApplication.swift:127-146, ExtensionHost.swift:100-102) |
 | D07 | fixed; now `SidebarEditingTests.test_D07_unrelatedLibraryReloadKeepsAnInlineRenameInProgress` | 5 | was: `reload()` rebuilt the outline under the editor; `SidebarEditingCore` defers a reload until the rename ends |
-| D08 | fixed; now `SidebarEditingTests.test_D08_sidebarWidthDragIsSavedForItsSpaceWhenTheSpaceChangesQuickly` | 5 | was: the width timer read `spaceID` and `sidebarWidth` when it fired; the core captures the drag's space and width and saves them before a space switch |
+| D08 | fixed; now `SidebarEditingTests.test_D08_sidebarWidthDragIsSavedAndKeptWhenTheSpaceChangesQuickly` | 5 | was: the width timer read `spaceID` and `sidebarWidth` when it fired; the core keeps the drag's width, one for every space, and saves it before a space switch |
 | D09 | `test_D09_toolbarButtonShowsOnceItsExtensionLoadsWithoutWaitingForASlowerWorker` in `ExtensionActionTests.swift`, fixed | 6 | toolbar redraw only after `host.restore()` returns (BrowserApplication.swift:140-143), which waits every worker's start or 10 s timeout (ExtensionHost.swift:381-393, :274-306) |
 | D10a | `test_D10a_idleArchivingKeepsATemporaryTabThatAWindowShows` in `TabPresentationTests.swift`, fixed | 4 | `.archiveIdleTabs` spares only `space.selectedNodeID` (Reducer.swift:268-271); a second window on the same space moved it |
 | D10b | `test_D10b_switchingSpaceAndBackAfterOpeningAWindowedWebAppRestoresTheTab` in `TabPresentationTests.swift`, fixed | 4 | `openAppWindow` activates the app (BrowserApplication.swift:537 -> Reducer.swift:212); `restoreSelection` skips window-mode apps and selects nothing (BrowserWindowController.swift:336-343) |
@@ -308,7 +308,8 @@ public struct PageState: Hashable, Sendable {
     /// Navigations replaced while WebKit may still report on them. Newest last, at most 8.
     public var superseded: [NavigationToken]
     public var overlay: Overlay
-    public var zoom: Double                   // what the view shows
+    public var zoom: Double                   // the person's own; 1 leaves the page to `fit`
+    public var fit: Double                    // what keeps the document whole in its room (`PageFit`); never remembered
     public var zoomChosenBeforeCommit: Double?
     public var progress: Double
     public var announced: URL?   // a cross-document target the action policy allowed, until it starts (W17)
@@ -328,6 +329,7 @@ public enum PageEvent: Hashable, Sendable {
     case stop
     case zoom(Double)
     case siteZoomChanged(Double?)   // another page of the committed site chose this zoom; nil is actual size
+    case fit(Double)            // the host measured the document (`PageFitter`), or its room changed
     case close
     // The host, after it ran a navigation effect
     case issued(NavigationToken?)
@@ -453,6 +455,9 @@ Every row that rests on a WebKit callback fact is now backed by a named test in 
 | T53 | live, documentLost, after any row: current nil and overlay none | any | overlay crashed(retry: committed?.url ?? the previous current's target ?? lostTarget) | that row's, plus redraw | new: Stop, a cancelled or failed start, or Back from an error over a lost document never shows an empty view as the page |
 | T54 | live, D | siteZoomChanged(z) | zoom z ?? 1 | setZoom only | new: a page following another page's choice never remembers it again |
 | T55 | live, -, or noView | siteZoomChanged | same | none | new |
+| T56 | live, D, zoom 1 | fit(f), f != fit | fit f | setZoom(f) | new: a page wider than its room shrinks to stay whole; with a zoom the person chose, or with no document, it is ignored |
+
+The person's zoom and the fit are two numbers, and the view shows the zoom, or the fit while the zoom is 1. T20, T21, T30 and T54 set fit back to 1, so T30 emits setZoom when what the view showed differs from the new zoom. Only the person's zoom is ever remembered.
 
 ### Why the target has this shape
 
@@ -646,7 +651,7 @@ Illegal combinations:
 
 1. Contexts exist only for profiles in `state.profiles` and not pending removal. Holds since **D06** and the pending-removal item were fixed.
 2. No `Profiles/<id>` folder exists for an id in neither set, apart from the profiles a library set aside by the
-   library error window names (`SetAsideProfiles`), whose files are kept for it. Holds since **D06** was fixed.
+   library error window, or one that went missing, names (`SetAsideProfiles`), whose files are kept for it. Holds since **D06** was fixed.
 3. At most one removal Task per pending id. Holds (:303).
 4. A removal attempt runs only while no context exists for its id. Was broken (proven by `ProfileRuntimeTests.testARuntimeRequestedWhileTheRemovalIsPendingIsRefused`, as was a context while `pendingRemoval`); holds since the core refuses a runtime for a profile being removed.
 5. Every settings action runs against a profile that exists. Holds since **D06** was fixed: a deletion emits `settingsLeave`, and the Extensions settings move to the selected profile.
@@ -865,9 +870,9 @@ Illegal combinations:
 | editing | Return or click outside | rename saved | same | - |
 | editing | Escape | title restored; reload | same | - |
 | editing(N) | N removed | editor ends; rename on a missing node fails; reload | rename cancelled | suspected minor |
-| idle | divider drag | timer 0.4 s | pending(space, width) captured | - |
-| pending | space switch | divider set to the new space's width; timer then sees no change (:299) | flush to the drag's own space before switching | **D08** |
-| pending | timer fires | saves for `self.spaceID` at fire time | saves the captured pair | **D08** |
+| idle | divider drag | timer 0.4 s | pending(width) captured | - |
+| pending | space switch | divider set to the new space's width; timer then sees no change (:299) | the width, one for every space, is saved before switching | **D08** |
+| pending | timer fires | saves for `self.spaceID` at fire time | saves the captured width | **D08** |
 | reportingExpansion | reload | deferred once | same | - |
 | hint in W2 | drag ends in W | only W cleared | every window cleared | **D13** |
 | hint in W2 | drop accepted in W2 | cleared (:745) | same | - |
@@ -875,7 +880,7 @@ Illegal combinations:
 ### Invariants
 
 1. A rename ends only on Return, Escape, a click outside or the node's removal; no draft is saved otherwise. Holds (was D07).
-2. A width drag is saved to the space it was made in. Holds (was D08).
+2. A width drag is saved, whatever space shows next. Holds (was D08).
 3. When a drag session ends, no window shows a drag hint. Holds (was D13).
 4. `reload` never runs inside an expansion report. Holds.
 5. Outline callbacks during a reload are not read as the person's actions. Holds (`isSyncing`).
@@ -888,7 +893,7 @@ Deferred reload runs a turn later, guarded by `hasDeferredReload`. Width timer f
 
 ### Now in the core
 
-`Packages/LoonRuntime/Sources/LoonRuntime/SidebarEditing.swift` holds the reload gate, the rename and its draft, the pending width with its own space, and the drop hint; `SidebarViewController` keeps a `SidebarEditing` value (`editing`) in place of `isSyncing`, `isReportingExpansion`, `hasDeferredReload` and `renamingNodeID`, runs the width timer, and does the effects. Rows S1 to S20 are cited in the reducer; `SidebarEditingCoreTests` covers each row and 500 seeded sequences, `SidebarEditingTests` the shell. Differences from the shape below: syncing is its own flag (`syncing`, events `syncBegan`/`syncEnded`), since rows are restated while a rebuild waits for a rename; the hint's style stays in the host. A space switch ends a rename in progress as a click elsewhere does, and starting another rename ends the one in progress the same way. AppKit reports layout's own frame changes of the split view as divider moves, so the latest width reported wins, as with the old timer; the core keeps it with its own space.
+`Packages/LoonRuntime/Sources/LoonRuntime/SidebarEditing.swift` holds the reload gate, the rename and its draft, the pending width, and the drop hint; `SidebarViewController` keeps a `SidebarEditing` value (`editing`) in place of `isSyncing`, `isReportingExpansion`, `hasDeferredReload` and `renamingNodeID`, runs the width timer, and does the effects. Rows S1 to S20 are cited in the reducer; `SidebarEditingCoreTests` covers each row and 500 seeded sequences, `SidebarEditingTests` the shell. Differences from the shape below: syncing is its own flag (`syncing`, events `syncBegan`/`syncEnded`), since rows are restated while a rebuild waits for a rename; the hint's style stays in the host. A space switch ends a rename in progress as a click elsewhere does, and starting another rename ends the one in progress the same way. AppKit reports layout's own frame changes of the split view as divider moves, so the latest width reported wins, as with the old timer. The width was kept with its own space until every space came to share one.
 
 ### Target shape
 
@@ -898,23 +903,22 @@ Core: `LoonRuntime/SidebarEditing.swift`, one per window, hosted by `SidebarView
 public struct SidebarEditing: Hashable, Sendable {
     public enum Rename: Hashable, Sendable { case none, editing(NodeID, draft: String) }
     public enum Reload: Hashable, Sendable { case idle, syncing, reportingExpansion(deferred: Bool), deferredForRename }
-    public struct PendingWidth: Hashable, Sendable { public var space: SpaceID; public var width: Double }
     public var rename: Rename
     public var reload: Reload
-    public var pendingWidth: PendingWidth?
+    public var pendingWidth: Double?
     public var hint: String?
 }
 public enum SidebarEditingEvent: Hashable, Sendable {
     case reloadRequested
     case renameBegan(NodeID, title: String), draftChanged(String), renameEnded(commit: Bool), nodeRemoved(NodeID)
     case expansionReport(began: Bool)
-    case widthDragged(SpaceID, Double), widthTimerFired, spaceWillChange
+    case widthDragged(Double), widthTimerFired, spaceWillChange
     case dropValidated(hint: String?), dragEnded
 }
 public enum SidebarEditingEffect: Hashable, Sendable {
     case rebuildOutline, deferRebuild
     case commitRename(NodeID, String)
-    case startWidthTimer, saveWidth(SpaceID, Double)
+    case startWidthTimer, saveWidth(Double)
     case showHint(String), clearHint
 }
 public enum SidebarEditingCore {
@@ -1028,7 +1032,7 @@ public enum ExtensionActionCore {
 | `Item.state`, `destination`, `partialURL`, `progress`, `endedAt` | DownloadCenter.swift:28, :24, :25, :31, :34 |
 | `DownloadCenter.items`, `onChange` | :49, :51 |
 | fan-out to windows | BrowserApplication.swift:100-103 |
-| `ShelfController.items` | DownloadsPanel.swift:94 |
+| `ShelfController.items` | FileLibrary.swift |
 | `ShelfRowView.item`, `icon`, `thumbnailRequest` | DownloadsPanel.swift:436, :431, :438 |
 | `unseenDownloads` | BrowserWindowController.swift:56 |
 

@@ -114,6 +114,26 @@ final class PageZoomTests: ShellTestCase {
         try await saveScreenshot("zoom-1.1-page-one")
     }
 
+    /// A trackpad pinch magnifies the page apart from its zoom (WebKit's magnification, the state a pinch leaves), and
+    /// ⌘0 undoes it, as in Arc, also when the zoom is already 100%; it is never remembered for the site.
+    func testActualSizeUndoesATrackpadPinch() async throws {
+        let tab = try await openTab("/page/one", title: "Page one")
+        let webView = try XCTUnwrap(tab.webView)
+        webView.setMagnification(2, centeredAt: NSPoint(x: webView.bounds.midX, y: webView.bounds.midY))
+        XCTAssertEqual(zoom(tab), 1)
+        XCTAssertEqual(try press(zeroKey), ["Actual Size"], "⌘0 is on while the page is pinched")
+        XCTAssertEqual(webView.magnification, 1)
+        XCTAssertEqual(try press(zeroKey), [], "nothing left to undo")
+
+        // Pinched and zoomed: one ⌘0 undoes both, and the site forgets its zoom.
+        try press(equalsKey)
+        webView.setMagnification(1.5, centeredAt: .zero)
+        XCTAssertEqual(try press(zeroKey), ["Actual Size"])
+        XCTAssertEqual(webView.magnification, 1)
+        XCTAssertEqual(zoom(tab), 1)
+        XCTAssertNil(browser.store.pageZoom(forSite: site, in: window.profileID))
+    }
+
     // MARK: Remembered per site and profile
 
     func testZoomIsRememberedPerSiteAndAppliedAsPagesChangeSite() async throws {
@@ -271,7 +291,7 @@ final class PageZoomTests: ShellTestCase {
         let tab = try await openTab("/page/one", title: "Page one")
         let appID = NodeID()
         try browser.tryPerform([.addWebApp(id: appID, url: url("/app?\(server.port)"), title: "Fixture App",
-                                           at: Location(.kept(window.spaceID)))])
+                                           at: Location(.kept(window.profileID)))])
         let appWindow = try XCTUnwrap(browser.openAppWindow(appID))
         let app = try XCTUnwrap(appWindow.tab)
         try await waitForLoad(app, title: "Fixture App")
@@ -468,7 +488,7 @@ final class PageZoomTests: ShellTestCase {
 
         let appID = NodeID()
         try browser.tryPerform([.addWebApp(id: appID, url: url("/zoom-probe"), title: "Zoom probe",
-                                           at: Location(.kept(window.spaceID)))])
+                                           at: Location(.kept(window.profileID)))])
         let app = try XCTUnwrap(browser.openAppWindow(appID)?.tab)
         try await waitForLoad(app, title: "Zoom probe")
         let appWidths = try await probeWidths(app)

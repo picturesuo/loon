@@ -17,6 +17,8 @@ protocol PageView: NSView {
     var onFocusRequest: (() -> Void)? { get set }
     /// Set by a Peek showing this view (`PageWebView.escapeHandler`).
     var escapeHandler: (() -> Bool)? { get set }
+    /// Set by the page's tab: the view got another width.
+    var onWidthChange: (() -> Void)? { get set }
     /// The view to give the keyboard to.
     var keyView: NSView { get }
     /// Searches the page for `query` from its selection, wrapping around, case-insensitively, and selects the
@@ -32,22 +34,17 @@ protocol PageView: NSView {
     /// what it returned, as JSON values: WebKit runs it in Loon's own script world, which pages cannot see;
     /// Chromium runs it in the page's world (docs/architecture.md).
     func runScript(_ body: String, arguments: [String: Any]) async throws -> Any?
+    /// `runScript` for a script that waits in the page for as long as the document lives: nothing holds the view
+    /// meanwhile, so a page still waiting can close, and WebKit can suspend one out of view. Each call
+    /// takes the place of the one before it, whose answer may not come. `completion` gets nil when the script failed,
+    /// and may never be called once the document has gone.
+    func runWaitingScript(_ body: String, arguments: [String: Any], completion: @escaping @MainActor (Any?) -> Void)
     /// Whether the page plays sound or video now, or nil when it does not answer within `timeout`.
     func isPlayingMedia(timeout: Duration) async -> Bool?
     var isShowingFullScreen: Bool { get }
     var isCapturingMedia: Bool { get }
-}
-
-extension PageView {
-    /// Whether the page is full screen in a window of WebKit's own rather than in `window`, the browser window it
-    /// belongs to. WebKit puts it back when full screen ends; Chromium never takes it out.
-    func isFullScreen(outside window: NSWindow?) -> Bool {
-        isShowingFullScreen && self.window != nil && self.window !== window
-    }
-
-    func leaveFullScreen() {
-        Task { _ = try? await runScript("await document.exitFullscreen()", arguments: [:]) }
-    }
+    /// Asks the page itself to leave full screen. `leaveFullScreen()` also puts it back in its place.
+    func exitFullScreen()
 }
 
 /// The error a page's script or picture returns when its page is gone or refused.
@@ -91,6 +88,22 @@ extension PageWebView: PageView {
 
     func runScript(_ body: String, arguments: [String: Any]) async throws -> Any? {
         try await callAsyncJavaScript(body, arguments: arguments, in: nil, contentWorld: .defaultClient)
+    }
+
+    func runWaitingScript(_ body: String, arguments: [String: Any], completion: @escaping @MainActor (Any?) -> Void) {
+        waitingScript += 1
+        let script = waitingScript
+        onWaitingScriptAnswer = completion
+        // The call ends at once and the answer comes as a message: WebKit never suspends a page out of view while a
+        // call into it waits.
+        callAsyncJavaScript("""
+            const answer = value => webkit.messageHandlers.\(WaitingScriptMessages.name).postMessage([loonScript, value ?? null]);
+            (async () => {
+            \(body)
+            })().then(answer, () => answer(null));
+            """, arguments: arguments.merging(["loonScript": script]) { $1 }, in: nil, in: .defaultClient) { [weak self] result in
+            if case .failure = result { self?.waitingScriptAnswered(script, with: nil) }
+        }
     }
 
     func isPlayingMedia(timeout: Duration) async -> Bool? {

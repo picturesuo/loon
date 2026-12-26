@@ -11,6 +11,7 @@ let package = Package(
     platforms: [.macOS(.v15)],
     products: [
         .library(name: "LoonRuntime", targets: ["LoonRuntime"]),
+        .library(name: "LoonWebKit", targets: ["LoonWebKit"]),
     ],
     dependencies: [
         .package(path: "../LoonCore"),
@@ -20,6 +21,8 @@ let package = Package(
         // functions the shell's views apply. Foundation, CoreGraphics' value types and LoonCore only: no
         // AppKit, no WebKit, no clocks and no randomness.
         .target(name: "LoonRuntime", dependencies: [.product(name: "LoonCore", package: "LoonCore")]),
+        // The WebKit page rules Loon and Loon Living share.
+        .target(name: "LoonWebKit", dependencies: ["LoonRuntime"]),
         .testTarget(name: "LoonRuntimeTests", dependencies: ["LoonRuntime"]),
     ]
 )

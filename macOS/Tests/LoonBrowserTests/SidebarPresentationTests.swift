@@ -18,10 +18,8 @@ final class SidebarPresentationTests: ShellTestCase {
     var state: BrowserState { browser.state }
     var outline: SidebarOutlineView { window.sidebar.outlineView }
 
-    private func update(_ space: SpaceID, _ change: (inout SpaceSettings) -> Void) throws {
-        var settings = try XCTUnwrap(state.spaces[space]).settings
-        change(&settings)
-        browser.perform([.updateSpaceSettings(space, settings)], in: window)
+    private func setSidebar(width: Double, compact: Bool = false) {
+        browser.perform([.setSidebarWidth(width), .setCompactSidebar(compact)], in: window)
         window.window?.contentView?.layoutSubtreeIfNeeded()
     }
 
@@ -74,8 +72,8 @@ final class SidebarPresentationTests: ShellTestCase {
         let favorite = NodeID(), kept = NodeID(), folder = NodeID(), tab = NodeID(), space = window.spaceID
         try browser.tryPerform([
             .openTab(id: favorite, url: server.url("/page/favorite"), title: "Favorite", at: Location(.favorites(window.profileID))),
-            .openTab(id: kept, url: server.url("/page/kept"), title: "Kept", at: Location(.kept(space))),
-            .createFolder(id: folder, title: "Folder", at: Location(.kept(space))),
+            .openTab(id: kept, url: server.url("/page/kept"), title: "Kept", at: Location(.kept(window.profileID))),
+            .createFolder(id: folder, title: "Folder", at: Location(.kept(window.profileID))),
             .openTab(id: tab, url: server.url("/page/tab"), title: "Tab", at: Location(.temporary(space))),
         ])
         window.window?.contentView?.layoutSubtreeIfNeeded()
@@ -94,7 +92,9 @@ final class SidebarPresentationTests: ShellTestCase {
     /// accent fill can almost vanish into a strongly tinted sidebar: it is washed toward the ink until it stands apart
     /// from the sidebar at least as much as macOS's own unfocused selection stands apart from the window background,
     /// unless what is drawn on it would then fall below 4.5:1, over the estimated background or one a little closer
-    /// to the ink (the glass is not exactly the estimate).
+    /// to the ink (the glass is not exactly the estimate). Over the brightest washes in Dark the plain accent is already
+    /// below that and is washed no further; it shows only on a space's button under a drag, behind its icon or initial,
+    /// which keeps WCAG's 3:1 for graphics.
     func testTheAccentFillStandsApartLikeTheSystemsOwnOverEveryAccentAndTint() {
         for name in [NSAppearance.Name.vibrantLight, .vibrantDark] {
             let appearance = NSAppearance(named: name)!
@@ -107,20 +107,23 @@ final class SidebarPresentationTests: ShellTestCase {
             XCTAssertGreaterThan(target, 5, "the system's unfocused selection is a visible step: \(name.rawValue)")
             for preset in Theme.accentPresets {
                 for strength in [0, 0.12, 0.35] {
-                    let tint = RGBAColor(red: preset.red, green: preset.green, blue: preset.blue, alpha: strength)
+                    let tint = SpaceSettings(accent: preset).shownTint(under: strength == 0 ? .neutral : .tinted, strength: strength)
                     let chrome = SidebarChrome.make(tint: tint, appearance: appearance)
                     let what = "\(name.rawValue) accent \(preset) tint \(strength)"
                     let style = SelectionStyle.make(accent: NSColor(preset), background: chrome.background, appearance: appearance)
-                    let content = [chrome.background, SidebarChrome.mix(chrome.background, ink, SelectionStyle.backgroundTolerance)]
-                        .map { base in
-                            let fill = SidebarChrome.composite(style.fill, over: base)
-                            return SidebarChrome.contrast(SidebarChrome.composite(label, over: fill), fill)
+                    func contrast(on fill: NSColor) -> Double {
+                        [chrome.background, SidebarChrome.mix(chrome.background, ink, SelectionStyle.backgroundTolerance)].map { base in
+                            let surface = SidebarChrome.composite(fill, over: base)
+                            return SidebarChrome.contrast(SidebarChrome.composite(label, over: surface), surface)
                         }.min()!
+                    }
+                    let content = contrast(on: style.fill), plainFill = NSColor(preset).withAlphaComponent(SelectionStyle.accentAlpha)
                     let apart = lightnessApart(style.fill, over: chrome.background)
-                    XCTAssertGreaterThanOrEqual(content, SidebarChrome.minimumContrast, "what is drawn on it reads: \(what)")
+                    XCTAssertGreaterThanOrEqual(content, 3, "the icon drawn on it reads: \(what)")
+                    XCTAssertGreaterThanOrEqual(content, min(4.5, contrast(on: plainFill)) - 0.001, "washed no further than that allows: \(what)")
                     if apart < target {
                         XCTAssertLessThan(content, SidebarChrome.minimumContrast + 0.3, "stopped short only for what is drawn on it: \(what)")
-                        let plain = lightnessApart(NSColor(preset).withAlphaComponent(SelectionStyle.accentAlpha), over: chrome.background)
+                        let plain = lightnessApart(plainFill, over: chrome.background)
                         XCTAssertGreaterThanOrEqual(apart, plain, "never fainter than the plain accent: \(what)")
                     }
                 }
@@ -130,7 +133,7 @@ final class SidebarPresentationTests: ShellTestCase {
 
     /// The selection is a neutral plate (the approved selection redesign): white at 0.85 with a shadow in Light,
     /// white at 0.20 in Dark (Arc's strength), whatever the accent, with a hairline ring and no accent at rest, over the
-    /// accent presets as tints and the sidebar look's eight hues up to its 40 % maximum. Its title reads at 4.5:1 over the
+    /// colors spaces with the accent presets draw, up to the 40 % maximum. Its title reads at 4.5:1 over the
     /// estimated background or one a little closer to the ink (the glass is not exactly the estimate) wherever the sidebar's own
     /// titles do: over a strong tint in Dark the wash thins only as far as the title needs, and reaches none only where
     /// even the faintest wash (1 %) would hold the title below 4.5:1. As the wash thins its edge strengthens in step,
@@ -139,8 +142,7 @@ final class SidebarPresentationTests: ShellTestCase {
     /// the keyboard in the list, a 1.5 pt accent ring reads at 3:1 against the sidebar and the plate it borders.
     func testThePlateKeepsTheTitleReadableOverEveryAccentAndTint() {
         let strengths = [0.05, 0.12, 0.18, 0.25, 0.30, 0.35, 0.40]
-        let tints = (Theme.accentPresets.map { (red: $0.red, green: $0.green, blue: $0.blue) }
-            + SidebarLookController.hues.map { hue in let c = RGBAColor(sidebarHue: hue, alpha: 1); return (red: c.red, green: c.green, blue: c.blue) })
+        let spaces = Theme.accentPresets.map { SpaceSettings(accent: $0) }
         for name in [NSAppearance.Name.vibrantLight, .vibrantDark] {
             let appearance = NSAppearance(named: name)!
             let dark = name == .vibrantDark
@@ -156,13 +158,13 @@ final class SidebarPresentationTests: ShellTestCase {
                 }.min()!
             }
             for preset in Theme.accentPresets {
-                for color in tints {
+                for space in spaces {
                     // Stronger tints thin the wash more; the edge must never weaken as they do.
                     var previous: (alpha: CGFloat, width: CGFloat, contrast: Double)?
                     for strength in [0] + strengths {
-                        let chrome = SidebarChrome.make(tint: RGBAColor(red: color.red, green: color.green, blue: color.blue, alpha: strength),
+                        let chrome = SidebarChrome.make(tint: space.shownTint(under: strength == 0 ? .neutral : .tinted, strength: strength),
                                                         appearance: appearance)
-                        let what = "\(name.rawValue) accent \(preset) tint \(color) at \(strength)"
+                        let what = "\(name.rawValue) accent \(preset) space \(space.accent) at \(strength)"
                         let resting = SelectionStyle.plate(accent: NSColor(preset), background: chrome.background,
                                                            appearance: appearance, increaseContrast: false, emphasized: false)
                         let other = SelectionStyle.plate(accent: NSColor(Theme.accentPresets[0]), background: chrome.background,
@@ -257,8 +259,7 @@ final class SidebarPresentationTests: ShellTestCase {
 
     /// The pixels the window draws for the selected row are the style's fill over the sidebar.
     func testTheSelectedRowIsDrawnWithItsStyle() async throws {
-        browser.setSidebarGlass(.tinted, in: window)
-        XCTAssertTrue(browser.setSidebarTint(RGBAColor(sidebarHue: 232, alpha: 0.35), in: window))
+        drawSidebar(with: RGBAColor(sidebarHue: 232, alpha: 0.35))
         for name in [NSAppearance.Name.aqua, .darkAqua] {
             let data = try await WindowSnapshot.png(of: window, appearance: NSAppearance(named: name))
             let rep = try XCTUnwrap(NSBitmapImageRep(data: data))
@@ -378,15 +379,47 @@ final class SidebarPresentationTests: ShellTestCase {
 
     // MARK: Rows
 
+    /// Intent: the owner's "There's a bit of lag, choppy still throughout", and the plan they approved for it: a row
+    /// at rest holds no close button, since AppKit lays out a hidden button in every row as it does a shown one. The
+    /// row under the pointer and the selected row hold theirs, and it closes the tab as before.
+    func testARowAtRestHoldsNoCloseButton() async throws {
+        let first = try await openTab("/page/one", title: "Page one")
+        let second = try await openTab("/page/two", title: "Page two")
+        window.window?.contentView?.layoutSubtreeIfNeeded()
+        let resting = try XCTUnwrap(cell(of: first)), selected = try XCTUnwrap(cell(of: second))
+        XCTAssertNil(resting.closeButton.superview, "the row the selection left holds no close button")
+        XCTAssertTrue(selected.closeButton.superview === selected, "the selected row holds its own")
+
+        let row = try XCTUnwrap(outline.rowView(atRow: window.sidebar.row(of: first.nodeID), makeIfNecessary: false))
+        try hover(row, true)
+        resting.layoutSubtreeIfNeeded()
+        XCTAssertFalse(resting.closeButton.isHidden)
+        let button = resting.closeButton.frame
+        XCTAssertEqual(button.size, NSSize(width: 24, height: 24), "under the pointer: 24 pt square")
+        XCTAssertEqual(button.maxX, resting.bounds.maxX - 14, "14 pt from the row's end")
+        // The row is an odd number of points high, so a display without half points cannot show the exact middle.
+        let halfPixel = 0.5 / (try XCTUnwrap(window.window).backingScaleFactor)
+        XCTAssertEqual(button.midY, resting.bounds.midY, accuracy: halfPixel, "on its middle line, to the nearest pixel")
+        XCTAssertEqual(resting.closeButton.accessibilityLabel(), "Close Tab")
+        // The order VoiceOver reads the row in. A page that has loaded leaves its stopped spinner in the row, last.
+        XCTAssertEqual(resting.subviews.filter { !$0.isHidden }.prefix(3), [resting.icon, resting.titleLabel, resting.closeButton])
+        try hover(row, false)
+        XCTAssertNil(resting.closeButton.superview, "at rest again once the pointer left")
+
+        try hover(row, true)
+        resting.closeButton.performClick(nil)
+        XCTAssertNil(state.nodes[first.nodeID], "its click closes the tab")
+    }
+
     /// A hidden close button or badge no longer keeps its space at the end of the row, so short titles
     /// fit in a narrow sidebar; the title makes room again when the close button shows.
     func testTitlesUseTheSpaceOfHiddenButtons() async throws {
-        try update(window.spaceID) { $0.sidebarWidth = 200 }
+        setSidebar(width: 200)
         let id = NodeID(), app = NodeID()
         browser.perform([.openTab(id: id, url: URL(string: "https://design.example/")!, title: "Design review",
                                   at: Location(.temporary(window.spaceID), index: 1)),
                          .addWebApp(id: app, url: URL(string: "https://chat.example/")!, title: "Chat",
-                                    at: Location(.kept(window.spaceID)))], in: window)
+                                    at: Location(.kept(window.profileID)))], in: window)
         window.window?.contentView?.layoutSubtreeIfNeeded()
         let tab = try XCTUnwrap(cell(of: id))
         tab.layoutSubtreeIfNeeded()
@@ -480,10 +513,7 @@ final class SidebarPresentationTests: ShellTestCase {
     func testTheAddressFieldShowsARingWhileItIsEdited() throws {
         let field = window.sidebar.addressField
         let root = try XCTUnwrap(window.window?.contentView?.superview)
-        browser.setSidebarGlass(.tinted, in: window)
-        let look = RGBAColor(sidebarHue: 232, alpha: 0.35)
-        XCTAssertTrue(browser.setSidebarTint(look, in: window))
-        assertSidebarIsDrawn(with: look)
+        drawSidebar(with: RGBAColor(sidebarHue: 232, alpha: 0.35))
         // The test's new blank tab put the caret in the field.
         XCTAssertTrue(field.isEditing)
         XCTAssertEqual(field.layer?.borderWidth, SelectionStyle.focusedEdgeWidth)
@@ -536,6 +566,21 @@ final class SidebarPresentationTests: ShellTestCase {
         XCTAssertEqual(field.securityIcon.toolTip, page)
     }
 
+    /// Intent: the owner's "There's a bit of lag, choppy still throughout", and the plan they approved for it: a page's
+    /// load brings several events, and one that leaves its security as it was draws no new icon.
+    func testAPageEventDrawsNoNewSecurityIconForTheSameSecurity() async throws {
+        let field = window.sidebar.addressField
+        _ = try await openTab("/page/events", title: "Page events")
+        field.abandonEditing()
+        let icon = try XCTUnwrap(field.securityIcon.image)
+        window.sidebar.refreshNavigation()
+        XCTAssertTrue(field.securityIcon.image === icon, "the same page keeps the icon it has")
+
+        window.newTab()
+        XCTAssertFalse(field.securityIcon.image === icon, "a blank page has another icon")
+        XCTAssertEqual(field.securityIcon.accessibilityLabel(), "Search")
+    }
+
     // MARK: Space bar
 
     /// AppKit tells the sidebar of an appearance change before the chips, so the selected chip's icon was
@@ -564,14 +609,14 @@ final class SidebarPresentationTests: ShellTestCase {
         var spaces = [home]
         for index in 1...7 { spaces.append(try XCTUnwrap(window.createSpace(in: window.profileID, name: "Space \(index)"))) }
         for width in [160.0, 200, 260] {
-            try update(home) { $0.sidebarWidth = width }
+            setSidebar(width: width)
             let narrowest = window.sidebarItem.minimumThickness + window.sidebarWidth - window.sidebar.view.frame.width
             XCTAssertEqual(window.sidebarWidth, max(width, narrowest), accuracy: 0.5, "eight spaces keep the sidebar at \(width) pt")
             XCTAssertTrue(bar.chips.allSatisfy(bar.showsWhole), "every chip shows at \(width) pt")
         }
         let last = try XCTUnwrap(spaces.last)
         window.show(space: last)
-        try update(last) { $0.sidebarWidth = 160 }
+        setSidebar(width: 160)
         XCTAssertTrue(bar.chips.allSatisfy(bar.showsWhole), "every chip shows with the last space current")
 
         let drag = try dragPasteboard(for: [tab.nodeID])
@@ -604,15 +649,19 @@ final class SidebarPresentationTests: ShellTestCase {
 
         try performContextMenu("Work", for: second.nodeID)
         XCTAssertEqual(notice.text, "“Page second” moved to Work.")
+        XCTAssertTrue(browser.liveTabs[second.nodeID] === second, "the page stays loaded")
+        XCTAssertEqual(second.committedNavigationCount, 1, "no reload")
 
         notice.hide()
-        XCTAssertTrue(window.moveNodes([first.nodeID], to: Location(.kept(home)), takeSelection: false))
+        XCTAssertTrue(window.moveNodes([first.nodeID], to: Location(.kept(window.profileID)), takeSelection: false))
         XCTAssertNil(notice.text, "keeping a tab in the shown space needs no words")
         let folder = NodeID()
-        browser.perform([.createFolder(id: folder, title: "Box", at: Location(.kept(home)))], in: window)
-        XCTAssertTrue(window.moveNodes([first.nodeID, folder], to: Location(.kept(work)), takeSelection: false))
-        XCTAssertEqual(notice.text, "2 items moved to Work.")
-        XCTAssertTrue(browser.liveTabs[first.nodeID] === first, "the page stays loaded")
-        XCTAssertEqual(first.committedNavigationCount, 1, "no reload")
+        browser.perform([.createFolder(id: folder, title: "Box", at: Location(.kept(window.profileID)))], in: window)
+        let job = ProfileID()
+        browser.perform([.createProfile(id: job, name: "Job")], in: window)
+        profileIDs.insert(job.rawValue)
+        browser.confirmationHandler = { _ in true }
+        XCTAssertTrue(window.moveNodes([first.nodeID, folder], to: Location(.kept(job)), takeSelection: false))
+        XCTAssertEqual(notice.text, "2 items moved to the kept tabs of “Job”.")
     }
 }

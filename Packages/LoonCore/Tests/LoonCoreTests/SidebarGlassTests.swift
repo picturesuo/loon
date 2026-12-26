@@ -103,11 +103,10 @@ import Testing
         let rowsBefore = try RawDatabase(dir.database).rows("SELECT * FROM spaces ORDER BY id")
         try store.setSidebarGlass(.tinted)
         #expect(store.sidebarGlass == .tinted)
-        let shown = { (id: SpaceID, glass: SidebarGlass) in store.state.spaces[id]?.settings.shownTint(under: glass) }
-        #expect(shown(spaces.chosen, .tinted) == Self.teal, "its own strength")
-        #expect(shown(spaces.oldDefault, .tinted) == RGBAColor(red: 0.36, green: 0.42, blue: 0.95, alpha: 0.18),
-                "no strength of its own shows the default one")
-        #expect(shown(spaces.otherProfile, .tinted) == RGBAColor(red: 0.89, green: 0.45, blue: 0.2, alpha: 0.18))
+        let shown = { (id: SpaceID, glass: SidebarGlass) in store.state.spaces[id]?.settings.shownTint(under: glass, strength: nil) }
+        #expect(shown(spaces.chosen, .tinted)?.alpha == 0.24, "its own strength")
+        #expect(shown(spaces.oldDefault, .tinted)?.alpha == 0.18, "no strength of its own shows the default one")
+        #expect(shown(spaces.otherProfile, .tinted)?.alpha == 0.18)
         try store.setSidebarGlass(.neutral)
         for id in [spaces.chosen, spaces.oldDefault, spaces.none, spaces.otherProfile] {
             #expect(shown(id, .neutral)?.alpha == 0)
@@ -123,24 +122,19 @@ import Testing
         reopened.close()
     }
 
-    /// A new library has the look accepted for the sidebar look editor: Neutral Glass, and under Tinted Glass hue
-    /// 232 at 18 %.
-    @Test func aNewLibraryStartsNeutralWithTheAcceptedHueAndStrength() throws {
+    /// A new library has the look accepted for the sidebar look editor: Neutral Glass, and under Tinted Glass 18 %.
+    @Test func aNewLibraryStartsNeutralWithTheAcceptedStrength() throws {
         let store = try LoonStore(url: dir.database)
         #expect(store.sidebarGlass == .neutral)
         #expect(store.state.selectedSpace.settings.tint.alpha == 0)
-        let tinted = store.state.selectedSpace.settings.shownTint(under: .tinted, shared: store.sidebarTint)
-        #expect(abs(tinted.hueDegrees - 232) < 1, "hue \(tinted.hueDegrees)")
-        #expect(tinted.alpha == 0.18)
-        // Saved as the library's look, so a space made before a tint is chosen never becomes it.
-        #expect(store.sidebarTint == tinted)
+        #expect(store.sidebarStrength == 0.18)
         store.close()
         #expect(try storedGlass() == "neutral")
         #expect(try RawDatabase(dir.database).text("SELECT value FROM meta WHERE key = 'sidebar_tint'") == "0.361 0.44 0.95 0.18")
     }
 
     /// A library a build with the glass setting but before the shared look saved under Tinted Glass reopens Tinted,
-    /// clears no strength, not even 0.12, and draws each space's own tint until a look is chosen.
+    /// clears no strength, not even 0.12, and draws each space at its own until one is chosen.
     @Test func aTintedLibraryWithoutASharedLookKeepsItsGlassAndSpaces() throws {
         let spaces = try earlierLibrary()
         #expect(try RawDatabase(dir.database).execute(
@@ -150,11 +144,13 @@ import Testing
 
         let store = try LoonStore(url: dir.database)
         #expect(store.sidebarGlass == .tinted)
-        #expect(store.sidebarTint == nil)
-        let shown = { (id: SpaceID) in store.state.spaces[id]?.settings.shownTint(under: .tinted, shared: store.sidebarTint) }
-        #expect(shown(spaces.oldDefault) == Self.indigo, "0.12 is kept")
-        #expect(shown(spaces.chosen) == Self.teal)
-        #expect(shown(spaces.otherProfile) == Self.orange)
+        #expect(store.sidebarStrength == nil)
+        let shown = { (id: SpaceID) in
+            store.state.spaces[id]?.settings.shownTint(under: .tinted, strength: store.sidebarStrength).alpha
+        }
+        #expect(shown(spaces.oldDefault) == 0.12, "0.12 is kept")
+        #expect(shown(spaces.chosen) == 0.24)
+        #expect(shown(spaces.otherProfile) == 0.12)
         store.close()
         #expect(try ids.map(storedTint) == rows)
         #expect(try storedGlass() == "tinted")
@@ -178,57 +174,100 @@ import Testing
     @Test func aRefusedFirstLookLeavesTheGlassAsItWas() throws {
         _ = try earlierLibrary()
         let store = try LoonStore(url: dir.database)
-        #expect(store.sidebarGlass == .neutral && store.sidebarTint == nil)
+        #expect(store.sidebarGlass == .neutral && store.sidebarStrength == nil)
         let raw = try RawDatabase(dir.database)
         #expect(raw.execute("""
             CREATE TRIGGER refuse_tint BEFORE INSERT ON meta WHEN NEW.key = 'sidebar_tint'
             BEGIN SELECT RAISE(ABORT, 'refused'); END
             """) == SQLITE_OK)
         #expect(throws: CoreError.self) {
-            try store.setSidebarGlass(.tinted, tint: RGBAColor(sidebarHue: 24, alpha: 0.3))
+            try store.setSidebarGlass(.tinted, strength: 0.3)
         }
         #expect(store.sidebarGlass == .neutral)
-        #expect(store.sidebarTint == nil)
+        #expect(store.sidebarStrength == nil)
         store.close()
         #expect(raw.execute("DROP TRIGGER refuse_tint") == SQLITE_OK)
         #expect(try storedGlass() == "neutral")
 
         let reopened = try LoonStore(url: dir.database)
         #expect(reopened.sidebarGlass == .neutral)
-        #expect(reopened.sidebarTint == nil)
+        #expect(reopened.sidebarStrength == nil)
         reopened.close()
     }
 
-    /// The sidebar look editor's one tint (the approved Loon sidebar plan, piece 7: one look for every space) is
-    /// kept for the library, drawn by every space under Tinted Glass and none under Neutral, and survives reopening,
-    /// while each space's own stored tint stays as it was.
-    @Test func oneSavedTintDrawsEverySpaceAndRewritesNone() throws {
+    /// Each space draws its own accent's hue at the library's one strength (the approved plan for Loon's space-switch
+    /// animation: "each space draws its own color"), which survives reopening. Changing the strength rewrites no space
+    /// and keeps the color an earlier build saved with it.
+    @Test func eachSpaceDrawsItsAccentAtTheOneSavedStrength() throws {
         let spaces = try earlierLibrary()
+        let raw = try RawDatabase(dir.database)
+        #expect(raw.execute("INSERT INTO meta (key, value) VALUES ('sidebar_glass', 'tinted'), ('sidebar_tint', '0.95 0.597 0.361 0.25')") == SQLITE_OK)
+        let rows = raw.rows("SELECT * FROM spaces ORDER BY id")
         let store = try LoonStore(url: dir.database)
-        #expect(store.sidebarTint == nil)
-        let rows = try [spaces.oldDefault, spaces.chosen, spaces.none, spaces.otherProfile].map(storedTint)
-        let look = RGBAColor(red: 0.95, green: 0.597, blue: 0.361, alpha: 0.3)
-        try store.setSidebarTint(look)
+        #expect(store.sidebarStrength == 0.25)
+        try store.setSidebarStrength(0.3)
+        #expect(throws: CoreError.self) { try store.setSidebarStrength(1.5) }
+        #expect(store.sidebarStrength == 0.3)
         store.close()
-        #expect(try [spaces.oldDefault, spaces.chosen, spaces.none, spaces.otherProfile].map(storedTint) == rows)
-        #expect(try RawDatabase(dir.database).text("SELECT value FROM meta WHERE key = 'sidebar_tint'") == "0.95 0.597 0.361 0.3")
+        #expect(raw.rows("SELECT * FROM spaces ORDER BY id") == rows)
+        #expect(raw.text("SELECT value FROM meta WHERE key = 'sidebar_tint'") == "0.95 0.597 0.361 0.3")
 
         let reopened = try LoonStore(url: dir.database)
-        #expect(reopened.sidebarTint == look)
-        for space in reopened.state.spaces.values {
-            #expect(space.settings.shownTint(under: .tinted, shared: reopened.sidebarTint) == look, "\(space.name)")
-            #expect(space.settings.shownTint(under: .neutral, shared: reopened.sidebarTint).alpha == 0, "\(space.name)")
+        #expect(reopened.sidebarStrength == 0.3)
+        // Teal's hue is 60 × (2 + (0.56 − 0.17) / 0.45) = 172° and orange's 60 × (0.45 − 0.2) / 0.69 = 21.7°.
+        for (space, hue) in [(spaces.chosen, 172.0), (spaces.otherProfile, 21.7)] {
+            let settings = try #require(reopened.state.spaces[space]).settings
+            let drawn = settings.shownTint(under: .tinted, strength: reopened.sidebarStrength)
+            #expect(abs(drawn.hueDegrees - hue) < 1, "\(drawn.hueDegrees) for \(hue)")
+            #expect(drawn.alpha == 0.3)
+            #expect(settings.shownTint(under: .neutral, strength: reopened.sidebarStrength).alpha == 0)
         }
         reopened.close()
     }
 
-    /// A shared tint this build cannot read is ignored, so each space draws its own.
-    @Test func anUnreadableSavedTintFallsBackToEachSpacesOwn() throws {
+    /// A gray accent, which Arc and the color panel can give, washes the sidebar gray, not the red of hue 0.
+    @Test func aGrayAccentWashesTheSidebarGray() {
+        let settings = SpaceSettings(accent: RGBAColor(red: 0.5, green: 0.5, blue: 0.5))
+        let drawn = settings.shownTint(under: .tinted, strength: 0.3)
+        #expect(drawn.red == drawn.green && drawn.green == drawn.blue && drawn.alpha == 0.3, "\(drawn)")
+    }
+
+    /// Every hue is drawn no more saturated than 0.62, and the brightest dimmed to a luminance of 0.55, so text stays
+    /// readable over them (the sidebar's readability rule, WCAG 4.5:1). Yellow at 0.62 is (0.95, 0.95, 0.361), whose
+    /// luminance of 0.833 takes a scale of (0.55 / 0.833)^(1/2.2) = 0.828; orange's 0.422 takes none.
+    @Test func aWashIsHeldToOneSaturationAndABrightestLuminance() {
+        func drawn(_ accent: RGBAColor) -> RGBAColor { SpaceSettings(accent: accent).shownTint(under: .tinted, strength: 0.4) }
+        let yellow = drawn(RGBAColor(red: 1, green: 1, blue: 0))
+        #expect(abs(yellow.red - 0.787) < 0.002 && abs(yellow.green - 0.787) < 0.002 && abs(yellow.blue - 0.299) < 0.002, "\(yellow)")
+        #expect(drawn(RGBAColor(red: 1, green: 0.4, blue: 0)) == RGBAColor(red: 0.95, green: 0.597, blue: 0.361, alpha: 0.4))
+    }
+
+    /// Neutral Glass draws every space the same, whatever its accent, so switching spaces there recolors nothing.
+    @Test func neutralGlassDrawsEveryAccentTheSame() {
+        let orange = SpaceSettings(accent: RGBAColor(red: 0.89, green: 0.45, blue: 0.2))
+        let teal = SpaceSettings(accent: RGBAColor(red: 0.17, green: 0.62, blue: 0.56))
+        #expect(orange.shownTint(under: .neutral, strength: 0.3) == teal.shownTint(under: .neutral, strength: 0.3))
+    }
+
+    /// The look editor's hues save an accent that washes the sidebar with that hue and stands at WCAG's 3:1 for
+    /// graphics against a white page, where the loading line and a split's focus ring are drawn in it.
+    @Test(arguments: [232.0, 175, 24, 330, 268, 110, 205, 38])
+    func anEditorHueSavesAnAccentThatReadsOnAWhitePage(hue: Double) {
+        let accent = RGBAColor(accentHue: hue)
+        func linear(_ v: Double) -> Double { v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
+        let luminance = 0.2126 * linear(accent.red) + 0.7152 * linear(accent.green) + 0.0722 * linear(accent.blue)
+        #expect(1.05 / (luminance + 0.05) >= 3, "\(1.05 / (luminance + 0.05)):1")
+        let drawn = SpaceSettings(accent: accent).shownTint(under: .tinted, strength: 0.3)
+        #expect(abs(drawn.hueDegrees - hue) < 0.5, "\(drawn.hueDegrees)")
+    }
+
+    /// A saved strength this build cannot read is ignored, so each space draws at its own.
+    @Test func anUnreadableSavedStrengthFallsBackToEachSpacesOwn() throws {
         try LoonStore(url: dir.database).close()
         #expect(try RawDatabase(dir.database).execute(
             "INSERT OR REPLACE INTO meta (key, value) VALUES ('sidebar_tint', '0.5 2 0.1 0.3')") == SQLITE_OK)
         let store = try LoonStore(url: dir.database)
-        #expect(store.sidebarTint == nil)
+        #expect(store.sidebarStrength == nil)
         store.close()
     }
 

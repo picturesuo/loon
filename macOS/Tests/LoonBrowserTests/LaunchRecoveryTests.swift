@@ -305,9 +305,8 @@ final class LaunchRecoveryTests: ShellTestCase {
         XCTAssertEqual(host.installedExtension(library.messenger)?.isLoaded, false)
         let settings = ExtensionsSettingsController.show(for: browser, profile: window.profileID)
         await settings.refreshTask?.value
-        XCTAssertEqual(settings.selectedID, library.messenger)
-        let shown = settings.detail.arrangedSubviews.compactMap { ($0 as? NSTextField)?.stringValue }
-        XCTAssertTrue(shown.contains("On, waiting for Continue Normally"), "not listed as failed to start: \(shown)")
+        let row = try XCTUnwrap(settings.rows.first { $0.id == library.messenger })
+        XCTAssertEqual(row.detailLabel?.stringValue, "On, waiting for Continue Normally", "not listed as failed to start")
         await settings.setEnabled(false, for: library.messenger)
         XCTAssertNil(settings.lastError)
         XCTAssertEqual(host.installedExtension(library.messenger)?.isEnabled, false)
@@ -328,7 +327,7 @@ final class LaunchRecoveryTests: ShellTestCase {
         XCTAssertNotNil(browser.extensionRestores[window.profileID], "Continue Normally ran the restore")
         XCTAssertEqual(host.installedExtension(library.messenger)?.isLoaded, false, "the extension turned off stays off")
         XCTAssertFalse(created.contains(library.recipes))
-        ExtensionsSettingsController.forget(browser)
+        SettingsWindowController.forget(browser)
         settings.window?.close()
         await settings.refreshTask?.value
     }

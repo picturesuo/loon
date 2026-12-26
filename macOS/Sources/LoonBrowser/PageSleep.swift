@@ -27,6 +27,10 @@ final class PageSleep {
     /// Tells the page's tab when one of its documents first receives text input by any means (typing, paste, drop,
     /// dictation), from every frame, cross-site ones included, in a script world of its own that pages cannot see
     /// or reach. The tab hears it as it happens, so deciding needs no answer from a page WebKit may have suspended.
+    /// `input` alone misses text a page takes itself: web editors cancel a paste, Lexical also text that arrives
+    /// without a key (`beforeinput` only), and a web terminal every key press, so a character typed in a field counts
+    /// too. Keys that scroll, copy or leave the page give it no text. The Chromium helper runs the same script
+    /// (`kTextInputScript`).
     /// A document restored from the back-forward cache tells again, after its restore has finished, since its
     /// commit cleared the tab's mark.
     static let textInputWorld = WKContentWorld.world(name: "LoonTextInput")
@@ -35,7 +39,16 @@ final class PageSleep {
         (function () {
           var entered = false;
           function tell() { window.webkit.messageHandlers.\(textInputMessage).postMessage(true); }
-          document.addEventListener('input', function () { if (!entered) { entered = true; tell(); } }, true);
+          function typesText(event) {
+            var field = event.composedPath()[0];
+            return (event.key || '').length === 1 && !event.metaKey && !event.ctrlKey &&
+              (field.isContentEditable || /^(input|textarea)$/i.test(field.tagName));
+          }
+          ['input', 'beforeinput', 'paste', 'drop', 'keydown'].forEach(function (type) {
+            addEventListener(type, function (event) {
+              if (!entered && (type !== 'keydown' || typesText(event))) { entered = true; tell(); }
+            }, true);
+          });
           window.addEventListener('pageshow', function (event) { if (event.persisted && entered) setTimeout(tell, 0); }, true);
         })();
         """, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: textInputWorld)
@@ -221,12 +234,12 @@ final class PageSleep {
         }
         if page.isShowingFullScreen { return .fullScreen }
         if page.isCapturingMedia { return .capturing }
-        if tab.hasKeyInputSinceCommit || tab.hasTextInputSinceCommit { return .typedInto }
+        if tab.hasTextInputSinceCommit { return .typedInto }
         if tab.isLoading { return .loading }
         if !tab.prompts.isEmpty { return .prompting }
         if tab.hasDownloadInProgress { return .downloading }
         // A Chromium page keeps no saved history (`BrowserTab.sessionStateData`): it wakes at its address.
         if tab.sessionStateData == nil, tab.engine == .webkit { return .noSavedHistory }
-        return nil
+        return tab.playsSound ? .mediaPlaying : nil
     }
 }

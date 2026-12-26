@@ -104,8 +104,8 @@ enum MainMenu {
             hidden(item("Focus Sidebar", #selector(BrowserWindowController.focusSidebar(_:)), " ", [.control])),
             item("Toggle Sidebar", #selector(NSSplitViewController.toggleSidebar(_:)), "s"),
             hidden(item("Toggle Sidebar", #selector(NSSplitViewController.toggleSidebar(_:)), "s", [.command, .control])),
-            item("Show File Library", #selector(BrowserWindowController.showDownloads(_:)), "j", [.command, .shift]),
-            hidden(item("Show File Library", #selector(BrowserWindowController.showDownloads(_:)), "l", [.command, .option])),
+            item("Show File Library", #selector(BrowserWindowController.toggleLibrary(_:)), "l", [.command, .option]),
+            item("Show Downloads", #selector(BrowserWindowController.showDownloads(_:)), "j", [.command, .shift]),
             item("Enter Full Screen", #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control]),
         ]))
 

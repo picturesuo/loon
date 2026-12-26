@@ -7,10 +7,11 @@ import Foundation
 import SQLite3
 
 /// Copies of the library in a `Backups` folder beside it, to go back to after an upgrade that went wrong, a damaged
-/// file or a return to an earlier Loon. Each copy is every row at one moment (`VACUUM INTO`) except History visits and
-/// site suggestions, written under a temporary name, checked with `PRAGMA quick_check`, flushed to the drive and only
-/// then given its name, so a copy's name always means a whole, checked copy. A copy is one file in rollback journal mode
-/// with the library's schema version, which the build that wrote that version opens as its own library.
+/// file or a return to an earlier Loon. Each copy is every row at one moment (`VACUUM INTO`) except History visits,
+/// site suggestions and the tabs' back and forward history, written under a temporary name, checked with
+/// `PRAGMA quick_check`, flushed to the drive and only then given its name, so a copy's name always means a whole,
+/// checked copy. A copy is one file in rollback journal mode with the library's schema version, which the build that
+/// wrote that version opens as its own library.
 ///
 /// - Before an upgrade, `Persistence.migrate` copies the library as it stands to `<name>-v<version>-<UTC time>.sqlite`
 ///   (`loon-v2-20261209T141502Z.sqlite`) before any step runs; a copy that fails stops the upgrade. The copy is kept
@@ -18,7 +19,8 @@ import SQLite3
 /// - Once a day, `Daily` copies it to `<name>-daily-<UTC date>.sqlite` (`loon-daily-2026-12-09.sqlite`).
 ///
 /// `<name>` is the database file's name without its extension. Each kind keeps its `kept` newest copies of the library
-/// and removes older ones; no other file in the folder is read, changed or removed.
+/// and removes older ones. Another library's copies under the same name, as after a new library was started in place of
+/// a damaged one, are told apart by `Owner` and stay, as does every other file in the folder.
 public enum LibraryBackup {
     public static let folderName = "Backups"
     /// How many copies of each kind are kept.
@@ -29,42 +31,37 @@ public enum LibraryBackup {
         library.deletingLastPathComponent().appending(path: folderName, directoryHint: .isDirectory)
     }
 
-    /// A whole copy of the library in its `Backups` folder, as `copies(of:)` finds it.
+    /// A library to go back to, as `copies(of:)` finds it: a copy in the `Backups` folder, or a library set aside.
     public struct Copy: Sendable, Equatable {
         public var file: URL
-        /// When the copy was written: its file's modification time.
+        /// When it was last written: the later modification time of its file and its write-ahead log.
         public var saved: Date
-        /// The schema version a copy made before an upgrade is in; nil for a daily copy.
-        public var versionBeforeUpgrade: Int?
 
-        public init(file: URL, saved: Date, versionBeforeUpgrade: Int?) {
+        public init(file: URL, saved: Date) {
             self.file = file
             self.saved = saved
-            self.versionBeforeUpgrade = versionBeforeUpgrade
         }
     }
 
-    /// The whole copies of the library at `library` in its `Backups` folder, found by the names this type gives them,
-    /// in no particular order. A copy still being written, another library's copy and any other file are left out; a
-    /// missing folder holds none.
+    /// The copies in the `Backups` folder of the library at `library` and the libraries set aside beside it, found by
+    /// the names this type gives them, newest first. A copy still being written, an empty file and any other file are
+    /// left out.
     public static func copies(of library: URL) -> [Copy] {
         let names = Names(library)
-        let keys: Set<URLResourceKey> = [.contentModificationDateKey, .isRegularFileKey]
-        let files = (try? FileManager.default.contentsOfDirectory(at: folder(of: library), includingPropertiesForKeys: Array(keys))) ?? []
-        return files.compactMap { file in
-            let name = file.lastPathComponent
-            let version: Int?
-            if names.dailyOrder(name) != nil {
-                version = nil
-            } else if let before = names.beforeUpgradeVersion(name) {
-                version = before
-            } else {
-                return nil
-            }
-            guard let values = try? file.resourceValues(forKeys: keys), values.isRegularFile == true,
-                  let saved = values.contentModificationDate else { return nil }
-            return Copy(file: file, saved: saved, versionBeforeUpgrade: version)
+        func files(in folder: URL, named matches: (String) -> Bool) -> [URL] {
+            ((try? FileManager.default.contentsOfDirectory(atPath: folder.path(percentEncoded: false))) ?? [])
+                .filter(matches).map { folder.appending(path: $0) }
         }
+        let backups = files(in: folder(of: library)) { names.dailyOrder($0) != nil || names.beforeUpgradeOrder($0) != nil }
+        let setAside = files(in: library.deletingLastPathComponent(), named: names.isSetAside)
+        return (backups + setAside).compactMap { file in
+            let keys: Set<URLResourceKey> = [.contentModificationDateKey, .isRegularFileKey, .fileSizeKey]
+            guard let values = try? file.resourceValues(forKeys: keys), values.isRegularFile == true, values.fileSize != 0,
+                  let written = values.contentModificationDate else { return nil }
+            let log = URL(filePath: file.path(percentEncoded: false) + "-wal")
+            let logged = try? log.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+            return Copy(file: file, saved: max(written, logged ?? written))
+        }.sorted { $0.saved > $1.saved }
     }
 
     /// Whether the folder holding the library `db` holds can be written, and so can take a `Backups` folder.
@@ -84,10 +81,10 @@ public enum LibraryBackup {
         return target
     }
 
-    /// Keeps the `kept` newest copies made before an upgrade of the library at `library`, once the upgrade the newest
-    /// was made for has committed.
-    static func keepBeforeUpgrade(of library: URL) {
-        prune(folder(of: library), order: Names(library).beforeUpgradeOrder)
+    /// Keeps the `kept` newest copies made before an upgrade of the library `db` holds, once the upgrade the newest was
+    /// made for has committed.
+    static func keepBeforeUpgrade(of db: Database) {
+        prune(copiesOf: db, order: Names(URL(filePath: db.path)).beforeUpgradeOrder)
     }
 
     /// Removes `copy`, made for an upgrade that did not commit. The library is unchanged and the next open copies it
@@ -108,25 +105,42 @@ public enum LibraryBackup {
         /// The copy for `date`'s UTC day.
         public var target: URL { folder(of: library).appending(path: Names(library).daily(at: date)) }
 
-        /// Writes the copy unless the folder already holds one for this UTC day, then keeps the `kept` newest daily
-        /// copies. Returns the copy written, or nil when there was one already. Blocks while it copies. Throws as
-        /// `copyBeforeUpgrade` does.
+        /// Empties the page histories an earlier build left in the folder's copies, whatever day it is. Then writes the
+        /// copy unless the folder already holds one for this UTC day, and keeps the `kept` newest daily copies. Returns
+        /// the copy written, or nil when there was one already. Blocks while it copies. Throws as `copyBeforeUpgrade`
+        /// does.
         @discardableResult
         public func make() throws(CoreError) -> URL? {
             let target = target
+            removePageHistories(fromCopiesOf: library)
             guard !FileManager.default.fileExists(atPath: target.path(percentEncoded: false)) else { return nil }
             let db = try Database(path: library.path(percentEncoded: false), busyTimeoutMilliseconds: 2000, readOnly: true)
             defer { db.close() }
             try copy(db, to: target)
-            prune(folder(of: library), order: Names(library).dailyOrder)
+            prune(copiesOf: db, order: Names(library).dailyOrder)
             return target
+        }
+    }
+
+    /// Writes each copy that still holds page histories again without them, form text and all, under the same name and
+    /// time. One that cannot be read or written stays as it was, and the next call tries it again. A library set aside is
+    /// no copy: it stays whole, its History and the rows only its log holds among them.
+    static func removePageHistories(fromCopiesOf library: URL) {
+        let backups = folder(of: library).lastPathComponent
+        for earlier in copies(of: library) where earlier.file.deletingLastPathComponent().lastPathComponent == backups {
+            guard let db = try? Database(path: earlier.file.path(percentEncoded: false), busyTimeoutMilliseconds: 0, readOnly: true)
+            else { continue }
+            defer { db.close() }
+            guard let histories = try? db.scalarInt("SELECT count(*) FROM tab_sessions"), histories > 0 else { continue }
+            try? copy(db, to: earlier.file, saved: earlier.saved)
         }
     }
 
     // MARK: Copying
 
     /// Writes a whole copy of `db` to `target`: under a temporary name beside it, checked, flushed, then renamed.
-    private static func copy(_ db: Database, to target: URL) throws(CoreError) {
+    /// `saved` is the time a rewritten copy keeps, by which the newest is found.
+    private static func copy(_ db: Database, to target: URL, saved: Date? = nil) throws(CoreError) {
         let folder = target.deletingLastPathComponent()
         let partial = folder.appending(path: target.lastPathComponent + partialSuffix)
         // Checked first so that a folder that cannot be written says why, which SQLite's error does not.
@@ -141,8 +155,13 @@ public enum LibraryBackup {
             readingLibrary = true
             try db.run("VACUUM INTO ?", [.text(partial.path(percentEncoded: false))])
             readingLibrary = false
-            try leaveOutVisits(partial)
+            try leaveOutBrowsing(partial)
             try check(partial)
+            if let saved {
+                do {
+                    try FileManager.default.setAttributes([.modificationDate: saved], ofItemAtPath: partial.path(percentEncoded: false))
+                } catch { throw CoreError.invalidState("cannot keep the copy's time: \(error.localizedDescription)") }
+            }
             try LibraryRename.fullSync(partial)
             guard rename(partial.path(percentEncoded: false), target.path(percentEncoded: false)) == 0 else {
                 throw CoreError.database(code: errno, message: "cannot name the copy: \(String(cString: strerror(errno)))")
@@ -162,13 +181,14 @@ public enum LibraryBackup {
         code & 0xff == SQLITE_CORRUPT || code & 0xff == SQLITE_NOTADB
     }
 
-    /// Empties the History visits and site suggestions of a copy, so that clearing them and the 90-day limit hold for
-    /// the copies too: a restored copy has its tabs, favorites, archive and settings, and no History visits or site
-    /// suggestions. Secure delete and a vacuum leave nothing of those rows in the file.
-    private static func leaveOutVisits(_ copy: URL) throws(CoreError) {
+    /// Empties the History visits, site suggestions and page histories of a copy, so that clearing them and the 90-day
+    /// limit hold for the copies too, and so that the copy made before an upgrade never holds the form text earlier
+    /// builds saved in page histories: a restored copy has its tabs, favorites, archive and settings. Secure delete and
+    /// a vacuum leave nothing of those rows in the file.
+    private static func leaveOutBrowsing(_ copy: URL) throws(CoreError) {
         let db = try Database(path: copy.path(percentEncoded: false), busyTimeoutMilliseconds: 0)
         defer { db.close() }
-        let tables = try db.query("SELECT name FROM sqlite_schema WHERE type = 'table' AND name IN ('history_visits', 'site_visits')") {
+        let tables = try db.query("SELECT name FROM sqlite_schema WHERE type = 'table' AND name IN ('history_visits', 'site_visits', 'tab_sessions')") {
             s throws(CoreError) in s.text(0)
         }
         guard !tables.isEmpty else { return }
@@ -204,11 +224,40 @@ public enum LibraryBackup {
 
     private static let partialSuffix = ".partial"
 
-    /// Removes all but the `kept` newest copies in `folder` that `order` ranks (a greater rank is newer), and any of
-    /// their temporary files a crash left behind. A file `order` does not rank is left alone.
-    private static func prune(_ folder: URL, order: (String) -> String?) {
-        guard let files = try? FileManager.default.contentsOfDirectory(atPath: folder.path(percentEncoded: false)) else { return }
-        let copies = files.compactMap { file in order(file).map { (file: file, rank: $0) } }.sorted { $0.rank > $1.rank }
+    /// Which library a file holds.
+    private struct Owner {
+        /// `Persistence.libraryIDKey`'s value; nil in a file no Loon since that row was added has opened.
+        var id: String?
+        var profiles: Set<String>
+
+        init(reading db: Database) throws(CoreError) {
+            id = try Persistence.metaValue(Persistence.libraryIDKey, in: db)
+            profiles = Set(try db.query("SELECT id FROM profiles") { s throws(CoreError) in s.text(0) })
+        }
+
+        init(of file: URL) throws(CoreError) {
+            let db = try Database(path: file.path(percentEncoded: false), busyTimeoutMilliseconds: 0, readOnly: true)
+            defer { db.close() }
+            try self.init(reading: db)
+        }
+
+        /// Without two ids to compare, a profile in both says so: every library makes its own.
+        func isSame(as other: Owner) -> Bool {
+            if let id, let otherID = other.id { return id == otherID }
+            return !profiles.isDisjoint(with: other.profiles)
+        }
+    }
+
+    /// Removes all but the `kept` newest copies of the library `db` holds that `order` ranks (a greater rank is newer),
+    /// and any temporary files a crash left behind. A file `order` does not rank, another library's copy and one that
+    /// cannot be read are left alone.
+    private static func prune(copiesOf db: Database, order: (String) -> String?) {
+        let folder = folder(of: URL(filePath: db.path))
+        guard let owner = try? Owner(reading: db),
+              let files = try? FileManager.default.contentsOfDirectory(atPath: folder.path(percentEncoded: false)) else { return }
+        let copies = files.compactMap { file in order(file).map { (file: file, rank: $0) } }
+            .filter { copy in (try? Owner(of: folder.appending(path: copy.file))).map(owner.isSame) ?? false }
+            .sorted { $0.rank > $1.rank }
         let leftovers = files.filter { $0.hasSuffix(partialSuffix) && order(String($0.dropLast(partialSuffix.count))) != nil }
         // A file that cannot be removed stays until the next copy; it never undoes the copy just made.
         for file in copies.dropFirst(kept).map(\.file) + leftovers {
@@ -227,17 +276,28 @@ public enum LibraryBackup {
         func daily(at date: Date) -> String { "\(stem)-daily-\(Self.day(date)).sqlite" }
 
         /// A pre-upgrade copy's rank, by its time, or nil for any other name.
-        func beforeUpgradeOrder(_ file: String) -> String? { beforeUpgradeParts(file).map { String($0.time) } }
-
-        /// The schema version a pre-upgrade copy's name gives, or nil for any other name.
-        func beforeUpgradeVersion(_ file: String) -> Int? { beforeUpgradeParts(file).flatMap { Int($0.version) } }
-
-        private func beforeUpgradeParts(_ file: String) -> (version: Substring, time: Substring)? {
+        func beforeUpgradeOrder(_ file: String) -> String? {
             guard let middle = middle(of: file, after: "\(stem)-v") else { return nil }
             let parts = middle.split(separator: "-", maxSplits: 1, omittingEmptySubsequences: false)
             guard parts.count == 2, Self.matches(parts[0], String(repeating: "d", count: parts[0].count)), !parts[0].isEmpty,
                   Self.matches(parts[1], "ddddddddTddddddZ") else { return nil }
-            return (parts[0], parts[1])
+            return String(parts[1])
+        }
+
+        /// The name of the library set aside on `date`'s day here, `number` telling apart those of one day.
+        func setAside(_ kind: SetAside, on date: Date, number: Int) -> String {
+            let day = Self.day(date, in: .current)
+            return "\(stem)-\(kind.rawValue)-\(day)\(number == 1 ? "" : "-\(number)").sqlite"
+        }
+
+        /// Whether `setAside` gives such a name.
+        func isSetAside(_ file: String) -> Bool {
+            SetAside.allCases.contains { kind in
+                guard let middle = middle(of: file, after: "\(stem)-\(kind.rawValue)-") else { return false }
+                let day = middle.prefix(10), number = middle.dropFirst(10)
+                return Self.matches(day, "dddd-dd-dd")
+                    && (number.isEmpty || number.count > 1 && Self.matches(number, "-" + String(repeating: "d", count: number.count - 1)))
+            }
         }
 
         /// A daily copy's rank, by its day, or nil for any other name.
@@ -251,10 +311,10 @@ public enum LibraryBackup {
             return file.dropFirst(prefix.count).dropLast(".sqlite".count)
         }
 
-        /// UTC, so names never repeat or run backwards when the Mac's time zone changes.
-        private static func components(_ date: Date) -> DateComponents {
+        /// UTC unless asked, so names never repeat or run backwards when the Mac's time zone changes.
+        private static func components(_ date: Date, in zone: TimeZone = .gmt) -> DateComponents {
             var calendar = Calendar(identifier: .gregorian)
-            calendar.timeZone = .gmt
+            calendar.timeZone = zone
             return calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
         }
 
@@ -266,8 +326,8 @@ public enum LibraryBackup {
         }
 
         /// `2026-12-09`: sorts in time order as text.
-        static func day(_ date: Date) -> String {
-            let c = components(date)
+        static func day(_ date: Date, in zone: TimeZone = .gmt) -> String {
+            let c = components(date, in: zone)
             return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
         }
 

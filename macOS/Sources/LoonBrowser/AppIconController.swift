@@ -26,16 +26,22 @@ final class AppIconController: NSObject, NSMenuDelegate {
         var regionCode: () -> String? = { Locale.current.region?.identifier }
     }
 
-    /// The Dock tile's image is 256 pt at 2x. AppKit redraws whatever it is given at twice its point size
-    /// on the main thread, which took about 10 ms at this size and 40 to 240 ms for the 1024 pixel artwork
-    /// at 512 or 1024 pt; the Dock and the app switcher draw an icon at 128 pt at most.
-    static let tilePoints: CGFloat = 256
+    /// The Dock and the app switcher draw an icon at 128 pt at most. AppKit redraws the image it is given at
+    /// twice its point size on the main thread, which took 40 to 240 ms for the 1024 pixel artwork.
+    static let tilePoints: CGFloat = 128
     static let menuImagePoints: CGFloat = 16
+    /// The widths the artwork is drawn at beside its 1024 pixels: `<icon id>-<width>.png`
+    /// (`SIZES` in scripts/icons/draw-app-icons.py).
+    static let drawnPixels = [32, 64, 68, 128, 152, 224, 256]
+    /// Whether macOS draws a rim of light and a shadow on app icons. It leaves them off an image a running app
+    /// sets, so Loon's Dock tile would look flat beside the others and change as Loon opens and quits.
+    static let systemIconsHaveAnEdge = if #available(macOS 26, *) { true } else { false }
 
     private(set) var choice: AppIcon.Choice
     /// The icon the choice resolves to now.
     private(set) var icon: AppIcon
-    /// The artwork the app shows, or nil while it still shows its bundle's icon: before the first image
+    /// The artwork the app shows in its windows, holding every drawn width so that each view draws the nearest,
+    /// or nil while it still shows its bundle's icon: before the first image
     /// is ready, and for good in a build without the artwork.
     private(set) var image: NSImage?
     /// The icon `image` is the artwork of. It differs from `icon` while that one's artwork is being read,
@@ -59,7 +65,7 @@ final class AppIconController: NSObject, NSMenuDelegate {
     private var hasMenu = false
     private weak var aboutPanel: NSWindow?
 
-    /// `choice` nil reads the stored one. `iconsDirectory` holds `<icon id>.png` for each icon.
+    /// `choice` nil reads the stored one. `iconsDirectory` holds each icon's artwork as macOS/App/Icons does.
     init(defaults: UserDefaults? = .standard, choice: AppIcon.Choice? = nil,
          iconsDirectory: URL? = AppIconController.bundledIcons, environment: Environment = Environment()) {
         self.defaults = defaults
@@ -123,22 +129,31 @@ final class AppIconController: NSObject, NSMenuDelegate {
         refresh()
     }
 
-    /// Resolves the choice again. When that gives another icon, its artwork is read and scaled off the
+    /// Resolves the choice again. When that gives another icon, its artwork is read off the
     /// main thread and then shown; a missing or unreadable image changes nothing, so the app keeps the
     /// icon it shows (its bundle's, until a first image was shown).
     func refresh() {
         icon = Self.resolve(choice, in: environment)
         guard icon != requested else { return }
         requested = icon
-        guard let url = iconsDirectory?.appending(path: "\(icon.id).png") else { return }
+        guard let iconsDirectory else { return }
         imageLoads += 1
         let load = imageLoads
         let wanted = icon
+        let widths = Self.drawnPixels
+        let tileFile = Self.systemIconsHaveAnEdge ? "dock" : "256"
         imageLoad = Task { [weak self] in
-            let image = await AppIconController.image(at: url, points: AppIconController.tilePoints, priority: .userInitiated)
+            let bitmaps = await Task.detached(priority: .userInitiated) { () -> (views: [CGImage], tile: CGImage)? in
+                let views = widths.compactMap { AppIconController.bitmap(at: iconsDirectory.appending(path: "\(wanted.id)-\($0).png")) }
+                guard views.count == widths.count,
+                      let tile = AppIconController.bitmap(at: iconsDirectory.appending(path: "\(wanted.id)-\(tileFile).png"))
+                else { return nil }
+                return (views, tile)
+            }.value
             // A later choice or date may have asked for another icon meanwhile.
-            guard let self, let image, self.imageLoads == load else { return }
-            self.show(image, of: wanted)
+            guard let self, let bitmaps, self.imageLoads == load else { return }
+            self.show(Self.image(bitmaps.views, points: Self.tilePoints), tile: Self.image([bitmaps.tile], points: Self.tilePoints),
+                      of: wanted)
         }
     }
 
@@ -149,34 +164,42 @@ final class AppIconController: NSObject, NSMenuDelegate {
         await menuImageLoad?.value
     }
 
-    private func show(_ image: NSImage, of icon: AppIcon) {
+    private func show(_ image: NSImage, tile: NSImage, of icon: AppIcon) {
         self.image = image
         shownIcon = icon
-        applyImage(image)
+        applyImage(tile)
         if let aboutPanel, aboutPanel.isVisible { Self.show(image, inAboutPanel: aboutPanel) }
         NotificationCenter.default.post(name: Self.didChangeNotification, object: self)
     }
 
-    /// The artwork at `url` decoded and scaled to a square of `pixels`, or nil when there is no image there.
-    nonisolated static func bitmap(at url: URL, pixels: Int) -> CGImage? {
+    /// The image at `url`, or nil when there is none. It is decoded here, so that drawing it later on the main
+    /// thread is only a copy.
+    nonisolated static func bitmap(at url: URL) -> CGImage? {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
               let artwork = CGImageSourceCreateImageAtIndex(source, 0, nil),
-              let context = CGContext(data: nil, width: pixels, height: pixels, bitsPerComponent: 8, bytesPerRow: 0,
+              let context = CGContext(data: nil, width: artwork.width, height: artwork.height, bitsPerComponent: 8, bytesPerRow: 0,
                                       space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
                                       bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
         else { return nil }
-        context.interpolationQuality = .high
-        context.draw(artwork, in: CGRect(x: 0, y: 0, width: pixels, height: pixels))
+        context.draw(artwork, in: CGRect(x: 0, y: 0, width: artwork.width, height: artwork.height))
         return context.makeImage()
     }
 
-    /// The artwork at `url` as an image of `points` at 2x, decoded on a background thread.
-    private static func image(at url: URL, points: CGFloat, priority: TaskPriority) async -> NSImage? {
-        await Task.detached(priority: priority) { bitmap(at: url, pixels: Int(points * 2)) }.value.map { image($0, points: points) }
+    /// One image of `points` that draws whichever of `bitmaps` is nearest to the pixels it covers.
+    private static func image(_ bitmaps: [CGImage], points: CGFloat) -> NSImage {
+        let image = NSImage(size: NSSize(width: points, height: points))
+        for bitmap in bitmaps {
+            let rep = NSBitmapImageRep(cgImage: bitmap)
+            rep.size = image.size
+            image.addRepresentation(rep)
+        }
+        return image
     }
 
-    private static func image(_ bitmap: CGImage, points: CGFloat) -> NSImage {
-        NSImage(cgImage: bitmap, size: NSSize(width: points, height: points))
+    /// `icon`'s artwork drawn for `points` on a Retina display, or the next larger one there is.
+    private func file(for icon: AppIcon, points: CGFloat) -> URL? {
+        let pixels = Self.drawnPixels.first { CGFloat($0) >= points * 2 } ?? 1024
+        return iconsDirectory?.appending(path: pixels == 1024 ? "\(icon.id).png" : "\(icon.id)-\(pixels).png")
     }
 
     // MARK: The menu
@@ -234,27 +257,25 @@ final class AppIconController: NSObject, NSMenuDelegate {
     /// The icon's artwork at menu size; read here only when the menu opens before `loadMenuImages` got to it.
     private func menuImage(for icon: AppIcon) -> NSImage? {
         if let image = menuImages[icon] { return image }
-        guard let url = iconsDirectory?.appending(path: "\(icon.id).png"),
-              let bitmap = Self.bitmap(at: url, pixels: Int(Self.menuImagePoints * 2)) else { return nil }
-        let image = Self.image(bitmap, points: Self.menuImagePoints)
+        guard let bitmap = file(for: icon, points: Self.menuImagePoints).flatMap(Self.bitmap(at:)) else { return nil }
+        let image = Self.image([bitmap], points: Self.menuImagePoints)
         menuImages[icon] = image
         return image
     }
 
     /// `icon`'s artwork as an image of `points`, read in the background; nil in a build without it.
-    func artwork(_ icon: AppIcon, points: CGFloat) async -> NSImage? {
-        guard let url = iconsDirectory?.appending(path: "\(icon.id).png") else { return nil }
-        return await Self.image(at: url, points: points, priority: .userInitiated)
+    func artwork(_ icon: AppIcon, points: CGFloat, priority: TaskPriority = .userInitiated) async -> NSImage? {
+        guard let url = file(for: icon, points: points) else { return nil }
+        return await Task.detached(priority: priority) { Self.bitmap(at: url) }.value.map { Self.image([$0], points: points) }
     }
 
     /// Reads the eight menu images in the background, so the submenu opens without decoding artwork.
     private func loadMenuImages() {
-        guard menuImageLoad == nil, let iconsDirectory else { return }
+        guard menuImageLoad == nil else { return }
         menuImageLoad = Task { [weak self] in
             for icon in AppIcon.allCases {
-                let image = await AppIconController.image(at: iconsDirectory.appending(path: "\(icon.id).png"),
-                                                          points: AppIconController.menuImagePoints, priority: .utility)
                 guard let self else { return }
+                let image = await self.artwork(icon, points: Self.menuImagePoints, priority: .utility)
                 if let image, self.menuImages[icon] == nil { self.menuImages[icon] = image }
             }
         }

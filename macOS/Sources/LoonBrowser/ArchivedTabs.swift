@@ -6,7 +6,7 @@
 import AppKit
 import LoonCore
 
-/// One archived tab as the sidebar Library's Archived tabs lists it, read from the store. It carries ids, not
+/// One archived tab as the Library's Archived Tabs lists it, read from the store. It carries ids, not
 /// authority: restoring looks the id up in the live state again.
 struct ArchivedTab: Equatable, Identifiable, Sendable {
     /// The archived tab's id, which it gets back when restored.
@@ -46,11 +46,6 @@ enum ArchivedTabs {
         }
     }
 
-    /// How many archived tabs the profile has, without building their rows.
-    static func count(in state: BrowserState, profile: ProfileID) -> Int {
-        state.archive.values.lazy.filter { $0.profileID == profile }.count
-    }
-
     /// Every word of the query appears in the title, the address or the space, ignoring case and accents.
     static func matches(_ tab: ArchivedTab, query: String) -> Bool {
         let terms = query.split(whereSeparator: \.isWhitespace)
@@ -78,15 +73,15 @@ enum ArchivedTabs {
     }
 }
 
-// MARK: - The sidebar Library on Archived tabs
+// MARK: - The Library on Archived Tabs
 
 extension ShelfController {
-    /// Opens the Library on Archived tabs with its search holding the keyboard, or, when it is open, moves it there.
+    /// Opens the Library on Archived Tabs with its search holding the keyboard, or, when it is open, moves it there.
     /// Either way the list starts at the newest tab.
     func showArchivedTabs() {
         if isOpen {
             choose(.archived)
-            overlay.archive.table.deselectAll(nil)
+            view.archive.table.deselectAll(nil)
             reloadArchive()
         } else {
             show(.archived)
@@ -95,7 +90,7 @@ extension ShelfController {
     }
 
     func focusArchiveSearch() {
-        let field = overlay.archive.search
+        let field = view.archive.search
         // The field editor takes its frame from the field when editing starts, so the field is laid out first.
         browser.window?.contentView?.layoutSubtreeIfNeeded()
         if field.currentEditor() == nil { browser.window?.makeFirstResponder(field) }
@@ -105,7 +100,7 @@ extension ShelfController {
     /// Lists the archive again from the store, keeping the selection while its tab is listed. The same rows
     /// leave the table as it is.
     func reloadArchive() {
-        let archive = overlay.archive
+        let archive = view.archive
         let all = ArchivedTabs.entries(in: browser.state, profile: browser.profileID)
         let query = archive.search.stringValue
         let shown = query.trimmingCharacters(in: .whitespaces).isEmpty ? all : all.filter { ArchivedTabs.matches($0, query: query) }
@@ -125,9 +120,10 @@ extension ShelfController {
         }
         let destination = restoreDestination(for: entry)
         do {
-            try browser.application.tryPerform([.restoreArchived(tab.id, at: Location(.temporary(destination.space), index: 0))])
+            try browser.application.tryPerform([.restoreArchived(tab.id, at: Location(.temporary(destination.space), index: 0))],
+                                               in: browser)
         } catch {
-            overlay.archive.feedback = BrowserApplication.describe(error)
+            view.archive.feedback = BrowserApplication.describe(error)
             reload()
             return false
         }
@@ -158,13 +154,13 @@ extension ShelfController {
         guard tab.profileID == profile, let entry = browser.state.archive[tab.id], entry.profileID == profile else {
             return refuse(tab)
         }
-        let archive = overlay.archive
+        let archive = view.archive
         let listed = archive.tabs.map(\.id)
         let next = listed.firstIndex(of: tab.id).flatMap { index in
             index + 1 < listed.count ? listed[index + 1] : index > 0 ? listed[index - 1] : nil
         }
         do {
-            try browser.application.tryPerform([.deleteArchived([tab.id])])
+            try browser.application.tryPerform([.deleteArchived([tab.id])], in: browser)
         } catch {
             archive.feedback = BrowserApplication.describe(error)
             reload()
@@ -176,14 +172,14 @@ extension ShelfController {
 
     /// The tab is gone, or not in this profile's archive: say so, change nothing, list again.
     private func refuse(_ tab: ArchivedTab) -> Bool {
-        overlay.archive.feedback = "“\(tab.title)” is no longer in this profile’s archive."
+        view.archive.feedback = "“\(tab.title)” is no longer in this profile’s archive."
         reload()
         return false
     }
 
     /// What Archived tabs lists, for background-check receipts and tests.
     func archiveSummary() -> [String: Any] {
-        let archive = overlay.archive
+        let archive = view.archive
         var sections: [[String: Any]] = []
         for row in archive.rows {
             switch row {
@@ -203,18 +199,17 @@ extension ShelfController {
         return [
             "profile": browser.state.profiles[browser.profileID]?.name ?? "", "query": archive.search.stringValue,
             "sections": sections, "count": archive.total, "empty": archive.emptyText ?? NSNull(),
-            "feedback": archive.feedback ?? NSNull(), "open": isOpen && category == .archived,
+            "feedback": archive.feedback ?? NSNull(), "open": isOpen && section == .archived,
         ]
     }
 }
 
-/// Archived tabs inside the sidebar Library, under the switch whose chosen half names it: a search field and the
-/// tabs under day headings, each a
-/// 36 pt row with the site's icon, the title, and the site and space it was closed in; the selected row shows
-/// Restore. Return, a double-click or Restore restores; Escape clears the search first, then returns to the tabs.
+/// The Library's Archived Tabs: a search field and the tabs under day headings, each a 56 pt row with the site's icon and
+/// the title over the site and the space it was closed in; the selected row shows Restore. Return, a double-click or
+/// Restore restores; Escape clears the search first, then returns to the tabs.
 @MainActor
 final class ArchivedTabsView: NSView, NSSearchFieldDelegate, NSTableViewDataSource, NSTableViewDelegate {
-    static let rowHeight: CGFloat = 36
+    static let rowHeight = ShelfRowStyle.rowHeight
 
     let search = ShelfSearchField()
     let feedbackLabel = NSTextField(wrappingLabelWithString: "")
@@ -257,7 +252,7 @@ final class ArchivedTabsView: NSView, NSSearchFieldDelegate, NSTableViewDataSour
         identifier = NSUserInterfaceItemIdentifier("shelf.archive")
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
-        setAccessibilityLabel("Archived tabs")
+        setAccessibilityLabel("Archived Tabs")
         search.placeholder = "Search archived tabs"
         search.setAccessibilityLabel("Search archived tabs")
         search.identifier = NSUserInterfaceItemIdentifier("shelf.archive.search")
@@ -282,7 +277,7 @@ final class ArchivedTabsView: NSView, NSSearchFieldDelegate, NSTableViewDataSour
         table.dataSource = self
         table.delegate = self
         table.owner = self
-        table.setAccessibilityLabel("Archived tabs")
+        table.setAccessibilityLabel("Archived Tabs")
         scroll.documentView = table
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
@@ -294,7 +289,7 @@ final class ArchivedTabsView: NSView, NSSearchFieldDelegate, NSTableViewDataSour
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)
         }
-        let inset = ShelfOverlayView.gridInset
+        let inset = LibraryView.fieldInset
         tableUnderSearch = scroll.topAnchor.constraint(equalTo: search.bottomAnchor, constant: 8)
         tableUnderMessage = scroll.topAnchor.constraint(equalTo: feedbackLabel.bottomAnchor, constant: 6)
         NSLayoutConstraint.activate([
@@ -303,13 +298,13 @@ final class ArchivedTabsView: NSView, NSSearchFieldDelegate, NSTableViewDataSour
             search.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -inset),
             search.heightAnchor.constraint(equalToConstant: ShelfSearchField.height),
             feedbackLabel.topAnchor.constraint(equalTo: search.bottomAnchor, constant: 8),
-            feedbackLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: inset + 2),
+            feedbackLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: LibraryView.contentInset),
             feedbackLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -inset),
             tableUnderSearch,
             scroll.leadingAnchor.constraint(equalTo: leadingAnchor),
             scroll.trailingAnchor.constraint(equalTo: trailingAnchor),
-            scroll.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -8),
-            emptyState.centerYAnchor.constraint(equalTo: scroll.centerYAnchor),
+            scroll.bottomAnchor.constraint(equalTo: bottomAnchor),
+            emptyState.centerYAnchor.constraint(equalTo: centerYAnchor),
             emptyState.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 24),
             emptyState.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -24),
         ])
@@ -544,7 +539,7 @@ final class ArchivedTabsTableView: NSTableView {
         super.mouseDown(with: event)
     }
 
-    // In the Library's Tab loop even with Keyboard Navigation off, as the switch is.
+    // In the Library's Tab loop even with Keyboard Navigation off, as the rail is.
     override var canBecomeKeyView: Bool { !isHiddenOrHasHiddenAncestor }
 }
 
@@ -555,7 +550,7 @@ final class ArchiveHeadingRowView: NSTableRowView {
     override func drawSelection(in dirtyRect: NSRect) {}
 }
 
-/// One archived tab: the site's 16 pt icon, the title, the site and space in the sidebar's secondary ink, and
+/// One archived tab: the site's 16 pt icon, the title over the site and space in the sidebar's secondary ink, and
 /// Restore while the row is selected.
 @MainActor
 final class ArchivedTabCellView: NSTableCellView {
@@ -576,15 +571,13 @@ final class ArchivedTabCellView: NSTableCellView {
         super.init(frame: frame)
         identifier = Self.reuseID
         icon.imageScaling = .scaleProportionallyUpOrDown
-        titleLabel.font = .systemFont(ofSize: 13)
+        titleLabel.font = .systemFont(ofSize: 14)
         titleLabel.textColor = .labelColor
         titleLabel.lineBreakMode = .byTruncatingTail
-        titleLabel.setContentCompressionResistancePriority(.defaultLow + 1, for: .horizontal)
-        titleLabel.setContentHuggingPriority(.defaultHigh, for: .horizontal)
+        titleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         detailLabel.font = .systemFont(ofSize: 12)
         detailLabel.textColor = .secondaryLabelColor
         detailLabel.lineBreakMode = .byTruncatingTail
-        // The site and space give way before the title does.
         detailLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         restoreButton.isHidden = true
         restoreButton.target = self
@@ -593,13 +586,6 @@ final class ArchivedTabCellView: NSTableCellView {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)
         }
-        // A title keeps at least a third of the row, so a long site and space never hide it, and at most about
-        // three fifths, so a long title still leaves the site and space room to show.
-        let titleMinimum = titleLabel.widthAnchor.constraint(greaterThanOrEqualTo: widthAnchor, multiplier: 0.34)
-        // Below the title's hugging, so a short title keeps its own width and leaves no gap before the site.
-        titleMinimum.priority = .defaultHigh - 10
-        let titleMaximum = titleLabel.widthAnchor.constraint(lessThanOrEqualTo: widthAnchor, multiplier: 0.6)
-        titleMaximum.priority = .defaultHigh
         endBeforeRestore = [
             titleLabel.trailingAnchor.constraint(lessThanOrEqualTo: restoreButton.leadingAnchor, constant: -8),
             detailLabel.trailingAnchor.constraint(lessThanOrEqualTo: restoreButton.leadingAnchor, constant: -8),
@@ -609,18 +595,17 @@ final class ArchivedTabCellView: NSTableCellView {
             detailLabel.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -14),
         ]
         NSLayoutConstraint.activate([
-            icon.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 18),
+            // Centered where Downloads centers its icons.
+            icon.centerXAnchor.constraint(equalTo: leadingAnchor, constant: 30),
             icon.centerYAnchor.constraint(equalTo: centerYAnchor),
             icon.widthAnchor.constraint(equalToConstant: Theme.siteIconSize),
             icon.heightAnchor.constraint(equalToConstant: Theme.siteIconSize),
-            titleLabel.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 8),
-            titleLabel.firstBaselineAnchor.constraint(equalTo: centerYAnchor, constant: 4.5),
-            detailLabel.leadingAnchor.constraint(equalTo: titleLabel.trailingAnchor, constant: 6),
-            detailLabel.firstBaselineAnchor.constraint(equalTo: titleLabel.firstBaselineAnchor),
+            titleLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: ShelfRowMetrics.library.titleLeading),
+            titleLabel.bottomAnchor.constraint(equalTo: centerYAnchor, constant: 1),
+            detailLabel.leadingAnchor.constraint(equalTo: titleLabel.leadingAnchor),
+            detailLabel.topAnchor.constraint(equalTo: titleLabel.bottomAnchor),
             restoreButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -14),
             restoreButton.centerYAnchor.constraint(equalTo: centerYAnchor),
-            titleMinimum,
-            titleMaximum,
         ] + endAtEdge)
     }
 
@@ -640,7 +625,6 @@ final class ArchivedTabCellView: NSTableCellView {
         restoreButton.isHidden = !selected
         NSLayoutConstraint.deactivate(selected ? endAtEdge : endBeforeRestore)
         NSLayoutConstraint.activate(selected ? endBeforeRestore : endAtEdge)
-        titleLabel.font = .systemFont(ofSize: 13, weight: selected ? .medium : .regular)
     }
 
     @objc private func restorePressed() { onRestore?() }
@@ -670,11 +654,10 @@ final class ArchiveRestoreButton: PillButton {
 // MARK: - Menu
 
 extension BrowserWindowController {
-    /// History > Show Library (⇧⌘L) and the launcher's Library: the sidebar Library on Archived tabs, its search
+    /// History > Show Library (⇧⌘L) and the launcher's Library: the Library on Archived Tabs, its search
     /// holding the keyboard.
     @objc func showLibrary(_ sender: Any?) {
-        if shelf == nil { shelf = ShelfController(browser: self) }
-        shelf?.showArchivedTabs()
+        library.showArchivedTabs()
     }
 
     /// File > Import Arc Export File…: adds the links in Arc's export file to this window's profile.

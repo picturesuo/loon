@@ -191,17 +191,14 @@ extension ArcImportController {
         case .noKey: return "Sign-ins stayed in Arc, because macOS has no key for them."
         case .unreadable: return "Sign-ins stayed in Arc, because Loon couldn’t read them."
         case .imported(let added, let already, _, let leftInArc):
-            let google = leftInArc > 0 ? " Google sign-ins stayed in Arc, so Google won’t sign you out there; sign in to Google once in Loon." : ""
-            let total = added.values.reduce(0, +)
-            guard total > 0 else {
-                if !google.isEmpty { return String(google.dropFirst()) }
-                return already > 0 ? "Arc’s sign-ins were already in Loon." : "Arc had no sign-ins Loon could bring over."
+            let google = leftInArc > 0 ? "Google sign-ins stayed in Arc; sign in to Google in Loon." : nil
+            guard !added.isEmpty else {
+                // A repeat import already said where Google's sign-ins are.
+                if already > 0 { return "Arc’s sign-ins were already in Loon." }
+                return google ?? "Arc had no sign-ins Loon could bring over."
             }
-            let busiest = added.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }.prefix(3).map(\.key)
             let sites = added.count == 1 ? "1 site" : "\(added.count.formatted()) sites"
-            let examples = added.count > busiest.count ? ", including \(ListFormatter.localizedString(byJoining: busiest))"
-                : " (\(ListFormatter.localizedString(byJoining: busiest)))"
-            return "Brought over sign-ins for \(sites)\(examples). Some sites may ask you to sign in again.\(google)"
+            return ["Sign-ins for \(sites) came over.", google].compactMap(\.self).joined(separator: " ")
         }
     }
 }

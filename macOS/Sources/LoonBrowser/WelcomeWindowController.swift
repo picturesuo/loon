@@ -17,7 +17,7 @@ final class WelcomeWindowController: NSWindowController, NSWindowDelegate {
         case bringOver, makeItYours, icon, tour, defaultBrowser
     }
 
-    /// The sidebar widths Narrow, Regular and Wide set on every space of the window's profile.
+    /// The sidebar widths Narrow, Regular and Wide set, for every space.
     static let sizes: [(title: String, width: Double)] = [("Narrow", 210), ("Regular", 250), ("Wide", 310)]
     static let contentSize = NSSize(width: 760, height: 580)
     static let tourNote = "Loon’s code is open. Through December and January, the Harvard student who made Loon is "
@@ -32,7 +32,7 @@ final class WelcomeWindowController: NSWindowController, NSWindowDelegate {
     let backButton = CapsuleButton("Back", kind: .quiet, size: 13, height: 32)
     let continueButton = CapsuleButton("Continue", kind: .prominent, size: 13, height: 32, padding: 40)
     private let dots = NSStackView()
-    private let stepDots = Step.allCases.map { _ in StepDot() }
+    let stepDots = Step.allCases.map { _ in StepDot() }
     private var pages: [Step: NSView] = [:]
 
     // Step 1
@@ -55,6 +55,8 @@ final class WelcomeWindowController: NSWindowController, NSWindowDelegate {
     let resultDetails = NSTextField(wrappingLabelWithString: "")
     let detailsButton = CapsuleButton("Details", kind: .quiet, size: 13, height: 30)
     let undoButton = CapsuleButton("Undo", kind: .soft, size: 13, height: 30)
+    let reviewButton = CapsuleButton("Review…", kind: .quiet, size: 13, height: 30)
+    private var review: NoticeView.Action?
 
     // Step 2
     private(set) var look: SidebarLookController?
@@ -132,7 +134,13 @@ final class WelcomeWindowController: NSWindowController, NSWindowDelegate {
             backButton.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 28),
             backButton.centerYAnchor.constraint(equalTo: continueButton.centerYAnchor),
         ])
+        applyAccent()
+    }
+
+    /// Draws the buttons and the current step's dot in the color of the space shown, which the look editor can change.
+    private func applyAccent() {
         for button in [continueButton, undoButton, addSpaceButton, defaultButton] { button.accent = accent }
+        for (index, dot) in stepDots.enumerated() { dot.color = index == step.rawValue ? accent : .tertiaryLabelColor }
     }
 
     /// Shows `step`'s page, its dot lit and the buttons it has.
@@ -140,7 +148,7 @@ final class WelcomeWindowController: NSWindowController, NSWindowDelegate {
         keepTypedName()
         step = new
         for (key, page) in pages { page.isHidden = key != new }
-        for (index, dot) in stepDots.enumerated() { dot.color = index == new.rawValue ? accent : .tertiaryLabelColor }
+        applyAccent()
         backButton.isHidden = new == .bringOver
         continueButton.isHidden = new == .defaultBrowser
         switch new {
@@ -258,7 +266,10 @@ final class WelcomeWindowController: NSWindowController, NSWindowDelegate {
         undoButton.identifier = NSUserInterfaceItemIdentifier("welcome.undo")
         undoButton.target = self
         undoButton.action = #selector(undoImport)
-        let buttons = NSStackView(views: [undoButton, detailsButton])
+        reviewButton.identifier = NSUserInterfaceItemIdentifier("welcome.review")
+        reviewButton.target = self
+        reviewButton.action = #selector(reviewExtensions)
+        let buttons = NSStackView(views: [undoButton, detailsButton, reviewButton])
         buttons.spacing = 8
         for view in [resultMark, resultTitle, resultMessage, resultChips, resultDetails, buttons] { result.addArrangedSubview(view) }
         result.orientation = .vertical
@@ -315,7 +326,10 @@ final class WelcomeWindowController: NSWindowController, NSWindowDelegate {
         switch outcome {
         case .imported, .nothingNew:
             if let card = ArcImportController.lastSummaryCard?.card {
-                showResult(card, canUndo: ArcImportController.lastUndo != nil)
+                let review = ArcImportController.lastExtensionFindings.flatMap {
+                    ArcImportController.reviewAction($0, in: browserWindow, summary: nil)
+                }
+                showResult(card, canUndo: ArcImportController.lastUndo != nil, review: review)
             } else {
                 tiles.isHidden = false
             }
@@ -360,7 +374,7 @@ final class WelcomeWindowController: NSWindowController, NSWindowDelegate {
             var chips = ["\(links.formatted()) \(links == 1 ? "bookmark" : "bookmarks")"]
             if folders > 0 { chips.append("\(folders.formatted()) \(folders == 1 ? "folder" : "folders")") }
             showResult(NoticeView.Card(mark: .done, title: "Your bookmarks are here",
-                                       message: "They’re in their own space, at the bottom of the sidebar.", chips: chips),
+                                       message: "They’re at the top of the sidebar, in every space.", chips: chips),
                        canUndo: false)
         case .refused(let text), .failed(let text):
             problemLabel.stringValue = text
@@ -378,7 +392,7 @@ final class WelcomeWindowController: NSWindowController, NSWindowDelegate {
         show(.makeItYours)
     }
 
-    private func showResult(_ card: NoticeView.Card, canUndo: Bool) {
+    private func showResult(_ card: NoticeView.Card, canUndo: Bool, review: NoticeView.Action? = nil) {
         resultTitle.stringValue = card.title
         resultMessage.stringValue = card.message ?? ""
         resultMessage.isHidden = card.message == nil
@@ -388,6 +402,8 @@ final class WelcomeWindowController: NSWindowController, NSWindowDelegate {
         resultDetails.isHidden = true
         detailsButton.title = "Details"
         detailsButton.isHidden = card.details == nil
+        self.review = review
+        reviewButton.isHidden = review == nil
         undoButton.isHidden = !canUndo
         if canUndo { hideUndoOnceItEnds() }
         tiles.isHidden = true
@@ -409,6 +425,8 @@ final class WelcomeWindowController: NSWindowController, NSWindowDelegate {
         resultDetails.isHidden.toggle()
         detailsButton.title = resultDetails.isHidden ? "Details" : "Hide Details"
     }
+
+    @objc func reviewExtensions() { review?.perform() }
 
     @objc func undoImport() {
         guard let browserWindow else { return }
@@ -437,7 +455,10 @@ final class WelcomeWindowController: NSWindowController, NSWindowDelegate {
         Self.heading(title)
         title.alignment = .left
         let look = SidebarLookController(application: application, window: browserWindow, place: .welcome)
-        look.contentSizeChanged = { [weak self] in self?.reloadPreview() }
+        look.lookChanged = { [weak self] in
+            self?.applyAccent()
+            self?.reloadPreview()
+        }
         self.look = look
         sizeControl.identifier = NSUserInterfaceItemIdentifier("welcome.size")
         sizeControl.target = self
@@ -498,10 +519,10 @@ final class WelcomeWindowController: NSWindowController, NSWindowDelegate {
         return application.state.spaces(in: browserWindow.profileID)
     }
 
-    /// Shows the library as it is now: the look, the size nearest the shown space's width, and the spaces.
+    /// Shows the library as it is now: the look, the size nearest the sidebar's width, and the spaces.
     func reloadMakeItYours() {
         look?.reload()
-        let width = browserWindow.flatMap { application.state.spaces[$0.spaceID]?.settings.sidebarWidth } ?? 250
+        let width = application.state.sidebar.width
         let nearest = Self.sizes.indices.min { abs(Self.sizes[$0].width - width) < abs(Self.sizes[$1].width - width) } ?? 1
         sizeControl.selectedSegment = nearest
         spaceRows.arrangedSubviews.forEach { $0.removeFromSuperview() }
@@ -519,20 +540,18 @@ final class WelcomeWindowController: NSWindowController, NSWindowDelegate {
 
     private func reloadPreview() {
         let shown = browserWindow.flatMap { application.state.spaces[$0.spaceID] }
-        preview.show(tint: application.sidebarTint, tinted: application.sidebarGlass == .tinted,
-                     width: shown?.settings.sidebarWidth ?? 250, spaces: profileSpaces, current: shown?.id,
+        preview.show(tint: application.tintedLook(of: shown?.id ?? application.state.selectedSpaceID), tinted: application.sidebarGlass == .tinted,
+                     width: application.state.sidebar.width, spaces: profileSpaces, current: shown?.id,
                      accent: accent)
+        // The rows stay, so a name being typed is kept; only their icons follow the color, or the initial, shown now.
+        for row in spaceRowViews {
+            if let space = application.state.spaces[row.spaceID] { row.showIcon(of: space) }
+        }
     }
 
     @objc func chooseSize() {
         guard Self.sizes.indices.contains(sizeControl.selectedSegment), let browserWindow else { return }
-        let width = Self.sizes[sizeControl.selectedSegment].width
-        let commands: [Command] = profileSpaces.map { space in
-            var settings = space.settings
-            settings.sidebarWidth = width
-            return .updateSpaceSettings(space.id, settings)
-        }
-        application.perform(commands, in: browserWindow)
+        application.perform([.setSidebarWidth(Self.sizes[sizeControl.selectedSegment].width)], in: browserWindow)
         reloadPreview()
     }
 
@@ -727,13 +746,19 @@ final class WelcomeWindowController: NSWindowController, NSWindowDelegate {
         notNowButton.isHidden = !asks
     }
 
+    // Both buttons answer the sidebar's offer too. `finish` makes that offer, so it goes first: on a Mac whose default
+    // browser still names Loon's earlier identifier, only an offer already made can be ended for good.
+
     /// macOS asks the person to confirm, as from the sidebar's offer; the welcome closes either way.
     @objc func makeDefault() {
-        if asksForDefault { application.makeDefaultBrowser(from: browserWindow) }
         finish()
+        if asksForDefault { application.makeDefaultBrowser(from: browserWindow) }
     }
 
-    @objc func notNow() { finish() }
+    @objc func notNow() {
+        finish()
+        application.endDefaultBrowserOffer()
+    }
 }
 
 extension BrowserApplication {
@@ -763,7 +788,7 @@ extension BrowserApplication {
 
 /// One step's dot, drawn rather than set on a layer so its color follows Light and Dark.
 @MainActor
-private final class StepDot: NSView {
+final class StepDot: NSView {
     var color = NSColor.tertiaryLabelColor { didSet { needsDisplay = true } }
 
     override var intrinsicContentSize: NSSize { NSSize(width: 8, height: 8) }
@@ -985,7 +1010,6 @@ final class SpaceRow: NSView {
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
         iconButton.bezelStyle = .flexiblePush
-        iconButton.image = Theme.spaceIcon(space.icon, name: space.name, size: 16, color: NSColor(space.settings.accent))
         iconButton.imagePosition = .imageOnly
         iconButton.setAccessibilityLabel("Icon for \(space.name)")
         iconButton.translatesAutoresizingMaskIntoConstraints = false
@@ -1009,6 +1033,10 @@ final class SpaceRow: NSView {
         ])
     }
 
+    func showIcon(of space: Space) {
+        iconButton.image = Theme.spaceIcon(space.icon, name: space.name, size: 16, color: NSColor(space.settings.accent))
+    }
+
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 }
 
@@ -1016,7 +1044,7 @@ final class SpaceRow: NSView {
 /// the spaces along its foot, the shown one lit.
 @MainActor
 final class SidebarPreviewView: NSView {
-    private var tint = RGBAColor(red: 0, green: 0, blue: 0, alpha: 0)
+    private(set) var tint = RGBAColor(red: 0, green: 0, blue: 0, alpha: 0)
     private var tinted = false
     private var width: Double = 250
     private var spaces: [Space] = []

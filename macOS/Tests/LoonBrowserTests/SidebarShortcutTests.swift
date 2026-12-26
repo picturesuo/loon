@@ -56,7 +56,7 @@ final class SidebarShortcutTests: ShortcutTestCase {
 
         let appID = NodeID()
         try browser.tryPerform([.addWebApp(id: appID, url: server.url("/app?\(server.port)"), title: "Fixture App",
-                                           at: Location(.kept(window.spaceID)))])
+                                           at: Location(.kept(window.profileID)))])
         let appWindow = try XCTUnwrap(browser.openAppWindow(appID))
         let app = try XCTUnwrap(appWindow.tab)
         try await waitForLoad(app, title: "Fixture App")

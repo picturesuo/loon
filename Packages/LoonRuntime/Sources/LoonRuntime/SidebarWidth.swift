@@ -5,9 +5,9 @@
 
 import Foundation
 
-/// How wide a browser window's sidebar is shown: a pure function of the width its space saved and the
+/// How wide a browser window's sidebar is shown: a pure function of the library's one saved width and the
 /// window's width, which `BrowserWindowController` applies. The library keeps any width in
-/// `SpaceSettings.sidebarWidthRange`; a saved width outside these limits is shown inside them and stays as
+/// `SidebarLayout.widthRange`; a saved width outside these limits is shown inside them and stays as
 /// saved until the person moves the divider.
 public enum SidebarWidth {
     /// The narrowest the sidebar is shown. Below it the navigation buttons meet the window buttons and too

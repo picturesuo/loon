@@ -10,14 +10,20 @@ import SQLite3
 /// Why the library did not open, sorted by what can put it right. The error window says the summary and offers
 /// only the actions that can help with it.
 enum LibraryOpenProblem: Equatable {
+    /// There is no library file, or an empty one, where copies say there was a library.
+    case missing
     /// The file is damaged, or is a database Loon did not make. Reading it again gives the same answer.
     case damaged(String)
+    /// The file reads fine, but this Loon could not bring it to its own format, so it is as an earlier Loon left it.
+    case notUpdated
     /// The file is in a format a newer Loon wrote, which this one cannot read.
     case tooNew(found: Int, supported: Int)
     /// Another copy of Loon holds the library's lock.
     case inUse
     /// The disk had no room for what opening the library writes.
     case diskFull
+    /// The disk failed to read or write the file.
+    case unreadable(String)
     /// Anything else, such as a permission, a drive or libraries under two names, which can be put right outside Loon
     /// and then tried again.
     case other(String)
@@ -25,17 +31,21 @@ enum LibraryOpenProblem: Equatable {
     @MainActor init(_ error: Error) {
         switch error {
         case CoreError.storeLocked: self = .inUse
+        case CoreError.libraryMissing: self = .missing
+        case CoreError.upgradeFailed: self = .notUpdated
         case CoreError.schemaTooNew(let found, let supported): self = .tooNew(found: found, supported: supported)
-        case CoreError.notALoonDatabase: self = .damaged("The library file isn’t a Loon library, so Loon can’t read it.")
+        case CoreError.notALoonDatabase: self = .damaged("The library file isn’t a Loon library.")
         case CoreError.invalidState: self = .damaged(Self.damagedFile)
         case CoreError.database(let code, let message):
+            let text = "Loon couldn’t read the library file (\(message))."
             if Self.isSystemError(code: code, message: message) {
-                self = code == ENOSPC ? .diskFull : .other("Loon couldn’t read the library file (\(message)).")
+                self = code == ENOSPC ? .diskFull : code == EIO ? .unreadable(text) : .other(text)
             } else {
                 switch code & 0xff {
                 case SQLITE_CORRUPT, SQLITE_NOTADB: self = .damaged(Self.damagedFile)
                 case SQLITE_FULL: self = .diskFull
-                default: self = .other("Loon couldn’t read the library file (\(message)).")
+                case SQLITE_IOERR: self = .unreadable(text)
+                default: self = .other(text)
                 }
             }
         default:
@@ -43,7 +53,7 @@ enum LibraryOpenProblem: Equatable {
         }
     }
 
-    private static let damagedFile = "The library file is damaged, so Loon can’t read it."
+    private static let damagedFile = "The library file is damaged."
 
     /// The core reports both SQLite's result codes and the system's `errno` values (from the lock file and from moving
     /// libraries) as `CoreError.database`, and the two overlap: 13 is SQLite's "disk is full" and the system's
@@ -63,7 +73,9 @@ enum LibraryOpenProblem: Equatable {
     /// What happened, in one or two sentences.
     var summary: String {
         switch self {
-        case .damaged(let text), .other(let text): text
+        case .missing: "The library file is missing or empty."
+        case .damaged(let text), .unreadable(let text), .other(let text): text
+        case .notUpdated: "This version of Loon couldn’t update the library. An earlier version may still open it."
         case .tooNew(let found, let supported):
             "This library was made by a newer version of Loon. It is in library format \(found), and this Loon reads "
                 + "formats up to \(supported)."
@@ -72,78 +84,110 @@ enum LibraryOpenProblem: Equatable {
         }
     }
 
-    /// The copy of the library to offer: for a damaged file the newest copy of any kind; for a newer library only a
-    /// copy saved before an upgrade, in a format this Loon reads. Nil when nothing in the folder can help.
-    func backupToOffer(in backups: [LibraryBackup.Copy]) -> LibraryBackup.Copy? {
+    /// Whether going back to a copy can help.
+    var offersCopies: Bool {
         switch self {
-        case .damaged: backups.max { $0.saved < $1.saved }
-        case .tooNew(_, let supported):
-            backups.filter { ($0.versionBeforeUpgrade ?? .max) <= supported }.max { $0.saved < $1.saved }
-        case .inUse, .diskFull, .other: nil
+        case .missing, .damaged, .notUpdated, .tooNew, .unreadable: true
+        case .inUse, .diskFull, .other: false
+        }
+    }
+
+    /// What the library is set aside as when a copy or a new library takes its place.
+    var setAside: LibraryBackup.SetAside {
+        switch self {
+        case .tooNew: .newer
+        case .notUpdated: .older
+        default: .damaged
+        }
+    }
+
+    /// Why the window lists a copy that failed this way but does not offer it, in a word or a few.
+    var reasonNotOffered: String {
+        switch self {
+        case .missing: "Empty"
+        case .damaged: "Damaged"
+        case .notUpdated: "Can’t be updated"
+        case .tooNew: "Needs a newer Loon"
+        case .diskFull: "Not enough disk space"
+        case .inUse, .unreadable, .other: "Can’t be read"
         }
     }
 
     /// The buttons, left to right: Quit first and the one that helps most last. Try Again only where opening again can
     /// succeed once the cause is dealt with: a damaged file or one from a newer Loon reads the same however often it is
     /// tried.
-    func actions(backup: LibraryBackup.Copy?, runningCopy: Bool) -> [LibraryErrorView.Action] {
-        switch self {
-        case .damaged:
-            [.quit, .showInFinder, .startNew] + (backup == nil ? [] : [.openBackup])
-        case .tooNew:
-            [.quit, .showInFinder] + (backup == nil ? [] : [.openBackup])
-        case .inUse:
-            [.quit, .tryAgain] + (runningCopy ? [.switchToRunningCopy] : [])
-        case .diskFull:
-            [.quit, .tryAgain]
-        case .other:
-            [.quit, .showInFinder, .tryAgain]
+    func actions(copies: [LibraryCopy], runningCopy: Bool) -> [LibraryErrorView.Action] {
+        let openCopy: [LibraryErrorView.Action] = copies.contains(where: \.isOffered) ? [.openCopy] : []
+        return switch self {
+        case .missing, .damaged, .notUpdated: [.quit, .showInFinder, .startNew] + openCopy
+        case .tooNew: [.quit, .showInFinder] + openCopy
+        case .unreadable: [.quit, .showInFinder, .tryAgain] + openCopy
+        case .inUse: [.quit, .tryAgain] + (runningCopy ? [.switchToRunningCopy] : [])
+        case .diskFull: [.quit, .tryAgain]
+        case .other: [.quit, .showInFinder, .tryAgain]
         }
     }
 
     /// The error window's words: the summary, then what its buttons can do about it.
-    func message(backup: LibraryBackup.Copy?, runningCopy: Bool) -> String {
-        [summary, remedy(backup: backup, runningCopy: runningCopy)].compactMap(\.self).joined(separator: " ")
+    func message(copies: [LibraryCopy], runningCopy: Bool) -> String {
+        [summary, remedy(copies: copies, runningCopy: runningCopy)].compactMap(\.self).joined(separator: " ")
     }
 
     /// What the buttons can do about it, or nil when the summary says it.
-    private func remedy(backup: LibraryBackup.Copy?, runningCopy: Bool) -> String? {
-        let saved = backup.map { $0.saved.formatted(date: .long, time: .shortened) }
+    private func remedy(copies: [LibraryCopy], runningCopy: Bool) -> String? {
         switch self {
-        case .damaged:
-            let start = "Start with a New Library opens an empty one."
-            guard let saved else { return "\(start) Loon keeps this file, renamed, in the same folder." }
-            return "Open Last Backup brings back the copy saved on \(saved), without History. \(start) Either way, Loon keeps "
-                + "this file, renamed, in the same folder."
-        case .tooNew:
-            guard let saved else { return "Open it with that newer Loon." }
-            return "Open it with that newer Loon, or choose Open Last Backup for the copy saved before the upgrade, on "
-                + "\(saved); changes made since then and History aren’t in it. Loon keeps the newer library, renamed, in the "
-                + "same folder."
         case .inUse:
             return runningCopy ? "Switch to it, or quit it and choose Try Again." : "Quit it, then choose Try Again."
         case .diskFull:
             return "Free some space, then choose Try Again."
         case .other:
             return nil
+        case .missing, .damaged, .notUpdated, .tooNew, .unreadable:
+            var words: [String] = []
+            if case .tooNew = self { words.append("Open it with that newer Loon.") }
+            if copies.contains(where: \.isOffered) {
+                words.append("You can go back to a copy; backups leave out History.")
+            } else if !copies.isEmpty {
+                words.append("None of these copies can be opened.")
+            }
+            if self != .missing { words.append("Loon keeps the file that didn’t open.") }
+            return words.isEmpty ? nil : words.joined(separator: " ")
         }
     }
 }
 
-/// What the error window's recovery buttons do to the library's files. Nothing is deleted: the file that did not open
-/// is renamed beside it, a backup is copied, never moved, out of its folder, and the profiles and easel pictures the
-/// set-aside library may name are recorded, so the library opened in its place leaves them alone.
-enum LibraryRecovery {
-    /// What the file set aside was, which its new name says.
-    enum SetAside: String {
-        case damaged
-        case newer
+/// A copy of the library the error window lists, tested before it shows.
+struct LibraryCopy {
+    let copy: LibraryBackup.Copy
+    /// What it holds, or why this Loon cannot open it.
+    let test: Result<LibraryBackup.Contents, Error>
+
+    /// Every copy of the library at `library`, newest first.
+    @MainActor
+    static func all(of library: URL) -> [LibraryCopy] {
+        LibraryBackup.copies(of: library).map { copy in LibraryCopy(copy: copy, test: Result { try LibraryBackup.test(copy) }) }
     }
 
-    /// The files SQLite keeps beside a database, which belong with it wherever it goes. The main file is renamed
-    /// last, so that a new library never opens beside a write-ahead log left from the old one.
-    private static let companions = ["-wal", "-shm", "-journal"]
+    /// Only a copy that loads is offered.
+    var isOffered: Bool { if case .success = test { true } else { false } }
 
+    var date: String { copy.saved.formatted(date: .long, time: .shortened) }
+
+    /// What tells copies apart besides their date: how much each holds, or why it is not offered.
+    @MainActor var detail: String {
+        switch test {
+        case .success(let contents):
+            "\(contents.spaces.formatted()) \(contents.spaces == 1 ? "space" : "spaces"), "
+                + "\(contents.tabs.formatted()) \(contents.tabs == 1 ? "tab" : "tabs")"
+        case .failure(let error): LibraryOpenProblem(error).reasonNotOffered
+        }
+    }
+}
+
+/// What the error window's recovery buttons do to the library's files. Nothing is deleted: `LibraryBackup` keeps the
+/// file that did not open beside the one that takes its place, and the profiles and easel pictures it may name are
+/// recorded here first, so the library opened in its place leaves them alone.
+enum LibraryRecovery {
     /// The record, in the library's folder, of profiles whose files only a set-aside library may name: one id a line.
     static let setAsideProfilesFile = "SetAsideProfiles"
 
@@ -151,35 +195,18 @@ enum LibraryRecovery {
     /// `<profile>/Easels/<easel>/<item>.png` under the profiles folder.
     static let setAsidePicturesFile = "SetAsidePictures"
 
-    /// Renames the library at `library`, and the files SQLite keeps beside it, to `<name>-<kind>-<date>`
-    /// (`loon-damaged-2026-12-09.sqlite`) in the same folder, adding `-2`, `-3` and so on when that name is taken,
-    /// after recording the profiles with a folder in
-    /// `profileFolders` and the easel pictures in them. Throws `storeLocked` when another copy of Loon holds the library.
-    static func setAside(_ library: URL, as kind: SetAside, on date: Date, keepingProfilesIn profileFolders: [URL]) throws {
-        let lock = try Lock(library)
-        defer { lock.release() }
-        try record(profileFolders, beside: library)
-        try rename(library, as: kind, on: date)
+    /// Sets aside whatever is at `library`, for a new library to open in its place.
+    @MainActor
+    static func setAside(_ library: URL, as kind: LibraryBackup.SetAside, on date: Date) throws {
+        try record(beside: library)
+        try LibraryBackup.setAside(library, as: kind, on: date)
     }
 
-    /// Sets the library at `library` aside as `kind`, as `setAside` does, and puts a copy of `backup` in its place,
-    /// leaving the backup where it is. Throws, with the library as it was, when the copy cannot be made.
-    static func restore(_ backup: LibraryBackup.Copy, to library: URL, settingAsideAs kind: SetAside, on date: Date,
-                        keepingProfilesIn profileFolders: [URL]) throws {
-        let lock = try Lock(library)
-        defer { lock.release() }
-        try record(profileFolders, beside: library)
-        let folder = library.deletingLastPathComponent()
-        let incoming = folder.appending(path: library.lastPathComponent + ".restoring")
-        try? FileManager.default.removeItem(at: incoming)
-        try FileManager.default.copyItem(at: backup.file, to: incoming)
-        do {
-            try rename(library, as: kind, on: date)
-            try FileManager.default.moveItem(at: incoming, to: library)
-        } catch {
-            try? FileManager.default.removeItem(at: incoming)
-            throw error
-        }
+    /// Sets the library at `library` aside and puts `copy` in its place.
+    @MainActor
+    static func putBack(_ copy: LibraryBackup.Copy, to library: URL, settingAsideAs kind: LibraryBackup.SetAside, on date: Date) throws {
+        try record(beside: library)
+        try LibraryBackup.putBack(copy, to: library, settingAsideAs: kind, on: date)
     }
 
     /// The recorded profiles `known` (the opened library's profiles and those it is removing) does not name. At launch
@@ -195,7 +222,7 @@ enum LibraryRecovery {
     }
 
     /// The recorded easel pictures still in `profilesDirectory`. At launch Loon deletes the pictures the library does
-    /// not name, and a copy brought back by Open Last Backup names the set-aside library's profiles but not the
+    /// not name, and a copy put back names the set-aside library's profiles but not the
     /// pictures added since it was saved; these are kept for the set-aside library in case it is brought back. A
     /// recorded picture no longer there, such as one whose profile was deleted, leaves the record.
     static func setAsidePictures(in folder: URL, profilesDirectory: URL) -> Set<String> {
@@ -207,11 +234,15 @@ enum LibraryRecovery {
         return present
     }
 
-    /// Adds every profile with a folder in `profileFolders`, and every easel picture in those folders, to the records
+    /// Adds every profile that keeps files in a folder named by its id, and every easel picture there, to the records
     /// in `library`'s folder. Throws when a record cannot be written, so nothing is set aside that the next launch would
     /// take files from.
-    private static func record(_ profileFolders: [URL], beside library: URL) throws {
+    @MainActor
+    private static func record(beside library: URL) throws {
         let folder = library.deletingLastPathComponent()
+        // Chromium's folder is not set yet when no library has opened in this launch.
+        let profileFolders = [folder.appending(path: StorageNames.profiles, directoryHint: .isDirectory),
+                              ChromiumEngine.rootFolder ?? ChromiumEngine.rootFolder(in: folder)]
         func names(in url: URL) -> [String] {
             (try? FileManager.default.contentsOfDirectory(atPath: url.path(percentEncoded: false))) ?? []
         }
@@ -260,48 +291,6 @@ enum LibraryRecovery {
     private static func write(_ lines: some Sequence<String>, as record: String, in folder: URL) throws {
         try lines.sorted().map { $0 + "\n" }.joined()
             .write(to: folder.appending(path: record), atomically: true, encoding: .utf8)
-    }
-
-    private static func rename(_ library: URL, as kind: SetAside, on date: Date) throws {
-        let fileManager = FileManager.default
-        let folder = library.deletingLastPathComponent()
-        let name = library.lastPathComponent
-        let present = (companions + [""]).filter { fileManager.fileExists(atPath: folder.appending(path: name + $0).path(percentEncoded: false)) }
-        guard !present.isEmpty else { return }
-        let stem = library.deletingPathExtension().lastPathComponent
-        let suffix = library.pathExtension.isEmpty ? "" : "." + library.pathExtension
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyy-MM-dd"
-        let day = formatter.string(from: date)
-        // The same suffix for every file, so the set stays together.
-        var number = 1
-        func target(_ companion: String) -> URL {
-            folder.appending(path: "\(stem)-\(kind.rawValue)-\(day)\(number == 1 ? "" : "-\(number)")\(suffix)\(companion)")
-        }
-        while (companions + [""]).contains(where: { fileManager.fileExists(atPath: target($0).path(percentEncoded: false)) }) {
-            number += 1
-        }
-        for companion in present {
-            try fileManager.moveItem(at: folder.appending(path: name + companion), to: target(companion))
-        }
-    }
-
-    /// The library's own lock (`LoonStore`'s `<file>.lock`), held while its files move, so that no copy of Loon opens
-    /// them halfway.
-    private struct Lock {
-        private let descriptor: Int32
-
-        init(_ library: URL) throws {
-            descriptor = open(library.path(percentEncoded: false) + ".lock", O_RDWR | O_CREAT | O_CLOEXEC, 0o644)
-            guard descriptor >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
-            guard flock(descriptor, LOCK_EX | LOCK_NB) == 0 else {
-                Darwin.close(descriptor)
-                throw CoreError.storeLocked
-            }
-        }
-
-        func release() { Darwin.close(descriptor) }
     }
 }
 

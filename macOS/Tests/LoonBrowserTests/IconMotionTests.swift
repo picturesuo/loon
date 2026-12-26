@@ -30,10 +30,10 @@ final class IconMotionTests: ShellTestCase {
 
     func testAFolderTipsOpenAsItOpensAndShutAsItCloses() async throws {
         ShelfController.reduceMotionOverride = false
-        let folder = NodeID(), space = window.spaceID
+        let folder = NodeID()
         try browser.tryPerform([
-            .createFolder(id: folder, title: "Reading", at: Location(.kept(space))),
-            .openTab(id: NodeID(), url: server.url("/page/a"), title: "Page a", at: Location(.kept(space), parent: folder)),
+            .createFolder(id: folder, title: "Reading", at: Location(.kept(window.profileID))),
+            .openTab(id: NodeID(), url: server.url("/page/a"), title: "Page a", at: Location(.kept(window.profileID), parent: folder)),
             .setFolderExpanded(folder, false),
         ])
         let shut = try picture(of: folderIcon(folder))

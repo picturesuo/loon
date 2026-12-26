@@ -21,6 +21,12 @@ final class ReleaseScriptTests: XCTestCase {
         "com.apple.security.cs.disable-library-validation": true,
     ]
 
+    /// Building, signing and imaging real apps takes two and a half minutes, and few changes touch what it checks.
+    override func setUpWithError() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["LOON_ALL_SEEDS"] == "1",
+                          "set LOON_ALL_SEEDS=1 to run the release script, as the run before a release does")
+    }
+
     /// Release script: code is signed deepest first and Loon.app last, never with --deep; each helper app keeps
     /// the entitlements its build gave it and Loon.app gets macOS/App/Loon.entitlements with the hardened runtime.
     func testSigningGoesInsideOutAndEachHelperKeepsItsEntitlements() throws {

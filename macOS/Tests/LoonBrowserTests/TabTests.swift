@@ -5,6 +5,7 @@
 
 import AppKit
 import LoonCore
+import LoonWebKit
 import WebKit
 import XCTest
 @testable import LoonBrowser
@@ -42,7 +43,7 @@ final class TabTests: ShellTestCase {
         XCTAssertTrue(first.webExtensionController === controller)
         XCTAssertTrue(second.webExtensionController === first.webExtensionController)
         for configuration in [first, second] {
-            XCTAssertEqual(configuration.applicationNameForUserAgent, BrowserProfile.applicationNameForUserAgent)
+            XCTAssertEqual(configuration.applicationNameForUserAgent, WebKitPage.applicationNameForUserAgent)
             XCTAssertTrue(configuration.upgradeKnownHostsToHTTPS)
             XCTAssertTrue(configuration.preferences.isFraudulentWebsiteWarningEnabled)
             XCTAssertFalse(configuration.preferences.javaScriptCanOpenWindowsAutomatically)
@@ -117,9 +118,11 @@ final class TabTests: ShellTestCase {
         XCTAssertEqual(temporaryTitles, ["Page a", "Page c", "Page b"])
         XCTAssertEqual(server.count("/page/c"), 1, "moving never reloads")
 
-        // Close b with its row's close button; the selection stays on c and b is archived.
+        // Close b with the close button its row holds under the pointer; the selection stays on c and b is archived.
         let bView = b.webView
-        try XCTUnwrap(cell(of: b)).closeButton.performClick(nil)
+        let row = try XCTUnwrap(cell(of: b))
+        row.setHover(true)
+        row.closeButton.performClick(nil)
         XCTAssertEqual(temporaryTitles, ["Page a", "Page c"])
         XCTAssertTrue(b.isClosed)
         XCTAssertNil(b.webView)

@@ -43,8 +43,7 @@ final class SidebarGapTests: ShellTestCase {
     /// Presses at `point`, moves sideways and lets go. The view under the press runs its own loop until the release.
     private func drag(from point: NSPoint, by distance: CGFloat) throws {
         let end = NSPoint(x: point.x + distance, y: point.y)
-        NSApp.postEvent(try mouse(.leftMouseDragged, at: end), atStart: false)
-        NSApp.postEvent(try mouse(.leftMouseUp, at: end), atStart: false)
+        try postMouse(try mouse(.leftMouseDragged, at: end), try mouse(.leftMouseUp, at: end))
         try XCTUnwrap(hit(point)).mouseDown(with: try mouse(.leftMouseDown, at: point))
         NSApp.discardEvents(matching: [.leftMouseDragged, .leftMouseUp], before: nil)
         root.layoutSubtreeIfNeeded()
@@ -53,11 +52,10 @@ final class SidebarGapTests: ShellTestCase {
     func testNoLineIsDrawnBetweenTheSidebarAndThePage() async throws {
         defer { nsWindow.appearance = nil }
         _ = try await openTab("/page/one", title: "Page one")
-        let tints = [RGBAColor(sidebarHue: 175, alpha: 0), RGBAColor(sidebarHue: 175, alpha: 0.36), RGBAColor(sidebarHue: 20, alpha: 0.4)]
+        let tints = [RGBAColor(sidebarHue: 175, alpha: 0.05), RGBAColor(sidebarHue: 175, alpha: 0.36), RGBAColor(sidebarHue: 20, alpha: 0.4)]
         for name in [NSAppearance.Name.aqua, .darkAqua] {
             for tint in tints {
-                browser.setSidebarGlass(.tinted, in: window)
-                _ = browser.setSidebarTint(tint, in: window)
+                drawSidebar(with: tint)
                 try await saveScreenshot("sidebar-gap-\(name == .aqua ? "light" : "dark")-\(Int(tint.alpha * 100))", appearance: name)
                 let png = try await WindowSnapshot.png(of: window, appearance: NSAppearance(named: name))
                 let picture = try XCTUnwrap(NSBitmapImageRep(data: png))
@@ -96,7 +94,7 @@ final class SidebarGapTests: ShellTestCase {
                 try drag(from: NSPoint(x: across[column], y: y), by: by)
                 XCTAssertEqual(window.sidebarWidth, before + by, accuracy: 1, "\(what): row \(row), column \(column) of the gap", line: line)
                 window.sidebar.fireWidthTimer()
-                XCTAssertEqual(window.space.settings.sidebarWidth, before + by, accuracy: 1, "\(what): the width is saved", line: line)
+                XCTAssertEqual(browser.state.sidebar.width, before + by, accuracy: 1, "\(what): the width is saved", line: line)
             }
         }
     }
@@ -114,6 +112,46 @@ final class SidebarGapTests: ShellTestCase {
         XCTAssertFalse(hidden.contains { $0.contains(NSPoint(x: PageAreaController.sidebarGap - 0.5, y: gap.height / 2)) }, "with the sidebar hidden: \(hidden)")
     }
 
+    /// The person could not move the size of the sidebar floating over the page. Its edge is as wide a target as the gap.
+    func testTheFloatingSidebarsEdgeShowsTheResizePointerAndTakesThePress() async throws {
+        let tab = try await openTab("/page/one", title: "Page one"), page = try XCTUnwrap(tab.pageView)
+        let other = try await openTab("/page/two", title: "Page two")
+        window.select(tab)
+        window.openSplitView(with: other.nodeID)
+        window.select(other)
+        window.splitController.toggleSidebar(nil)
+        window.peek.show()
+        root.layoutSubtreeIfNeeded()
+        let panel = window.peek.hover.panel, edge = panel.convert(panel.bounds, to: nil), reach = PageAreaController.sidebarGap / 2
+        let areas = try pointerAreas(.resizeLeftRight)
+        for y in [edge.minY + 6, edge.midY, edge.maxY - 24, edge.maxY - 6] {
+            for x in [edge.maxX - reach + 0.5, edge.maxX, edge.maxX + reach - 0.5] {
+                XCTAssertTrue(areas.contains { $0.contains(NSPoint(x: x, y: y)) }, "\(x), \(y) in \(areas)")
+                XCTAssertEqual(hit(NSPoint(x: x, y: y))?.mouseDownCanMoveWindow, false, "a press at \(x), \(y) never moves the window")
+            }
+            for x in [edge.maxX - reach - 0.5, edge.maxX + reach + 0.5] {
+                XCTAssertFalse(areas.contains { $0.contains(NSPoint(x: x, y: y)) }, "\(x), \(y) in \(areas)")
+            }
+        }
+        let inside = hit(NSPoint(x: edge.maxX - reach - 0.5, y: edge.midY)), outside = hit(NSPoint(x: edge.maxX + reach + 0.5, y: edge.midY))
+        XCTAssertTrue(inside?.isDescendant(of: window.sidebar.contentView) == true, "the sidebar keeps its clicks up to the edge")
+        XCTAssertTrue(outside?.isDescendant(of: page) == true, "and the page its own")
+        window.noteMouseDown(try mouse(.leftMouseDown, at: NSPoint(x: edge.maxX + reach - 0.5, y: edge.midY)))
+        XCTAssertTrue(window.selectedTab === other, "a press on the edge does not choose the page beneath")
+        window.noteMouseDown(try mouse(.leftMouseDown, at: NSPoint(x: edge.maxX + reach + 0.5, y: edge.midY)))
+        XCTAssertTrue(window.selectedTab === tab, "a press beside it does")
+
+        // Docked, the Library cannot be dragged either: its width is its own.
+        window.library.show(.media)
+        root.layoutSubtreeIfNeeded()
+        let wide = panel.convert(panel.bounds, to: nil)
+        XCTAssertEqual(wide.width, LibraryView.width, accuracy: 0.5)
+        XCTAssertFalse(try pointerAreas(.resizeLeftRight).contains { $0.contains(NSPoint(x: wide.maxX, y: wide.midY)) }, "the Library's edge does not drag")
+        window.library.close(restoringFocus: false)
+        root.layoutSubtreeIfNeeded()
+        XCTAssertTrue(try pointerAreas(.resizeLeftRight).contains { $0.contains(NSPoint(x: edge.maxX, y: edge.midY)) }, "the tabs' edge drags again")
+    }
+
     private static var cursorRects: [(rect: NSRect, cursor: NSCursor)] = []
 
     /// Where the window's views ask for `cursor`, in the window's coordinates.
@@ -127,6 +165,8 @@ final class SidebarGapTests: ShellTestCase {
         let old = method_setImplementation(add, imp_implementationWithBlock(record))
         defer { method_setImplementation(add, old) }
         func ask(_ view: NSView) {
+            // AppKit gives a hidden view's areas no pointer.
+            guard !view.isHidden else { return }
             view.resetCursorRects()
             view.subviews.forEach(ask)
         }

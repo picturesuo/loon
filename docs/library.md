@@ -1,17 +1,27 @@
 # Library
 
-The Library is the sidebar widened over the page into a 420 pt panel. A switch at its top, beside the
-window's buttons, has two halves: **Files**, this session's downloads, page captures and screenshots in
-one grid (see [File Library](macos.md) in the macOS notes), and **Archived tabs**, the tabs the window's
-profile has archived, with their count. **Back** sits at the panel's foot under either half.
+The Library takes the sidebar's place: the sidebar widens to 417 pt, the page beside it makes room and stays in use,
+and a rail down the window's edge chooses what the Library shows:
 
-**History > Show Library** (⇧⌘L) and the launcher's **Library** open it on Archived tabs with its
-search field holding the keyboard. When the Library is already open on the files, they move it to
-Archived tabs. From a web app's own window, which has no sidebar, they open the Library in a browser
-window of the app's profile: one already showing that profile, or a new one on its last space. The File
-Library button, ⇧⌘J and ⌥⌘L open it on Files.
+- **Media**: this session's macOS screenshots, page captures and downloaded pictures and movies.
+- **Downloads**: every download of this session.
+- **Archived Tabs**: the tabs the window's profile has archived.
 
-Archived tabs is a view over the same LoonCore archive the rest of Loon uses. It keeps no database,
+Media and Downloads are described under [File Library](macos.md) in the macOS notes; the rest of this page is about
+Archived Tabs. **Back** at the rail's foot, or Escape, returns to the tabs, and the sidebar takes back the width it had.
+With the sidebar hidden, the Library comes out over the page in the floating sidebar instead, and a click on the page
+puts both away.
+
+| Opens | With |
+|---|---|
+| The section this window showed last (Media at first), or the section of a file that arrived since | The File Library button, View > Show File Library (⌥⌘L), the launcher's **File Library** |
+| Downloads | View > Show Downloads (⇧⌘J), the launcher's **Downloads** |
+| Archived Tabs, with its search holding the keyboard | History > Show Library (⇧⌘L), the launcher's **Library** |
+
+Each moves an open Library to its section. From a web app's own window, which has no sidebar, Show Library opens the
+Library in a browser window of the app's profile: one already showing that profile, or a new one on its last space.
+
+Archived Tabs is a view over the same LoonCore archive the rest of Loon uses. It keeps no database,
 index or copy of its own: every change shows in it at once.
 
 ## What it shows
@@ -19,10 +29,10 @@ index or copy of its own: every change shows in it at once.
 One profile: the profile of the window it is in. Each window lists only its own profile's archived
 tabs, and there is no profile picker.
 
-Under the switch, whose chosen half names the view, are a search field and the tabs under day headings, **Today**,
-**Yesterday** and then the date, newest first. Each row is 36 pt high: the site's icon at 16 pt, or its
+Beside the rail are a search field and the tabs under day headings, **Today**,
+**Yesterday** and then the date, newest first. Each row is 56 pt high: the site's icon at 16 pt, or its
 letter when Loon no longer keeps the icon (it drops a site's icon once no open or kept tab uses it,
-so most archived tabs show their letter), the tab's title, then the site and the space it was closed
+so most archived tabs show their letter), then the tab's title over the site and the space it was closed
 in, or "Space deleted" once that space is gone. A tab without a title is named by its site. Only the
 selected row shows **Restore**; a row's menu offers **Restore** and **Delete**. Kept tabs, favorites and folders are not listed here; they stay in
 the sidebar and the launcher.
@@ -61,8 +71,9 @@ before it was deleted until newer copies replace them (see Copies of the library
 - Escape in the search field clears it first, then returns to the tabs; in the list it returns at once.
 - ⌘F moves to the search field.
 - Each opening starts at the newest tab with the first day's heading in view.
-- Tab goes round the switch's two halves, the search field, the list and Back; Space on a half chooses it.
-  Choosing Files while the search or list has the keyboard hands it to the switch.
+- Tab goes round the rail, the search field, the list and Back. On the rail Up and Down move between the
+  sections and Space or Return chooses one. Choosing another section while the search or list has the keyboard
+  hands it to the rail.
 
 ## Closing tabs
 
@@ -72,9 +83,9 @@ Closing a kept tab unloads it and keeps its row (back on its home page; see Kept
 ## Hidden checks
 
 Hidden test runs and `--background-check` open the Library but never show or focus a window. A
-background check's receipt has a `library` entry listing what Archived tabs shows for the selected
+background check's receipt has a `library` entry listing what Archived Tabs shows for the selected
 profile, day by day, and `--library-screenshot OUT.png` renders the window offscreen with the Library
-open on Archived tabs, as `--screenshot` renders the window (see
+open on Archived Tabs, as `--screenshot` renders the window (see
 [Hidden background check](macos.md#hidden-background-check)).
 
 ```sh
@@ -83,10 +94,11 @@ scripts/background-check.sh macOS/.build/app/Loon.app out/receipt.json -- \
 ```
 
 `ArchivedTabsTests` drive the real window, menu item, launcher, search field, list and buttons hidden:
-the ways in, the switch, day groups and rows, search, keyboard paths, restoring and its restart
+the ways in, the rail, day groups and rows, search, keyboard paths, restoring and its restart
 durability, the deleted-space fallback, profile separation, stale rows, and deleting with the keys and a row's
 menu. `ScreenGalleryTests`'
-`14-library` sheet draws it with 0, 5 and 500 archived tabs, and Files beside five, in Light and Dark, and
+`14-library` sheet draws the window with each section open, a short window, and Archived Tabs with 0, 5 and 500
+archived tabs, in Light and Dark, and
 `FlowBenchmarkTests`' `archived_tabs` flow times opening and listing 500.
 
 ## History
@@ -96,7 +108,7 @@ chosen from, with its search field holding the keyboard. One History window serv
 from a window of another profile moves it to that profile, and its title names the profile when there is more
 than one. A web app's window opens it on the app's profile.
 
-It lists the pages the profile visited, newest first, under the same day headings as Archived tabs. Each row
+It lists the pages the profile visited, newest first, under the same day headings as Archived Tabs. Each row
 shows the site's icon (or its letter), the page's title (its address when it has none), and the site with the
 time of the visit. The search filters as you type: every word must appear in the title or the address,
 ignoring case and accents. With no matches the list says "No matching pages"; with nothing recorded, "No

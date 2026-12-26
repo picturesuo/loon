@@ -35,16 +35,16 @@ import Testing
     }
 
     @Test func aLibraryFromBeforeEnginesOpensWithEveryProfileOnWebKitAndOlderBuildsRefuseItAfter() throws {
-        // Made by the build before engines: every schema up to history.
         let beforeEngines = Array(Schema.migrations.prefix(Schema.historyVersion))
-        let old = try LoonStore(url: dir.database, clock: Date.init, migrations: beforeEngines, busyTimeoutMilliseconds: 100)
+        let old = try LoonStore(url: dir.database)
         let second = ProfileID()
         try old.perform(.createProfile(id: second, name: "Second"))
-        try old.openTab("kept", in: .kept(old.space))
+        try old.openTab("kept", in: .kept(old.profile))
         let saved = old.state
         old.close()
         let raw = try RawDatabase(dir.database)
-        #expect(raw.scalar("PRAGMA user_version") == Schema.historyVersion)
+        #expect(raw.removeWhatCameAfterHistory() == SQLITE_OK)
+        #expect(raw.execute("PRAGMA user_version = \(Schema.historyVersion)") == SQLITE_OK)
         #expect(raw.scalar("SELECT count(*) FROM pragma_table_info('profiles') WHERE name = 'engine'") == 0)
 
         let upgraded = try LoonStore(url: dir.database)

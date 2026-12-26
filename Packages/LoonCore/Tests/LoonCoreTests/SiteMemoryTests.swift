@@ -296,13 +296,13 @@ import Testing
         // taking them away.
         let first = try LoonStore(url: dir.database)
         let folder = try first.folder("Folder")
-        try first.openTab("kept", in: .kept(first.space), parent: folder)
+        try first.openTab("kept", in: .kept(first.profile), parent: folder)
         try first.openTab("temp")
         let saved = first.state
         first.close()
         let raw = try RawDatabase(dir.database)
         #expect(raw.execute("DROP TABLE site_visits; DROP TABLE history_visits") == 0)
-        #expect(raw.removeBoostsAndProfileEngines() == 0)
+        #expect(raw.removeWhatCameAfterHistory() == 0)
         #expect(raw.execute("PRAGMA user_version = 2") == 0)
         #expect(raw.scalar("PRAGMA user_version") == 2)
         #expect(raw.scalar("SELECT count(*) FROM sqlite_schema WHERE name = 'site_visits'") == 0)
@@ -327,11 +327,11 @@ import Testing
     @Test func aSchemaTwoLibraryRefusedWhileLoadingKeepsItsVersionAndContents() throws {
         let first = try LoonStore(url: dir.database)
         let folder = try first.folder("Folder")
-        try first.openTab("kept", in: .kept(first.space), parent: folder)
+        try first.openTab("kept", in: .kept(first.profile), parent: folder)
         first.close()
         let raw = try RawDatabase(dir.database)
         #expect(raw.execute("DROP TABLE site_visits; DROP TABLE history_visits") == 0)
-        #expect(raw.removeBoostsAndProfileEngines() == 0)
+        #expect(raw.removeWhatCameAfterHistory() == 0)
         #expect(raw.execute("PRAGMA user_version = 2") == 0)
         // Two kept items at the root in the same place: schema 2 rows this build refuses to load.
         #expect(raw.execute("UPDATE nodes SET parent_id = NULL, position = 0 WHERE section = 'kept'") == 0)
@@ -341,7 +341,7 @@ import Testing
             _ = try LoonStore(url: dir.database)
             Issue.record("opened an inconsistent library")
         } catch {
-            guard case .invalidState(let reason) = error else { Issue.record("unexpected \(error)"); return }
+            guard case .upgradeFailed(let reason) = error else { Issue.record("unexpected \(error)"); return }
             #expect(reason.contains("not dense"))
         }
         #expect(raw.scalar("PRAGMA user_version") == 2)
@@ -354,13 +354,13 @@ import Testing
     /// upgrades it.
     @Test func aReadOnlySchemaTwoLibraryOpensUnchangedAndUpgradesOnceWritable() throws {
         let first = try LoonStore(url: dir.database)
-        try first.openTab("kept", in: .kept(first.space))
+        try first.openTab("kept", in: .kept(first.profile))
         let saved = first.state
         first.close()
         do {
             let raw = try RawDatabase(dir.database)
             #expect(raw.execute("DROP TABLE site_visits; DROP TABLE history_visits") == SQLITE_OK)
-            #expect(raw.removeBoostsAndProfileEngines() == SQLITE_OK)
+            #expect(raw.removeWhatCameAfterHistory() == SQLITE_OK)
             #expect(raw.execute("PRAGMA user_version = 2") == SQLITE_OK)
         }
         let dump = try logicalDump(dir.database)

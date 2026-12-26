@@ -128,19 +128,42 @@ Everything Loon keeps is on your Mac, in the folders [install.md](install.md#rem
   after an Arc import. History > Clear Browsing Data… (⇧⌘⌫) clears one profile's History,
   visited sites, archived tabs, cookies, site data and cached files for the last hour, today, today and
   yesterday or all time ([library.md](library.md#clearing-browsing-data));
-- up to three copies of the library made before upgrades and three daily ones, in its `Backups` folder. They
-  leave out History and site suggestions, so clearing those clears them from the copies too. A deleted
+- up to three copies of each library made before upgrades and three daily ones, in its `Backups` folder. They
+  leave out History, site suggestions and the tabs' back and forward history, so clearing the first two clears
+  them from the copies too. A deleted
   profile's spaces, tabs, favorites and archived tabs stay in copies made before the deletion until newer
-  copies replace them, as do archived tabs deleted in the Library or by Clear Browsing Data;
+  copies replace them, as do archived tabs deleted in the Library or by Clear Browsing Data. A library you
+  replaced, and its copies, stay until you delete them;
 - each WebKit profile's cookies, sign-ins and site data, kept by WebKit in
   `~/Library/WebKit/io.github.picturesuo.loon`, and each Chromium profile's, kept by Chromium in the library
   folder's `Chromium` folder, one folder for each profile beside what Chromium keeps for all of them. In a
   WebKit profile, the site panel's Clear removes one site's cookies and data, and Clear Browsing Data clears
-  the profile's with its cached files; a Chromium profile's go when the profile is deleted;
+  the profile's with its cached files; a Chromium profile's go when the profile is deleted. Quitting Loon does not
+  sign you out: in a WebKit profile, a cookie its site meant to last until the browser quits is kept for 30 days from
+  the quit, so on a Mac others use, sign out of the site itself or clear its data. A site can still end a sign-in
+  sooner. Such cookies are still lost in a crash or a force quit, in a Chromium profile, and when a site limits one
+  to the page it is embedded in (`Partitioned`);
 - the update switch and last check time in Loon’s preferences, and downloaded updates in
   `~/Library/Caches/io.github.picturesuo.loon` while Sparkle prepares them;
-- your downloads and page captures. Capture Page writes to the screenshot folder, normally the Desktop. The File Library's list of downloads,
+- your downloads and page captures. macOS keeps a mark on each downloaded file and a record of its own, with the
+  file's address and its page's. For a file downloaded in a private window both only say that Loon got it from
+  the web, with neither address. Capture Page writes to the screenshot folder, normally the Desktop. The File Library's list of downloads,
   captures and screenshots is not kept after Loon quits.
+
+**What you type into a page's form is not saved in the library or its copies**, a password included, whether or
+not you sent the form. A tab's saved back and forward history holds each page's address, title, scroll position
+and zoom. So after a restart a page that answered a sent form is opened again by its address, and nothing is sent
+twice. Three things to know:
+
+- A form that puts its fields in the page's address, as most searches do, leaves them there, in the tab's
+  history, in History and in anything else that keeps the address.
+- Earlier builds did save such text, passwords included, and copied it into `Backups`. The first start of this
+  version takes it out of the library and empties the space it took in the file, and shortly after that start
+  Loon writes the old copies again without their tabs' back and forward history. Profiles, spaces, folders, tabs
+  and archived tabs stay as they were. A saved history Loon cannot read is dropped, and its tab keeps its address.
+- That does not reach a file Loon set aside because it could not open it (`loon-damaged-…`, `loon-newer-…` or
+  `loon-older-…` beside the library), a library Loon may only read, or copies made by Time Machine or by you.
+  Delete those yourself if they matter. A solid-state drive can also keep old bytes for a while where no app can reach them.
 
 Loon reads another browser's files only when you ask: File > Import from Arc reads Arc's own folder on this
 Mac, `~/Library/Application Support/Arc`, File > Import Arc Export File… reads the export file you
@@ -158,10 +181,12 @@ window, a Boost that changes a page's layout can still make the page itself load
 ## The website
 
 [loonbrowser.com](https://loonbrowser.com) is a set of plain files served by GitHub Pages, which sees your IP
-address as any web host does. It has no analytics, sets no cookies and loads nothing from another site. Your browser
-keeps your Dark mode choice, and, until you close the tab, your place in the page's own Back and Forward.
+address as any web host does. It has no analytics, sets no cookies and loads nothing from another site until you
+search in it. A search sends the words you typed to Wikipedia, and opening a result asks Wikipedia for that page's
+summary and picture, so Wikipedia then sees your IP address too. Until you close the tab, your browser keeps your place
+in the page's own Back and Forward. What you write on the Email support page goes only into a draft in your own email app.
 
-The Sign up tab takes an email address for a message when a new Loon is out. It is not an account, and Loon itself
+The Sign up page takes an email address for a message when a new Loon is out. It is not an account, and Loon itself
 never uses it. Pressing Sign up sends the address you typed to `join.loonbrowser.com`, and Undo or Leave any time sends
 it once more to have it deleted.
 

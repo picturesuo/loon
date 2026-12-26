@@ -102,7 +102,8 @@ final class ClickResponseTests: ShellTestCase {
         assertRowsStay("closing the tab shown", gone: [open[0]]) { window.closeNode(open[0]) }
     }
 
-    func testASpaceSwitchMakesEachRowOnce() throws {
+    /// The approved plan keeps the list where it is on a switch, since the kept rows are the same in every space.
+    func testASpaceSwitchMakesEachRowOnceAndLeavesTheListWhereItIs() throws {
         let library = try ResponsivenessTests.makeLibrary(
             .init(name: "spaces", folders: 6, tabsPerFolder: 3, temporaryTabs: 30, unrelated: 0), in: self)
         for space in [library.alpha, library.beta] {
@@ -116,7 +117,7 @@ final class ClickResponseTests: ShellTestCase {
             let before = sidebar.rowsMade
             window.show(space: space)
             layout()
-            XCTAssertTrue(isInSight(library.openTabs[space]!.last!), "the space opens at its shown tab")
+            XCTAssertEqual(outline.visibleRect.minY, 0, accuracy: 0.5, "the list stays where it was")
             let inSight = outline.rows(in: outline.visibleRect).length
             XCTAssertGreaterThan(inSight, 5)
             XCTAssertLessThanOrEqual(sidebar.rowsMade - before, inSight + 4, "rows made to show \(inSight)")
@@ -137,9 +138,9 @@ final class ClickResponseTests: ShellTestCase {
             let took = ContinuousClock().measure { items = window.contextMenuItems(for: id) }
             XCTAssertLessThan(took, .milliseconds(150), "building \(what)'s menu")
             let places = try XCTUnwrap(items.first { $0.title == "Move to Folder" }?.submenu, "\(what)'s menu")
-            // 100 folders of two subfolders each, less the folder and its two, and the top level.
-            XCTAssertEqual(places.items.count, id == folder ? 298 : 301, "\(what)'s menu lists every folder it can go to")
-            XCTAssertEqual(places.items.suffix(3).map(\.title), ["Alpha folder 99", "Alpha folder 99.0", "Alpha folder 99.1"])
+            // Two lots of 100 folders of two subfolders each, less the folder and its two, and the top level.
+            XCTAssertEqual(places.items.count, id == folder ? 598 : 601, "\(what)'s menu lists every folder it can go to")
+            XCTAssertEqual(places.items.suffix(3).map(\.title), ["Beta folder 99", "Beta folder 99.0", "Beta folder 99.1"])
             XCTAssertEqual(places.items.suffix(3).map(\.indentationLevel), [1, 2, 2])
         }
     }

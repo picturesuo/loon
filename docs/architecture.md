@@ -5,13 +5,16 @@ defects are in [state-machines.md](state-machines.md).
 
 ## Modules
 
-- `LoonCore` (`Packages/LoonCore`): durable state: `LoonStore`, `Command`, the reducer, SQLite persistence. It depends on system libraries only.
+- `LoonCore` (`Packages/LoonCore`): durable state: `LoonStore`, `Command`, the reducer, SQLite persistence; and `AddressInput`, what typed text opens and how an address is shown. It depends on system libraries only.
 - `LoonRuntime` (`Packages/LoonRuntime`, new): pure session-state cores, one file per machine, and the pure layout functions the shell's views apply (`LauncherLayout`: where the launcher's card goes; `SidebarWidth`: how wide a stored sidebar width is shown). It depends on `LoonCore` only; no AppKit, no WebKit.
+- `LoonWebKit` (a second product of `Packages/LoonRuntime`): the WebKit page rules Loon and Loon Living share: a page's configuration, its user agent and what WebKit's errors mean to `PageLifecycle`. It depends on `LoonRuntime` and WebKit, and names no storage.
 - `LoonExtensions` (`Packages/LoonExtensions`): `ExtensionHost` on WebKit's extension controller. It depends on no other Loon module.
-- `LoonChromium` (`macOS/Sources/LoonChromium`): an Objective-C++ bridge to the Chromium Embedded Framework (CEF): the engine's start and message pump, one request context per Chromium profile, and `LCBrowser`, one page. It exposes no CEF type to Swift.
+- `LoonChromium` (`macOS/Sources/LoonChromium`): an Objective-C++ bridge to the Chromium Embedded Framework (CEF): the engine's start and message pump, one request context per Chromium profile, `LCBrowser`, one page, and `LCSpotlight`, the time limit on Loon's calls and Chromium's own to macOS's Spotlight service. It exposes no CEF type to Swift.
 - `LoonHelper` (`macOS/Sources/LoonHelper`): the executable Chromium starts its other processes from. It runs Loon's scripts in the page and reports typing back to the browser process.
 - `LoonBrowser` (`macOS/Sources/LoonBrowser`): the shell. Its adapters run the cores' effects, and its views draw. It may depend on all the modules above.
 - `Loon` (`macOS/Sources/Loon`): the executable. It depends on `LoonBrowser` only.
+
+`Living` is a second app in a package of its own, on `LoonCore`, `LoonRuntime` and `LoonWebKit`; see [living.md](living.md).
 
 ## One owner per state
 
@@ -30,7 +33,7 @@ defects are in [state-machines.md](state-machines.md).
 | Downloads | `Downloads` core, hosted by `DownloadCenter` | `ShelfController`, `RecentFilesController`, `TrayButton` |
 | Screenshots macOS saved, and which ones were already listed | `ScreenshotWatcher` (on its own queue), hosted by `BrowserApplication` as `screenshots` | `ShelfController`, `RecentFilesController` |
 | Where the launcher's card sits, and the pane it opens into | `LauncherLayout` (a pure function of the window's measurements), asked by `CommandBarController` | `CommandBarView`, which applies the frame |
-| How wide a stored sidebar width is shown | `SidebarWidth` (a pure function of the stored width and the window's width), asked by `BrowserWindowController` | the window's divider, `SpaceCustomizationController` |
+| How wide a stored sidebar width is shown | `SidebarWidth` (a pure function of the stored width and the window's width), asked by `BrowserWindowController` | the window's divider, `SidebarPeek`, `SpaceCustomizationController` |
 | Window-local view state: scroll position, first responder, whether an empty window offered its launcher | the view controllers | the view controllers themselves |
 
 ## Page engines
@@ -56,7 +59,8 @@ end of this section.
   window for ⌥⌘, a tab for ⌘, a Peek where Settings > General says so. Chromium would download a ⌥-clicked link and
   open a ⌥⌘-clicked one in a background tab, so the Loon Helper's script in each frame (`LoonHelper/main.mm`)
   hands those clicks to the shell first. The same helper reports each frame's media elements; Chromium's own
-  mute silences a page, and its DevTools Web Audio events say when a page's audio context runs.
+  mute silences a page, its DevTools Web Audio events say when a page's audio context runs, and it says when a page is
+  first heard.
   `ChromiumPageView` takes over the drag types of Chromium's views, so a page or link over a drop place of the
   page area makes a split, and hands every other drag on to Chromium.
 - Chromium profiles do not yet keep a tab's back and forward history when it sleeps or after a relaunch, run

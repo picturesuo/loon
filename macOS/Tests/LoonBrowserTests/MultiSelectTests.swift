@@ -9,8 +9,8 @@ import XCTest
 @testable import LoonBrowser
 
 /// Choosing several sidebar rows, the plan's multi-select piece for an Arc switcher: ⌘-click adds or removes a row,
-/// ⇧-click chooses a range, within one space's kept items and Tabs; then close, keep, move, a new folder, a split and
-/// Copy Links act on all of them, each in one store commit, and dragging one moves them all.
+/// ⇧-click chooses a range, within the profile's kept items and one space's Tabs; then close, keep, move, a new
+/// folder, a split and Copy Links act on all of them, each in one store commit, and dragging one moves them all.
 @MainActor
 final class MultiSelectTests: ShellTestCase {
     override var startsWithBlankTab: Bool { false }
@@ -30,11 +30,11 @@ final class MultiSelectTests: ShellTestCase {
             .openTab(id: id, url: server.url("/page/\(name)"), title: "Page \(name)", at: location)
         }
         try browser.tryPerform([
-            .createFolder(id: lib.folderA, title: "A", at: Location(.kept(space))),
-            .createFolder(id: lib.folderB, title: "B", at: Location(.kept(space))),
-            page(lib.k1, "k1", Location(.kept(space), parent: lib.folderA)),
-            page(lib.k2, "k2", Location(.kept(space), parent: lib.folderA)),
-            page(lib.k3, "k3", Location(.kept(space), parent: lib.folderB)),
+            .createFolder(id: lib.folderA, title: "A", at: Location(.kept(window.profileID))),
+            .createFolder(id: lib.folderB, title: "B", at: Location(.kept(window.profileID))),
+            page(lib.k1, "k1", Location(.kept(window.profileID), parent: lib.folderA)),
+            page(lib.k2, "k2", Location(.kept(window.profileID), parent: lib.folderA)),
+            page(lib.k3, "k3", Location(.kept(window.profileID), parent: lib.folderB)),
             page(lib.t1, "t1", Location(.temporary(space))),
             page(lib.t2, "t2", Location(.temporary(space))),
             page(lib.t3, "t3", Location(.temporary(space))),
@@ -50,7 +50,8 @@ final class MultiSelectTests: ShellTestCase {
         window.select(node: id)
         try await wait("a page to load", timeout: 30) {
             guard let tab = self.browser.liveTabs[id] else { return false }
-            return !tab.isLoading && tab.committedNavigationCount > 0
+            // WebKit may report the title after the load ends.
+            return !tab.isLoading && tab.committedNavigationCount > 0 && tab.title.hasPrefix("Page ")
         }
     }
 
@@ -184,7 +185,7 @@ final class MultiSelectTests: ShellTestCase {
 
         try relaunch()
         XCTAssertEqual(children(.temporary(window.spaceID)), before, "after a relaunch the store has them in order")
-        XCTAssertEqual(children(.kept(window.spaceID), parent: lib.folderA), [lib.k1, lib.k2])
+        XCTAssertEqual(children(.kept(window.profileID), parent: lib.folderA), [lib.k1, lib.k2])
     }
 
     // MARK: Keep, move and folders
@@ -201,7 +202,7 @@ final class MultiSelectTests: ShellTestCase {
         // Any temporary tab among them: ⌘D keeps the temporary ones, at the end of the kept items in order.
         XCTAssertNotNil(find("Keep 2 Tabs", in: rowMenu(lib.t3).items))
         XCTAssertEqual(try commits { try performMenu("Tabs", "Keep Tab") }, 1)
-        XCTAssertEqual(children(.kept(space)), [lib.folderA, lib.folderB, lib.t1, lib.t3])
+        XCTAssertEqual(children(.kept(window.profileID)), [lib.folderA, lib.folderB, lib.t1, lib.t3])
         XCTAssertEqual(sidebar.chosenNodes, [lib.k1, lib.t1, lib.t3], "the rows stay chosen where they went")
 
         // All kept: ⌘D unkeeps them to the top of the Tabs list, in order.
@@ -215,38 +216,43 @@ final class MultiSelectTests: ShellTestCase {
         try click(lib.t2, .command)
         XCTAssertEqual(sidebar.chosenNodes, [lib.k2, lib.t1, lib.t2])
         XCTAssertEqual(try commits { try run(find("B", in: rowMenu(lib.t2).items.filter { $0.title == "Move 3 Tabs to Folder" })) }, 1)
-        XCTAssertEqual(children(.kept(space), parent: lib.folderB), [lib.k3, lib.k2, lib.t1, lib.t2])
+        XCTAssertEqual(children(.kept(window.profileID), parent: lib.folderB), [lib.k3, lib.k2, lib.t1, lib.t2])
         XCTAssertEqual(state.nodes[lib.t1]?.homeURL, server.url("/page/t1"), "a tab moved into a folder is kept there")
 
         // New Folder with Selection (⌥⌘G): a new folder at the first one's place holds them in order.
         clickRow(of: lib.k3)
         try click(lib.t1, .command)
         try click(lib.t3, .command)
-        let kept = children(.kept(space), parent: lib.folderB)
+        let kept = children(.kept(window.profileID), parent: lib.folderB)
         XCTAssertEqual(try commits { try performMenu("Tabs", "New Folder with Item") }, 1)
-        let folder = try XCTUnwrap(children(.kept(space), parent: lib.folderB).first { state.nodes[$0]?.kind == .folder })
-        XCTAssertEqual(children(.kept(space), parent: folder), [lib.k3, lib.t1, lib.t3])
-        XCTAssertEqual(children(.kept(space), parent: lib.folderB), [folder] + kept.filter { ![lib.k3, lib.t1].contains($0) })
+        let folder = try XCTUnwrap(children(.kept(window.profileID), parent: lib.folderB).first { state.nodes[$0]?.kind == .folder })
+        XCTAssertEqual(children(.kept(window.profileID), parent: folder), [lib.k3, lib.t1, lib.t3])
+        XCTAssertEqual(children(.kept(window.profileID), parent: lib.folderB), [folder] + kept.filter { ![lib.k3, lib.t1].contains($0) })
         window.window?.makeFirstResponder(sidebar.outlineView)
 
-        // Move to Space: kept ones to the end of the other space's kept items, tabs to the top of its Tabs.
-        let other = SpaceID()
-        try browser.tryPerform([.createSpace(id: other, profileID: window.profileID, name: "Work")])
+        // Move to Space: kept rows are in every space of their profile already, so with one chosen only another
+        // profile's spaces are listed. There kept ones go to the end of its kept items, tabs to the top of its Tabs.
+        let other = SpaceID(), otherProfile = ProfileID()
+        try browser.tryPerform([.createSpace(id: SpaceID(), profileID: window.profileID, name: "Sibling"),
+                                .createProfile(id: otherProfile, name: "Job", firstSpaceID: other, firstSpaceName: "Work")])
+        profileIDs.insert(otherProfile.rawValue)
+        browser.confirmationHandler = { _ in true }
         clickRow(of: lib.k1)
         try click(lib.t1, .command)
         try click(lib.t2, .command)
         XCTAssertEqual(sidebar.chosenNodes, [lib.t1, lib.t2, lib.k1], "two kept rows in folders, then a tab")
-        XCTAssertEqual(try commits { try run(find("Work", in: rowMenu(lib.k1).items)) }, 1)
-        XCTAssertEqual(children(.kept(other)), [lib.t1, lib.t2])
+        XCTAssertNil(find("Sibling", in: rowMenu(lib.k1).items))
+        XCTAssertEqual(try commits { try run(find("Work", in: rowMenu(lib.k1).items)) }, 2, "one refused until confirmed, then all three")
+        XCTAssertEqual(children(.kept(otherProfile)), [lib.t1, lib.t2])
         XCTAssertEqual(children(.temporary(other)), [lib.k1])
 
-        let library = (children(.kept(space)), children(.kept(space), parent: lib.folderB), children(.kept(space), parent: folder),
-                       children(.kept(other)), children(.temporary(other)))
+        let library = (children(.kept(window.profileID)), children(.kept(window.profileID), parent: lib.folderB), children(.kept(window.profileID), parent: folder),
+                       children(.kept(otherProfile)), children(.temporary(other)))
         try relaunch()
-        XCTAssertEqual(children(.kept(space)), library.0)
-        XCTAssertEqual(children(.kept(space), parent: lib.folderB), library.1)
-        XCTAssertEqual(children(.kept(space), parent: folder), library.2)
-        XCTAssertEqual(children(.kept(other)), library.3)
+        XCTAssertEqual(children(.kept(window.profileID)), library.0)
+        XCTAssertEqual(children(.kept(window.profileID), parent: lib.folderB), library.1)
+        XCTAssertEqual(children(.kept(window.profileID), parent: folder), library.2)
+        XCTAssertEqual(children(.kept(otherProfile)), library.3)
         XCTAssertEqual(children(.temporary(other)), library.4)
     }
 
@@ -316,7 +322,7 @@ final class MultiSelectTests: ShellTestCase {
         let target = sidebar.item(.node(lib.folderB))
         XCTAssertEqual(validateDrop(drag, item: target, index: 0), .move)
         XCTAssertEqual(commits { XCTAssertTrue(acceptDrop(drag, item: target, index: 0)) }, 1)
-        XCTAssertEqual(children(.kept(window.spaceID), parent: lib.folderB), [lib.k2, lib.t1, lib.t3, lib.k3])
+        XCTAssertEqual(children(.kept(window.profileID), parent: lib.folderB), [lib.k2, lib.t1, lib.t3, lib.k3])
         XCTAssertEqual(window.selectedNodeID, lib.t1, "the shown page stays shown")
         XCTAssertEqual(sidebar.chosenNodes, [lib.k2, lib.t1, lib.t3], "and the rows stay chosen")
     }

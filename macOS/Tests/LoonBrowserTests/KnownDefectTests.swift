@@ -42,7 +42,7 @@ final class KnownDefectTests: ShellTestCase {
     /// controller, whose `application` is unowned: a refresh still queued when the browser is released at
     /// teardown would read a destroyed object.
     private func settle(_ settings: ExtensionsSettingsController) async throws {
-        ExtensionsSettingsController.forget(browser)
+        SettingsWindowController.forget(browser)
         try await Task.sleep(for: .milliseconds(300))
         await settings.refreshTask?.value
     }

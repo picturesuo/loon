@@ -81,14 +81,14 @@ import Testing
         return plan
     }
 
-    /// Checks the kept tree of `space` against `expected`, field by field: folder names, tab titles
+    /// Checks the kept tree of `profile` against `expected`, field by field: folder names, tab titles
     /// byte for byte, each tab's URL and home URL equal to the source address as `URL(string:)`
     /// parses it with any user name and password removed, and the order of every level.
-    func expectOutline(_ state: BrowserState, space: SpaceID, _ expected: [(depth: Int, title: String, address: String?)],
+    func expectOutline(_ state: BrowserState, profile: ProfileID, _ expected: [(depth: Int, title: String, address: String?)],
                        sourceLocation: SourceLocation = #_sourceLocation) {
         var actual: [(depth: Int, node: Node)] = []
         func walk(_ parent: NodeID?, _ depth: Int) {
-            for node in state.children(of: .kept(space), parent: parent) {
+            for node in state.children(of: .kept(profile), parent: parent) {
                 actual.append((depth, node))
                 if node.kind == .folder { walk(node.id, depth + 1) }
             }
@@ -115,7 +115,7 @@ import Testing
     func seededStore() throws -> LoonStore {
         let store = try LoonStore(url: dir.database)
         let folder = try store.folder("Mine")
-        try store.openTab("kept", in: .kept(store.space), parent: folder)
+        try store.openTab("kept", in: .kept(store.profile), parent: folder)
         try store.openTab("temp")
         try store.openTab("favorite", in: .favorites(store.profile))
         let closed = try store.openTab("closed")
@@ -126,18 +126,15 @@ import Testing
 
     // MARK: Fidelity
 
-    @Test func theOutlineBecomesOneSpaceOfNestedFoldersAndKeptTabsInFileOrder() throws {
+    @Test func theOutlineBecomesNestedFoldersAndKeptTabsInFileOrder() throws {
         let store = try LoonStore(url: dir.database)
         let plan = try importText(Self.fixture, into: store)
-        #expect(plan.createsSpace)
         #expect(plan.linksToAdd == 12)
         #expect(plan.foldersToAdd == 7)
         #expect(plan.alreadyImported == 0)
         #expect(plan.removedUserInfo == 1)
-        let space = try #require(store.state.spaces[plan.spaceID])
-        #expect(space.name == "Arc")
-        #expect(space.profileID == store.profile)
-        expectOutline(store.state, space: plan.spaceID, Self.expected)
+        #expect(store.state.spaces.count == 1, "every space shows kept tabs, so none is made for them")
+        expectOutline(store.state, profile: plan.profileID, Self.expected)
         #expect(!store.state.nodes.values.contains { $0.url?.absoluteString.contains("secret") == true })
         store.close()
     }
@@ -157,7 +154,7 @@ import Testing
         #expect(export.untitledFolderCount == 2)
         let store = try LoonStore(url: dir.database)
         let plan = try importText("#\n- https://a.example.test/\n## ##\n- https://b.example.test/\n### C#\n- https://c.example.test/\n", into: store)
-        expectOutline(store.state, space: plan.spaceID, [
+        expectOutline(store.state, profile: plan.profileID, [
             (0, "Untitled", nil), (1, "", "https://a.example.test/"),
             (1, "Untitled", nil), (2, "", "https://b.example.test/"),
             (2, "C#", nil), (3, "", "https://c.example.test/"),
@@ -168,7 +165,7 @@ import Testing
     @Test func aHeadingThatSkipsLevelsNestsUnderTheNearestShallowerOne() throws {
         let store = try LoonStore(url: dir.database)
         let plan = try importText("## First\n- https://a.example.test/\n# Top\n#### Four\n- https://b.example.test/\n## Two\n", into: store)
-        expectOutline(store.state, space: plan.spaceID, [
+        expectOutline(store.state, profile: plan.profileID, [
             (0, "First", nil), (1, "", "https://a.example.test/"),
             (0, "Top", nil), (1, "Four", nil), (2, "", "https://b.example.test/"),
             (1, "Two", nil),
@@ -235,7 +232,7 @@ import Testing
 
         let store = try LoonStore(url: dir.database)
         let plan = try importText(text, into: store)
-        expectOutline(store.state, space: plan.spaceID, [
+        expectOutline(store.state, profile: plan.profileID, [
             (0, "Space", nil), (1, "", "https://ok.example.test/"), (1, "", "https://not-in-a-list.example.test/"),
             (1, "Titled, not in a list", "https://titled.example.test/"),
         ])
@@ -296,8 +293,6 @@ import Testing
         let after = store.state
         let again = try ArcImport.plan(parse(Self.fixture), into: store.profile, state: store.state)
         #expect(again.isEmpty)
-        #expect(!again.createsSpace)
-        #expect(again.spaceID == first.spaceID)
         #expect(again.alreadyImported == first.linksToAdd + first.foldersToAdd)
         #expect(again.linksToAdd == 0 && again.foldersToAdd == 0)
         #expect(store.state == after)
@@ -306,29 +301,26 @@ import Testing
 
     @Test func aNewerExportAddsOnlyWhatIsNewAndRespectsTheLibrarysChanges() throws {
         let store = try LoonStore(url: dir.database)
-        let first = try importText(Self.fixture, into: store)
-        let space = first.spaceID
+        try importText(Self.fixture, into: store)
         func node(_ title: String, _ parentTitle: String? = nil) throws -> Node {
             try #require(store.state.nodes.values.first {
                 ($0.title == title || $0.url?.absoluteString == title)
                     && (parentTitle == nil || $0.parentID.flatMap { store.state.nodes[$0]?.title } == parentTitle)
             })
         }
-        // Delete one tab, archive another, rename the space and a folder, and move a folder to another space.
+        // Delete one tab, archive another, and rename a folder and move it into another.
         let deleted = try node("https://mail.example.test/inbox")
         try store.perform(.deleteNode(deleted.id, discardKeptItems: true))
         let archived = try node("https://loose.example.test/first")
         try store.perform([.unkeepTab(archived.id), .closeTab(archived.id)])
         #expect(store.state.archive[archived.id] != nil)
-        try store.perform(.renameSpace(space, name: "From Arc"))
         let work = try node("Work")
         try store.perform(.renameFolder(work.id, title: "Job"))
-        let other = SpaceID()
-        try store.perform([.createSpace(id: other, profileID: store.profile, name: "Other"), .move([work.id], to: Location(.kept(other)))])
+        let shelf = try store.folder("Shelf")
+        try store.perform(.move([work.id], to: Location(.kept(store.profile), parent: shelf)))
 
         let newer = Self.fixture + "- https://example.test/added-later\n"
         let plan = try importText(newer, into: store)
-        #expect(!plan.createsSpace)
         #expect(plan.linksToAdd == 2, "the deleted tab and the new one")
         #expect(plan.foldersToAdd == 0)
         #expect(plan.alreadyImported == 11 + 7, "every other link, the archived one included, and every folder")
@@ -339,22 +331,21 @@ import Testing
         #expect(restored.parentID.flatMap { store.state.nodes[$0]?.title } == "Favorites")
         #expect(restored.position == 1, "appended after what the folder holds")
         // The new link went into the renamed, moved folder, at its end.
-        let moved = store.state.children(of: .kept(other), parent: work.id)
+        let moved = store.state.children(ofFolder: work.id)
         #expect(moved.map { $0.url!.absoluteString } == [
             "https://intranet.example.test/wiki", "HTTPS://Example.TEST/Numbered", "http://example.test:8080/port",
             "https://example.test/added-later",
         ])
-        #expect(store.state.spaces[space]?.name == "From Arc")
         store.close()
     }
 
     @Test func aFolderMovedToAnotherProfileReceivesNothing() throws {
         let store = try LoonStore(url: dir.database)
         let first = try importText(Self.fixture, into: store)
-        let otherProfile = ProfileID(), otherSpace = SpaceID()
-        try store.perform(.createProfile(id: otherProfile, name: "Other", firstSpaceID: otherSpace))
+        let otherProfile = ProfileID()
+        try store.perform(.createProfile(id: otherProfile, name: "Other"))
         let work = try #require(store.state.nodes.values.first { $0.title == "Work" })
-        try store.perform(.move([work.id], to: Location(.kept(otherSpace)), crossProfile: .confirmed))
+        try store.perform(.move([work.id], to: Location(.kept(otherProfile)), crossProfile: .confirmed))
         let otherBefore = store.state.nodes.values.filter { store.state.profileID(ofNode: $0.id) == otherProfile }
 
         let plan = try importText(Self.fixture.replacingOccurrences(of: "# Work\n", with: "# Work\n- https://example.test/new\n"),
@@ -373,11 +364,9 @@ import Testing
         try store.perform(.createProfile(id: otherProfile, name: "Other"))
         let afterFirst = store.state.nodes
         let second = try importText(Self.fixture, into: store, profile: otherProfile)
-        #expect(second.spaceID != first.spaceID)
         #expect(second.linksToAdd == first.linksToAdd)
-        #expect(store.state.spaces[second.spaceID]?.profileID == otherProfile)
         for (id, node) in afterFirst { #expect(store.state.nodes[id] == node) }
-        expectOutline(store.state, space: second.spaceID, Self.expected)
+        expectOutline(store.state, profile: second.profileID, Self.expected)
         store.close()
     }
 
@@ -421,10 +410,10 @@ import Testing
         store.close()
         let reopened = try LoonStore(url: dir.database)
         #expect(reopened.state == before)
-        #expect(reopened.state.spaces[plan.spaceID] == nil)
         // And the same plan still applies in full afterwards.
         try reopened.perform(plan.commands)
-        expectOutline(reopened.state, space: plan.spaceID, Self.expected)
+        let own: [(depth: Int, title: String, address: String?)] = [(0, "Mine", nil), (1, "kept", "https://example.test/kept")]
+        expectOutline(reopened.state, profile: plan.profileID, own + Self.expected)
         reopened.close()
     }
 
@@ -435,11 +424,11 @@ import Testing
         store.close()
         let reopened = try LoonStore(url: dir.database)
         #expect(reopened.state == saved)
-        expectOutline(reopened.state, space: plan.spaceID, Self.expected)
+        expectOutline(reopened.state, profile: plan.profileID, Self.expected)
         reopened.close()
     }
 
-    @Test func everythingOutsideTheImportSpaceIsUnchanged() throws {
+    @Test func everythingTheImportDidNotAddIsUnchanged() throws {
         let store = try seededStore()
         let before = store.state
         let plan = try importText(Self.fixture, into: store)
@@ -447,13 +436,12 @@ import Testing
         #expect(after.profiles == before.profiles)
         #expect(after.selectedSpaceID == before.selectedSpaceID)
         #expect(after.archive == before.archive)
-        for (id, space) in before.spaces { #expect(after.spaces[id] == space) }
-        #expect(Set(after.spaces.keys).subtracting(before.spaces.keys) == [plan.spaceID])
+        #expect(after.spaces == before.spaces)
         for (id, node) in before.nodes { #expect(after.nodes[id] == node) }
         for id in Set(after.nodes.keys).subtracting(before.nodes.keys) {
-            #expect(after.nodes[id]?.container == .kept(plan.spaceID))
+            #expect(after.nodes[id]?.container == .kept(plan.profileID))
         }
-        #expect(after.spaces[plan.spaceID]?.position == before.spaces(in: store.profile).count, "the new space comes last")
+        #expect(after.children(of: .kept(plan.profileID)).first?.title == "Mine", "what was kept stays first")
         store.close()
     }
 
@@ -480,11 +468,11 @@ import Testing
         let nodes = [
             NewNode(.tab(url: page("t1"), title: "T1"), at: Location(.temporary(space))),
             NewNode(.tab(url: URL(string: "https://u:p@example.test/f")!, title: ""), at: Location(.favorites(profile))),
-            NewNode(.tab(url: page("k1"), title: " spaced "), at: Location(.kept(space), parent: existing.id)),
-            NewNode(id: newFolder, .folder(title: "  New  "), at: Location(.kept(space))),
-            NewNode(id: nested, .folder(title: "Nested"), at: Location(.kept(space), parent: newFolder)),
-            NewNode(.tab(url: page("k2"), title: "K2"), at: Location(.kept(space), parent: nested)),
-            NewNode(.tab(url: page("k3"), title: "K3"), at: Location(.kept(space), parent: newFolder)),
+            NewNode(.tab(url: page("k1"), title: " spaced "), at: Location(.kept(profile), parent: existing.id)),
+            NewNode(id: newFolder, .folder(title: "  New  "), at: Location(.kept(profile))),
+            NewNode(id: nested, .folder(title: "Nested"), at: Location(.kept(profile), parent: newFolder)),
+            NewNode(.tab(url: page("k2"), title: "K2"), at: Location(.kept(profile), parent: nested)),
+            NewNode(.tab(url: page("k3"), title: "K3"), at: Location(.kept(profile), parent: newFolder)),
         ]
         // The same IDs both ways, so the two results can be compared whole.
         let oneByOne: [Command] = nodes.map { node in
@@ -510,15 +498,15 @@ import Testing
         let repeated = NodeID()
         let before = store.state
         let cases: [([NewNode], CoreError)] = [
-            ([NewNode(.tab(url: page("a"), title: ""), at: Location(.kept(space), index: 0))], .invalidLocation("appended nodes go at the end")),
-            ([NewNode(id: kept.id, .tab(url: page("a"), title: ""), at: Location(.kept(space)))], .duplicateID("node \(kept.id)")),
-            ([NewNode(id: archived, .tab(url: page("a"), title: ""), at: Location(.kept(space)))], .duplicateID("node \(archived)")),
-            ([NewNode(id: repeated, .folder(title: "A"), at: Location(.kept(space))), NewNode(id: repeated, .folder(title: "B"), at: Location(.kept(space)))],
+            ([NewNode(.tab(url: page("a"), title: ""), at: Location(.kept(profile), index: 0))], .invalidLocation("appended nodes go at the end")),
+            ([NewNode(id: kept.id, .tab(url: page("a"), title: ""), at: Location(.kept(profile)))], .duplicateID("node \(kept.id)")),
+            ([NewNode(id: archived, .tab(url: page("a"), title: ""), at: Location(.kept(profile)))], .duplicateID("node \(archived)")),
+            ([NewNode(id: repeated, .folder(title: "A"), at: Location(.kept(profile))), NewNode(id: repeated, .folder(title: "B"), at: Location(.kept(profile)))],
              .duplicateID("node \(repeated)")),
             ([NewNode(.folder(title: "F"), at: Location(.favorites(profile)))], .invalidLocation("favorites hold tabs and apps only")),
             ([NewNode(.folder(title: "F"), at: Location(.temporary(space)))], .invalidLocation("temporary tabs are tabs only")),
-            ([NewNode(.folder(title: " \n "), at: Location(.kept(space)))], .invalidName),
-            ([NewNode(id: NodeID(), .tab(url: page("a"), title: ""), at: Location(.kept(space), parent: kept.id))], .invalidLocation("parent must be a folder in the destination")),
+            ([NewNode(.folder(title: " \n "), at: Location(.kept(profile)))], .invalidName),
+            ([NewNode(id: NodeID(), .tab(url: page("a"), title: ""), at: Location(.kept(profile), parent: kept.id))], .invalidLocation("parent must be a folder in the destination")),
         ]
         for (nodes, error) in cases {
             expectError(error) { () throws(CoreError) in try store.perform(.appendNodes(nodes)) }
@@ -526,7 +514,7 @@ import Testing
         }
         let missing = NodeID()
         expectError(.notFound("folder \(missing)")) { () throws(CoreError) in
-            try store.perform(.appendNodes([NewNode(.tab(url: page("a"), title: ""), at: Location(.kept(space), parent: missing))]))
+            try store.perform(.appendNodes([NewNode(.tab(url: page("a"), title: ""), at: Location(.kept(profile), parent: missing))]))
         }
         #expect(store.state == before)
         store.close()

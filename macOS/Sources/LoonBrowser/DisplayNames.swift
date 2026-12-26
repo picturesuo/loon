@@ -6,6 +6,7 @@
 import AppKit
 import CoreServices
 import ImageIO
+import LoonChromium
 import LoonCore
 import UniformTypeIdentifiers
 import WebKit
@@ -156,10 +157,14 @@ final class DisplayNames {
     /// What a file says about itself, cheapest first, stopping at the first answer: Spotlight's title, then a
     /// PDF's own title, then when a photo was taken. Reads headers only, never a picture's pixels.
     nonisolated static func read(_ file: URL) -> (spotlight: String?, document: String?, photo: Date?) {
+        // Through LCSpotlight's limit: a Spotlight that has stopped answering never returns from a call, and this
+        // runs on the one queue that names every row.
+        let spotlight = LCSpotlight.shared.ask {
+            guard let item = MDItemCreateWithURL(nil, file as CFURL) else { return nil }
+            return MDItemCopyAttribute(item, kMDItemTitle) as? String
+        } as? String
         // Spotlight answers a file's own name when it knows no title; that says nothing, so look further.
-        if let item = MDItemCreateWithURL(nil, file as CFURL),
-           let title = MDItemCopyAttribute(item, kMDItemTitle) as? String, !title.isEmpty,
-           !DisplayName.file(title).isGeneric {
+        if let title = spotlight, !title.isEmpty, !DisplayName.file(title).isGeneric {
             return (title, nil, nil)
         }
         let type = UTType(filenameExtension: file.pathExtension)

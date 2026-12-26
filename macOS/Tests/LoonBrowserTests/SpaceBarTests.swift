@@ -89,9 +89,7 @@ final class SpaceBarTests: ShellTestCase {
             .createSpace(id: money, profileID: profile, name: "Money", icon: "🤑"),
             .createSpace(id: tasks, profileID: profile, name: "Tasks"),
         ])
-        var settings = window.space.settings
-        settings.sidebarWidth = 260
-        for space in state.spaces(in: profile) { browser.perform([.updateSpaceSettings(space.id, settings)], in: window) }
+        browser.perform([.setSidebarWidth(260)], in: window)
         window.show(space: tasks)
         window.window?.contentView?.layoutSubtreeIfNeeded()
 

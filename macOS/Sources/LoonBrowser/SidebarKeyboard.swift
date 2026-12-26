@@ -20,11 +20,7 @@ extension BrowserWindowController {
 
     func enterSidebar() {
         closeOverlays()
-        if peek.isSidebarAway, !peek.isShown {
-            peek.show()
-            // Unlike edge hover, a keyboard reveal starts with the pointer outside.
-            peek.pointerExitedPeek()
-        }
+        peek.reveal()
         if let id = selectedNodeID {
             reveal(id)
             sidebar.focus(item: sidebar.item(.node(sidebar.rowNode(of: id))))
@@ -47,6 +43,18 @@ extension SidebarViewController {
     var hasListKeyboard: Bool {
         let responder = outlineView.window?.firstResponder
         return responder === outlineView || responder === favoritesGrid
+    }
+
+    /// Edit › Undo (⌘Z) while the list has the keyboard brings back the closed tab, as Reopen Closed Tab does.
+    @objc func undo(_ sender: Any?) { browser?.reopenClosedTab() }
+
+    /// Undo is the window's, which undoes typing. The sidebar answers it first only while its list has the keyboard
+    /// and a closed tab can come back: the address field and a rename send their actions up through the sidebar too.
+    override func responds(to selector: Selector!) -> Bool {
+        if selector == #selector(undo(_:)) {
+            return MainActor.assumeIsolated { hasListKeyboard && browser?.hasClosedTabs == true }
+        }
+        return super.responds(to: selector)
     }
 
     var ring: SidebarItem? {
@@ -282,6 +290,15 @@ extension SidebarViewController {
         case .space: activateRing(stay: true)
         case .escape: returnToPage()
         }
+        return true
+    }
+}
+
+extension SidebarViewController: NSMenuItemValidation {
+    /// The window names Undo after the typing it would take back and leaves that name on the item, so the sidebar
+    /// names its own.
+    func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        if item.action == #selector(undo(_:)) { item.title = "Undo Close Tab" }
         return true
     }
 }

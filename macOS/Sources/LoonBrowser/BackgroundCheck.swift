@@ -235,9 +235,9 @@ final class BackgroundCheck: NSObject, NSApplicationDelegate {
             receipt["space"] = [
                 "name": space.name, "icon": space.icon ?? NSNull(),
                 "accent": Self.hex(space.settings.accent), "tint": Self.hex(space.settings.tint),
-                "sidebarWidthSetting": space.settings.sidebarWidth,
+                "sidebarWidthSetting": browser.state.sidebar.width,
                 "sidebarWidthShown": window.sidebarWidth,
-                "compactMode": space.settings.compactMode,
+                "compactMode": browser.state.sidebar.isCompact,
             ] as [String: Any]
             receipt["splitView"] = Self.describeSplit(in: window)
             receipt["selectedNode"] = window.selectedNodeID?.description ?? NSNull()
@@ -275,7 +275,7 @@ final class BackgroundCheck: NSObject, NSApplicationDelegate {
                 receipt["screenshot"] = screenshot.path(percentEncoded: false)
             }
             // After the main screenshot: opening the Library closes the launcher, which that picture shows. The
-            // sidebar Library on Archived tabs, as History > Show Library opens it, then back to the tabs.
+            // Library on Archived Tabs, as History > Show Library opens it, then back to the tabs.
             receipt["libraryVisible"] = false
             window.showLibrary(nil)
             if let library = window.shelf {

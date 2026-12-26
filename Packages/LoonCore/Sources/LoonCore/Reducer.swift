@@ -40,15 +40,15 @@ extension BrowserState {
         return (next, effects)
     }
 
-    /// Shows a space's hidden kept items again when a node entered them (kept, dropped, made, moved there or
+    /// Shows hidden kept items again when a node entered them (kept, dropped, made, moved there or
     /// restored), so what the person just put there does not vanish from the sidebar.
     private mutating func showKeptItemsThatGainedNodes(since old: BrowserState) {
-        guard spaces.values.contains(where: \.keptCollapsed) else { return }
-        for id in touched.nodes {
-            guard let node = nodes[id], case .kept(let space) = node.container, spaces[space]?.keptCollapsed == true,
-                  old.nodes[id]?.container != node.container else { continue }
-            spaces[space]!.keptCollapsed = false
+        guard sidebar.hidesKeptItems else { return }
+        let gained = touched.nodes.contains { id in
+            guard let node = nodes[id], case .kept = node.container else { return false }
+            return old.nodes[id]?.container != node.container
         }
+        if gained { sidebar.hidesKeptItems = false }
     }
 
     /// Describes the cross-profile part of a move without performing it; nil
@@ -112,7 +112,7 @@ extension BrowserState {
         case let .deleteProfile(id, discard):
             try profile(id)
             guard profiles.count > 1 else { throw .cannotDeleteLast("profile") }
-            let containers = spaces(in: id).flatMap { [Container.kept($0.id), .temporary($0.id)] } + [.favorites(id)]
+            let containers = spaces(in: id).map { Container.temporary($0.id) } + [.kept(id), .favorites(id)]
             let owned = nodes.values.filter { containers.contains($0.container) }
             try checkDiscard(owned.filter(\.isKept), allowed: discard)
             for node in owned { remove(node, effects: &effects) }
@@ -157,16 +157,21 @@ extension BrowserState {
             try Self.check(settings)
             spaces[id]!.settings = settings
 
-        case let .setKeptCollapsed(id, collapsed):
-            try space(id)
-            spaces[id]!.keptCollapsed = collapsed
+        case let .setSidebarWidth(width):
+            guard SidebarLayout.widthRange.contains(width) else {
+                throw .invalidSettings("sidebar width must be in \(SidebarLayout.widthRange)")
+            }
+            sidebar.width = width
 
-        case let .deleteSpace(id, discard):
+        case let .setCompactSidebar(compact):
+            sidebar.isCompact = compact
+
+        case let .setHidesKeptItems(hides):
+            sidebar.hidesKeptItems = hides
+
+        case let .deleteSpace(id):
             let profileID = try space(id).profileID
             guard spaces(in: profileID).count > 1 else { throw .cannotDeleteLast("space in profile") }
-            let kept = nodes.values.filter { $0.container == .kept(id) }
-            try checkDiscard(kept, allowed: discard)
-            for node in kept { remove(node, effects: &effects) }
             for tab in children(of: .temporary(id)) { archiveTab(tab.id, reason: .spaceDeleted, now: now, effects: &effects) }
             for entry in archive.values where entry.spaceID == id { updateArchiveEntry(entry.id) { $0.spaceID = nil } }
             spaces[id] = nil
@@ -204,7 +209,8 @@ extension BrowserState {
             guard tab.kind == .tab, case .temporary(let spaceID) = tab.container else {
                 throw .invalidOperation("only temporary tabs can be kept")
             }
-            let destination = location ?? Location(.kept(spaceID))
+            let profileID = try space(spaceID).profileID
+            let destination = location ?? Location(.kept(profileID))
             guard destination.container.isKept else { throw .invalidLocation("keep destination must be kept") }
             try move([id], to: destination, consent: .reject, effects: &effects)
 
@@ -212,7 +218,7 @@ extension BrowserState {
             let tab = try node(id)
             guard tab.kind == .tab, tab.isKept else { throw .invalidOperation("only kept tabs can be unkept") }
             let profileID = profileID(of: tab.container)!
-            let target = spaceID ?? tab.container.spaceID ?? profiles[profileID]!.lastSelectedSpaceID
+            let target = spaceID ?? profiles[profileID]!.lastSelectedSpaceID
             try space(target)
             try move([id], to: Location(.temporary(target), index: 0), consent: .reject, effects: &effects)
 
@@ -321,6 +327,7 @@ extension BrowserState {
             }
 
         case let .archiveIdleTabs(keeping):
+            for id in keeping where nodes[id]?.kind.isPage == true { updateNode(id) { $0.lastActiveAt = now } }
             for space in spaces.values {
                 guard let interval = space.settings.archiveTemporaryTabsAfter else { continue }
                 // A split view's other page is on screen whenever the split is, though it was not the last one focused.
@@ -591,7 +598,7 @@ extension BrowserState {
     }
 
     func isVisible(_ node: Node, in space: Space) -> Bool {
-        node.container == .kept(space.id) || node.container == .temporary(space.id) || node.container == .favorites(space.profileID)
+        node.container == .temporary(space.id) || node.container == .kept(space.profileID) || node.container == .favorites(space.profileID)
     }
 
     @discardableResult
@@ -631,9 +638,6 @@ extension BrowserState {
 
     private static func check(_ settings: SpaceSettings) throws(CoreError) {
         guard settings.accent.isValid, settings.tint.isValid else { throw .invalidSettings("color components must be in 0...1") }
-        guard SpaceSettings.sidebarWidthRange.contains(settings.sidebarWidth) else {
-            throw .invalidSettings("sidebar width must be in \(SpaceSettings.sidebarWidthRange)")
-        }
         if let interval = settings.archiveTemporaryTabsAfter, !(interval.isFinite && interval > 0) {
             throw .invalidSettings("archive interval must be positive")
         }

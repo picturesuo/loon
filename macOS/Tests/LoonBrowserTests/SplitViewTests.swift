@@ -235,9 +235,7 @@ final class SplitViewTests: ShellTestCase {
         let docsView = try XCTUnwrap(docs.webView), chatView = try XCTUnwrap(chat.webView)
         window.select(docs)
         for width in [180.0, 260, 320] {
-            var settings = window.space.settings
-            settings.sidebarWidth = width
-            browser.perform([.updateSpaceSettings(window.spaceID, settings)], in: window)
+            browser.perform([.setSidebarWidth(width)], in: window)
             window.window?.contentView?.layoutSubtreeIfNeeded()
             let row = try newTabRow()
             XCTAssertFalse(row.subviews.contains { $0.identifier?.rawValue == "split.menu" })
@@ -269,8 +267,7 @@ final class SplitViewTests: ShellTestCase {
             return try XCTUnwrap(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: 0,
                 windowNumber: window.window!.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
         }
-        NSApp.postEvent(try dragEvent(.leftMouseDragged, by: 24), atStart: false)
-        NSApp.postEvent(try dragEvent(.leftMouseUp, by: 24), atStart: false)
+        try postMouse(try dragEvent(.leftMouseDragged, by: 24), try dragEvent(.leftMouseUp, by: 24))
         divider.mouseDown(with: try dragEvent(.leftMouseDown, by: 0))
         XCTAssertEqual(divider.line.minX, before.minX + 24, accuracy: 1, "the grip tracks the grab point")
         let active = window.sidebarSplitMenu()
@@ -457,11 +454,13 @@ final class SplitViewTests: ShellTestCase {
         try await waitForLoad(chat, title: "Team Chat")
         XCTAssertFalse(window.pageArea.isSplit, "a reopened tab is shown alone, not back in the split")
 
-        // An existing tab joins from its row's menu; closing the other side's row leaves it.
+        // An existing tab joins from its row's menu; the close button of the other side's half, under the pointer, leaves it.
         clickRow(of: docs)
         try performContextMenu("Open in Split View", for: chat.nodeID)
         assertShowsSplit(leading: docs, trailing: chat, focused: chat)
-        try XCTUnwrap(cell(of: docs)).closeButton.performClick(nil)
+        let half = try XCTUnwrap(cell(of: docs))
+        half.setHover(true)
+        half.closeButton.performClick(nil)
         XCTAssertNil(state.splitViews[window.spaceID])
         XCTAssertTrue(window.selectedTab === chat)
         XCTAssertTrue(window.content.shownTab === chat)
@@ -680,13 +679,10 @@ final class SplitViewTests: ShellTestCase {
         XCTAssertTrue(try isEnabled("Focus Right Side"))
 
         // Both cards retain local navigation in compact mode.
-        var settings = window.space.settings
-        settings.compactMode = true
-        browser.perform([.updateSpaceSettings(window.spaceID, settings)], in: window)
+        browser.perform([.setCompactSidebar(true)], in: window)
         XCTAssertTrue(window.peek.edge.isHidden)
         try await saveScreenshot("split-view-compact")
-        settings.compactMode = false
-        browser.perform([.updateSpaceSettings(window.spaceID, settings)], in: window)
+        browser.perform([.setCompactSidebar(false)], in: window)
 
         // The Tabs menu opens the split from a page shown alone.
         try performMenu("Tabs", "Close Split View")
@@ -750,9 +746,7 @@ final class SplitViewTests: ShellTestCase {
         }
 
         for compact in [false, true] {
-            var settings = window.space.settings
-            settings.compactMode = compact
-            browser.perform([.updateSpaceSettings(window.spaceID, settings)], in: window)
+            browser.perform([.setCompactSidebar(compact)], in: window)
             root.layoutSubtreeIfNeeded()
             assertShowsSplit(leading: docs, trailing: chat, focused: chat)
             try await hideAndShowSidebar("split, compact \(compact)", hiddenInset: 10)
@@ -775,7 +769,7 @@ final class SplitViewTests: ShellTestCase {
         let tab = try await openTab("/app", title: "Fixture App")
         let id = NodeID()
         browser.perform([.addWebApp(id: id, url: try XCTUnwrap(tab.url), title: "Fixture App", displayMode: .window,
-                                    at: Location(.kept(window.spaceID)))], in: window)
+                                    at: Location(.kept(window.profileID)))], in: window)
         let app = try XCTUnwrap(browser.openAppWindow(id))
         app.content.loadViewIfNeeded()
         XCTAssertFalse(window.validateMenuItem({

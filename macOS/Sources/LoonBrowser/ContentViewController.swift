@@ -354,28 +354,10 @@ final class ContentViewController: NSViewController {
         refreshProgress(tab)
         startView.isHidden = !(tab?.isBlank ?? true) && tab?.hasNoPage != true
 
-        if let tab, tab.isCrashed {
-            problemView.configure(symbol: "bolt.horizontal.circle", title: "This page stopped working",
-                                  detail: "Its web content process ended. Other tabs were not affected.",
-                                  action: "Reload Page")
-            problemView.isHidden = false
-        } else if let tab, case .navigationFailed(let url, _, _, let description) = tab.pageError {
-            problemView.configure(symbol: "wifi.exclamationmark", title: "Can’t open this page",
-                                  detail: [url?.removingUserInfo.absoluteString, description].compactMap { $0 }.joined(separator: "\n"),
-                                  action: "Try Again")
-            problemView.isHidden = false
-        } else if let tab, tab.isStalledBlank {
-            let seconds = BrowserTab.stallLimit.components.seconds
-            problemView.configure(symbol: "wifi.exclamationmark", title: "This page didn’t finish loading",
-                                  detail: [tab.url?.removingUserInfo.absoluteString,
-                                           "It waited \(seconds) seconds for part of the page that never arrived."]
-                                      .compactMap { $0 }.joined(separator: "\n"),
-                                  action: "Reload")
-            problemView.isHidden = false
-        } else {
-            problemView.isHidden = true
-        }
-        hostedPage?.isHidden = !problemView.isHidden
+        // Shown first, on its own line: `hostedPage?.isHidden = ` skips its right side while there is no page view, and
+        // an address that fails before one is made still has to say so.
+        let hasProblem = problemView.show(problemOf: tab)
+        hostedPage?.isHidden = hasProblem
         if foundNavigation != nil, tab?.committedNavigationCount != foundNavigation { forgetFindResult() }
         if !canFind, isFindOpen { closeFind() }
 
@@ -539,6 +521,27 @@ class TintedView: NSView {
     var tint: NSColor = .clear { didSet { needsDisplay = true } }
     override var wantsUpdateLayer: Bool { true }
     override func updateLayer() { layer?.backgroundColor = tint.cgColor }
+}
+
+/// Full screen's title bar in the sidebar's color. macOS keeps that bar in a window of its own, slides it down over the
+/// browser window's top, and paints it one way over the sidebar and another over the page.
+@MainActor
+final class FullScreenBarView: TintedView {
+    /// Called with the bar's window at every step of its slide, and when it comes into sight or goes out of it.
+    var onMove: ((NSWindow) -> Void)?
+
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        super.viewWillMove(toWindow: newWindow)
+        let center = NotificationCenter.default
+        for name in [NSWindow.didMoveNotification, NSWindow.didChangeOcclusionStateNotification] {
+            if let window { center.removeObserver(self, name: name, object: window) }
+            if let newWindow { center.addObserver(self, selector: #selector(barMoved), name: name, object: newWindow) }
+        }
+    }
+
+    @objc private func barMoved(_ notification: Notification) {
+        if let window { onMove?(window) }
+    }
 }
 
 extension NSColor {

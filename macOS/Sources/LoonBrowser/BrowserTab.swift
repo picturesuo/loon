@@ -7,6 +7,7 @@ import AppKit
 import LoonCore
 import LoonExtensions
 import LoonRuntime
+import LoonWebKit
 import WebKit
 
 /// What a tab asks of the window that currently shows it.
@@ -15,7 +16,7 @@ protocol TabHost: AnyObject {
     func tabDidChange(_ tab: BrowserTab)
     /// Only the tab's load progress changed: its progress line is all there is to redraw.
     func tabProgressDidChange(_ tab: BrowserTab)
-    /// The page is entering, in, leaving or out of full screen in a window of WebKit's own.
+    /// The page is entering, in, leaving or out of full screen.
     func tabFullScreenDidChange(_ tab: BrowserTab)
     /// The tab just created its page view; register a WebKit page with the profile's extensions.
     func tabDidCreateWebView(_ tab: BrowserTab)
@@ -176,10 +177,8 @@ public final class BrowserTab: NSObject {
     var iconAttemptedForDocument: Int?
     /// The page's own navigation became a download (T39): settle the tab once WebKit hands it over.
     var settlesWhenDownloadArrives = false
-    /// A key reached the page since its document committed. Its typed text is in no saved state, so the page
-    /// must not sleep.
-    var hasKeyInputSinceCommit = false
-    /// A document of the page received text input since the main document committed, by key or not (`PageSleep`).
+    /// A document of the page received text input since the main document committed, by key or not
+    /// (`PageSleep.textInputScript`). The text is in no saved state, so the page must not sleep.
     var hasTextInputSinceCommit = false
     /// What each frame of the page running `PageMedia.script` (or the Chromium helper's media script) last
     /// reported, by the frame's identifier.
@@ -188,8 +187,11 @@ public final class BrowserTab: NSObject {
     private(set) var mutedSite: String?
     /// WebKit's last answer to `MediaWatch`: media of some kind plays.
     fileprivate(set) var webKitPlaying = false
-    /// This document made sound no media element explains, which a mute cannot reach (Web Audio).
+    /// This document made sound no media element explains, which the script's mute cannot reach (Web Audio).
     fileprivate(set) var makesUnmutableSound = false
+    /// Chromium heard this document while none of its elements sounded, so its Web Audio makes sound. A context that runs
+    /// may play nothing, and Chromium does not say when a page falls silent.
+    fileprivate var webAudioHeard = false
     /// When the page last started making sound: the strip shows the page that started most recently.
     fileprivate(set) var soundStarted: Date?
     fileprivate var wasPlayingSound = false
@@ -222,6 +224,8 @@ public final class BrowserTab: NSObject {
     }
     private let popup: PopupSource?
     private var boostPage: BoostPage?
+    /// Shrinks a page that cannot get as narrow as its room.
+    private lazy var fitter = PageFitter(self)
     /// This page's share of the ad and tracker blocker, created with a WebKit page's view. Chromium pages have
     /// no blocker yet.
     private(set) var contentRules: ContentBlocking.Page?
@@ -245,9 +249,9 @@ public final class BrowserTab: NSObject {
         self.popup = nil
         super.init()
         guard let url, !Self.isBlankURL(url) else { return }
-        if let message = Self.blockedPortMessage(for: url) {
+        if let message = AddressInput.blockedPortMessage(for: url) {
             initialTitle = url.host() ?? ""
-            send(.navigateBlocked(url, Self.blockedFailure(url, message)))
+            send(.navigateBlocked(url, WebKitPage.blockedFailure(url, message)))
         } else {
             page = PageLifecycle.unloaded(pending: url, restoresSession: sessionState != nil)
             initialTitle = title.isEmpty ? (url.host() ?? url.absoluteString) : title
@@ -266,14 +270,14 @@ public final class BrowserTab: NSObject {
     static func isBlankURL(_ url: URL?) -> Bool { url == nil || url?.absoluteString == "about:blank" }
     static let blank = URL(string: "about:blank")!
 
-    /// WebKit's opaque saved navigation state for this page, if it has one to save. It embeds
-    /// every history URL, so a history that includes userinfo is not saved at all, and a page
-    /// that never committed (a navigation that became a download) has none to save.
+    /// WebKit's saved navigation state for this page without what was typed or sent in its forms
+    /// (`SavedPageHistory`), if it has one to save. It embeds every history URL, so a history that includes userinfo is
+    /// not saved at all, and a page that never committed (a navigation that became a download) has none to save.
     var sessionStateData: Data? {
         // Chromium's saved navigation state cannot be handed back to it, so a Chromium page keeps none: it comes
         // back at its node's address, without its history.
         guard engine == .webkit, !historyHoldsUserInfo, webView?.backForwardList.currentItem != nil else { return nil }
-        return webView?.interactionState as? Data
+        return (webView?.interactionState as? Data).flatMap(SavedPageHistory.withoutFormText)
     }
 
     /// Whether the current page or any back/forward entry has a `user:password@` URL.
@@ -360,6 +364,7 @@ public final class BrowserTab: NSObject {
             return
         }
         chromiumView = view
+        view.onWidthChange = { [weak self] in self?.fitter.roomChanged() }
         host?.tabDidCreateWebView(self)
     }
 
@@ -382,7 +387,7 @@ public final class BrowserTab: NSObject {
             boostPage = BoostPage(webView, library: library)
             boostPage?.show(page.current?.target)
         }
-        webView.onKeyInput = { [weak self] in self?.hasKeyInputSinceCommit = true }
+        webView.onWidthChange = { [weak self] in self?.fitter.roomChanged() }
         webView.onTextInput = { [weak self] in self?.hasTextInputSinceCommit = true }
         webView.onMediaMessage = { [weak self, weak webView] frame, body, info in
             guard let self, let webView, webView === self.webView else { return nil }
@@ -393,6 +398,7 @@ public final class BrowserTab: NSObject {
             return host.linkMenuPlaces(for: self)
         }
         webView.onOpenLink = { [weak self] link, place in self?.open(link, in: place) }
+        webView.searchInput = { [weak self] in self?.context.addressInput }
         webView.navigationDelegate = self
         webView.uiDelegate = self
         webView.allowsBackForwardNavigationGestures = true
@@ -429,7 +435,11 @@ public final class BrowserTab: NSObject {
             watch(\.canGoForward) { tab, webView in tab.webCanGoForward = webView.canGoForward; tab.redrawSoon() },
             watch(\.cameraCaptureState) { tab, _ in tab.redrawSoon() },
             watch(\.microphoneCaptureState) { tab, _ in tab.redrawSoon() },
-            watch(\.fullscreenState) { tab, _ in tab.host?.tabFullScreenDidChange(tab) },
+            watch(\.isSounding) { tab, _ in tab.mediaChanged() },
+            watch(\.fullscreenState) { tab, webView in
+                if webView.fullscreenState == .enteringFullscreen { (webView as? PageWebView)?.fillFullScreenWindow() }
+                tab.host?.tabFullScreenDidChange(tab)
+            },
         ]
     }
 
@@ -488,6 +498,7 @@ public final class BrowserTab: NSObject {
         }
         isDraining = false
         watchForStall()
+        fitter.follow()
         // An icon read belongs to the document that named it; a page change can end that document.
         context.favoriteIcons.stopStaleShellReads()
         // A commit starts the document's icon look, which reads once the head is parsed rather than waiting
@@ -573,8 +584,8 @@ public final class BrowserTab: NSObject {
             makePageView()
             if let initialZoom { setEngineZoom(initialZoom) }
         case .load(let url):
-            if let message = Self.blockedPortMessage(for: url) {
-                pending.insert(.navigateBlocked(url, Self.blockedFailure(url, message)), at: 0)
+            if let message = AddressInput.blockedPortMessage(for: url) {
+                pending.insert(.navigateBlocked(url, WebKitPage.blockedFailure(url, message)), at: 0)
             } else {
                 issue(.load(url), typedURL: url)
             }
@@ -611,6 +622,8 @@ public final class BrowserTab: NSObject {
             settlesWhenDownloadArrives = true
         case .releaseWebView:
             observations.removeAll()
+            // WebKit lets go of the view later, after a full screen slide for one; until then it plays nothing.
+            webView?.setAllMediaPlaybackSuspended(true, completionHandler: nil)
             webView?.navigationDelegate = nil
             webView?.uiDelegate = nil
             (webView as? PageWebView)?.removeOnceOutOfFullScreen()
@@ -672,51 +685,15 @@ public final class BrowserTab: NSObject {
         PageZoom.site(of: url).flatMap { context.rememberedZoom($0) }
     }
 
-    static func failure(from error: Error) -> PageFailure {
-        let nsError = error as NSError
-        let kind: PageFailure.Kind =
-            if nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorCancelled { .cancelled }
-            // "Frame load interrupted": the response became a download or a policy cancelled it.
-            else if nsError.domain == "WebKitErrorDomain" && nsError.code == 102 { .interrupted }
-            else if nsError.domain == WKError.errorDomain && nsError.code == WKError.webContentProcessTerminated.rawValue {
-                .processTerminated
-            } else { .other }
-        // Some errors carry only the string form (the key behind the deprecated
-        // NSURLErrorFailingURLStringErrorKey).
-        let url = (nsError.userInfo[NSURLErrorFailingURLErrorKey] as? URL)
-            ?? (nsError.userInfo["NSErrorFailingURLStringKey"] as? String).flatMap(URL.init(string:))
-        return PageFailure(kind: kind, url: url, code: nsError.code, domain: nsError.domain,
-                           description: nsError.localizedDescription)
-    }
-
-    static func blockedFailure(_ url: URL, _ message: String) -> PageFailure {
-        PageFailure(kind: .blocked, url: url, code: NSURLErrorBadURL, domain: NSURLErrorDomain, description: message)
-    }
-
     // MARK: Commands
-
-    /// Ports the Fetch standard forbids (https://fetch.spec.whatwg.org/#bad-port). WebKit
-    /// silently replaces such loads with a blank page, so the shell says why instead.
-    nonisolated static let badPorts: Set<Int> = [
-        0, 1, 7, 9, 11, 13, 15, 17, 19, 20, 21, 22, 23, 25, 37, 42, 43, 53, 69, 77, 79, 87, 95, 101, 102, 103,
-        104, 109, 110, 111, 113, 115, 117, 119, 123, 135, 137, 139, 143, 161, 179, 389, 427, 465, 512, 513, 514,
-        515, 526, 530, 531, 532, 540, 548, 554, 556, 563, 587, 601, 636, 989, 990, 993, 995, 1719, 1720, 1723,
-        2049, 3659, 4045, 4190, 5060, 5061, 6000, 6566, 6665, 6666, 6667, 6668, 6669, 6679, 6697, 10080,
-    ]
-
-    /// Why `url` cannot load, when its port is one web pages may not use.
-    nonisolated static func blockedPortMessage(for url: URL) -> String? {
-        guard let port = url.port, badPorts.contains(port) else { return nil }
-        return "Port \(port) is blocked for web pages for security reasons."
-    }
 
     /// Loads `url`; `typed` when a person typed or completed it, so its commit counts as typed.
     public func load(_ url: URL, typed: Bool = false) {
         guard !isClosed else { return }
         typedTarget = typed ? url : nil
-        if let message = Self.blockedPortMessage(for: url) {
+        if let message = AddressInput.blockedPortMessage(for: url) {
             if !hasPageView { initialTitle = url.host() ?? "" }
-            send(.navigateBlocked(url, Self.blockedFailure(url, message)))
+            send(.navigateBlocked(url, WebKitPage.blockedFailure(url, message)))
         } else {
             send(.navigate(url, rememberedZoom: rememberedZoom(for: url)))
         }
@@ -759,8 +736,8 @@ public final class BrowserTab: NSObject {
 
     public func reload() {
         // Try Again on a blocked address explains it again, without creating a view to load nothing in.
-        if case .failed(let url?, _) = page.overlay, let message = Self.blockedPortMessage(for: url) {
-            send(.navigateBlocked(url, Self.blockedFailure(url, message)))
+        if case .failed(let url?, _) = page.overlay, let message = AddressInput.blockedPortMessage(for: url) {
+            send(.navigateBlocked(url, WebKitPage.blockedFailure(url, message)))
             return
         }
         send(.reload)
@@ -846,19 +823,30 @@ extension BrowserTab {
         var report = PageMedia.Report()
     }
 
-    /// Whether the page is muted. On WebKit, Loon mutes the page's audio and video elements, and sound made through
-    /// Web Audio keeps playing (`makesUnmutableSound`); Chromium silences every sound of the page.
+    /// Whether the page is muted: its engine silences every sound of it. Without `WKWebView.answersSound`, Loon mutes the
+    /// page's audio and video elements, and Web Audio keeps playing (`makesUnmutableSound`).
     var isMuted: Bool { mutedSite != nil }
 
     /// A media element of the page is playing, with sound or without.
     var mediaElementsPlaying: Bool { mediaFrames.values.contains { $0.report.playing } }
 
-    /// The page makes sound: an element plays with its sound on, or muted by Loon, or WebKit says media plays while no
-    /// element does, which is sound from Web Audio or a player the page's script world cannot see, or a Chromium
-    /// page's Web Audio runs.
+    /// A media element of the page plays with its sound on, or muted by Loon.
+    private var mediaElementsAudible: Bool { mediaFrames.values.contains { $0.report.audible } }
+
+    /// The page makes sound, or would if it were not muted. WebKit says so itself; a Chromium page's elements and Web
+    /// Audio do. Without `WKWebView.answersSound`, an element plays with its sound on, or WebKit says media plays while no
+    /// element does.
     var playsSound: Bool {
-        mediaFrames.values.contains { $0.report.audible } || (webKitPlaying && !mediaElementsPlaying)
-            || chromiumView?.browser?.webAudioRunning == true
+        if let webView, WKWebView.answersSound { return webView.isSounding }
+        return mediaElementsAudible || (webKitPlaying && !mediaElementsPlaying)
+            || (webAudioHeard && chromiumView?.browser?.webAudioRunning == true)
+    }
+
+    /// The page plays sound or uses the camera or microphone, so Clear and the idle sweep leave it open. A clip
+    /// waiting for its next part, and any Web Audio that runs on Chromium, count too: either may sound at any moment.
+    var isUsingMedia: Bool {
+        playsSound || mediaElementsAudible || chromiumView?.browser?.webAudioRunning == true
+            || cameraCaptureState != .none || microphoneCaptureState != .none
     }
 
     /// Loon paused elements of the page that Play can start again.
@@ -876,12 +864,18 @@ extension BrowserTab {
     func setMuted(_ muted: Bool) {
         guard muted != isMuted else { return }
         mutedSite = muted ? (committedURL?.host() ?? engineURL?.host() ?? "") : nil
-        if let browser = chromiumView?.browser {
-            browser.audioMuted = muted
-        } else {
-            sendMedia(muted ? "mute" : "unmute")
-        }
+        muteEngine()
         mediaChanged()
+    }
+
+    private func muteEngine() {
+        if let browser = chromiumView?.browser {
+            browser.audioMuted = isMuted
+        } else if WKWebView.answersSound {
+            webView?.isSoundMuted = isMuted
+        } else {
+            sendMedia(isMuted ? "mute" : "unmute")
+        }
     }
 
     /// Pauses every element that plays, which Play starts again, and asks WebKit to pause the rest, Web Audio included.
@@ -890,6 +884,11 @@ extension BrowserTab {
         sendMedia("pause")
         webView?.pauseAllMediaPlayback(completionHandler: nil)
         webKitPlaying = false
+        // Once silent, a page out of view runs its timers late, and its frames report from a timer, so the strip would
+        // keep showing Pause for seconds. Until they report, what played counts as paused by Loon.
+        for (frame, media) in mediaFrames where media.report.playing {
+            mediaFrames[frame]?.report = PageMedia.Report(resumable: true)
+        }
         mediaChanged()
     }
 
@@ -914,8 +913,9 @@ extension BrowserTab {
         mediaFrames = [:]
         makesUnmutableSound = false
         webKitPlaying = false
+        webAudioHeard = false
         if let site = mutedSite, !site.isEmpty, !Self.host(url?.host(), isWithin: site) { mutedSite = nil }
-        chromiumView?.browser?.audioMuted = isMuted
+        muteEngine()
         mediaChanged()
     }
 
@@ -932,9 +932,17 @@ extension BrowserTab {
 
     func chromiumWebAudioChanged() { mediaChanged() }
 
+    /// The Chromium page went from silent to heard.
+    func chromiumWasHeard() {
+        guard !mediaElementsAudible else { return }
+        webAudioHeard = true
+        mediaChanged()
+    }
+
     /// The Chromium page's renderer ended, and every frame's media with it.
     func chromiumMediaEnded() {
         mediaFrames = [:]
+        webAudioHeard = false
         mediaChanged()
     }
 
@@ -944,7 +952,7 @@ extension BrowserTab {
         } else if body["hello"] != nil {
             mediaFrames[frame] = MediaFrame(info: info)
             mediaChanged()
-            return ["muted": isMuted]
+            return ["muted": isMuted && !WKWebView.answersSound]
         } else {
             let report = PageMedia.Report(audible: body["audible"] as? Bool ?? false, playing: body["playing"] as? Bool ?? false,
                                           resumable: body["resumable"] as? Bool ?? false)
@@ -996,7 +1004,7 @@ extension BrowserTab: WKNavigationDelegate {
             }
             // A cross-document navigation of this page: its KVO url change is not a same-document one (W17).
             if navigationAction.targetFrame?.isMainFrame == true, let url = navigationAction.request.url,
-               !Self.isSameDocument(url, as: webView.url) {
+               !WebKitPage.isSameDocument(url, as: webView.url) {
                 send(.willStartNavigation(url))
             }
         case .download:
@@ -1033,17 +1041,6 @@ extension BrowserTab: WKNavigationDelegate {
             return true
         }
         return host?.tab(self, peeks: url, shift: modifiers.contains(.shift)) == true
-    }
-
-    /// Whether `url` differs from the page's only by its fragment (or not at all).
-    static func isSameDocument(_ url: URL, as pageURL: URL?) -> Bool {
-        guard let pageURL else { return false }
-        func withoutFragment(_ url: URL) -> String {
-            var components = URLComponents(url: url, resolvingAgainstBaseURL: false)
-            components?.fragment = nil
-            return components?.string ?? url.absoluteString
-        }
-        return withoutFragment(url) == withoutFragment(pageURL)
     }
 
     private func policy(for navigationAction: WKNavigationAction,
@@ -1093,22 +1090,30 @@ extension BrowserTab: WKNavigationDelegate {
         // The navigation this response belongs to, named before anything else can change it.
         let current = page.current?.token
         let decision = policy(for: navigationResponse)
-        if decision == .download, webView === self.webView, !hasShownPage {
+        // A frame's file leaves the page it came from in place; only the page's own navigation can leave the tab
+        // with nothing to show.
+        if decision == .download, navigationResponse.isForMainFrame, webView === self.webView, !hasShownPage {
             send(.becameDownload(current, isWebApp: appName != nil))
         }
         return decision
     }
 
+    /// In any frame, not only the page's own: a site's Export button hands over its file in a hidden frame, and
+    /// allowing that response instead shows nothing and saves nothing.
     private func policy(for navigationResponse: WKNavigationResponse) -> WKNavigationResponsePolicy {
-        if navigationResponse.isForMainFrame {
-            if let http = navigationResponse.response as? HTTPURLResponse,
-               let disposition = http.value(forHTTPHeaderField: "Content-Disposition"),
-               disposition.lowercased().trimmingCharacters(in: .whitespaces).hasPrefix("attachment") {
-                return .download
-            }
-            if !navigationResponse.canShowMIMEType { return .download }
+        let http = navigationResponse.response as? HTTPURLResponse
+        if let disposition = http?.value(forHTTPHeaderField: "Content-Disposition"),
+           disposition.lowercased().trimmingCharacters(in: .whitespaces).hasPrefix("attachment") {
+            return .download
         }
-        return .allow
+        if navigationResponse.canShowMIMEType { return .allow }
+        // Pages load frames nobody sees, and some servers label every answer to them as bytes: an error, a 204 or an
+        // empty body there is no file, and saving it would fill Downloads with files nobody asked for.
+        if !navigationResponse.isForMainFrame, let http,
+           !(200..<300).contains(http.statusCode) || http.statusCode == 204 || http.expectedContentLength == 0 {
+            return .allow
+        }
+        return .download
     }
 
     public func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {
@@ -1124,7 +1129,8 @@ extension BrowserTab: WKNavigationDelegate {
     /// the download at every launch.
     private func adopt(_ download: WKDownload) {
         startedDownloads.removeAll { $0.state != .inProgress }
-        startedDownloads.append(context.downloads.adopt(download, profileID: context.profile.id, pageURL: webView?.url))
+        startedDownloads.append(context.downloads.adopt(download, profileID: context.profile.id, pageURL: webView?.url,
+                                                        isPrivate: context.profile.isPrivate))
         guard settlesWhenDownloadArrives else { return }
         settlesWhenDownloadArrives = false
         // A page that committed since the answer has a page to keep.
@@ -1158,7 +1164,6 @@ extension BrowserTab: WKNavigationDelegate {
         guard webView === self.webView else { return }
         // A page committed: a download answered earlier no longer means this tab never showed one.
         settlesWhenDownloadArrives = false
-        hasKeyInputSinceCommit = false
         hasTextInputSinceCommit = false
         mediaDocumentCommitted(webView.backForwardList.currentItem?.url ?? webView.url)
         // The back-forward item names the page that committed; `webView.url` may already name a load
@@ -1197,7 +1202,7 @@ extension BrowserTab: WKNavigationDelegate {
                         withError error: Error) {
         endPageLoad(.failed, of: navigation)
         guard webView === self.webView else { return }
-        send(.didFailProvisional(token(for: navigation), Self.failure(from: error)))
+        send(.didFailProvisional(token(for: navigation), WebKitPage.failure(from: error)))
         // The blocker followed the failed navigation's site; with nothing else under way the page on screen is
         // still the committed one, whose later loads follow its own site.
         if page.current == nil {
@@ -1209,7 +1214,7 @@ extension BrowserTab: WKNavigationDelegate {
     public func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
         endPageLoad(.failed, of: navigation)
         guard webView === self.webView else { return }
-        send(.didFail(token(for: navigation), Self.failure(from: error)))
+        send(.didFail(token(for: navigation), WebKitPage.failure(from: error)))
     }
 
     /// How a "PageLoad" interval ended, carried as the end event's value.

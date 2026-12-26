@@ -6,6 +6,7 @@
 import LoonChromium
 import LoonCore
 import LoonExtensions
+import LoonWebKit
 import Foundation
 import WebKit
 
@@ -103,34 +104,6 @@ public final class BrowserProfile {
         extensionError = nil
     }
 
-    /// The user agent's ending, as Safari sends it, naming the Safari installed on this Mac. Pages run on the
-    /// system's WebKit, which Safari's updates bring, so sites that check the Safari version for features or
-    /// support judge the engine the page gets. Read once per launch: a Safari update while Loon runs leaves
-    /// the WebKit already loaded as it was.
-    static let applicationNameForUserAgent = applicationName(
-        safariApp: URL(filePath: "/Applications/Safari.app"),
-        operatingSystem: ProcessInfo.processInfo.operatingSystemVersion)
-
-    /// "Version/<major.minor> Safari/605.1.15" for the Safari at `safariApp`, in Safari's own form: 605.1.15 is
-    /// the frozen build number every Safari sends. Without a readable version it names the Safari
-    /// `operatingSystem` came with: macOS 15.n, the only earlier macOS Loon runs on, came with Safari 18.n, and
-    /// from macOS 26 on Safari shares macOS's number.
-    static func applicationName(safariApp: URL, operatingSystem: OperatingSystemVersion) -> String {
-        let installed = Bundle(url: safariApp)?.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
-        let shipped = operatingSystem.majorVersion == 15
-            ? "18.\(operatingSystem.minorVersion)"
-            : "\(operatingSystem.majorVersion).\(operatingSystem.minorVersion)"
-        return "Version/\(installed.flatMap(majorAndMinor(of:)) ?? shipped) Safari/605.1.15"
-    }
-
-    /// "18.3" for "18.3.1" and "26.0" for "26"; nil for anything that does not start with a version number.
-    private static func majorAndMinor(of version: String) -> String? {
-        let parts = version.split(separator: ".", omittingEmptySubsequences: false)
-        guard let major = Int(parts[0]), major > 0,
-              let minor = parts.count > 1 ? Int(parts[1]) : 0, minor >= 0 else { return nil }
-        return "\(major).\(minor)"
-    }
-
     /// A configuration for a new top-level tab in this profile, already attached to the
     /// profile's extensions. Popups do not use this: WebKit hands them the opener's
     /// configuration, so they stay in the same profile and extension controller.
@@ -156,6 +129,7 @@ public final class BrowserProfile {
         controller.add(PageSleep.TextInputMessages(), contentWorld: PageSleep.textInputWorld, name: PageSleep.textInputMessage)
         controller.addScriptMessageHandler(PageMedia.Messages(), contentWorld: PageMedia.world, name: PageMedia.message)
         controller.add(PageContextMenu.Messages(), contentWorld: PageContextMenu.world, name: PageContextMenu.message)
+        controller.add(PageWebView.WaitingScriptMessages(), contentWorld: .defaultClient, name: PageWebView.WaitingScriptMessages.name)
         return controller
     }
 
@@ -165,19 +139,11 @@ public final class BrowserProfile {
     private lazy var baseConfiguration: WKWebViewConfiguration = makeBaseConfiguration()
 
     private func makeBaseConfiguration() -> WKWebViewConfiguration {
-        let configuration = WKWebViewConfiguration()
-        configuration.websiteDataStore = dataStore
+        let configuration = WebKitPage.makeConfiguration(dataStore: dataStore)
         // Attaching only sets the store and controller, so it cannot fail for the profile's own store, nor for a
         // private window's, which is non-persistent by construction.
         try? extensions?.configure(configuration, privateDataStore: isPrivate ? dataStore : nil)
-        configuration.applicationNameForUserAgent = Self.applicationNameForUserAgent
-        configuration.upgradeKnownHostsToHTTPS = true
-        configuration.preferences.isFraudulentWebsiteWarningEnabled = true
-        // Pages may only open windows in response to a user gesture.
-        configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
-        configuration.preferences.isElementFullscreenEnabled = true
         if keepsHiddenPagesRunning { configuration.preferences.inactiveSchedulingPolicy = .none }
-        configuration.defaultWebpagePreferences.preferredContentMode = .desktop
         return configuration
     }
 
@@ -219,6 +185,36 @@ public final class BrowserProfile {
     func removeCookies(_ cookies: [HTTPCookie]) async {
         let store = dataStore.httpCookieStore
         for cookie in cookies { await store.deleteCookie(cookie) }
+    }
+
+    /// Gives every cookie a site set without an end date the end date `end`, then calls `done`: WebKit never saves
+    /// such a cookie, so a sign-in kept in one would end when Loon quits. Handlers rather than `async`, since
+    /// WebKit calls them even when the quit was asked for inside a main-queue block, which holds back every main actor
+    /// task until AppKit has its answer.
+    func keepSessionCookies(until end: Date, then done: @escaping @MainActor () -> Void) {
+        let store = dataStore.httpCookieStore
+        store.getAllCookies { cookies in
+            let kept = cookies.compactMap { Self.sessionCookie($0, keptUntil: end) }
+            guard !kept.isEmpty else { return done() }
+            var left = kept.count
+            for cookie in kept {
+                store.setCookie(cookie) {
+                    left -= 1
+                    if left == 0 { done() }
+                }
+            }
+        }
+    }
+
+    /// `cookie` with the end date `end`, or nil when it already has one. Nil too for a cookie WebKit keeps apart for
+    /// each site that embeds it: Foundation names that site only under a key it does not document, so nothing promises
+    /// that a copy stays tied to it.
+    static func sessionCookie(_ cookie: HTTPCookie, keptUntil end: Date) -> HTTPCookie? {
+        guard cookie.isSessionOnly, var properties = cookie.properties,
+              properties[HTTPCookiePropertyKey("StoragePartition")] == nil else { return nil }
+        properties[.discard] = nil
+        properties[.expires] = end
+        return HTTPCookie(properties: properties)
     }
 
     /// What tells two cookies apart in a store.

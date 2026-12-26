@@ -76,13 +76,15 @@ public enum Command: Hashable, Sendable {
     /// Moves a space to `index` in its profile's resulting order.
     case moveSpace(SpaceID, toIndex: Int)
     case updateSpaceSettings(SpaceID, SpaceSettings)
-    /// Hides (true) or shows the space's kept items in the sidebar (`Space.keptCollapsed`).
-    case setKeptCollapsed(SpaceID, Bool)
-    /// Temporary tabs are archived. Refuses with `wouldDiscardKeptItems` when the
-    /// space holds kept tabs or apps unless `discardKeptItems` is true. A
+    /// Temporary tabs are archived; the kept items, which are the profile's, stay. A
     /// profile's last space cannot be deleted.
-    case deleteSpace(SpaceID, discardKeptItems: Bool = false)
+    case deleteSpace(SpaceID)
     case selectSpace(SpaceID)
+
+    // The sidebar, in every space (`SidebarLayout`)
+    case setSidebarWidth(Double)
+    case setCompactSidebar(Bool)
+    case setHidesKeptItems(Bool)
 
     // Nodes
     case openTab(id: NodeID = NodeID(), url: URL, title: String = "", at: Location)
@@ -93,10 +95,10 @@ public enum Command: Hashable, Sendable {
     case appendNodes([NewNode])
     case addWebApp(id: NodeID = NodeID(), url: URL, title: String, displayMode: WebAppDisplayMode = .window, at: Location)
     /// Moves a temporary tab into a kept container (default: the end of its
-    /// space's kept root) and records its current URL as its home URL.
+    /// profile's kept root) and records its current URL as its home URL.
     case keepTab(NodeID, at: Location? = nil)
-    /// Moves a kept tab to the top of a space's temporary list (default: its own
-    /// space, or the profile's last selected space for a favorite).
+    /// Moves a kept tab or favorite to the top of a space's temporary list (default: the
+    /// profile's last selected space).
     case unkeepTab(NodeID, into: SpaceID? = nil)
     /// Moves nodes (and folder contents) as a group to one location, in the given order.
     case move([NodeID], to: Location, crossProfile: CrossProfileConsent = .reject)
@@ -128,7 +130,9 @@ public enum Command: Hashable, Sendable {
     case addArchiveEntries([ArchiveEntry])
     /// Archives temporary tabs idle past their space's interval, except each
     /// space's selected tab, the pages of its split view, and the nodes in
-    /// `keeping` (what the shell's windows show).
+    /// `keeping` (what the shell has in use: what its windows show, and pages
+    /// playing sound or using the camera or microphone). Nodes in `keeping` count
+    /// as active now, so their idle time starts when they leave use.
     case archiveIdleTabs(keeping: Set<NodeID>)
 
     // Split view
@@ -139,7 +143,7 @@ public enum Command: Hashable, Sendable {
     case setSplitView(SpaceID, SplitView?)
 
     // Easels
-    /// Adds an empty easel to a space's kept tree (root or folder). Easels never go in Tabs or Favorites, never
+    /// Adds an empty easel to a kept tree (root or folder). Easels never go in Tabs or Favorites, never
     /// join a split view and never move to another profile, whose folder would not hold their pictures.
     case createEasel(id: NodeID = NodeID(), title: String = "Easel", at: Location)
     /// Puts a new item on top of an easel's others.
@@ -252,6 +256,14 @@ public enum CoreError: Error, Hashable, Sendable {
     /// The copy of the library an upgrade makes first (`LibraryBackup`) could not be written to `path`, so the
     /// library was not upgraded and is as it was.
     case backupFailed(path: String, reason: String)
+    /// The library was opened as stored, since its folder takes no copy to upgrade it from, and at that schema takes
+    /// no change. A writable open upgrades it.
+    case libraryNotUpgraded
+    /// An existing library could not be brought to this Loon's schema, for the reason given, and is as it was. The file
+    /// itself reads fine: a damaged one, a full disk and the like are thrown as `database`.
+    case upgradeFailed(String)
+    /// There is no library to open, and the caller asked not to create one.
+    case libraryMissing
     /// SQLite reported an error; any open transaction was rolled back.
     case database(code: Int32, message: String)
     /// The store was closed.

@@ -110,6 +110,7 @@ class LoonClient : public CefClient,
                    public CefKeyboardHandler,
                    public CefFocusHandler,
                    public CefFrameHandler,
+                   public CefAudioHandler,
                    public CefDevToolsMessageObserver {
    public:
     explicit LoonClient(LCBrowser *owner) : owner_(owner) {}
@@ -126,6 +127,7 @@ class LoonClient : public CefClient,
     CefRefPtr<CefKeyboardHandler> GetKeyboardHandler() override { return this; }
     CefRefPtr<CefFocusHandler> GetFocusHandler() override { return this; }
     CefRefPtr<CefFrameHandler> GetFrameHandler() override { return this; }
+    CefRefPtr<CefAudioHandler> GetAudioHandler() override { return this; }
 
     // MARK: Process messages
 
@@ -196,6 +198,20 @@ class LoonClient : public CefClient,
         LCBrowser *owner = owner_;
         [owner.delegate browser:owner mediaCaptureChangedVideo:video audio:audio];
     }
+
+    // MARK: Sound
+
+    // Chromium offers a page's sound for capture each time the page goes from silent to heard, muted or not. Taking the
+    // offer would silence the page.
+    bool GetAudioParameters(CefRefPtr<CefBrowser>, CefAudioParameters &) override {
+        LCBrowser *owner = owner_;
+        [owner.delegate browserWasHeard:owner];
+        return false;
+    }
+    void OnAudioStreamStarted(CefRefPtr<CefBrowser>, const CefAudioParameters &, int) override {}
+    void OnAudioStreamPacket(CefRefPtr<CefBrowser>, const float **, int, int64_t) override {}
+    void OnAudioStreamStopped(CefRefPtr<CefBrowser>) override {}
+    void OnAudioStreamError(CefRefPtr<CefBrowser>, const CefString &) override {}
 
     // MARK: Load
 
@@ -684,8 +700,36 @@ class HiddenPageOpener : public CefRequestContextHandler {
 
 - (void)setZoomFactor:(double)zoomFactor {
     _zoomFactor = zoomFactor > 0 ? zoomFactor : 1;
-    // Chromium's zoom level is the power of 1.2 that gives the factor.
-    if (self.isLive) _browser->GetHost()->SetZoomLevel(std::log(_zoomFactor) / std::log(1.2));
+    [LCBrowser settleZooms];
+}
+
+- (BOOL)isOnScreen {
+    return self.isLive && !_ownsWindow && _parentView.window && !_parentView.isHiddenOrHasHiddenAncestor;
+}
+
+/// What Chromium keeps this page's zoom under: its host in its profile.
+- (NSString *)zoomSite {
+    NSString *url = @(_browser->GetMainFrame()->GetURL().ToString().c_str());
+    return [NSURLComponents componentsWithString:url].host ?: url;
+}
+
++ (void)settleZooms {
+    NSArray<LCBrowser *> *browsers = LiveBrowsers().allObjects;
+    for (LCBrowser *browser in browsers) {
+        if (!browser.isOnScreen) continue;
+        CefRefPtr<CefRequestContext> context = browser->_browser->GetHost()->GetRequestContext();
+        NSString *site = browser.zoomSite;
+        double factor = 1;
+        for (LCBrowser *other in browsers) {
+            if (!other.isOnScreen || ![other.zoomSite isEqualToString:site] ||
+                !other->_browser->GetHost()->GetRequestContext()->IsSharingWith(context)) continue;
+            if (other->_zoomFactor != 1) factor = factor == 1 ? other->_zoomFactor : MIN(factor, other->_zoomFactor);
+        }
+        // Chromium's zoom level is the power of 1.2 that gives the factor.
+        const double level = std::log(factor) / std::log(1.2);
+        CefRefPtr<CefBrowserHost> host = browser->_browser->GetHost();
+        if (std::abs(host->GetZoomLevel() - level) > 1e-6) host->SetZoomLevel(level);
+    }
 }
 
 // MARK: Sound
@@ -806,6 +850,12 @@ class HiddenPageOpener : public CefRequestContextHandler {
 }
 
 // MARK: Snapshot
+
+- (void)exitFullscreen {
+    if (!self.isLive || !_browser->GetHost()->IsFullscreen()) return;
+    // NO: with YES the page waits for a resize to learn of the end, and Loon may already have resized it.
+    _browser->GetHost()->ExitFullscreen(false);
+}
 
 - (void)print {
     if (self.isLive) _browser->GetHost()->Print();
@@ -1033,6 +1083,7 @@ class HiddenPageOpener : public CefRequestContextHandler {
     id<LCBrowserDelegate> delegate = _delegate;
     [delegate browserDidClose:self];
     [LiveBrowsers() removeObject:self];
+    [LCBrowser settleZooms];
 }
 
 - (void)clientDownload:(uint32_t)identifier inProgress:(BOOL)inProgress {
@@ -1058,6 +1109,7 @@ class HiddenPageOpener : public CefRequestContextHandler {
     [_evaluations removeAllObjects];
     for (void (^completion)(NSString *) in evaluations) completion(nil);
     [_delegate browser:self didCommitMainFrameURL:url];
+    [LCBrowser settleZooms];
 }
 
 - (void)clientLoadingChanged:(BOOL)loading back:(BOOL)back forward:(BOOL)forward {

@@ -58,7 +58,7 @@ public func randomCommand(in state: BrowserState, using rng: inout SeededGenerat
     func location() -> Location {
         let space = pick(spaces)!
         let container: Container = switch Int.random(in: 0..<10, using: &rng) {
-        case 0..<5: .kept(space)
+        case 0..<5: .kept(state.spaces[space]!.profileID)
         case 5..<8: .temporary(space)
         default: .favorites(pick(profiles)!)
         }
@@ -81,12 +81,10 @@ public func randomCommand(in state: BrowserState, using rng: inout SeededGenerat
     case 9..<13: return .createSpace(id: SpaceID(rng.uuid()), profileID: pick(profiles)!, name: name(),
                                      icon: pick(["🌙", nil, "star"])!, index: nil)
     case 13..<15: return .moveSpace(pick(spaces)!, toIndex: Int.random(in: 0...3, using: &rng))
-    case 15..<17: return .deleteSpace(pick(spaces)!, discardKeptItems: Bool.random(using: &rng))
+    case 15..<17: return .deleteSpace(pick(spaces)!)
     case 17..<20: return .selectSpace(pick(spaces)!)
     case 20..<22:
         var settings = SpaceSettings()
-        settings.sidebarWidth = Double(Int.random(in: 100...700, using: &rng))
-        settings.compactMode = Bool.random(using: &rng)
         settings.accent = RGBAColor(red: Double.random(in: 0...1, using: &rng), green: 0.5, blue: 0.25)
         return .updateSpaceSettings(pick(spaces)!, settings)
     case 22..<34: return .openTab(id: NodeID(rng.uuid()), url: url(), title: "Page", at: location())

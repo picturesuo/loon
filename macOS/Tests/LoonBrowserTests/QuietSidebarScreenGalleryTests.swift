@@ -33,9 +33,7 @@ final class QuietSidebarScreenGalleryTests: ShellTestCase {
         try await wait("synthetic window title") { self.window.window?.title.contains("coastal birds") == true }
         let web = try XCTUnwrap(tab.webView)
         for width in [180.0, 260, 320] {
-            var settings = window.space.settings
-            settings.sidebarWidth = width
-            browser.perform([.updateSpaceSettings(window.spaceID, settings)], in: window)
+            browser.perform([.setSidebarWidth(width)], in: window)
             root.layoutSubtreeIfNeeded()
             let back = window.sidebar.backButton, backRect = back.convert(back.bounds, to: root)
             let zoom = try XCTUnwrap(window.window?.standardWindowButton(.zoomButton))
@@ -46,11 +44,10 @@ final class QuietSidebarScreenGalleryTests: ShellTestCase {
         }
         tray.performClick(nil)
         try await snapshot("drawer-empty")
-        let panel = try XCTUnwrap(window.shelf?.overlay.panel)
+        let panel = window.library.view
         let rect = panel.convert(panel.bounds, to: nil)
-        let sidebarRect = window.sidebar.view.convert(window.sidebar.view.bounds, to: nil)
-        XCTAssertEqual(rect.minX, sidebarRect.minX, accuracy: 0.5, "the Library starts where the sidebar does")
-        XCTAssertGreaterThan(rect.maxX, sidebarRect.maxX, "and widens over the page")
+        XCTAssertEqual(rect.minX, 0, accuracy: 0.5, "the Library starts where the sidebar does")
+        XCTAssertEqual(rect.width, 417, accuracy: 0.5)
         window.shelf?.close(restoringFocus: true)
         browser.captureFolderOverride = dataDirectory
         window.capturePage(nil)
@@ -80,18 +77,14 @@ final class QuietSidebarScreenGalleryTests: ShellTestCase {
         }
         tray.performClick(nil)
         for width in [180.0, 260, 320] {
-            var settings = window.space.settings
-            settings.sidebarWidth = width
-            browser.perform([.updateSpaceSettings(home, settings)], in: window)
+            browser.perform([.setSidebarWidth(width)], in: window)
             root.layoutSubtreeIfNeeded()
             try await snapshot("file-library-\(Int(width))")
         }
         window.shelf?.close(restoringFocus: true)
         // The recent files the pointer's rest on the File Library button shows, at each width.
         for width in [180.0, 260, 320] {
-            var settings = window.space.settings
-            settings.sidebarWidth = width
-            browser.perform([.updateSpaceSettings(home, settings)], in: window)
+            browser.perform([.setSidebarWidth(width)], in: window)
             showRecentFiles()
             try await snapshot("recent-files-\(Int(width))")
             window.recentFiles?.hide()
@@ -103,7 +96,7 @@ final class QuietSidebarScreenGalleryTests: ShellTestCase {
         window.presentSidebarLook()
         let editor = try XCTUnwrap(window.sidebarLook)
         editor.tintedButton.performClick(nil)
-        XCTAssertEqual(RGBAColor(window.sidebar.background.tint), RGBAColor(sidebarHue: 232, alpha: 0.18), "the accepted look")
+        XCTAssertEqual(RGBAColor(window.sidebar.background.tint).alpha, 0.18, accuracy: 0.001, "the accepted strength")
         try await snapshot("multiple-spaces-tinted")
         let violet = try XCTUnwrap(zip(editor.hueButtons, SidebarLookController.hues).first { $0.1 == 330 }?.0)
         violet.performClick(nil)

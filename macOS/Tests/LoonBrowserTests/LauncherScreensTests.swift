@@ -25,9 +25,7 @@ final class LauncherScreensTests: ShellTestCase {
     }
 
     private func setSidebar(_ width: Double) throws {
-        var settings = try XCTUnwrap(browser.state.spaces[window.spaceID]).settings
-        settings.sidebarWidth = width
-        try browser.tryPerform([.updateSpaceSettings(window.spaceID, settings)])
+        try browser.tryPerform([.setSidebarWidth(width)])
     }
 
     private func openLauncher() {

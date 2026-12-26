@@ -26,6 +26,10 @@ enum Schema {
     static let historyVersion = 4
     /// The version whose migration adds `profiles.engine`.
     static let engineVersion = 5
+    /// The version whose migration gives each profile one kept list and the library one sidebar layout.
+    static let sharedKeptVersion = 7
+    /// The version whose migration takes form text out of the saved page histories.
+    static let noFormTextVersion = 8
 
     static let migrations: [Migration] = [
         Migration(version: 1) { db throws(CoreError) in
@@ -83,9 +87,8 @@ enum Schema {
             ) STRICT;
             """)
             try Persistence.write(from: nil, to: .initial(), in: db, schema: StoredSchema(reading: db))
-            // A new library starts with the accepted look saved with its first space, so a space made before a tint
-            // is chosen never becomes the look. Only a new library runs this migration; an earlier one keeps
-            // drawing each space's own tint until one is chosen.
+            // A new library starts with the accepted strength saved with its first space. Only a new library runs this
+            // migration; an earlier one keeps drawing each space at its own strength until one is chosen.
             try Persistence.setMeta(Persistence.sidebarGlassKey, to: SidebarGlass.neutral.rawValue, in: db)
             try Persistence.writeSidebarTint(SpaceSettings.defaultSidebarTint, in: db)
         },
@@ -178,6 +181,31 @@ enum Schema {
             ) STRICT;
             """)
         },
+        // Kept items belong to their profile instead of one space: `load` joins the lists the spaces had
+        // (`joinKeptLists`) and reads the sidebar's layout from the selected space, and this saves the result. The
+        // kept rows are written afresh, since a joined folder or a repeat has none any more. A build before this
+        // version refuses the library, whose kept rows would name no space it knows.
+        Migration(version: sharedKeptVersion) { db throws(CoreError) in
+            var schema = try StoredSchema(reading: db)
+            let joined = try Persistence.load(db, schema: schema)
+            schema.sharedKept = true
+            try db.run("DELETE FROM nodes WHERE section = 'kept'", [])
+            try Persistence.write(from: nil, to: joined, in: db, schema: schema)
+            try Persistence.deleteMetaRows(prefix: Persistence.keptCollapsedPrefix, in: db)
+        },
+        // Earlier builds saved each page's history with what was typed and sent in its forms, passwords included
+        // (`SavedPageHistory`). A build before this version refuses the library rather than write such text again.
+        Migration(version: noFormTextVersion) { db throws(CoreError) in
+            let ids = try db.query("SELECT node_id FROM tab_sessions") { s throws(CoreError) in s.text(0) }
+            for id in ids {
+                let saved = try db.query("SELECT data FROM tab_sessions WHERE node_id = ?", [.text(id)]) { s throws(CoreError) in s.blob(0) }
+                if let clean = saved.first.flatMap(SavedPageHistory.withoutFormText) {
+                    try db.run("UPDATE tab_sessions SET data = ? WHERE node_id = ?", [.blob(clean), .text(id)])
+                } else {
+                    try db.run("DELETE FROM tab_sessions WHERE node_id = ?", [.text(id)])
+                }
+            }
+        },
     ]
 }
 
@@ -192,12 +220,15 @@ struct StoredSchema: Sendable {
     let siteVisits: Bool
     /// `history_visits`, from `Schema.historyVersion`.
     let history: Bool
+    /// Whether kept rows name their profile, from `Schema.sharedKeptVersion`; before it they name a space.
+    var sharedKept: Bool
 
     init(reading db: Database) throws(CoreError) {
         boosts = try db.hasTable("boosts")
         profileEngines = try db.hasColumn("engine", in: "profiles")
         siteVisits = try db.hasTable("site_visits")
         history = try db.hasTable("history_visits")
+        sharedKept = try db.scalarInt("PRAGMA user_version") >= Schema.sharedKeptVersion
     }
 }
 
@@ -220,7 +251,9 @@ enum Persistence {
 
         func check() throws(CoreError) {
             let check = try db.query("PRAGMA quick_check") { s throws(CoreError) in s.text(0) }
-            guard check == ["ok"] else { throw .invalidState("integrity check failed: \(check.joined(separator: "; "))") }
+            guard check == ["ok"] else {
+                throw .database(code: SQLITE_CORRUPT, message: "integrity check failed: \(check.joined(separator: "; "))")
+            }
             try open(db)
         }
         func checkAsStored() throws(CoreError) {
@@ -228,6 +261,7 @@ enum Persistence {
             try check()
         }
         let steps = migrations.filter { $0.version > version }
+        let removesFormText = version > 0 && steps.contains { $0.version == Schema.noFormTextVersion }
         guard !steps.isEmpty else { return try checkAsStored() }
         // The schema just before site memory and every later one are read as stored: what they lack, site memory,
         // history or the engine column, is off, empty or WebKit. An earlier one lacks tables this build reads.
@@ -250,7 +284,7 @@ enum Persistence {
         defer {
             if let copy {
                 if committed {
-                    LibraryBackup.keepBeforeUpgrade(of: URL(filePath: db.path))
+                    LibraryBackup.keepBeforeUpgrade(of: db)
                 } else {
                     LibraryBackup.discardBeforeUpgrade(copy)
                 }
@@ -268,6 +302,7 @@ enum Persistence {
                     guard broken.isEmpty else { throw .invalidState("schema step \(migration.version) broke references in \(broken)") }
                     try db.execute("PRAGMA user_version = \(migration.version); PRAGMA application_id = \(Schema.applicationID);")
                 }
+                if removesFormText { try setMeta(freedPagesHoldFormTextKey, to: "1", in: db) }
                 try check()
             }
         } catch .database(let code, _) where readableAsStored && code & 0xff == SQLITE_READONLY {
@@ -276,10 +311,21 @@ enum Persistence {
             return try checkAsStored()
         } catch {
             try? db.execute("PRAGMA foreign_keys = ON;")
-            throw error
+            throw version > 0 ? upgradeFailure(error) : error
         }
         committed = true
         try db.execute("PRAGMA foreign_keys = ON;")
+    }
+
+    /// `error` as `upgradeFailed`, unless it is about reading or writing the file, whatever its rows.
+    private static func upgradeFailure(_ error: CoreError) -> CoreError {
+        switch error {
+        case .database(let code, let message):
+            [SQLITE_ERROR, SQLITE_CONSTRAINT, SQLITE_MISMATCH, SQLITE_TOOBIG, SQLITE_RANGE].contains(code & 0xff)
+                ? .upgradeFailed(message) : error
+        case .invalidState(let reason): .upgradeFailed(reason)
+        default: .upgradeFailed("\(error)")
+        }
     }
 
     /// Throws `notALoonDatabase` for a database that is neither empty nor marked as Loon's.
@@ -313,25 +359,25 @@ enum Persistence {
                     lastSelectedSpaceID: SpaceID(try uuid(s.text(3))), engine: try enumValue(s.text(4)))
         }
         let spaces = try db.query("""
-            SELECT id, profile_id, name, icon, position, accent, tint, sidebar_width, compact_mode, archive_after, selected_node_id
+            SELECT id, profile_id, name, icon, position, accent, tint, archive_after, selected_node_id
             FROM spaces
             """) { s throws(CoreError) in
             Space(
                 id: SpaceID(try uuid(s.text(0))), profileID: ProfileID(try uuid(s.text(1))), name: s.text(2),
                 icon: s.optionalText(3), position: s.int(4),
                 settings: SpaceSettings(
-                    accent: try color(s.text(5)), tint: try color(s.text(6)), sidebarWidth: s.double(7),
-                    compactMode: s.bool(8), archiveTemporaryTabsAfter: s.isNull(9) ? nil : s.double(9)),
-                selectedNodeID: try s.optionalText(10).map { t throws(CoreError) in NodeID(try uuid(t)) })
+                    accent: try color(s.text(5)), tint: try color(s.text(6)),
+                    archiveTemporaryTabsAfter: s.isNull(7) ? nil : s.double(7)),
+                selectedNodeID: try s.optionalText(8).map { t throws(CoreError) in NodeID(try uuid(t)) })
         }
-        let nodes = try db.query("""
+        var nodes = try db.query("""
             SELECT id, kind, section, owner_id, parent_id, position, title, custom_title, url, home_url,
                    is_expanded, display_mode, created_at, last_active_at
             FROM nodes
             """) { s throws(CoreError) in
             let owner = try uuid(s.text(3))
             let container: Container = switch s.text(2) {
-            case "kept": .kept(SpaceID(owner))
+            case "kept": .kept(ProfileID(owner))
             case "temporary": .temporary(SpaceID(owner))
             default: .favorites(ProfileID(owner))
             }
@@ -362,10 +408,20 @@ enum Persistence {
                 createdAt: Date(timeIntervalSinceReferenceDate: s.double(10)))
         }
         guard let selected = try metaValue(selectedSpaceKey, in: db) else { throw .invalidState("selected space missing") }
+        let selectedSpaceID = SpaceID(try uuid(selected))
+        // Before schema 7 the owner of a kept row is a space, so each space's list is taken out here and joined below.
+        var keptLists: [SpaceID: [Node]] = [:]
+        if !schema.sharedKept {
+            for node in nodes {
+                if case .kept(let owner) = node.container { keptLists[SpaceID(owner.rawValue), default: []].append(node) }
+            }
+            nodes.removeAll { if case .kept = $0.container { true } else { false } }
+        }
 
         var state = BrowserState(
             profiles: try keyed(profiles), spaces: try keyed(spaces), nodes: try keyed(nodes),
-            archive: try keyed(archive), selectedSpaceID: SpaceID(try uuid(selected)), easelItems: try keyed(items))
+            archive: try keyed(archive), selectedSpaceID: selectedSpaceID,
+            sidebar: try loadSidebarLayout(db, schema: schema, selectedSpace: selectedSpaceID), easelItems: try keyed(items))
         if schema.boosts {
             state.boosts = try db.query("""
                 SELECT id, name, site, enabled, selectors, look, css, script_text, source, changed FROM boosts ORDER BY position
@@ -383,15 +439,19 @@ enum Persistence {
                 return boost
             }
         }
+        let splits = try splitViewRows(db)
+        if !schema.sharedKept {
+            // Unchecked until joined: a split may hold a repeat, whose place the tab that stays takes.
+            for row in splits where state.spaces[row.space] != nil { state.splitViews[row.space] = row.split }
+            try state.joinKeptLists(keptLists, now: Date())
+            state.splitViews = state.splitViews.filter { state.splitViewProblem($0.value, in: $0.key) == nil }
+            try state.validate()
+            return state
+        }
         // A split view row that does not describe a valid split of a present space (an earlier build,
         // which ignores these rows, may have closed one of its pages) is ignored, never a reason to refuse.
-        for row in try splitViewRows(db) where state.splitViewProblem(row.split, in: row.space) == nil {
+        for row in splits where state.splitViewProblem(row.split, in: row.space) == nil {
             state.splitViews[row.space] = row.split
-        }
-        for (key, _) in try metaRows(prefix: keptCollapsedPrefix, in: db) {
-            guard let uuid = UUID(uuidString: String(key.dropFirst(keptCollapsedPrefix.count))),
-                  state.spaces[SpaceID(uuid)] != nil else { continue }
-            state.spaces[SpaceID(uuid)]!.keptCollapsed = true
         }
         try state.validate()
         return state
@@ -406,6 +466,11 @@ enum Persistence {
     /// those are compared, not every node of the library.
     static func write(from old: BrowserState?, to new: BrowserState, in db: Database, schema: StoredSchema,
                       afterEachWrite: (() -> CoreError?)? = nil) throws(CoreError) {
+        // Opened as stored before schema 7 and written to since: its kept rows still name spaces, so rows naming a
+        // profile among them would break it. The next open brings it up to date and takes changes again.
+        if old != nil, !schema.sharedKept {
+            throw .libraryNotUpgraded
+        }
         func written() throws(CoreError) {
             if let error = afterEachWrite?() { throw error }
         }
@@ -464,10 +529,12 @@ enum Persistence {
                                       .text(p.lastSelectedSpaceID.description)]
             return schema.profileEngines ? values + [.text(p.engine.rawValue)] : values
         }
+        // `sidebar_width` and `compact_mode` hold no setting since schema 7 but take no null, so they get the defaults.
+        let layout = SidebarLayout()
         try run(Rows.spaces, for: spaces.changed) { s in
             [.text(s.id.description), .text(s.profileID.description), .text(s.name), .text(s.icon),
              .int(Int64(s.position)), .text(colorText(s.settings.accent)), .text(colorText(s.settings.tint)),
-             .double(s.settings.sidebarWidth), .bool(s.settings.compactMode),
+             .double(layout.width), .bool(layout.isCompact),
              s.settings.archiveTemporaryTabsAfter.map(SQLValue.double) ?? .null, .text(s.selectedNodeID?.description)]
         }
         try run(Rows.nodes, for: nodes.changed) { n in
@@ -505,16 +572,8 @@ enum Persistence {
             try setMeta(splitViewKey(space), to: splitViewText(split), in: db)
             try written()
         }
-        for space in spaces.changed where space.keptCollapsed != (old?.spaces[space.id]?.keptCollapsed ?? false) {
-            if space.keptCollapsed {
-                try setMeta(keptCollapsedKey(space.id), to: "1", in: db)
-            } else {
-                try deleteMeta(keptCollapsedKey(space.id), in: db)
-            }
-            try written()
-        }
-        for space in spaces.deleted where old?.spaces[space]?.keptCollapsed == true {
-            try deleteMeta(keptCollapsedKey(space), in: db)
+        if old?.sidebar != new.sidebar {
+            try setMeta(sidebarLayoutKey, to: sidebarLayoutText(new.sidebar), in: db)
             try written()
         }
         if !nodes.deleted.isEmpty || !archive.deleted.isEmpty {
@@ -581,6 +640,38 @@ enum Persistence {
 
     static func deleteMetaRows(prefix: String, in db: Database) throws(CoreError) {
         try db.run("DELETE FROM meta WHERE substr(key, 1, ?) = ?", [.int(Int64(prefix.utf8.count)), .text(prefix)])
+    }
+
+    // MARK: Library id
+
+    /// The `meta` row holding a random id for the library, which its copies carry, so `LibraryBackup` counts only one
+    /// library's copies against its limit. A library made before the row existed gets one when it next opens; like
+    /// `default_browser_offer` it needs no schema change, and builds that do not know it ignore it.
+    static let libraryIDKey = "library_id"
+
+    /// Gives the library its id if it has none. A library that cannot take the write gets it at a later open.
+    static func giveLibraryID(_ db: Database) {
+        try? db.run("INSERT OR IGNORE INTO meta (key, value) VALUES (?, ?)", [.text(libraryIDKey), .text(UUID().uuidString)])
+    }
+
+    // MARK: Removed form text
+
+    /// The `meta` row an upgrade leaves until `eraseFreedPages` has run, so a crash or a full disk in between only
+    /// puts that off to the next open.
+    static let freedPagesHoldFormTextKey = "freed_pages_hold_form_text"
+
+    /// Rewrites the file without its free space and empties the write-ahead log, once after the upgrade that took form
+    /// text out of the saved histories: SQLite leaves the bytes of a replaced row in both until it reuses them.
+    static func eraseFreedPages(_ db: Database) {
+        guard (try? metaValue(freedPagesHoldFormTextKey, in: db)) != nil else { return }
+        do throws(CoreError) {
+            try db.execute("VACUUM")
+            // The first column is 1 when another connection kept the log from being emptied.
+            let blocked = try db.query("PRAGMA wal_checkpoint(TRUNCATE)") { s throws(CoreError) in s.bool(0) }
+            if blocked == [false] { try deleteMeta(freedPagesHoldFormTextKey, in: db) }
+        } catch {
+            // The row stays, so the next open tries again; the library itself is whole either way.
+        }
     }
 
     // MARK: Legacy userinfo
@@ -880,10 +971,10 @@ enum Persistence {
         return next
     }
 
-    /// The `meta` row holding the library's one sidebar tint, saved with a new library and changed in the sidebar
-    /// look editor, as `colorText`.
+    /// The `meta` row whose alpha is the library's one sidebar strength, saved with a new library and changed in the
+    /// sidebar look editor, as `colorText`; its color is the one earlier builds drew in every space.
     /// Like `sidebarGlassKey` it leaves the schema unchanged. A library without it, or with a value this build
-    /// cannot read, draws each space's own stored tint (`SpaceSettings.shownTint(under:shared:)`).
+    /// cannot read, draws each space at its own strength (`SpaceSettings.shownTint(under:strength:)`).
     static let sidebarTintKey = "sidebar_tint"
 
     static func loadSidebarTint(_ db: Database) throws(CoreError) -> RGBAColor? {
@@ -925,6 +1016,37 @@ enum Persistence {
         } catch {
             return nil
         }
+    }
+
+    // MARK: Sidebar layout
+
+    /// The `meta` row holding the library's one `SidebarLayout`, as `<width> <compact> <hides kept items>` with the
+    /// last two `1` or `0`.
+    static let sidebarLayoutKey = "sidebar_layout"
+
+    static func sidebarLayoutText(_ layout: SidebarLayout) -> String {
+        "\(layout.width) \(layout.isCompact ? 1 : 0) \(layout.hidesKeptItems ? 1 : 0)"
+    }
+
+    /// The saved layout, or the default when the row is missing or not one this build can read. Before schema 7 each
+    /// space had its own, and the library takes the selected space's.
+    static func loadSidebarLayout(_ db: Database, schema: StoredSchema, selectedSpace: SpaceID) throws(CoreError) -> SidebarLayout {
+        var layout = SidebarLayout()
+        let stored: (width: Double, compact: Bool, hides: Bool)?
+        if schema.sharedKept {
+            let parts = try metaValue(sidebarLayoutKey, in: db)?.split(separator: " ") ?? []
+            stored = parts.count == 3 ? Double(parts[0]).map { ($0, parts[1] == "1", parts[2] == "1") } : nil
+        } else {
+            let hides = try metaValue(keptCollapsedPrefix + selectedSpace.description, in: db) != nil
+            stored = try db.query("SELECT sidebar_width, compact_mode FROM spaces WHERE id = ?", [.text(selectedSpace.description)]) {
+                s throws(CoreError) in (s.double(0), s.bool(1), hides)
+            }.first
+        }
+        guard let stored, SidebarLayout.widthRange.contains(stored.width) else { return layout }
+        layout.width = stored.width
+        layout.isCompact = stored.compact
+        layout.hidesKeptItems = stored.hides
+        return layout
     }
 
     // MARK: Preference switches
@@ -1049,13 +1171,9 @@ enum Persistence {
     /// ignored by this build rather than misread.
     static let splitViewPrefix = "split_view:"
 
-    /// `meta` rows naming each space whose kept items the sidebar hides (`Space.keptCollapsed`), keyed
-    /// `kept_collapsed:<space id>` with the value `1`; a shown list has no row. Like split views they leave the schema
-    /// unchanged, so earlier builds still open the file and show every list. A row whose space an earlier build
-    /// deleted names no space and is ignored.
+    /// The `meta` rows that named each space hiding its kept items before schema 7, valued `1`. Its step reads the
+    /// selected space's and removes them all.
     static let keptCollapsedPrefix = "kept_collapsed:"
-
-    static func keptCollapsedKey(_ space: SpaceID) -> String { keptCollapsedPrefix + space.description }
 
     static func splitViewKey(_ space: SpaceID) -> String { splitViewPrefix + space.description }
 
