@@ -727,7 +727,8 @@ same way. macOS's own reveal of a hidden sidebar at the window's edge is off (`c
 only a divider the person drags changes the saved width. Page history shortcuts still work while it is tucked. The native window title remains available
 to macOS and the Window menu. WebKit shows a full screen page, such as a video, in a window
 of its own. The left edge brings the sidebar out there too, docked or tucked in Loon's window, and a redraw leaves the page where it is. Choosing
-another page, the launcher, the File Library, ⌘L or ⌘S leaves full screen first.
+another page, the launcher, the File Library, ⌘L or ⌘S leaves full screen first. So does closing its tab, whose page
+goes only once WebKit has taken away the still picture it keeps in the page's place.
 
 **A load that stops moving.** A page that has started to show but makes no loading progress for 20 seconds, such
 as one whose script waits on a network connection that never connects, has its load stopped, on WebKit and

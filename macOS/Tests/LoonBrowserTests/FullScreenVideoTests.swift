@@ -151,6 +151,51 @@ final class FullScreenVideoTests: ShellTestCase {
         XCTAssertTrue(peek.edge.window === nsWindow)
     }
 
+    /// From the video's way into full screen until WebKit is done with it.
+    private enum Moment: CaseIterable { case onTheWayIn, inFullScreen, onTheWayOut, asMacOSEndsIt, justAsThePageIsBack, justAfterAnotherPageTookItsPlace }
+
+    /// The goal: "Closing a tab whose video is in full screen always leaves only the next page in Loon's window." Once the
+    /// page was gone, WebKit's stand-in for it stayed. Nothing here may hold the page, which would hide that. A closed page
+    /// that Loon still holds fails the teardown, which cannot delete the profile's storage.
+    func testClosingTheVideosTabAtAnyMomentLeavesOnlyTheNextPage() async throws {
+        let other = try XCTUnwrap(window.newTab(url: site.url("/other")))
+        try await waitForLoad(other, title: "Other")
+        for moment in Moment.allCases {
+            let tab = try await openVideo()
+            let video = moment == .onTheWayIn ? nil : try await goFullScreen(XCTUnwrap(tab.webView))
+            let close = { @MainActor in
+                XCTAssertTrue(self.area.subviews.contains { !($0 is any PageView) }, "\(moment): WebKit's stand-in is up")
+                self.window.close(tab)
+            }
+            let exit = { _ = try await self.js("document.exitFullscreen(); return null", in: tab) }
+            let isBack = { @MainActor (page: WKWebView) in page.fullscreenState == .notInFullscreen && page.window === self.nsWindow }
+            switch moment {
+            case .onTheWayIn:
+                try await act(close, once: { $0.fullscreenState == .enteringFullscreen }, in: tab) { try await self.click(elementID: "full") }
+            case .inFullScreen:
+                close()
+            case .onTheWayOut:
+                try await act(close, once: { $0.fullscreenState == .exitingFullscreen }, in: tab, after: exit)
+            case .asMacOSEndsIt:
+                // Control-Command-F: WebKit says it is out as the slide starts, and puts the page back as it ends.
+                let video = try XCTUnwrap(video)
+                try await act(close, once: { $0.fullscreenState == .notInFullscreen && $0.window === video }, in: tab) {
+                    video.delegate?.window?(video, startCustomAnimationToExitFullScreenWithDuration: 0.1)
+                }
+                video.delegate?.windowDidExitFullScreen?(Notification(name: NSWindow.didExitFullScreenNotification, object: video))
+            case .justAsThePageIsBack:
+                try await act(close, once: isBack, in: tab, after: exit)
+            case .justAfterAnotherPageTookItsPlace:
+                try await act({
+                    XCTAssertNil(tab.webView?.superview, "Loon has taken the page out")
+                    close()
+                }, once: isBack, in: tab) { self.window.select(other) }
+            }
+            XCTAssertTrue(window.selectedTab === other)
+            try await wait("only the next page to be shown, closed \(moment)") { self.area.subviews == [other.webView] }
+        }
+    }
+
     /// The launcher shows in Loon's window, which a full screen video covers.
     func testNewTabLeavesFullScreenAndOpensTheLauncher() async throws {
         let tab = try await openVideo(), page = try XCTUnwrap(tab.webView)
@@ -189,6 +234,29 @@ final class FullScreenVideoTests: ShellTestCase {
         XCTAssertFalse(video === nsWindow, "WebKit shows the video in a window of its own")
         XCTAssertFalse(video.isVisible, "nothing shows on the display")
         return video
+    }
+
+    /// Runs `start`, then `action` once WebKit says the full screen state of `tab`'s page changed and `isNow` is true: two
+    /// turns later, as Loon answers in the next one.
+    private func act(_ action: @escaping @MainActor () -> Void, once isNow: @escaping @MainActor (WKWebView) -> Bool,
+                     in tab: BrowserTab, after start: () async throws -> Void) async throws {
+        let acted = expectation(description: "the moment to act")
+        var isDue = false
+        let watch = try XCTUnwrap(tab.webView).observe(\.fullscreenState) { page, _ in
+            MainActor.assumeIsolated {
+                guard !isDue, isNow(page) else { return }
+                isDue = true
+                DispatchQueue.main.async {
+                    DispatchQueue.main.async {
+                        action()
+                        acted.fulfill()
+                    }
+                }
+            }
+        }
+        try await start()
+        await fulfillment(of: [acted], timeout: 15)
+        watch.invalidate()
     }
 
     /// WebKit says full screen is over twice, first while the page is still in `video`, its own window.
