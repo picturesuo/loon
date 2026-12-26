@@ -155,7 +155,8 @@ final class FullScreenVideoTests: ShellTestCase {
     private enum Moment: CaseIterable { case onTheWayIn, inFullScreen, onTheWayOut, asMacOSEndsIt, justAsThePageIsBack, justAfterAnotherPageTookItsPlace }
 
     /// The goal: "Closing a tab whose video is in full screen always leaves only the next page in Loon's window." Once the
-    /// page was gone, WebKit's stand-in for it stayed. Nothing here may hold the page, which would hide that.
+    /// page was gone, WebKit's stand-in for it stayed. Nothing here may hold the page, which would hide that. A closed page
+    /// that Loon still holds fails the teardown, which cannot delete the profile's storage.
     func testClosingTheVideosTabAtAnyMomentLeavesOnlyTheNextPage() async throws {
         let other = try XCTUnwrap(window.newTab(url: site.url("/other")))
         try await waitForLoad(other, title: "Other")

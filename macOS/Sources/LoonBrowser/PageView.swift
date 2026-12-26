@@ -45,8 +45,10 @@ extension PageView {
         isShowingFullScreen && self.window != nil && self.window !== window
     }
 
+    /// Does not wait for the page's promise: on macOS 27 a page closed on its way into full screen may never settle it,
+    /// and waiting would then keep that page, and its profile's storage, in use for good.
     func leaveFullScreen() {
-        Task { _ = try? await runScript("await document.exitFullscreen()", arguments: [:]) }
+        Task { _ = try? await runScript("document.exitFullscreen().catch(() => {})", arguments: [:]) }
     }
 }
 
