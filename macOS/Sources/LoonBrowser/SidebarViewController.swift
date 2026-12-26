@@ -45,9 +45,8 @@ final class SidebarViewController: NSViewController {
     weak var browser: BrowserWindowController?
 
     private var toolbarTop: NSLayoutConstraint!
-    private var sidebarButtonLeading: NSLayoutConstraint!
-    /// Arc's button beside the window buttons, out of sight until they show (`SidebarPeek.updateWindowButtons`): it
-    /// hides the docked sidebar, and pins the one floating over the page.
+    /// The button at the sidebar's left edge, under the window buttons: it hides the docked sidebar, and pins the one
+    /// floating over the page.
     let sidebarButton = BarButton(symbol: "sidebar.left", label: "Hide Sidebar", id: "nav.sidebar",
                                   side: SidebarViewController.toolbarButtonSize, pointSize: 15, plateCorner: Theme.sidebarCorner)
     let backButton = HistoryButton(.back, id: "nav.back", size: SidebarViewController.toolbarButtonSize, arrows: true,
@@ -71,17 +70,6 @@ final class SidebarViewController: NSViewController {
     /// Whether the window is a private one (`BrowserApplication.isPrivate`).
     var isPrivate: Bool { browser?.application.isPrivate == true }
 
-    /// The space and selected page an offscreen copy of the sidebar draws to picture a neighboring space during a space
-    /// swipe (`SpaceSwipePreview`), without the window switching. Nil in the window's own sidebar.
-    private(set) var pictured: (space: SpaceID, selection: NodeID?)?
-    /// The space whose rows and heading this sidebar draws.
-    var shownSpaceID: SpaceID? { browser.map(shownSpace(of:)) }
-    private func shownSpace(of browser: BrowserWindowController) -> SpaceID { pictured?.space ?? browser.spaceID }
-    /// The page whose row or tile this sidebar draws selected.
-    var shownSelection: NodeID? {
-        if let pictured { return pictured.selection }
-        return browser?.selectedNodeID
-    }
     /// The current space's icon and name, above its kept items.
     let spaceHeading = SpaceHeadingView()
     let outlineView = SidebarOutlineView()
@@ -144,6 +132,7 @@ final class SidebarViewController: NSViewController {
         var reduceTransparency: Bool
         var increaseContrast: Bool
         var accent: NSColor
+        var systemAccent: NSColor
     }
     private var chromeInputs: ChromeInputs?
     /// The node whose title is being edited inline.
@@ -203,12 +192,63 @@ final class SidebarViewController: NSViewController {
         NSLayoutConstraint.deactivate(contentPins)
         content.removeFromSuperview()
         host.addSubview(content)
+        if let library {
+            library.removeFromSuperview()
+            host.addSubview(library)
+        }
+        pinContent()
+    }
+
+    /// The window's Library while it stands in place of the tabs, in the column or the floating panel.
+    private(set) var library: LibraryView?
+
+    /// How much of the top full screen's title bar lies over.
+    private var coveredTop: CGFloat = 0
+
+    /// Puts the Library where the tabs are. They stay under it, hidden and as wide as they were, so opening and closing it
+    /// lays none of their rows out again.
+    func showLibrary(_ library: LibraryView) {
+        loadViewIfNeeded()
+        guard self.library !== library, let host = contentView.superview else { return }
+        self.library = library
+        library.translatesAutoresizingMaskIntoConstraints = false
+        library.noticeView.accent = accent
+        library.coveredTop = coveredTop
+        contentView.isHidden = true
+        host.addSubview(library)
+        pinContent()
+    }
+
+    /// Takes the Library away and gives the tabs their place back.
+    func hideLibrary() {
+        guard let library else { return }
+        self.library = nil
+        library.noticeView.hide()
+        library.removeFromSuperview()
+        contentView.isHidden = false
+        pinContent()
+    }
+
+    private func pinContent() {
+        guard let content = contentView, let host = content.superview else { return }
+        NSLayoutConstraint.deactivate(contentPins)
         contentPins = [
             content.topAnchor.constraint(equalTo: host.topAnchor),
             content.leadingAnchor.constraint(equalTo: host.leadingAnchor),
-            content.trailingAnchor.constraint(equalTo: host.trailingAnchor),
             content.bottomAnchor.constraint(equalTo: host.bottomAnchor),
         ]
+        if let library {
+            let tabs = browser.map { CGFloat($0.shownSidebarWidth($0.state.sidebar.width)) } ?? content.frame.width
+            contentPins += [
+                content.widthAnchor.constraint(equalToConstant: tabs),
+                library.topAnchor.constraint(equalTo: host.topAnchor),
+                library.leadingAnchor.constraint(equalTo: host.leadingAnchor),
+                library.bottomAnchor.constraint(equalTo: host.bottomAnchor),
+                library.widthAnchor.constraint(equalToConstant: LibraryView.width),
+            ]
+        } else {
+            contentPins.append(content.trailingAnchor.constraint(equalTo: host.trailingAnchor))
+        }
         NSLayoutConstraint.activate(contentPins)
     }
 
@@ -229,14 +269,12 @@ final class SidebarViewController: NSViewController {
             name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
 
         sidebarButton.target = self; sidebarButton.action = #selector(toggleSidebar)
-        sidebarButton.alphaValue = 0
         nameSidebarButton("Hide Sidebar")
         backButton.target = self; backButton.action = #selector(goBack)
         forwardButton.target = self; forwardButton.action = #selector(goForward)
         for button in [backButton, forwardButton] { button.tab = { [weak self] in self?.browser?.selectedTab } }
         reloadButton.target = self; reloadButton.action = #selector(reloadOrStop)
 
-        root.onLayoutWidth = { [weak self] in self?.arrangeToolbar(width: $0) }
         let navRow = NSStackView(views: [backButton, forwardButton, reloadButton])
         // Arc's arrows and reload sit 34 pt apart, center to center.
         navRow.spacing = Self.toolbarButtonPitch - Self.toolbarButtonSize
@@ -305,11 +343,8 @@ final class SidebarViewController: NSViewController {
         favoritesScroll.autohidesScrollers = true
         favoritesScroll.documentView = favoritesGrid
         spaceHeading.sidebar = self
-        spaceHeading.onClick = { [weak self] in
-            guard self?.isPrivate == false else { return }
-            self?.browser?.showSidebarLook(nil)
-        }
-        spaceHeading.onCollapse = { [weak self] collapsed in self?.setKeptCollapsed(collapsed) }
+        spaceHeading.onClick = { [weak self] in self?.browser?.dismissSidebarLook() }
+        spaceHeading.onCollapse = { [weak self] hides in self?.setHidesKeptItems(hides) }
 
         configureOutline()
         let scroll = OverlayScrollView()
@@ -354,7 +389,6 @@ final class SidebarViewController: NSViewController {
             root.addSubview(view)
         }
         toolbarTop = navRow.topAnchor.constraint(equalTo: root.topAnchor, constant: Self.toolbarTop)
-        sidebarButtonLeading = sidebarButton.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: sidebarButtonMinX)
         // A zero-height outline can expand to its entire document on a divider move. Let the
         // favorites viewport shrink instead, without shrinking the tiles or growing the window.
         let fitFavorites = favoritesScroll.heightAnchor.constraint(equalTo: favoritesGrid.heightAnchor)
@@ -374,15 +408,14 @@ final class SidebarViewController: NSViewController {
             lightWash.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             lightWash.bottomAnchor.constraint(equalTo: root.bottomAnchor),
 
-            sidebarButtonLeading,
-            sidebarButton.topAnchor.constraint(equalTo: root.topAnchor, constant: Self.sidebarButtonFrame.minY),
             toolbarTop,
+            sidebarButton.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: Theme.sidebarInset),
+            sidebarButton.topAnchor.constraint(equalTo: navRow.topAnchor),
             navRow.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -Self.toolbarTrailing),
             navRow.heightAnchor.constraint(equalToConstant: Self.toolbarButtonSize),
 
-            // Arc's address field starts 46 pt below the window's top.
-            addressField.topAnchor.constraint(equalTo: navRow.bottomAnchor,
-                                              constant: 46 - Self.toolbarTop - Self.toolbarButtonSize),
+            // As far under the toolbar as Arc's.
+            addressField.topAnchor.constraint(equalTo: navRow.bottomAnchor, constant: 6),
             addressField.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: Theme.sidebarInset),
             addressField.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -Theme.sidebarInset),
             addressField.heightAnchor.constraint(equalToConstant: 36),
@@ -420,8 +453,8 @@ final class SidebarViewController: NSViewController {
             scroll.trailingAnchor.constraint(equalTo: root.trailingAnchor),
 
             nowPlayingTop, nowPlayingHeight,
-            nowPlaying.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 8),
-            nowPlaying.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -8),
+            nowPlaying.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: Theme.sidebarInset),
+            nowPlaying.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -Theme.sidebarInset),
             footer.topAnchor.constraint(equalTo: nowPlaying.bottomAnchor),
             footer.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: Theme.sidebarInset),
             footer.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -Theme.sidebarInset),
@@ -450,41 +483,21 @@ final class SidebarViewController: NSViewController {
 
     @objc private func toggleSidebar() { browser?.splitController.toggleSidebar(nil) }
 
-    private func arrangeToolbar(width: CGFloat) {
-        // A sidebar too narrow for the sidebar button and the three actions side by side puts the actions below it: the
-        // button and the window buttons show there whenever the pointer reaches the corner, so they never overlap.
-        let actions = 2 * Self.toolbarButtonPitch + Self.toolbarButtonSize + Self.toolbarTrailing
-        let buttonEnd = sidebarButtonLeading.constant + Self.sidebarButtonFrame.width
-        let top = width < buttonEnd + 2 + actions ? Self.sidebarButtonFrame.maxY + 2 : Self.toolbarTop
-        if toolbarTop.constant != top { toolbarTop.constant = top }
+    /// In a window the toolbar sits under the window buttons' row. Full screen keeps those buttons in macOS's own title
+    /// bar, so the toolbar takes their row, below the `covered` points that bar lies over while it is out.
+    func setFullScreen(_ fullScreen: Bool, covered: CGFloat = 0) {
+        toolbarTop.constant = fullScreen ? covered + Self.topRowTop : Self.toolbarTop
+        coveredTop = fullScreen ? covered : 0
+        library?.coveredTop = coveredTop
     }
 
-    /// Whether the window is in full screen, where the sidebar's corner holds no window buttons (macOS keeps them in
-    /// its own title bar): the sidebar button takes their place at the sidebar's left edge, in line with the address
-    /// field under it. In a window it sits at `sidebarButtonFrame`.
-    private(set) var isFullScreen = false
-    var sidebarButtonMinX: CGFloat { isFullScreen ? Theme.sidebarInset : Self.sidebarButtonFrame.minX }
-
-    func setFullScreen(_ fullScreen: Bool) {
-        guard isFullScreen != fullScreen else { return }
-        isFullScreen = fullScreen
-        sidebarButtonLeading.constant = sidebarButtonMinX
-        arrangeToolbar(width: contentView.bounds.width)
-    }
-
-    /// The center line of the sidebar's top row, below the window's top: Arc's window buttons and arrows are drawn
-    /// centered on it.
+    /// The center line of the sidebar's top row, below the window's top: Arc's window buttons are drawn centered on it.
     static let topRowCenter: CGFloat = 24
 
-    /// Arc's sidebar button in a window, from the sidebar's top left: just right of the window buttons, on the top
-    /// row's line.
-    static let sidebarButtonFrame = NSRect(x: 77, y: topRowCenter - toolbarButtonSize / 2, width: toolbarButtonSize,
-                                           height: toolbarButtonSize)
-
-    /// Arc's toolbar: 32 pt buttons on the top row's line, reload's center 22 pt from the right edge and the arrows
-    /// 34 pt apart to its left.
+    /// Arc's toolbar buttons: 32 pt, reload's center 22 pt from the right edge and the arrows 34 pt apart to its left.
     static let toolbarButtonSize: CGFloat = 32
-    static let toolbarTop = topRowCenter - toolbarButtonSize / 2
+    static let topRowTop = topRowCenter - toolbarButtonSize / 2
+    static let toolbarTop = topRowTop + toolbarButtonPitch
     static let toolbarButtonPitch: CGFloat = 34
     static let toolbarTrailing = 22 - toolbarButtonSize / 2
 
@@ -559,15 +572,12 @@ final class SidebarViewController: NSViewController {
     // MARK: Customization
 
     func apply(_ settings: SpaceSettings, space: Space) {
-        compact = settings.compactMode
+        compact = browser?.state.sidebar.isCompact == true
         accent = NSColor(settings.accent)
         outlineView.accent = accent
         noticeView.accent = accent
         defaultBrowserCard.button.accent = accent
-        // Older/imported settings may exceed the look editor's range. Preserve the stored hue and strength,
-        // but never let the ordinary tint obscure the material completely.
-        var wash = settings.tint
-        wash.alpha = min(wash.alpha, SpaceSettings.tintStrengthRange.upperBound)
+        let wash = Self.wash(of: settings)
         let recolor = tint != nil && tint != wash
         tint = wash
         // A new tint recolors the rows, favorites and extension controls already on screen, as an appearance change
@@ -594,16 +604,21 @@ final class SidebarViewController: NSViewController {
         // The glass child can be vibrant even when the window explicitly requests higher contrast.
         let appearance = (view.window?.appearance ?? view.window?.effectiveAppearance ?? view.effectiveAppearance).name
         let options = accessibilityDisplayOptions()
+        // The Mac's accent is a catalog color. Resolved, it is one of the inputs, so choosing another in System Settings
+        // recolors the lit Boosts glyph at the next refresh.
+        var systemAccent = NSColor.controlAccentColor
+        contentView.effectiveAppearance.performAsCurrentDrawingAppearance {
+            systemAccent = NSColor.controlAccentColor.usingColorSpace(.sRGB) ?? systemAccent
+        }
         let inputs = ChromeInputs(tint: tint, isPrivate: isPrivate, appearance: contentView.effectiveAppearance.name,
                                   windowAppearance: appearance, reduceTransparency: options.reduceTransparency,
-                                  increaseContrast: options.increaseContrast, accent: accent)
+                                  increaseContrast: options.increaseContrast, accent: accent, systemAccent: systemAccent)
         guard inputs != chromeInputs else { return false }
         chromeInputs = inputs
         let sidebarChrome = FlowTrace.begin("SidebarChrome")
         defer { FlowTrace.end(sidebarChrome) }
-        chrome = SidebarChrome.make(tint: isPrivate ? Self.privateFill : tint, appearance: contentView.effectiveAppearance)
-        chrome.increaseContrast = options.increaseContrast || SidebarChrome.isHighContrast(appearance)
-        let solid = isPrivate || options.reduceTransparency || chrome.increaseContrast
+        let solid: Bool
+        (chrome, solid) = makeChrome(over: tint, options: options, windowAppearance: appearance)
         drawsSolidBackground = solid
         background.tint = chrome.glassTint(tint, solid: solid)
         lightWash.tint = SidebarChrome.glassWash(in: contentView.effectiveAppearance)
@@ -612,7 +627,10 @@ final class SidebarViewController: NSViewController {
         }
         addressField.fill = chrome.fieldFill
         addressField.applyHintColor(chrome.fieldHint)
+        addressField.glyphColor = chrome.fieldGlyph
+        addressField.litGlyphColor = chrome.fieldGlyph(lit: systemAccent)
         // The suggestions' card is the address field's fill over the same tint, so the same color reads on it.
+        suggestions.view.fill = chrome.fieldFill
         suggestions.view.detailColor = chrome.fieldHint
         addressField.focusColor = SelectionStyle.focusEdge(accent: accent, background: chrome.background,
                                                            ink: chrome.secondary.withAlphaComponent(1))
@@ -621,35 +639,41 @@ final class SidebarViewController: NSViewController {
         nowPlaying.chrome = chrome
         refreshNowPlaying()
         reloadSpaceHeading()
-        // The window's File Library and recent files follow the window's own sidebar, never a picture of another space.
-        if pictured == nil {
-            browser?.shelf?.sidebarChromeChanged()
-            browser?.recentFiles?.sidebarChromeChanged()
-        }
+        browser?.shelf?.sidebarChromeChanged()
+        browser?.recentFiles?.sidebarChromeChanged()
+        browser?.fullScreenBar.tint = chrome.background
         return true
     }
 
-    func reloadSpaceHeading() {
-        guard let browser, let id = shownSpaceID, let space = browser.state.spaces[id] else { return }
-        spaceHeading.configure(space, color: chrome.secondary, hasKeptItems: hasKeptItems)
+    /// The tint the sidebar takes for `settings`. Older/imported settings may exceed the look editor's range. Preserve
+    /// the stored strength, but never let the ordinary tint obscure the material completely.
+    private static func wash(of settings: SpaceSettings) -> RGBAColor {
+        var wash = settings.tint
+        wash.alpha = min(wash.alpha, SpaceSettings.tintStrengthRange.upperBound)
+        return wash
     }
 
-    /// Draws `space` in this offscreen copy as the window would show it after switching there: its look, heading and
-    /// rows, `selection`'s row selected, the list scrolled as the window's list is, and lays it out.
-    func picture(_ space: Space, selecting selection: NodeID?, settings: SpaceSettings, scrolledTo origin: NSPoint) {
-        pictured = (space.id, selection)
-        apply(settings, space: space)
-        rebuildOutline()
-        contentView.layoutSubtreeIfNeeded()
-        if let scroll = outlineView.enclosingScrollView {
-            var bounds = scroll.contentView.bounds
-            bounds.origin = origin
-            scroll.contentView.scroll(to: scroll.contentView.constrainBoundsRect(bounds).origin)
-            scroll.reflectScrolledClipView(scroll.contentView)
-        }
-        // As `restoreSelection` does after a switch: the selected row is scrolled into view.
-        selectCurrentRow(revealing: true)
-        contentView.layoutSubtreeIfNeeded()
+    /// The chrome over `tint` in the sidebar's appearance, and whether the sidebar is then drawn solid.
+    private func makeChrome(over tint: RGBAColor, options: (reduceTransparency: Bool, increaseContrast: Bool),
+                            windowAppearance: NSAppearance.Name) -> (chrome: SidebarChrome, solid: Bool) {
+        var chrome = SidebarChrome.make(tint: isPrivate ? Self.privateFill : tint, appearance: contentView.effectiveAppearance)
+        chrome.increaseContrast = options.increaseContrast || SidebarChrome.isHighContrast(windowAppearance)
+        return (chrome, isPrivate || options.reduceTransparency || chrome.increaseContrast)
+    }
+
+    /// The chrome, the accent and the background's tint this sidebar shows a space with `settings` in, without showing
+    /// it: a space swipe draws its neighbor in them before the window switches.
+    func look(of settings: SpaceSettings) -> (chrome: SidebarChrome, accent: NSColor, background: NSColor) {
+        let tint = Self.wash(of: settings)
+        let appearance = (view.window?.appearance ?? view.window?.effectiveAppearance ?? view.effectiveAppearance).name
+        let (chrome, solid) = makeChrome(over: tint, options: accessibilityDisplayOptions(), windowAppearance: appearance)
+        return (chrome, NSColor(settings.accent), chrome.glassTint(tint, solid: solid))
+    }
+
+    func reloadSpaceHeading() {
+        guard let browser, let space = browser.state.spaces[browser.spaceID] else { return }
+        spaceHeading.configure(space, color: chrome.secondary, hasKeptItems: hasKeptItems,
+                               keptHidden: browser.state.sidebar.hidesKeptItems)
     }
 
     /// The chrome's colors are fixed for one appearance, so switching between Light and Dark works
@@ -663,6 +687,8 @@ final class SidebarViewController: NSViewController {
         guard tint != nil else { return }
         chromeInputs = nil
         applyChrome()
+        // The reload a space switch ends with makes every row and tile again in the new chrome.
+        guard !holdsReloads else { heldReload = true; return }
         for row in 0..<outlineView.numberOfRows {
             (outlineView.rowView(atRow: row, makeIfNecessary: false) as? TabRowView)?.chrome = chrome
             switch outlineView.view(atColumn: 0, row: row, makeIfNecessary: false) {
@@ -688,11 +714,11 @@ final class SidebarViewController: NSViewController {
     }
 
     func container(for section: SidebarItem.Section) -> Container? {
-        guard let browser, let space = shownSpaceID else { return nil }
+        guard let browser else { return nil }
         switch section {
         case .favorites: return .favorites(browser.profileID)
-        case .kept: return .kept(space)
-        case .temporary: return .temporary(space)
+        case .kept: return .kept(browser.profileID)
+        case .temporary: return .temporary(browser.spaceID)
         }
     }
 
@@ -732,15 +758,13 @@ final class SidebarViewController: NSViewController {
     /// The page whose half is being dragged out of the split row.
     private(set) var draggedHalf: NodeID?
 
-    /// The space's split as one row when every page of it is a tab or web app in the same list of the space (the
-    /// same folder, the kept tree's top or the tabs). A page that is a favorite or sits in another list leaves each
-    /// page its own row with a split badge.
+    /// The space's split as one row when every page of it is one of the space's own tabs. A kept page or a favorite
+    /// shows in every space, where it is not split, so a split with one leaves each page its own row with a split badge.
     static func splitRow(_ state: BrowserState, space: SpaceID) -> SplitRow? {
         guard let split = state.splitViews[space] else { return nil }
         let nodes = split.members.compactMap { state.nodes[$0] }
-        guard nodes.count == split.members.count, let first = nodes.first,
-              first.container == .kept(space) || first.container == .temporary(space),
-              nodes.allSatisfy({ $0.kind.isPage && $0.container == first.container && $0.parentID == first.parentID }),
+        guard nodes.count == split.members.count,
+              nodes.allSatisfy({ $0.kind.isPage && $0.container == .temporary(space) }),
               let lead = nodes.min(by: { $0.position < $1.position }) else { return nil }
         return SplitRow(lead: lead.id, members: split.members)
     }
@@ -758,8 +782,8 @@ final class SidebarViewController: NSViewController {
 
     /// The containers whose nodes have rows: the kept items' only while they are not hidden.
     private func shownSections(_ state: BrowserState, for browser: BrowserWindowController) -> [Container: SidebarItem.Section] {
-        let space = shownSpace(of: browser)
-        return keptCollapsed(state, for: browser) ? [.temporary(space): .temporary] : [.kept(space): .kept, .temporary(space): .temporary]
+        state.sidebar.hidesKeptItems ? [.temporary(browser.spaceID): .temporary]
+            : [.kept(browser.profileID): .kept, .temporary(browser.spaceID): .temporary]
     }
 
     /// The window's kept tree and temporary tabs, each under its section or folder in order, from one pass
@@ -768,12 +792,12 @@ final class SidebarViewController: NSViewController {
     private func makeStructure(_ state: BrowserState, for browser: BrowserWindowController)
         -> (structure: [SidebarItem.Kind: [SidebarItem]], places: [NodeID: RowPlace], keptHidden: Bool, hasKept: Bool) {
         let shown = shownSections(state, for: browser)
-        let hidden = keptCollapsed(state, for: browser)
-        let keptContainer = Container.kept(shownSpace(of: browser))
+        let hidden = state.sidebar.hidesKeptItems
+        let keptContainer = Container.kept(browser.profileID)
         var hasKept = false
         var siblings: [SidebarItem.Kind: [(position: Int, id: NodeID)]] = [:]
         var places: [NodeID: RowPlace] = [:]
-        let split = Self.splitRow(state, space: shownSpace(of: browser))
+        let split = Self.splitRow(state, space: browser.spaceID)
         for node in state.nodes.values {
             if node.container == keptContainer, !browser.hidesEasel(node) { hasKept = true }
             guard let section = shown[node.container] else { continue }
@@ -799,23 +823,19 @@ final class SidebarViewController: NSViewController {
         return structure[kind] ?? []
     }
 
-    /// Whether the space has kept items, shown or hidden, as of the last reload: the line between them and the tabs
-    /// shows only then.
+    /// Whether the profile has kept items, shown or hidden, as of the last reload.
     private(set) var hasKeptItems = false
     /// Whether the kept items were hidden at the last reload, which then gave them no rows.
     private var keptHidden = false
+    /// The line and its room are there only to set the tabs apart from kept rows above them.
+    private var showsLine: Bool { hasKeptItems && !keptHidden }
 
-    /// Whether the shown space hides its kept items under its heading.
-    private func keptCollapsed(_ state: BrowserState, for browser: BrowserWindowController) -> Bool {
-        state.spaces[shownSpace(of: browser)]?.keptCollapsed == true
-    }
-
-    /// Hides or shows the window's space's kept items, for every window on the space.
-    func setKeptCollapsed(_ collapsed: Bool) {
-        guard let browser, pictured == nil else { return }
+    /// Hides or shows the kept items under the heading, in every space and window.
+    func setHidesKeptItems(_ hides: Bool) {
+        guard let browser else { return }
         // A row's rename ends, its draft kept, before its row can be hidden: the field it types into goes with the row.
-        if collapsed, renamingNodeID != nil { view.window?.makeFirstResponder(outlineView) }
-        browser.application.perform([.setKeptCollapsed(browser.spaceID, collapsed)], in: browser)
+        if hides, renamingNodeID != nil { view.window?.makeFirstResponder(outlineView) }
+        browser.application.perform([.setHidesKeptItems(hides)], in: browser)
     }
 
     /// Rebuilds the outline from the store, keeping folder expansion from the model and selecting the window's
@@ -830,12 +850,17 @@ final class SidebarViewController: NSViewController {
     /// Row views made so far, for tests.
     private(set) var rowsMade = 0
     private var holdsReloads = false, heldReload = false
+    /// While the window switches between spaces of one profile, whose kept items stay where they are: the list stays
+    /// at its place too, even when the new space's selected row is out of view.
+    private var keepsScroll = false
 
     /// Runs `body` with its reloads held, then reloads once if it asked for any: a space switch changes the store and
     /// then the selection, and rows made between the two are only made again.
-    func reloadingOnce(_ body: () -> Void) {
+    func reloadingOnce(keepingScroll: Bool = false, _ body: () -> Void) {
         guard !holdsReloads else { return body() }
         holdsReloads = true
+        keepsScroll = keepingScroll
+        defer { keepsScroll = false }
         body()
         holdsReloads = false
         guard heldReload else { return }
@@ -853,9 +878,11 @@ final class SidebarViewController: NSViewController {
         let state = browser.state
         let successors = ringSuccessors(in: state)
         let earlier = structure
+        // Rows made for the same library rows drawn the same way are the rows already confirmed; any others are not.
+        if confirmedStructure != structureStamp(for: browser) { confirmedStructure = nil }
         (structure, places, keptHidden, hasKeptItems) = makeStructure(state, for: browser)
-        splitRow = Self.splitRow(state, space: shownSpace(of: browser))
-        let look = RowLook(space: shownSpace(of: browser), compact: compact, hasKeptItems: hasKeptItems, keptHidden: keptHidden,
+        splitRow = Self.splitRow(state, space: browser.spaceID)
+        let look = RowLook(space: browser.spaceID, compact: compact, hasKeptItems: hasKeptItems, keptHidden: keptHidden,
                            splitRow: splitRow, accent: accent, chrome: chrome)
         // Making every row on screen again is most of a reload's time, and what a folder or close click used to wait for.
         // A list made shorter still holds the rows that no longer show; making the rows again lets them go.
@@ -865,7 +892,7 @@ final class SidebarViewController: NSViewController {
         listHeight = height
         // Every row is about to be made: with no room to show any, none is made before the list is where it will stay.
         let clip = keepsRows ? nil : outlineView.enclosingScrollView?.contentView
-        let room = clip?.frame.size ?? .zero
+        let room = clip?.frame.size ?? .zero, scrolled = clip?.bounds.origin ?? .zero
         clip?.setFrameSize(NSSize(width: room.width, height: 0))
         if !keepsRows {
             outlineView.enumerateAvailableRowViews { _, row in
@@ -902,11 +929,14 @@ final class SidebarViewController: NSViewController {
         outlineView.endUpdates()
         NSAnimationContext.endGrouping()
         if let clip {
-            if revealedNow != revealed, let row = shownSelection.map(row(of:)), row >= 0 {
+            if !keepsScroll, revealedNow != revealed, let row = browser.selectedNodeID.map(row(of:)), row >= 0 {
                 let place = outlineView.rect(ofRow: row), y = clip.bounds.minY
                 clip.scroll(to: NSPoint(x: clip.bounds.minX, y: min(max(y, place.maxY - room.height), place.minY)))
             }
             clip.setFrameSize(room)
+            if keepsScroll {
+                clip.scroll(to: clip.constrainBoundsRect(NSRect(origin: scrolled, size: clip.bounds.size)).origin)
+            }
         } else {
             outlineView.enumerateAvailableRowViews { view, row in
                 self.restate(row: row, in: browser)
@@ -1004,11 +1034,37 @@ final class SidebarViewController: NSViewController {
     /// A shown page leaves or joins what Clear would archive, so Clear under the pointer shows or goes with it.
     private func refreshClear() { (clearTabsButton.superview as? NewTabRowView)?.refreshClear() }
 
+    /// What the outline and the tiles were last found to match: the library's rows as of a `structureRevision`, as
+    /// this window draws them.
+    private struct StructureStamp: Equatable {
+        var revision: Int
+        var profile: ProfileID
+        var space: SpaceID
+        var showsEasels: Bool
+    }
+    private var confirmedStructure: StructureStamp?
+    /// Nodes of the library `showsCurrentStructure` has read so far, for tests.
+    private(set) var nodesChecked = 0
+
+    private func structureStamp(for browser: BrowserWindowController) -> StructureStamp {
+        StructureStamp(revision: browser.application.store.structureRevision, profile: browser.profileID,
+                       space: browser.spaceID, showsEasels: browser.application.showsEasels)
+    }
+
     /// Whether the outline has the store's rows in its order with its folders open or closed, and the
-    /// tiles are the store's favorites in order.
+    /// tiles are the store's favorites in order. Reads the library only when it has other rows than at the last
+    /// match, or this window draws them another way: choosing a tab changes neither.
     private func showsCurrentStructure(_ state: BrowserState, for browser: BrowserWindowController) -> Bool {
+        let stamp = structureStamp(for: browser)
+        if stamp == confirmedStructure { return true }
+        confirmedStructure = matchesStructure(state, for: browser) ? stamp : nil
+        return confirmedStructure != nil
+    }
+
+    private func matchesStructure(_ state: BrowserState, for browser: BrowserWindowController) -> Bool {
+        nodesChecked += state.nodes.count
         let shown = shownSections(state, for: browser)
-        let favoritesContainer = Container.favorites(browser.profileID), keptContainer = Container.kept(shownSpace(of: browser))
+        let favoritesContainer = Container.favorites(browser.profileID), keptContainer = Container.kept(browser.profileID)
         var rows = 0
         var hasKept = false
         var favorites: [(position: Int, id: NodeID)] = []
@@ -1022,10 +1078,10 @@ final class SidebarViewController: NSViewController {
             guard places[node.id] == Self.place(of: node, in: section) else { return false }
             rows += 1
         }
-        guard rows == places.count, Self.splitRow(state, space: shownSpace(of: browser)) == splitRow else { return false }
+        guard rows == places.count, Self.splitRow(state, space: browser.spaceID) == splitRow else { return false }
         guard favoritesGrid.tiles.map(\.nodeID) == favorites.sorted(by: { $0.position < $1.position }).map(\.id) else { return false }
-        // Hidden kept items have no rows, so their coming and going is seen only here, in the caret and the line.
-        guard keptHidden == keptCollapsed(state, for: browser), hasKept == hasKeptItems else { return false }
+        // Hidden kept items have no rows, so their coming and going is seen only here, in the caret.
+        guard keptHidden == state.sidebar.hidesKeptItems, hasKept == hasKeptItems else { return false }
         for (id, place) in places {
             guard let expanded = place.expanded else { continue }
             let item = item(.node(id))
@@ -1039,7 +1095,7 @@ final class SidebarViewController: NSViewController {
         cell.chrome = chrome
         let tab = browser.application.liveTabs[node.id]
         let (name, awaiting) = shortName(of: node, tab: tab, in: browser)
-        cell.configure(node: node, tab: tab, compact: compact, split: browser.splitPosition(of: node.id, in: shownSpaceID),
+        cell.configure(node: node, tab: tab, compact: compact, split: browser.splitPosition(of: node.id),
                        icons: browser.context.favoriteIcons, name: name, awaitingName: awaiting,
                        folderMoved: node.kind == .folder ? folderMoved(node) : nil)
     }
@@ -1059,7 +1115,7 @@ final class SidebarViewController: NSViewController {
 
     /// The short name of a node's row from this profile's names, nil while it is worked out or when the row shows
     /// a folder's or a name you set.
-    private func shortName(of node: Node, tab: BrowserTab?, in browser: BrowserWindowController)
+    func shortName(of node: Node, tab: BrowserTab?, in browser: BrowserWindowController)
         -> (name: NodeCellView.ShortName?, awaiting: Bool) {
         let title = NodeCellView.title(of: node, tab: tab)
         guard title.isPageTitle else { return (nil, false) }
@@ -1100,7 +1156,7 @@ final class SidebarViewController: NSViewController {
     /// What the split row shows: each page's half, in reading order, the page with the keyboard outlined.
     private func configure(_ cell: SplitRowCellView, split: SplitRow, in browser: BrowserWindowController) {
         cell.setHalfCount(split.members.count)
-        let focused = shownSelection.flatMap { split.members.contains($0) ? $0 : nil }
+        let focused = browser.selectedNodeID.flatMap { split.members.contains($0) ? $0 : nil }
         var names: [String] = []
         for (index, (half, id)) in zip(cell.halves, split.members).enumerated() {
             guard let node = browser.state.nodes[id] else { continue }
@@ -1186,9 +1242,9 @@ final class SidebarViewController: NSViewController {
     }
     private var revealed: Revealed?
     private var revealedNow: Revealed? {
-        shownSelection.map { id in
+        browser?.selectedNodeID.map { id in
             let node = browser?.state.nodes[id]
-            return Revealed(node: id, space: shownSpaceID, container: node?.container, parent: node?.parentID)
+            return Revealed(node: id, space: browser?.spaceID, container: node?.container, parent: node?.parentID)
         }
     }
 
@@ -1200,9 +1256,9 @@ final class SidebarViewController: NSViewController {
         let wasSyncing = beginSyncing()
         defer { endSyncing(wasSyncing) }
         pruneChosenRows()
-        let row = shownSelection.map(row(of:)) ?? -1
+        let row = browser?.selectedNodeID.map(row(of:)) ?? -1
         let shown = revealedNow
-        let reveals = revealing || shown != revealed
+        let reveals = !keepsScroll && (revealing || shown != revealed)
         revealed = shown
         var rows = IndexSet(chosenRows.map { outlineView.row(forItem: item(.node($0))) }.filter { $0 >= 0 })
         if row >= 0, keyboard.anchor == nil || rows.isEmpty { rows.insert(row) }
@@ -1310,7 +1366,29 @@ final class SidebarViewController: NSViewController {
                 .compactMap { ($0 as? NSImageView)?.image?.accessibilityDescription ?? ($0 as? NSButton)?.image?.accessibilityDescription })
     }
 
-    /// The outline row of a node, or -1 when it is not visible (for example in a collapsed folder).
+    /// Where the shown space's own tabs have their rows, in the outline: from below the New Tab row to the end.
+    var tabRowsRect: NSRect {
+        let section = outlineView.row(forItem: item(.section(.temporary)))
+        guard section >= 0 else { return outlineView.bounds }
+        let top = outlineView.rect(ofRow: section).maxY
+        return NSRect(x: outlineView.bounds.minX, y: top, width: outlineView.bounds.width,
+                      height: max(0, outlineView.bounds.maxY - top))
+    }
+
+    /// The rows on screen of the shown space's own tabs.
+    var visibleTabRows: [NSView] {
+        let rect = tabRowsRect.intersection(outlineView.visibleRect)
+        guard !rect.isEmpty, let rows = Range(outlineView.rows(in: rect)) else { return [] }
+        let section = outlineView.row(forItem: item(.section(.temporary)))
+        return rows.filter { $0 > section }.compactMap { index in
+            // Just after a switch the outline has not made its new rows yet, and AppKit gives a new row its layer only
+            // when it next draws, too late for the slide that starts now.
+            let row = outlineView.rowView(atRow: index, makeIfNecessary: true)
+            row?.wantsLayer = true
+            return row
+        }
+    }
+
     /// The outline row of a node (the split row for one of its pages), or -1 when it is not visible (for example
     /// in a collapsed folder).
     func row(of id: NodeID) -> Int { outlineView.row(forItem: item(.node(rowNode(of: id)))) }
@@ -1344,13 +1422,14 @@ final class SidebarViewController: NSViewController {
     /// items went.
     func showNotice(_ text: String, style: NoticeView.Style = .error, duration: TimeInterval? = 6,
                     action: NoticeView.Action? = nil) {
-        noticeView.show(text, style: style, duration: duration, action: action)
+        (library?.noticeView ?? noticeView).show(text, style: style, duration: duration, action: action)
     }
 
     // MARK: Inline rename
 
     /// Starts editing a folder's name or a tab's title in its row.
     func beginRename(_ id: NodeID) {
+        browser?.closeLibrary()
         // Another rename in progress ends first, as a click elsewhere ends it, so its draft goes to its own node.
         if let current = renamingNodeID, current != id { view.window?.makeFirstResponder(outlineView) }
         guard let node = browser?.state.nodes[id] else { return }
@@ -1513,12 +1592,10 @@ final class SidebarViewController: NSViewController {
         send(.dropValidated(hint: text))
     }
 
-    /// The person moved the divider: its width is saved to this space after a pause, or before another
-    /// space shows (D08).
-    func widthDragged(_ width: Double, in space: SpaceID) { send(.widthDragged(space, width)) }
+    /// The person dragged the sidebar's edge, docked or floating: its width is saved after a pause, or before another space shows.
+    func widthDragged(_ width: Double) { send(.widthDragged(width)) }
 
-    /// A space is about to show in this window: a pending width is saved to its own space and, when the space
-    /// changes, a rename in progress ends as a click elsewhere ends it (its rows are about to go).
+    /// A space is about to show in this window: a pending width is saved and, when the space changes, a rename in progress ends as a click elsewhere ends it (its rows are about to go).
     func spaceWillChange(changing: Bool) {
         if changing, renamingNodeID != nil { view.window?.makeFirstResponder(outlineView) }
         // So does a space's name being typed, before another space shows (`SpaceHeadingView.renamingSpaceID`).
@@ -1526,10 +1603,10 @@ final class SidebarViewController: NSViewController {
         send(.spaceWillChange)
     }
 
-    /// Saves a pending width now instead of after its pause, for tests.
+    /// Saves a pending width now instead of after its pause.
     func fireWidthTimer() { send(.widthTimerFired) }
 
-    /// The window is closing: a width dragged moments ago is saved now, to its own space, and no timer is left
+    /// The window is closing: a width dragged moments ago is saved now, and no timer is left
     /// to fire after the window (and perhaps the browser) is gone.
     func windowWillClose() {
         send(.widthTimerFired)
@@ -1558,10 +1635,10 @@ final class SidebarViewController: NSViewController {
             widthTimer = Timer.scheduledTimer(withTimeInterval: 0.4, repeats: false) { [weak self] _ in
                 MainActor.assumeIsolated { self?.send(.widthTimerFired) }
             }
-        case .saveWidth(let space, let width):
+        case .saveWidth(let width):
             widthTimer?.invalidate()
             widthTimer = nil
-            browser?.saveSidebarWidth(width, for: space)
+            browser?.saveSidebarWidth(width)
         case .showHint(let text):
             noticeView.showHint(text, style: hintStyle)
         case .clearHint:
@@ -1580,15 +1657,15 @@ final class SidebarViewController: NSViewController {
         if !was { send(.syncEnded) }
     }
 
-    /// Return in the address field: a completed visited site opens its home page, the page's address left as it was
-    /// opens that address in full, and anything else opens or searches what the field reads. A completion whose
-    /// site was forgotten meanwhile gives way to what was typed first, so its generated text is never opened as an
-    /// address.
+    /// Return in the address field: a completed visited site opens its home page, the page's address, as it was or
+    /// edited on the same host, opens in full, and anything else opens or searches what the field reads. A completion
+    /// whose site was forgotten meanwhile gives way to what was typed first, so its generated text is never opened as
+    /// an address.
     @objc func addressCommitted() {
         addressField.revalidateSiteCompletion()
         if let site = addressField.completedSite {
             browser?.navigate(to: site.homeURL, typed: true)
-        } else if let url = addressField.uneditedAddress {
+        } else if let url = addressField.pageAddress {
             browser?.navigate(to: url, typed: true)
         } else {
             browser?.navigate(addressText: addressField.stringValue, typed: true)
@@ -1835,7 +1912,7 @@ extension SidebarViewController: NSOutlineViewDataSource, NSOutlineViewDelegate 
             let cell = (outlineView.makeView(withIdentifier: NewTabRowView.reuseID, owner: nil) as? NewTabRowView) ?? NewTabRowView()
             cell.host(newTabButton)
             cell.hostClear(clearTabsButton)
-            cell.showsLine = hasKeptItems
+            cell.showsLine = showsLine
             cell.chrome = chrome
             cell.refreshClear()
             return cell
@@ -1890,18 +1967,17 @@ extension SidebarViewController: NSOutlineViewDataSource, NSOutlineViewDelegate 
         return row
     }
 
-    /// The kept section's own row, a sliver above the first row. Over a kept row, it and the outline's 2 pt between
-    /// rows put that row's center 41 pt below the space heading's, one row's pitch, as in Arc.
+    /// The kept section's own row, a sliver above the first row, where a drop can keep a tab while no kept row shows.
+    /// It and the outline's 2 pt between rows put the first row's center, a kept row's or New Tab's, 41 pt below the
+    /// space heading's, one row's pitch, as in Arc.
     static let keptPlaceHeight: CGFloat = 5.5
-    /// With no kept row showing, the sliver is the only place a drop can keep a tab, so it stays this tall.
-    static let emptyKeptPlaceHeight: CGFloat = 10
 
     func outlineView(_ outlineView: NSOutlineView, heightOfRowByItem item: Any) -> CGFloat {
         guard let item = item as? SidebarItem else { return Theme.rowHeight }
         let row = compact ? Theme.compactRowHeight : Theme.rowHeight
         switch item.kind {
-        case .section(.kept): return hasKeptItems && !keptHidden ? Self.keptPlaceHeight : Self.emptyKeptPlaceHeight
-        case .section: return row + (hasKeptItems ? NewTabRowView.lineHeight : 0)
+        case .section(.kept): return Self.keptPlaceHeight
+        case .section: return row + (showsLine ? NewTabRowView.lineHeight : 0)
         case .node: return row
         }
     }
@@ -1916,12 +1992,15 @@ extension SidebarViewController: NSOutlineViewDataSource, NSOutlineViewDelegate 
     }
 
     /// Only the shell chooses several rows, from ⌘-click and ⇧-click; the keyboard's ⇧-arrows and Select All choose
-    /// rows that hold a tab or an app, as a click does.
+    /// rows that hold a tab or an app, as a click does. A press on no such row, as below the last one or on a folder,
+    /// proposes nothing to select: the shown page's row stays selected, as the list always says which page is shown.
     func outlineView(_ outlineView: NSOutlineView, selectionIndexesForProposedSelection proposed: IndexSet) -> IndexSet {
-        proposed.filteredIndexSet { row in
+        let rows = proposed.filteredIndexSet { row in
             guard let id = (outlineView.item(atRow: row) as? SidebarItem)?.nodeID else { return false }
             return isChoosable(id)
         }
+        guard rows.isEmpty, let shown = browser?.selectedNodeID.map(row(of:)), shown >= 0 else { return rows }
+        return [shown]
     }
 
     func outlineViewSelectionDidChange(_ notification: Notification) {
@@ -1946,6 +2025,8 @@ extension SidebarViewController: NSOutlineViewDataSource, NSOutlineViewDelegate 
     func outlineViewItemDidCollapse(_ notification: Notification) { expansionChanged(notification, expanded: false) }
 
     private func expansionChanged(_ notification: Notification, expanded: Bool) {
+        // The outline opened or shut a row itself, which no revision of the library records.
+        confirmedStructure = nil
         guard !isSyncing, let item = notification.userInfo?["NSObject"] as? SidebarItem else { return }
         if case .section = item.kind {
             // Sections always stay open.
@@ -2573,12 +2654,6 @@ final class SidebarRootView: NSView {
     }
 
     var onAppearanceChange: (() -> Void)?
-    var onLayoutWidth: ((CGFloat) -> Void)?
-
-    override func layout() {
-        super.layout()
-        onLayoutWidth?(bounds.width)
-    }
 
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()

@@ -56,11 +56,12 @@ final class NowPlayingStrip: NSView {
         showButton.setAccessibilityLabel("Show")
         for view in [icon, titleLabel, countLabel, playPauseButton, showButton] { addSubview(view) }
         NSLayoutConstraint.activate([
-            icon.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 9),
+            // The icon and title sit in the rows' columns, so the strip reads as one more row.
+            icon.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Theme.rowIconX - Theme.sidebarInset),
             icon.centerYAnchor.constraint(equalTo: centerYAnchor),
             icon.widthAnchor.constraint(equalToConstant: Theme.siteIconSize),
             icon.heightAnchor.constraint(equalToConstant: Theme.siteIconSize),
-            titleLabel.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 8),
+            titleLabel.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: Theme.rowIconGap),
             titleLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
             countLabel.leadingAnchor.constraint(equalTo: titleLabel.trailingAnchor, constant: 4),
             countLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
@@ -77,7 +78,7 @@ final class NowPlayingStrip: NSView {
     override var wantsUpdateLayer: Bool { true }
 
     override func updateLayer() {
-        layer?.cornerRadius = Theme.corner
+        layer?.cornerRadius = Theme.sidebarCorner
         layer?.backgroundColor = Theme.controlFill.cgColor
     }
 

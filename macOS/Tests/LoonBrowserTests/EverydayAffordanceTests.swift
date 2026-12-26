@@ -22,9 +22,7 @@ final class EverydayAffordanceTests: ShellTestCase {
     private var root: NSView { window.window!.contentView!.superview! }
 
     private func setCompact(_ compact: Bool) {
-        var settings = window.space.settings
-        settings.compactMode = compact
-        browser.perform([.updateSpaceSettings(window.spaceID, settings)], in: window)
+        browser.perform([.setCompactSidebar(compact)], in: window)
         root.layoutSubtreeIfNeeded()
     }
 
@@ -192,7 +190,7 @@ final class EverydayAffordanceTests: ShellTestCase {
     func testAWebAppWhoseAddressDownloadsSaysSo() async throws {
         let id = NodeID()
         try browser.tryPerform([.addWebApp(id: id, url: server.url("/file?name=statement.pdf"), title: "Statements", displayMode: .tab,
-                                           at: Location(.kept(window.spaceID), index: 0))])
+                                           at: Location(.kept(window.profileID), index: 0))])
         window.select(node: id)
         let downloads = window.context.downloads
         try await wait("download finished") { downloads.items.first?.state == .finished }

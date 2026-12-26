@@ -237,9 +237,7 @@ final class DefaultBrowserTests: ShellTestCase {
         let sidebar = window.sidebar
         var shown: [CGFloat] = []
         for width in [180.0, 220, 260] {
-            var settings = try XCTUnwrap(browser.state.spaces[window.spaceID]).settings
-            settings.sidebarWidth = width
-            browser.perform([.updateSpaceSettings(window.spaceID, settings)], in: window)
+            browser.perform([.setSidebarWidth(width)], in: window)
             window.window?.contentView?.layoutSubtreeIfNeeded()
             let offer = sidebar.defaultBrowserCard.convert(sidebar.defaultBrowserCard.bounds, to: sidebar.view)
             let button = sidebar.defaultBrowserButton.convert(sidebar.defaultBrowserButton.bounds, to: sidebar.view)

@@ -123,6 +123,11 @@ enum ShelfItem {
         return false
     }
 
+    var isFailed: Bool {
+        if case .download(let item) = self, case .failed = item.state { return true }
+        return false
+    }
+
     /// What the second line says: progress, a failure, or when it was saved. `seconds` counts a file under a minute
     /// old in seconds ("35 seconds ago"), as Arc's library hover does, rather than saying Just now. `exists` is
     /// `fileExists`, which the caller has already read from disk.
@@ -185,7 +190,7 @@ enum ShelfItem {
     }()
 }
 
-/// What owns a file row: the recent files list. A row asks it to act on its file and what its text sits on.
+/// What owns a file row: the recent files list or the Library's Downloads. A row asks it to act on its file and what its text sits on.
 @MainActor
 protocol ShelfRowOwner: AnyObject {
     func reveal(_ item: ShelfItem)
@@ -232,10 +237,10 @@ final class ClosureMenuItem: NSMenuItem {
     @objc private func runClosure() { run() }
 }
 
-/// The Library's Back and Capture Page buttons: a filled pill with its symbol and title.
+/// The Library's Capture Page button: a filled pill with its symbol and title.
 @MainActor
 final class ShelfFooterButton: PillButton {
-    static let height: CGFloat = 28
+    static let height: CGFloat = 32
 
     init(title: String, symbol: String, label: String, id: String) {
         super.init(height: Self.height, padding: 24)
@@ -259,8 +264,11 @@ final class ShelfFooterButton: PillButton {
 /// the taller field, and the system focus ring (the accent color) drawn around the fill when it has the keyboard.
 @MainActor
 final class ShelfSearchField: NSSearchField {
-    static let height: CGFloat = 30
+    static let height: CGFloat = 36
     static let corner: CGFloat = 10
+    /// Where the text's rect starts, and the magnifier's center. The text itself draws 2 pt further in, which lines it up
+    /// with the rows' titles under it.
+    static let textLeading: CGFloat = 42, magnifierCenter: CGFloat = 22
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -312,12 +320,16 @@ final class ShelfSearchFieldCell: NSSearchFieldCell {
 
     override func searchTextRect(forBounds rect: NSRect) -> NSRect {
         var text = super.searchTextRect(forBounds: rect)
+        text.size.width -= max(0, rect.minX + ShelfSearchField.textLeading - text.minX)
+        text.origin.x = max(text.minX, rect.minX + ShelfSearchField.textLeading)
         text.size.height = min(rect.height, ceil((font ?? NSFont.systemFont(ofSize: 13)).boundingRectForFont.height))
         return centered(text, in: rect)
     }
 
     override func searchButtonRect(forBounds rect: NSRect) -> NSRect {
-        centered(super.searchButtonRect(forBounds: rect), in: rect)
+        var button = centered(super.searchButtonRect(forBounds: rect), in: rect)
+        button.origin.x = rect.minX + ShelfSearchField.magnifierCenter - (button.width / 2).rounded()
+        return button
     }
 
     override func cancelButtonRect(forBounds rect: NSRect) -> NSRect {
@@ -346,13 +358,13 @@ final class ShelfSearchFieldCell: NSSearchFieldCell {
 }
 
 /// The date filter: a pop-up menu (All Dates, Today, Last 7 Days, the current one checked) drawn as a filled pill
-/// with a filter glyph and the current choice. Once it filters, the pill takes the space's accent.
+/// with a filter glyph and the word Filter. Once it filters, the pill names the choice and takes the space's accent.
 @MainActor
 final class ShelfDateFilterButton: NSPopUpButton {
-    // In the Library's Tab loop even with Keyboard Navigation off, as Back and Capture Page are.
+    // In the Library's Tab loop even with Keyboard Navigation off, as the rail and Back are.
     override var canBecomeKeyView: Bool { !isHiddenOrHasHiddenAncestor }
     var accent: NSColor = .controlAccentColor { didSet { if accent != oldValue { needsDisplay = true } } }
-    private static let font = NSFont.systemFont(ofSize: 12, weight: .medium)
+    private static let font = NSFont.systemFont(ofSize: 13, weight: .medium)
     private static let inset: CGFloat = 10, gap: CGFloat = 5
 
     init() {
@@ -377,15 +389,13 @@ final class ShelfDateFilterButton: NSPopUpButton {
 
     private var ink: NSColor { isFiltering ? accent : .labelColor }
     private var titleText: NSAttributedString {
-        NSAttributedString(string: titleOfSelectedItem ?? "", attributes: [.font: Self.font, .foregroundColor: ink])
+        NSAttributedString(string: isFiltering ? titleOfSelectedItem ?? "" : "Filter", attributes: [.font: Self.font, .foregroundColor: ink])
     }
-    private static let glyph = Theme.symbol("line.3.horizontal.decrease", "Filter", pointSize: 11, weight: .semibold)
-    private static let chevron = Theme.symbol("chevron.down", "", pointSize: 8, weight: .bold)
+    private static let glyph = Theme.symbol("line.3.horizontal.decrease", "Filter", pointSize: 12, weight: .semibold)
 
     override var intrinsicContentSize: NSSize {
-        let glyph = Self.glyph?.size.width ?? 0, chevron = Self.chevron?.size.width ?? 0
-        let width = Self.inset + glyph + Self.gap + ceil(titleText.size().width) + Self.gap + chevron + Self.inset
-        return NSSize(width: width, height: ShelfSearchField.height)
+        let glyph = Self.glyph?.size.width ?? 0
+        return NSSize(width: ceil(Self.inset + glyph + Self.gap + titleText.size().width + Self.inset), height: ShelfSearchField.height)
     }
 
     override func draw(_ dirtyRect: NSRect) {
@@ -403,10 +413,6 @@ final class ShelfDateFilterButton: NSPopUpButton {
         }
         let text = titleText, size = text.size()
         text.draw(at: NSPoint(x: x, y: (bounds.midY - size.height / 2).rounded()))
-        if let chevron = Self.chevron.map({ Self.tinted($0, ink.withAlphaComponent(0.7)) }) {
-            chevron.draw(in: NSRect(x: bounds.maxX - Self.inset - chevron.size.width, y: (bounds.midY - chevron.size.height / 2).rounded(),
-                                    width: chevron.size.width, height: chevron.size.height))
-        }
     }
 
     override var focusRingMaskBounds: NSRect { bounds }
@@ -420,17 +426,23 @@ final class ShelfDateFilterButton: NSPopUpButton {
         NSImage(size: image.size, flipped: false) { rect in
             image.draw(in: rect)
             color.set()
-            rect.fill(using: .sourceAtop)
+            // Replaces the symbol's black, which would show through a translucent ink drawn over it.
+            rect.fill(using: .sourceIn)
             return true
         }
     }
 }
 
-/// The recent files' list: Return opens the chosen file and Escape puts the list away.
+/// A list of file rows, the recent files' and the Library's Downloads: Return opens the chosen file, and Escape puts the
+/// list away.
 @MainActor
 final class ShelfTableView: NSTableView {
     var onReturn: (() -> Void)?
     var onDismiss: (() -> Void)?
+    /// Moves the selection by one row, for a list whose headings the arrows pass over.
+    var onMove: ((Int) -> Void)?
+    /// Offered each key first (`ShelfController.performKey`); true for one it took.
+    var onKey: ((NSEvent) -> Bool)?
     /// Calls of `reloadData`, for tests.
     private(set) var reloadDataCount = 0
 
@@ -440,12 +452,24 @@ final class ShelfTableView: NSTableView {
     }
 
     override func keyDown(with event: NSEvent) {
+        if onKey?(event) == true { return }
         switch event.keyCode {
         case 36, 76: onReturn?()
         case 53: onDismiss?()
+        case 125 where onMove != nil: onMove?(1)
+        case 126 where onMove != nil: onMove?(-1)
         default: super.keyDown(with: event)
         }
     }
+
+    // A key with Command is offered here, to every view in the window, before it reaches the one with the keyboard.
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if window?.firstResponder === self, onKey?(event) == true { return true }
+        return super.performKeyEquivalent(with: event)
+    }
+
+    // A Tab stop even with Keyboard Navigation off, as the Library's other lists are.
+    override var canBecomeKeyView: Bool { !isHiddenOrHasHiddenAncestor }
 
     override func menu(for event: NSEvent) -> NSMenu? {
         let row = self.row(at: convert(event.locationInWindow, from: nil))
@@ -456,16 +480,38 @@ final class ShelfTableView: NSTableView {
     }
 }
 
-/// How a recent file row is drawn in the sidebar, at Arc's sizes: its rounded selection and hover, and text kept
-/// readable on them.
+/// Where a file row puts its picture and text, at Arc's sizes for each list.
+@MainActor
+struct ShelfRowMetrics {
+    /// The picture's side and corner, and how far it and the title sit from the list's leading edge.
+    var tileSide: CGFloat, tileCorner: CGFloat, tileLeading: CGFloat, titleLeading: CGFloat
+    /// Whether the picture sits on a faint tile.
+    var fillsTile: Bool
+    /// How far the row's buttons stay from the list's trailing edge.
+    var trailing: CGFloat
+    /// How far the selection and hover sit in from each side of the list.
+    var sideInset: CGFloat
+    private var fileIcon: CGFloat, thumbnail: CGFloat
+
+    static let recent = ShelfRowMetrics(tileSide: 40, tileCorner: 6, tileLeading: 8, titleLeading: 60, fillsTile: true,
+                                        trailing: 8, sideInset: 4, fileIcon: 30, thumbnail: 34)
+    static let library = ShelfRowMetrics(tileSide: 24, tileCorner: 3, tileLeading: 18, titleLeading: 52, fillsTile: false,
+                                         trailing: 14, sideInset: LibraryView.fieldInset, fileIcon: 24, thumbnail: 24)
+
+    func iconSide(_ fit: ShelfRowView.IconFit) -> CGFloat {
+        switch fit {
+        case .fileIcon: fileIcon
+        case .thumbnail: thumbnail
+        case .fill: tileSide
+        }
+    }
+}
+
+/// How a file row is drawn in the sidebar: its rounded selection and hover, and text kept readable on them.
 @MainActor
 enum ShelfRowStyle {
     static let rowHeight: CGFloat = 56
     static let corner: CGFloat = 10
-    /// How far the selection and hover sit in from each side of the list.
-    static let sideInset: CGFloat = 4
-    /// The picture's side and corner, and how far it and the title sit from the sidebar's leading edge.
-    static let tileSide: CGFloat = 40, tileCorner: CGFloat = 6, tileLeading: CGFloat = 8, titleLeading: CGFloat = 60
     static let tileFill = Theme.adaptive(light: NSColor.black.withAlphaComponent(0.045), dark: NSColor.white.withAlphaComponent(0.045))
 
     /// The accent's strength behind a selected row: higher in Dark, where the same strength reads fainter, and
@@ -524,13 +570,14 @@ enum ShelfRowStyle {
     }
 }
 
-/// A recent file row's background: the hover fill and the selection, rounded and inset from the list's sides.
+/// A file row's background: the hover fill and the selection, rounded and inset from the list's sides.
 /// It tells its cell what it shows, so the cell can show
 /// Show in Finder and keep its text readable on the selection.
 @MainActor
 final class ShelfRowBackgroundView: NSTableRowView {
     var accent = NSColor.controlAccentColor { didSet { needsDisplay = true; restateCell() } }
     private(set) var isHovering = false
+    var sideInset = ShelfRowMetrics.recent.sideInset
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -563,7 +610,7 @@ final class ShelfRowBackgroundView: NSTableRowView {
     }
 
     /// The row inset from the list's sides.
-    var bodyRect: NSRect { bounds.insetBy(dx: ShelfRowStyle.sideInset, dy: 0) }
+    var bodyRect: NSRect { bounds.insetBy(dx: sideInset, dy: 0) }
 
     private var bodyShape: NSBezierPath {
         NSBezierPath(roundedRect: bodyRect, xRadius: ShelfRowStyle.corner, yRadius: ShelfRowStyle.corner)
@@ -597,7 +644,8 @@ final class ShelfRowBackgroundView: NSTableRowView {
 }
 
 /// A row's round button, Show in Finder or Cancel Download: its glyph on a faint disc that darkens while pressed.
-/// The pointer's only: Tab never stops on it, and the row's menu offers the same commands from the keyboard.
+/// The pointer's only: Tab never stops on it. From the keyboard ⌘Return and Delete do the same for the chosen file
+/// (`ShelfController.performKey`).
 @MainActor
 final class ShelfRowButton: NSButton {
     static let side: CGFloat = 26
@@ -671,11 +719,13 @@ final class ShelfProgressBar: NSView {
     }
 }
 
-/// The square behind a row's icon: a faint rounded tile that also clips a page capture's corner to its shape.
+/// The square behind a file's picture: a faint rounded tile that also clips a page capture's corner to its shape.
 @MainActor
 final class ShelfIconTile: NSView {
-    /// The File Library's tiles keep 9 pt corners; the recent files' are Arc's 6.
-    init(corner: CGFloat = 9) {
+    private let isFilled: Bool
+
+    init(corner: CGFloat, isFilled: Bool = true) {
+        self.isFilled = isFilled
         super.init(frame: .zero)
         wantsLayer = true
         layer?.cornerRadius = corner
@@ -688,12 +738,12 @@ final class ShelfIconTile: NSView {
 
     override func updateLayer() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            layer?.backgroundColor = ShelfRowStyle.tileFill.cgColor
+            layer?.backgroundColor = isFilled ? ShelfRowStyle.tileFill.cgColor : nil
         }
     }
 }
 
-/// One recent file: the file's icon or a small picture of it on a 40 pt tile, its name, and its state or age,
+/// One file's row: the file's icon or a small picture of it, its name, and its state or age,
 /// followed by a finished download's size; Show in Finder while the file is there and the row is pointed at or
 /// selected, Cancel while it downloads.
 @MainActor
@@ -705,12 +755,9 @@ final class ShelfRowView: NSTableCellView {
     nonisolated static let captureCornerSide: CGFloat = 160
     /// How large the icon is drawn on its tile: a file type's icon with room around it, a Quick Look picture a
     /// little larger, and a page capture's corner filling the tile.
-    enum IconFit: CGFloat {
-        case fileIcon = 30
-        case thumbnail = 34
-        case fill = 40
-    }
-    let tile = ShelfIconTile(corner: ShelfRowStyle.tileCorner)
+    enum IconFit { case fileIcon, thumbnail, fill }
+    private let metrics: ShelfRowMetrics
+    let tile: ShelfIconTile
     let icon = NSImageView()
     let nameLabel = NSTextField(labelWithString: "")
     let statusLabel = NSTextField(labelWithString: "")
@@ -742,7 +789,9 @@ final class ShelfRowView: NSTableCellView {
     private var isRowHovered = false
     private var accent = NSColor.controlAccentColor
 
-    init() {
+    init(metrics: ShelfRowMetrics = .recent) {
+        self.metrics = metrics
+        tile = ShelfIconTile(corner: metrics.tileCorner, isFilled: metrics.fillsTile)
         super.init(frame: .zero)
         identifier = Self.reuseID
         icon.imageScaling = .scaleProportionallyUpOrDown
@@ -777,31 +826,31 @@ final class ShelfRowView: NSTableCellView {
         text.orientation = .vertical
         text.alignment = .leading
         text.spacing = 0
-        // A stack hugs at 250, above the labels' compression resistance, so without this it squeezes the size
-        // and kind to a sliver even when the row has room for them.
-        for stack in [line, text] { stack.setHuggingPriority(NSLayoutConstraint.Priority(248), for: .horizontal) }
+        // A stack hugs at 250, above the labels' compression resistance, so without this it squeezes them to a
+        // sliver even when the row has room. It must hug below the weakest label, the site at 248: at a tie Auto
+        // Layout may squeeze either, and the site went missing.
+        for stack in [line, text] { stack.setHuggingPriority(NSLayoutConstraint.Priority(247), for: .horizontal) }
         text.translatesAutoresizingMaskIntoConstraints = false
         let body = NSView()
         body.translatesAutoresizingMaskIntoConstraints = false
         addSubview(body)
         for view in [tile, text, progress, revealButton, cancelButton] { body.addSubview(view) }
-        // The buttons keep the same padding inside the selection as the picture has from the sidebar's edge.
-        let edge = ShelfRowStyle.tileLeading
+        let edge = metrics.trailing
         textBeforeButtons = text.trailingAnchor.constraint(lessThanOrEqualTo: revealButton.leadingAnchor, constant: -6)
-        iconWidth = icon.widthAnchor.constraint(equalToConstant: iconFit.rawValue)
-        iconHeight = icon.heightAnchor.constraint(equalToConstant: iconFit.rawValue)
+        iconWidth = icon.widthAnchor.constraint(equalToConstant: metrics.iconSide(iconFit))
+        iconHeight = icon.heightAnchor.constraint(equalToConstant: metrics.iconSide(iconFit))
         NSLayoutConstraint.activate([
             body.heightAnchor.constraint(equalToConstant: ShelfRowStyle.rowHeight),
             body.leadingAnchor.constraint(equalTo: leadingAnchor), body.trailingAnchor.constraint(equalTo: trailingAnchor),
             body.bottomAnchor.constraint(equalTo: bottomAnchor),
-            tile.leadingAnchor.constraint(equalTo: body.leadingAnchor, constant: ShelfRowStyle.tileLeading),
+            tile.leadingAnchor.constraint(equalTo: body.leadingAnchor, constant: metrics.tileLeading),
             tile.centerYAnchor.constraint(equalTo: body.centerYAnchor),
-            tile.widthAnchor.constraint(equalToConstant: ShelfRowStyle.tileSide),
-            tile.heightAnchor.constraint(equalToConstant: ShelfRowStyle.tileSide),
+            tile.widthAnchor.constraint(equalToConstant: metrics.tileSide),
+            tile.heightAnchor.constraint(equalToConstant: metrics.tileSide),
             icon.centerXAnchor.constraint(equalTo: tile.centerXAnchor),
             icon.centerYAnchor.constraint(equalTo: tile.centerYAnchor),
             iconWidth, iconHeight,
-            text.leadingAnchor.constraint(equalTo: body.leadingAnchor, constant: ShelfRowStyle.titleLeading),
+            text.leadingAnchor.constraint(equalTo: body.leadingAnchor, constant: metrics.titleLeading),
             text.centerYAnchor.constraint(equalTo: body.centerYAnchor),
             text.trailingAnchor.constraint(lessThanOrEqualTo: body.trailingAnchor, constant: -edge),
             textBeforeButtons,
@@ -832,6 +881,8 @@ final class ShelfRowView: NSTableCellView {
 
     /// The site shown before the status, nil while it is hidden.
     var siteLine: String? { siteLabels.flatMap { $0.label.isHidden ? nil : $0.label.stringValue } }
+    /// The label showing the site, nil until the row first shows one.
+    var siteLabel: NSTextField? { siteLabels?.label }
 
     /// Sets only what changed: setting a label lays the row out again, even to the text it already shows.
     private func showSite(_ site: String?) {
@@ -866,8 +917,7 @@ final class ShelfRowView: NSTableCellView {
         let ink = ShelfRowStyle.ink(over: ShelfRowStyle.surface(accent: accent, appearance: appearance, selected: isRowSelected,
                                                                  focused: isRowFocused, background: owner?.rowSurface),
                                     appearance: appearance)
-        let failed = if case .download(let download) = item, case .failed = download.state { true } else { false }
-        statusLabel.textColor = failed ? ink.failure : ink.secondary
+        statusLabel.textColor = item?.isFailed == true ? ink.failure : ink.secondary
         for label in [siteLabels?.label, siteLabels?.separator, detailsSeparator, detailsLabel] { label?.textColor = ink.secondary }
         revealButton.contentTintColor = ink.secondary
         cancelButton.contentTintColor = ink.secondary
@@ -900,7 +950,8 @@ final class ShelfRowView: NSTableCellView {
         let shown = owner?.displayNames.flatMap { item.shortName(from: $0, exists: exists) } ?? item.name
         nameLabel.stringValue = shown
         let site = item.site
-        showSite(site)
+        // A failure's reason needs the whole line; VoiceOver still names the site.
+        showSite(item.isFailed ? nil : site)
         let status = item.status(exists: exists, seconds: true)
         statusLabel.stringValue = status
         let size = item.downloadSize()
@@ -928,8 +979,8 @@ final class ShelfRowView: NSTableCellView {
     private func show(_ image: NSImage, fit: IconFit) {
         icon.image = image
         iconFit = fit
-        iconWidth.constant = fit.rawValue
-        iconHeight.constant = fit.rawValue
+        iconWidth.constant = metrics.iconSide(fit)
+        iconHeight.constant = metrics.iconSide(fit)
     }
 
     /// The file type's icon at once, then a small picture of the file itself: a page capture's top-left corner,
@@ -1038,7 +1089,7 @@ final class TrayButton: BarButton {
         setButtonType(.pushOnPushOff)
         identifier = NSUserInterfaceItemIdentifier("spaces.downloads")
         // No tooltip: resting on the button shows the recent files, which a tooltip would cover.
-        setAccessibilityHelp("Show this session’s downloads and screenshots in the File Library")
+        setAccessibilityHelp("Show screenshots, downloads and archived tabs")
         updateAccessibility()
     }
 
@@ -1079,11 +1130,24 @@ final class TrayButton: BarButton {
 // MARK: - Window
 
 extension BrowserWindowController {
-    /// View > Show File Library (⇧⌘J or ⌥⌘L), a click on the strip's File Library button and the launcher: opens the
-    /// Library, or returns to the tabs while it is open.
+    /// The window's Library, made the first time it opens.
+    var library: ShelfController {
+        if let shelf { return shelf }
+        let made = ShelfController(browser: self)
+        shelf = made
+        return made
+    }
+
+    /// Gives the tabs their place back for something that is about to use them, if the Library has it.
+    func closeLibrary() { shelf?.close(restoringFocus: false) }
+
+    /// View > Show File Library (⌥⌘L), a click on the strip's File Library button and the launcher: opens the Library on
+    /// the section it showed last or a new file's, or returns to the tabs while it is open.
+    @objc func toggleLibrary(_ sender: Any?) { library.toggle() }
+
+    /// View > Show Downloads (⇧⌘J) and the launcher: opens the Library on Downloads, or returns to the tabs from there.
     @objc func showDownloads(_ sender: Any?) {
-        if shelf == nil { shelf = ShelfController(browser: self) }
-        shelf?.toggle()
+        if library.isOpen, library.section == .downloads { library.close(restoringFocus: true) } else { library.show(.downloads) }
     }
 
     /// The window's recent files, made the first time the pointer rests on the File Library button.
@@ -1097,7 +1161,7 @@ extension BrowserWindowController {
     /// A download of this window's profile changed: the Library, the recent files and the button follow.
     func downloadDidChange(_ item: DownloadCenter.Item) {
         guard item.profileID == profileID else { return }
-        if item.state == .finished, shelf?.showsFiles != true, recentFiles?.isOpen != true { unseenDownloads.insert(item.id) }
+        if item.state == .finished, shelf?.isShowing(.download(item)) != true, recentFiles?.isOpen != true { unseenDownloads.insert(item.id) }
         updateTray() // Adoption updates the affordance before laying out rows or requesting thumbnails.
         shelf?.refresh(item)
         recentFiles?.refresh(item)
@@ -1111,8 +1175,8 @@ extension BrowserWindowController {
             shelf.reload()
             if choosing, let path = shelf.indexPath(of: id) { shelf.select(path) }
         }
-        // Files count as seen only while the files show, not while the Library shows Archived tabs.
-        if shelf?.showsFiles != true, recentFiles?.isOpen != true {
+        // Captures and screenshots are both Media's.
+        if shelf.map({ $0.isOpen && $0.section == .media }) != true, recentFiles?.isOpen != true {
             unseenDownloads.insert(id)
             updateTray()
         }
@@ -1123,24 +1187,34 @@ extension BrowserWindowController {
         updateTray()
     }
 
-    /// The button's ring (downloads under way) and dot (something new to look at).
+    /// The button's ring (downloads under way) and dot (something new to look at, once its picture has gone in).
     func updateTray() {
         let running = application.downloads.items(for: profileID).filter { $0.state == .inProgress }
         let bar = sidebar.spaceBar
         let button = bar.trayButton
         button.progressValue = running.isEmpty ? nil : running.map(\.progress).reduce(0, +) / Double(running.count)
-        button.hasUnseen = !unseenDownloads.isEmpty
+        // A screenshot seen meanwhile, in the recent files or the Library, needs its picture no longer.
+        hoveringScreenshots.removeAll { hover in
+            guard !unseenDownloads.contains(hover.id) else { return false }
+            hover.dismiss()
+            return true
+        }
+        button.hasUnseen = !unseenDownloads.subtracting(hoveringScreenshots.map(\.id)).isEmpty
         button.accent = sidebar.accent
     }
 
-    /// Whether Capture Page has a page to capture: a live page on screen with the keyboard.
-    var canCapturePage: Bool { focusedPane.canFind }
+    /// Whether Capture Page has a page to capture: a live page on screen with the keyboard, which is an open Peek's
+    /// page while one shows.
+    var canCapturePage: Bool {
+        guard let peek = linkPeek?.tab else { return focusedPane.canFind }
+        return peek.pageView != nil && !peek.isCrashed && peek.pageError == nil
+    }
 
     /// File > Capture Page, the Library's Capture Page and the launcher: saves a picture of the page with the keyboard
     /// as a PNG at once, named after the page, in the folder macOS saves screenshots in. The saved file joins the
     /// File Library.
     @objc func capturePage(_ sender: Any?) {
-        guard canCapturePage, let tab = selectedTab, let page = tab.pageView else { return }
+        guard canCapturePage, let tab = linkPeek?.tab ?? selectedTab, let page = tab.pageView else { return }
         let profile = profileID
         let name = Self.captureName(for: tab.displayTitle)
         let pageTitle = tab.title, pageURL = tab.url

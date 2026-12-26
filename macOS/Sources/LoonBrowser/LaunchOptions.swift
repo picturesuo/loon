@@ -33,7 +33,7 @@ public struct LaunchOptions: Equatable, Sendable {
     public var backgroundCheckReceipt: URL?
     /// Optional PNG of the window chrome and page, rendered offscreen during a background check.
     public var screenshot: URL?
-    /// Optional PNG of a browser window with the Library open on Archived tabs, rendered offscreen during a background check.
+    /// Optional PNG of a browser window with the Library open on Archived Tabs, rendered offscreen during a background check.
     public var libraryScreenshot: URL?
     /// Delete the profiles' WebKit storage when a background check finishes.
     public var discardProfileAfterCheck = false

@@ -42,14 +42,14 @@ final class ExtensionIntegrationTests: ShellTestCase {
 
     func fixture(_ name: String) -> URL { Self.fixtures.appending(path: name, directoryHint: .isDirectory) }
 
-    /// Imports a fixture through the settings window, ticks the given requests in its review and turns it on.
+    /// Imports a fixture through the settings window, switches on the given requests in its review and turns it on.
     func install(_ name: String, allow: [String]) async throws -> ExtensionID {
         let id = try await XCTUnwrapAsync(await settings.installPackage(at: fixture(name)))
         XCTAssertEqual(settings.reviewingID, id)
         XCTAssertEqual(host.installedExtension(id)?.isEnabled, false, "nothing runs before the review")
         for name in allow {
-            let box = try XCTUnwrap(settings.reviewCheckboxes[name], "review offers \(name)")
-            XCTAssertEqual(box.state, .off, "nothing is pre-ticked")
+            let box = try XCTUnwrap(settings.reviewSwitches[name], "review offers \(name)")
+            XCTAssertEqual(box.state, .off, "nothing is switched on for the person")
             box.performClick(nil)
         }
         await settings.approveReview()
@@ -193,9 +193,9 @@ final class ExtensionIntegrationTests: ShellTestCase {
         // Settings show what was granted; screenshots of the real window content.
         settings.reload()
         await settings.refreshTask?.value
-        XCTAssertEqual(settings.permissionControls["storage"]?.selectedSegment, 0)
-        XCTAssertEqual(settings.enableCheckbox.state, .on)
-        XCTAssertEqual(settings.privateCheckbox.state, .off, "private windows are opt-in")
+        XCTAssertEqual(settings.permissionControls["storage"]?.value, "Allowed")
+        XCTAssertEqual(settings.enableSwitch.state, .on)
+        XCTAssertEqual(settings.privateSwitch.state, .off, "private windows are opt-in")
         try saveViewScreenshot("72-extension-settings", view: try XCTUnwrap(settings.window?.contentView))
 
         let stored = try await storage(id)
@@ -211,7 +211,6 @@ final class ExtensionIntegrationTests: ShellTestCase {
         XCTAssertNotNil(window.content.extensionActions.button(for: id))
 
         // Denying a permission is recorded explicitly.
-        settings.permissionControls["storage"]?.selectedSegment = 1
         await settings.decide("storage", grant: false, for: id)
         let denied = try await host.capabilityReport(for: id)
         XCTAssertEqual(denied.permissions.first { $0.name == "storage" }?.status, .denied)
@@ -263,8 +262,8 @@ final class ExtensionIntegrationTests: ShellTestCase {
         // Same-profile moves: into a folder (no event), into another space and another window (detach/attach).
         window.newFolder(nil)
         window.view(endRename: true)
-        let folder = try XCTUnwrap(browser.state.children(of: .kept(window.spaceID)).first)
-        XCTAssertTrue(window.moveNodes([tab.nodeID], to: Location(.kept(window.spaceID), parent: folder.id), takeSelection: false))
+        let folder = try XCTUnwrap(browser.state.children(of: .kept(window.profileID)).first)
+        XCTAssertTrue(window.moveNodes([tab.nodeID], to: Location(.kept(window.profileID), parent: folder.id), takeSelection: false))
         let other = browser.openWindow(space: window.spaceID)
         other.select(node: tab.nodeID)
         XCTAssertTrue(tab.extensionTab === extensionTab)
@@ -355,20 +354,20 @@ final class ExtensionIntegrationTests: ShellTestCase {
         let brokenState = try XCTUnwrap(host.installedExtension(broken))
         XCTAssertNotNil(brokenState.loadError, "the worker failure is surfaced")
         settings.select(profile: window.profileID)
-        settings.table.selectRowIndexes(IndexSet(integer: try XCTUnwrap(host.installedExtensions.firstIndex { $0.id == broken })),
-                                        byExtendingSelection: false)
+        settings.showList()
         await settings.refreshTask?.value
+        let row = try XCTUnwrap(settings.rows.first { $0.id == broken })
+        XCTAssertEqual(row.detailLabel?.stringValue, "On and loaded, but its background script reported a problem")
+        row.openButton.performClick(nil)
         XCTAssertEqual(settings.selectedID, broken)
-        XCTAssertTrue(ExtensionsSettingsController.status(of: brokenState, report: settings.reports[broken])
-            .contains("problem"))
         try saveViewScreenshot("73-extension-startup-error", view: try XCTUnwrap(settings.window?.contentView))
 
         // Unsupported and withheld requests are listed, never offered for granting.
         let id = try await XCTUnwrapAsync(await settings.installPackage(at: fixture("capabilities")))
-        XCTAssertNil(settings.reviewCheckboxes["nativeMessaging"], "withheld by Loon")
-        XCTAssertNil(settings.reviewCheckboxes["loonMadeUpPermission"], "not recognized by WebKit")
-        XCTAssertNotNil(settings.reviewCheckboxes["storage"])
-        XCTAssertEqual(settings.reviewCheckboxes["<all_urls>"]?.title, "Read and change pages on all websites (optional)")
+        XCTAssertNil(settings.reviewSwitches["nativeMessaging"], "withheld by Loon")
+        XCTAssertNil(settings.reviewSwitches["loonMadeUpPermission"], "not recognized by WebKit")
+        XCTAssertNotNil(settings.reviewSwitches["storage"])
+        XCTAssertEqual(settings.reviewSwitches["<all_urls>"]?.accessibilityLabel(), "Read and change pages on all websites (optional)")
         let unsupported = try XCTUnwrap(settings.reports[id]?.unsupportedRequests)
         XCTAssertTrue(unsupported.contains("nativeMessaging"))
         XCTAssertTrue(unsupported.contains("loonMadeUpPermission"))
@@ -509,7 +508,7 @@ final class ExtensionIntegrationTests: ShellTestCase {
             ]
             try JSONSerialization.data(withJSONObject: manifest).write(to: folder.appending(path: "manifest.json"))
             let id = try await XCTUnwrapAsync(await settings.installPackage(at: folder))
-            try XCTUnwrap(settings.reviewCheckboxes["storage"]).performClick(nil)
+            try XCTUnwrap(settings.reviewSwitches["storage"]).performClick(nil)
             await settings.approveReview()
             XCTAssertNil(settings.lastError)
             ids.append(id)
@@ -577,6 +576,229 @@ final class ExtensionIntegrationTests: ShellTestCase {
             try data.write(to: directory.appending(path: "after-site-controls-extensions-\(look).png"))
         }
         panelWindow.appearance = nil
+    }
+
+    /// Options opens the extension's own settings page in a window of its own, made with the configuration WebKit
+    /// requires for an extension's pages; a website it opens goes to a tab. An extension with no such page, or one
+    /// turned off, shows no button, and turning it off closes its window.
+    func testOptionsOpensTheExtensionsOwnSettingsPageInItsOwnWindow() async throws {
+        let messenger = try await install("messenger", allow: ["storage", "http://127.0.0.1/*"])
+        XCTAssertNil(host.optionsPageURL(for: messenger))
+        XCTAssertFalse(settings.optionsButton.isDescendant(of: settings.detailPage), "no Options without an options page")
+        let id = try await install("options", allow: [])
+        XCTAssertEqual(settings.selectedID, id)
+        XCTAssertTrue(settings.optionsButton.isDescendant(of: settings.detailPage), "Options shows for a running extension with a page")
+        XCTAssertTrue(settings.optionsButton.superview === settings.uninstallButton.superview, "beside Uninstall")
+        if artifactsDirectory() != nil {
+            settings.window?.appearance = NSAppearance(named: .aqua)
+            try saveViewScreenshot("after-extensions-options-button", view: settings.view)
+            settings.window?.appearance = nil
+        }
+
+        let tabsBefore = browser.liveTabs.count
+        settings.optionsButton.performClick(nil)
+        let options = try XCTUnwrap(ExtensionOptionsWindowController.shown(in: browser).first)
+        XCTAssertEqual(options.window?.title, "Loon Fixture Options Options")
+        let first = try XCTUnwrap(options.webView)
+        try await wait("the options page runs") { first.title == "Options of Loon Fixture Options" }
+        XCTAssertEqual(first.url?.scheme, "webkit-extension", "the extension's own page, with its runtime")
+        XCTAssertEqual(browser.liveTabs.count, tabsBefore, "no tab opens for it")
+        XCTAssertFalse(options.window?.isVisible ?? true, "a hidden run never shows it")
+        settings.optionsButton.performClick(nil)
+        XCTAssertEqual(ExtensionOptionsWindowController.shown(in: browser).count, 1, "a second click keeps the one window")
+        try await saveOptionsWindowPicture(options)
+
+        XCTAssertTrue(first.tryToPerform(#selector(SettingsWindowController.closeTab(_:)), with: nil), "⌘W reaches the window")
+        XCTAssertTrue(ExtensionOptionsWindowController.shown(in: browser).isEmpty, "and closes it, as it closes Settings")
+        settings.optionsButton.performClick(nil)
+        let reopened = try XCTUnwrap(ExtensionOptionsWindowController.shown(in: browser).first)
+        let page = try XCTUnwrap(reopened.webView)
+        try await wait("the options page runs again") { page.title == "Options of Loon Fixture Options" }
+
+        // A website the page sends itself to opens as a tab; the options page stays.
+        let site = server.url("/page/plain")
+        _ = try await page.evaluateJavaScript("location.href = '\(site.absoluteString)'")
+        try await wait("the site opens as a tab") { self.browser.liveTabs.values.contains { $0.url == site } }
+        XCTAssertEqual(page.title, "Options of Loon Fixture Options")
+
+        await settings.setEnabled(false, for: id)
+        XCTAssertNil(host.optionsPageURL(for: id))
+        XCTAssertFalse(settings.optionsButton.isDescendant(of: settings.detailPage), "an extension turned off has no page to open")
+        XCTAssertTrue(ExtensionOptionsWindowController.shown(in: browser).isEmpty, "and its window closes")
+    }
+
+    /// Asked for as Extensions matching the rest of the app: one list, each extension with its switch, and a second line
+    /// only where something is wrong or nothing was decided yet. The switch turns the extension itself on and off.
+    func testTheListTurnsExtensionsOnAndOffAndSaysOnlyWhatIsWrong() async throws {
+        XCTAssertFalse(settings.emptyView.isHidden, "a profile with no extensions says so")
+        XCTAssertTrue(settings.rows.isEmpty)
+        let id = try await install("messenger", allow: ["storage", "http://127.0.0.1/*"])
+        settings.goBack()
+        XCTAssertNil(settings.selectedID)
+        XCTAssertTrue(settings.emptyView.isHidden)
+        let row = try XCTUnwrap(settings.rows.first)
+        XCTAssertEqual(row.titleLabel.stringValue, "Loon Fixture Messenger")
+        XCTAssertEqual(row.detailLabel?.isHidden, true, "nothing is wrong with it")
+        XCTAssertEqual(row.enabled.state, .on)
+
+        row.enabled.performClick(nil)
+        try await wait("the switch turns it off") { self.host.installedExtension(id)?.isLoaded == false }
+        XCTAssertEqual(host.installedExtension(id)?.isEnabled, false)
+        XCTAssertTrue(settings.rows.first === row, "its tile stays, with the keyboard")
+        XCTAssertFalse(row.enabled.isHidden, "it was reviewed, so its switch turns it on again")
+        row.enabled.performClick(nil)
+        try await wait("and on again") { self.host.installedExtension(id)?.isLoaded == true }
+    }
+
+    /// Review keeps every rule: an extension the person left unreviewed offers its review and no switch, so nothing turns
+    /// it on unreviewed, and Keep Off and leaving record nothing.
+    func testAnUnreviewedExtensionOffersItsReviewAndNoSwitch() async throws {
+        let id = try await XCTUnwrapAsync(await settings.installPackage(at: fixture("messenger")))
+        settings.setReviewChoice("storage", true)
+        settings.goBack()
+        let row = try XCTUnwrap(settings.rows.first)
+        XCTAssertEqual(row.detailLabel?.stringValue, "Nothing allowed yet")
+        XCTAssertFalse(row.reviewButton.isHidden)
+        XCTAssertTrue(row.enabled.isHidden, "no switch turns it on unreviewed")
+
+        row.reviewButton.performClick(nil)
+        XCTAssertEqual(settings.reviewingID, id)
+        XCTAssertTrue(settings.enableSwitch.isHidden)
+        XCTAssertTrue(settings.emptyView.isHidden, "nothing of the empty page shows through")
+        XCTAssertEqual(settings.reviewSwitches["storage"]?.state, .off, "a review left behind starts over")
+        await settings.keepReviewOff()
+        XCTAssertNil(settings.selectedID, "Keep Off returns to the list")
+        XCTAssertEqual(host.installedExtension(id)?.isEnabled, false)
+        let report = try await host.capabilityReport(for: id)
+        XCTAssertEqual(report.permissions.map(\.status) + report.hostAccess.map(\.status), [.notDecided, .notDecided])
+    }
+
+    /// Import from Arc adds and replaces extensions while the list shows. Until a new copy's requests are read its switch
+    /// cannot act, whatever was allowed to the copy it replaced, and then it offers its review.
+    func testACopyThatArrivesWhileTheListShowsWaitsForItsReview() async throws {
+        let id = try await install("messenger", allow: ["storage", "http://127.0.0.1/*"])
+        settings.goBack()
+        let added = try await host.install(from: fixture("messenger")).id
+        _ = try await host.install(from: fixture("messenger"), replacing: id)
+        browser.extensionsDidChange(in: window.profileID)
+        XCTAssertEqual(Set(settings.rows.map(\.id)), [id, added])
+        for row in settings.rows { XCTAssertFalse(row.enabled.isEnabled, "nothing turns it on before its requests are read") }
+        await settings.refreshTask?.value
+        for row in settings.rows {
+            XCTAssertFalse(row.reviewButton.isHidden)
+            XCTAssertTrue(row.enabled.isHidden)
+        }
+    }
+
+    /// A change the extension host refuses shows as it is: the state stays what the host has, and the error shows for the
+    /// extension it was asked of, never as another's or in another profile.
+    func testARefusedChangeShowsOnlyForItsOwnExtension() async throws {
+        let messenger = try await install("messenger", allow: ["storage", "http://127.0.0.1/*"])
+        let marker = try await install("marker", allow: ["http://127.0.0.1/*"])
+        // A folder that cannot be written to refuses to record a decision.
+        let folder = browser.extensionsDirectory(window.profileID).path
+        func refuse() async throws {
+            try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder)
+            await settings.decide("storage", grant: false, for: messenger)
+            try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder)
+        }
+        func errors(in view: NSView) -> [String] {
+            if let note = view as? NSTextField, note.identifier?.rawValue == "extensions.error" {
+                return note.isHiddenOrHasHiddenAncestor ? [] : [note.stringValue]
+            }
+            return view.subviews.flatMap(errors(in:))
+        }
+
+        settings.open(messenger)
+        try await refuse()
+        let refusal = try XCTUnwrap(settings.lastError)
+        XCTAssertEqual(errors(in: settings.view), [refusal])
+        XCTAssertEqual(settings.permissionControls["storage"]?.value, "Allowed", "not the choice that was refused")
+
+        settings.open(marker)
+        XCTAssertEqual(errors(in: settings.view), [])
+        try await refuse()
+        XCTAssertEqual(errors(in: settings.view), [], "not the marker's error")
+        settings.goBack()
+        XCTAssertEqual(errors(in: settings.view), ["Loon Fixture Messenger: \(refusal)"], "the list names whose it is")
+
+        settings.open(marker)
+        try await refuse()
+        let other = try XCTUnwrap(window.createProfile())
+        profileIDs.insert(other.rawValue)
+        settings.select(profile: other)
+        XCTAssertEqual(errors(in: settings.view), [], "nor another profile's")
+    }
+
+    /// Loon can close a library, a private window's for one, while an extension in it still starts: a background script
+    /// that never answers holds the start for ten seconds, which then ends without the library it would report to.
+    func testClosingTheLibraryWhileAnExtensionStartsIsHarmless() async throws {
+        let id = try await XCTUnwrapAsync(await settings.installPackage(at: fixture("broken-worker")))
+        let settings = try XCTUnwrap(settings), host = host
+        let start = Task { await settings.setEnabled(true, for: id) }
+        try await wait("the extension starts") { host.installedExtension(id)?.isEnabled == true }
+        browser.shutDown()
+        weak var closed = browser
+        browser = nil
+        window = nil
+        try await wait("the library is gone") { closed == nil }
+        await start.value
+        XCTAssertNil(settings.host, "Settings reads nothing of a library that closed")
+    }
+
+    /// Asked for as three honest states: each permission and site reads Allowed, Denied or Not decided, always as the
+    /// extension host has it, and its menu records each of them.
+    func testEachPermissionAndSiteShowsWhichOfThreeStatesTheHostHas() async throws {
+        let id = try await install("messenger", allow: [])
+        let site = "http://127.0.0.1/*"
+        XCTAssertEqual(settings.permissionControls.mapValues(\.value), ["storage": "Not decided", site: "Not decided"])
+        let picks: [(String, ExtensionCapabilityReport.Status)] = [("Allowed", .granted), ("Denied", .denied), ("Not decided", .notDecided)]
+        for name in ["storage", site] {
+            for (title, status) in picks {
+                let menu = try XCTUnwrap(settings.permissionControls[name])
+                XCTAssertEqual(menu.choiceTitles, picks.map(\.0))
+                XCTAssertTrue(menu.choose(title))
+                try await wait("\(name) reads \(title)") { self.settings.permissionControls[name]?.value == title }
+                let report = try await host.capabilityReport(for: id)
+                XCTAssertEqual(report.permissions.first { $0.name == name }?.status ?? report.hostAccess.first { $0.pattern == name }?.status,
+                               status)
+                XCTAssertEqual(settings.permissionControls[name]?.choices().filter(\.isSelected).map(\.title), [title])
+            }
+        }
+    }
+
+    /// The controls of an extension's permissions and sites end at one line, whatever their names and states.
+    func testEveryDecisionControlLinesUpInOneColumn() async throws {
+        _ = try await install("messenger", allow: ["storage"])
+        settings.view.layoutSubtreeIfNeeded()
+        let edges = settings.permissionControls.values.map { $0.convert($0.bounds, to: settings.detailPage).maxX }
+        XCTAssertEqual(edges.count, 2, "a permission and a site, one Allowed and one Not decided")
+        XCTAssertEqual(Set(edges).count, 1, "\(edges)")
+    }
+
+    /// The options window with its page, light, when LOON_TEST_ARTIFACTS is set. Offscreen caching leaves a web view
+    /// blank, so WebKit's own snapshot of the page is drawn over it.
+    func saveOptionsWindowPicture(_ options: ExtensionOptionsWindowController) async throws {
+        guard let directory = artifactsDirectory() else { return }
+        let window = try XCTUnwrap(options.window), page = try XCTUnwrap(options.webView)
+        window.appearance = NSAppearance(named: .aqua)
+        defer { window.appearance = nil }
+        let root = try XCTUnwrap(window.contentView?.superview)
+        root.layoutSubtreeIfNeeded()
+        let bitmap = try XCTUnwrap(root.bitmapImageRepForCachingDisplay(in: root.bounds))
+        bitmap.size = root.bounds.size
+        root.cacheDisplay(in: root.bounds, to: bitmap)
+        let configuration = WKSnapshotConfiguration()
+        configuration.afterScreenUpdates = false
+        let picture = try await page.takeSnapshot(configuration: configuration)
+        var rect = page.convert(page.bounds, to: root)
+        if root.isFlipped { rect.origin.y = root.bounds.height - rect.maxY }
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: bitmap)
+        picture.draw(in: rect)
+        NSGraphicsContext.restoreGraphicsState()
+        try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+            .write(to: directory.appending(path: "after-extension-options-window.png"))
     }
 
     func testExtensionsAreSeparatePerProfile() async throws {

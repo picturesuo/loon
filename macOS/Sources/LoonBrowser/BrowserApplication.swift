@@ -178,8 +178,9 @@ public final class BrowserApplication: NSObject {
 
     public var state: BrowserState { store.state }
 
-    /// Opens (or creates) the library in `dataDirectory`. Fails, leaving the library's contents as they are,
-    /// when the database cannot be opened; the caller shows that error and never deletes data.
+    /// Opens the library in `dataDirectory`, or creates one. Fails, leaving the library's contents as they are,
+    /// when the database cannot be opened; the caller shows that error and never deletes data. A missing or empty
+    /// library with copies to go back to is such a failure too, unless `startsNewLibrary`.
     /// A library saved under an earlier name, in one of `earlierLibraries`' folders (the default
     /// folder's earlier names) or as an earlier file name in `dataDirectory` (all that nil looks
     /// for), is first moved to the current names; libraries found under more than one name are
@@ -191,7 +192,7 @@ public final class BrowserApplication: NSObject {
          releaseNotes: URL? = Bundle.main.url(forResource: "ReleaseNotes", withExtension: "json"),
          contentRules: URL? = Bundle.main.urls(forResourcesWithExtension: "xz", subdirectory: "ContentRules")?.first,
          boostPresets: URL? = Bundle.main.url(forResource: "Boosts", withExtension: nil),
-         arcDirectory: URL? = nil) throws {
+         arcDirectory: URL? = nil, startsNewLibrary: Bool = false) throws {
         let (openedStore, isNewLibrary) = try FlowTrace.interval("LibraryOpen") { () throws -> (LoonStore, Bool) in
             if let identifierMove, !identifierMove.waitForEarlierApp() { throw CoreError.earlierAppRunning(identifierMove.earlier) }
             try LibraryRename.run(directory: dataDirectory, database: StorageNames.database,
@@ -199,8 +200,13 @@ public final class BrowserApplication: NSObject {
                                   whileLocked: identifierMove.map { move in { () throws(CoreError) in try move.run() } })
             try FileManager.default.createDirectory(at: dataDirectory, withIntermediateDirectories: true)
             let databaseURL = dataDirectory.appending(path: StorageNames.database)
-            let isNewLibrary = !FileManager.default.fileExists(atPath: databaseURL.path(percentEncoded: false))
-            return (try LoonStore(url: databaseURL), isNewLibrary)
+            do {
+                return (try LoonStore(url: databaseURL, createsLibrary: false), false)
+            } catch CoreError.libraryMissing where startsNewLibrary || LibraryBackup.copies(of: databaseURL).isEmpty {
+                // Files left by a library that is gone, its log and its profiles' own, are kept, not cleaned up.
+                try LibraryRecovery.setAside(databaseURL, as: .damaged, on: Date())
+                return (try LoonStore(url: databaseURL), true)
+            }
         }
         news = BuildNews(resource: releaseNotes, directory: dataDirectory)
         store = openedStore
@@ -346,9 +352,9 @@ public final class BrowserApplication: NSObject {
         case .openTab(_, _, _, let at): return temporary(at)
         case .move(_, let to, _): return temporary(to)
         case .restoreArchived(_, let at): return temporary(at)
-        // The space's settings change with the sidebar's width and the split's shares, in memory only.
+        // The sidebar's width and the split's shares change in memory only.
         case .activate, .closeTab, .updatePage, .setCustomTitle, .setSplitView, .selectSpace, .deleteArchived,
-             .updateSpaceSettings, .setFolderExpanded: return true
+             .updateSpaceSettings, .setSidebarWidth, .setCompactSidebar, .setFolderExpanded: return true
         case .deleteNode(_, let discard): return !discard
         default: return false
         }
@@ -369,9 +375,18 @@ public final class BrowserApplication: NSObject {
     }
 
     /// What the ten-minute timer does: archives temporary tabs idle past their space's interval, except
-    /// what a window shows (D10a).
+    /// `nodesInUse` (D10a), whose idle time starts again from now.
     func archiveIdleTabs() {
-        perform([.archiveIdleTabs(keeping: nodesOnScreen)], in: nil)
+        perform([.archiveIdleTabs(keeping: nodesInUse)], in: nil)
+    }
+
+    /// What Clear and the idle sweep leave open: `nodesOnScreen`; every page playing sound or using the camera
+    /// or microphone, as Arc never clears or archives a tab playing media; and every page that took text since it
+    /// loaded, typed, pasted or dropped, which is in no saved state, so archiving the tab would lose it as a reload
+    /// would (`PageSleep` leaves such a page awake for the same reason).
+    var nodesInUse: Set<NodeID> {
+        nodesOnScreen.union(liveTabs.values.filter { !$0.isClosed && ($0.isUsingMedia || $0.hasTextInputSinceCommit) }
+            .map(\.nodeID))
     }
 
     /// Every node a window shows: each browser window's selected node and the pages of the split it
@@ -612,16 +627,19 @@ public final class BrowserApplication: NSObject {
             browser.windows.forEach { $0.content.reloadExtensionActions() }
         }
         ExtensionsSettingsController.shared(for: self)?.reload()
+        ExtensionOptionsWindowController.closeStale(in: self)
     }
 
     // MARK: Commands
 
-    /// Applies commands through the store, then the effects on live pages, then redraws.
+    /// Applies commands through the store, then the effects on live pages, then redraws `window`, where the person
+    /// gave them, and every window showing something the library changed since it was drawn.
     /// - Parameter refresh: false skips the redraw of every window. A caller that passes false must then
     ///   restate the rows it changed itself: a later tab switch restates only the rows of the pages it moves
     ///   between, so a row changed without a redraw can stay stale.
     @discardableResult
-    func tryPerform(_ commands: [Command], refresh: Bool = true) throws(CoreError) -> CommandEffects {
+    func tryPerform(_ commands: [Command], in window: BrowserWindowController? = nil,
+                    refresh: Bool = true) throws(CoreError) -> CommandEffects {
         if isPrivate, !commands.allSatisfy(Self.isAllowedInPrivateWindow) {
             throw .invalidOperation("a private window keeps nothing")
         }
@@ -635,7 +653,8 @@ public final class BrowserApplication: NSObject {
         if mayOrphanIcons || !effects.closedTabs.isEmpty || !effects.profileChanged.isEmpty {
             FlowTrace.interval("IconPrune") { for context in contexts.values { pruneIconFiles(in: context) } }
         }
-        if refresh { refreshWindows() }
+        // `window` even when the commands changed nothing: a name typed or a row dropped there goes back to the library's.
+        if refresh { refreshWindows { $0 === window || $0.isOutOfDate } }
         return effects
     }
 
@@ -644,7 +663,7 @@ public final class BrowserApplication: NSObject {
     @discardableResult
     func perform(_ commands: [Command], in window: BrowserWindowController?, refresh: Bool = true) -> CommandEffects? {
         do {
-            return try tryPerform(commands, refresh: refresh)
+            return try tryPerform(commands, in: window, refresh: refresh)
         } catch {
             report(error, in: window)
             return nil
@@ -660,7 +679,7 @@ public final class BrowserApplication: NSObject {
         var consent = CrossProfileConsent.reject
         while true {
             do {
-                return try tryPerform(build(discard, consent))
+                return try tryPerform(build(discard, consent), in: window)
             } catch .wouldDiscardKeptItems(let summary) where !discard {
                 guard confirm(.discard(summary, subject: subject), in: window) else { return nil }
                 discard = true
@@ -678,14 +697,7 @@ public final class BrowserApplication: NSObject {
         confirmationsAsked.append(confirmation)
         if let confirmationHandler { return confirmationHandler(confirmation) }
         guard !isHidden else { return false }
-        let alert = NSAlert()
-        alert.messageText = confirmation.title
-        alert.informativeText = confirmation.message
-        alert.alertStyle = confirmation.isDestructive ? .critical : .warning
-        alert.addButton(withTitle: confirmation.confirmTitle)
-        alert.addButton(withTitle: "Cancel")
-        alert.buttons.first?.hasDestructiveAction = confirmation.isDestructive
-        return alert.runModal() == .alertFirstButtonReturn
+        return confirmation.alert().runModal() == .alertFirstButtonReturn
     }
 
     /// New Profile's question: which engine the new profile's pages run on, fixed for its life. Nil when cancelled.
@@ -754,6 +766,9 @@ public final class BrowserApplication: NSObject {
             let copy = URL(filePath: path)
             return "Loon couldn’t save a copy of the library to \(copy.deletingLastPathComponent().lastPathComponent)/\(copy.lastPathComponent) "
                 + "in its folder (\(reason)), so it didn’t upgrade the library for this version of Loon."
+        case .libraryNotUpgraded:
+            return "Loon can’t change this library until it can write to the library’s folder, where it saves a copy before "
+                + "upgrading the library for this version of Loon."
         case .conflictingLibraries(let paths):
             return "There are libraries under more than one of Loon’s names, at \(ListFormatter.localizedString(byJoining: paths)). "
                 + "Loon won’t choose between them or merge them. Move the ones you don’t want out of the way, then try again."
@@ -763,6 +778,7 @@ public final class BrowserApplication: NSObject {
         case .earlierAppRunning:
             return "An earlier Loon is still open. Quit it, then try again, so Loon can bring its sign-ins and settings over."
         case .invalidState(let detail): return "The library is damaged: \(detail)"
+        case .upgradeFailed, .libraryMissing: return LibraryOpenProblem(error).summary
         case .wouldDiscardKeptItems, .crossProfileMoveNeedsConfirmation: return "That needs your confirmation."
         }
     }
@@ -805,6 +821,14 @@ public final class BrowserApplication: NSObject {
         for window in windows { window.sidebar.updateRows([id]) }
     }
 
+    /// First when tabs close: stops their sound and video, then saves their history. Saving waits for the disk, which a
+    /// busy Mac can keep waiting, and a page is released only once the close is saved too: it would play on until
+    /// then. A tab whose close the library refuses stays open, paused.
+    func prepareToClose(_ ids: [NodeID]) {
+        for id in ids { liveTabs[id]?.pauseMedia() }
+        for id in ids { saveSessionNow(id) }
+    }
+
     /// Releases a node's live page; its row, if any, stays.
     func unload(_ id: NodeID) {
         appWindows[id]?.releaseTab()
@@ -821,7 +845,7 @@ public final class BrowserApplication: NSObject {
         tab.close()
     }
 
-    /// Releases a deleted profile's runtime: its restore, its extension coordinator and extensions.
+    /// Releases a deleted profile's runtime: its pages, its restore, its extension coordinator and extensions.
     private func releaseContext(_ id: ProfileID) {
         for (nodeID, tab) in liveTabs where tab.context.profile.id == id { unload(nodeID) }
         for browser in privateBrowsers where browser.privateExtensions != nil
@@ -829,6 +853,7 @@ public final class BrowserApplication: NSObject {
             // A private window whose extensions came from this profile closes with it: the host goes now.
             browser.windows.forEach { $0.window?.close() }
         }
+        for options in ExtensionOptionsWindowController.shown(in: self) where options.profileID == id { options.close() }
         guard let context = contexts.removeValue(forKey: id) else { return }
         extensionRestores.removeValue(forKey: id)?.cancel()
         // Before its extensions unload: WebKit can end the app when a popup that has only just opened is still up.
@@ -1068,18 +1093,28 @@ public final class BrowserApplication: NSObject {
     // MARK: Page zoom
 
     /// The zoom `tab` would have after `steps` zoom steps, or at actual size when `steps` is 0;
-    /// nil when it shows no page or is already there.
+    /// nil when it shows no page or is already there. Steps start from the person's own zoom, so a
+    /// page Loon shrank to fit steps from actual size.
     func zoom(of tab: BrowserTab?, steps: Int) -> Double? {
-        guard let current = tab?.pageZoom else { return nil }
+        guard let tab, tab.hasPageView else { return nil }
+        let current = tab.page.zoom
         let target = steps == 0 ? 1 : PageZoom.zoom(current, steps: steps)
         return target == current ? nil : target
+    }
+
+    /// Whether zooming `tab` by `steps` changes it. Actual size also undoes a trackpad pinch, which WebKit keeps apart
+    /// from the page zoom, so ⌘0 brings a pinched page back even at 100%, as Arc's does.
+    func canZoom(_ tab: BrowserTab?, steps: Int) -> Bool {
+        zoom(of: tab, steps: steps) != nil || (steps == 0 && tab?.isPinched == true)
     }
 
     /// Zooms a page in or out by `steps`, or back to actual size when `steps` is 0. For a web page
     /// the zoom is remembered for its site in the page's profile and applied at once to every
     /// other open page of that site in the profile, in browser and web app windows alike; actual
-    /// size forgets it. Changing the zoom never reloads a page.
+    /// size forgets it, undoes a pinch and leaves the page to fit its room again (`PageFitter`).
+    /// Changing the zoom never reloads a page.
     func zoom(_ tab: BrowserTab?, steps: Int) {
+        if steps == 0, let webView = tab?.webView, tab?.isPinched == true { webView.magnification = 1 }
         guard let tab, let zoom = zoom(of: tab, steps: steps) else { return }
         // A committed page remembers it for its site at once (T20); one still loading its first page keeps
         // it for its first commit, which remembers it then (T21, D15).
@@ -1196,7 +1231,7 @@ public final class BrowserApplication: NSObject {
         return PageZoom.site(of: tab?.committedURL)
     }
 
-    /// Allow Ads on This Site: remembers the choice for the page's site in its profile, applies it to that site's
+    /// The site panel's Allow Ads: remembers the choice for the page's site in its profile, applies it to that site's
     /// pages there, and reloads this page so it shows the change. A private window remembers it in its in-memory
     /// library, so it lasts until the window closes.
     func setAdsAllowed(_ allowed: Bool, on tab: BrowserTab) {
@@ -1212,7 +1247,7 @@ public final class BrowserApplication: NSObject {
         tab.reload()
     }
 
-    /// Whether the site panel's Allow Ads switch, like the address field's Allow Ads on This Site, can be changed now.
+    /// Whether the site panel's Allow Ads can be changed now.
     var canAllowAds: Bool { blocksAdsAndTrackers && contentBlocking.status != .unavailable }
 
     // MARK: Site permissions
@@ -1250,26 +1285,18 @@ public final class BrowserApplication: NSObject {
         }
     }
 
-    /// The address field's Allow Ads on This Site item for `tab`.
-    func validateAllowAdsItem(_ item: NSMenuItem, for tab: BrowserTab?) -> Bool {
-        guard let site = adSite(of: tab), let tab else {
-            item.state = .off
-            return false
-        }
-        item.state = store.adsAllowed(onSite: site, in: tab.context.profile.id) ? .on : .off
-        return canAllowAds
-    }
-
     // MARK: Sidebar glass
 
     /// Neutral or Tinted Glass, for every space in every window.
     var sidebarGlass: SidebarGlass { store.sidebarGlass }
 
     /// Draws every space's sidebar with `glass` from now on, in every window. Choosing Tinted Glass in a library
-    /// with no shared tint saves the look the editor shows with it, so every space draws one look from then on.
-    func setSidebarGlass(_ glass: SidebarGlass, in window: BrowserWindowController?) {
+    /// with no strength of its own saves the one the editor shows for `space`, so every space draws at one strength
+    /// from then on.
+    func setSidebarGlass(_ glass: SidebarGlass, showing space: SpaceID? = nil, in window: BrowserWindowController?) {
+        let shown = tintedLook(of: space ?? window?.spaceID ?? state.selectedSpaceID).alpha
         do {
-            try store.setSidebarGlass(glass, tint: glass == .tinted && store.sidebarTint == nil ? sidebarTint : nil)
+            try store.setSidebarGlass(glass, strength: glass == .tinted && store.sidebarStrength == nil ? shown : nil)
         } catch {
             report(error, in: window)
             return
@@ -1278,37 +1305,33 @@ public final class BrowserApplication: NSObject {
         settingsDidChange()
     }
 
-    /// The look the sidebar look editor shows for Tinted Glass: the library's shared tint, or, in a library where
-    /// none was chosen yet, the selected space's own (`SpaceSettings.shownTint(under:shared:)`).
-    var sidebarTint: RGBAColor {
-        store.sidebarTint ?? (state.spaces[state.selectedSpaceID]?.settings ?? SpaceSettings()).shownTint(under: .tinted)
+    /// How Tinted Glass draws `space`, whichever glass is chosen: what the sidebar look editor shows for it.
+    func tintedLook(of space: SpaceID) -> RGBAColor {
+        (state.spaces[space]?.settings ?? SpaceSettings()).shownTint(under: .tinted, strength: store.sidebarStrength)
     }
 
-    /// The tint a space's chrome is drawn with under the current glass and shared tint.
+    /// The tint a space's chrome is drawn with: its own color under the current glass and strength.
     func shownTint(for settings: SpaceSettings) -> RGBAColor {
-        settings.shownTint(under: sidebarGlass, shared: store.sidebarTint)
+        settings.shownTint(under: sidebarGlass, strength: store.sidebarStrength)
     }
 
-    /// Saves one tint for every space, `hue` (degrees) and `strength` replacing the current look's, leaving out
-    /// whichever is nil, and recolors every window in place. Returns false, the look unchanged, when it could not
-    /// be saved.
-    @discardableResult
-    func setSidebarTint(hue: Double? = nil, strength: Double? = nil, in window: BrowserWindowController?) -> Bool {
-        let shared = sidebarTint
-        let strength = strength.map { min(max($0, SpaceSettings.tintStrengthRange.lowerBound),
-                                          SpaceSettings.tintStrengthRange.upperBound) }
-        let color = hue.map { RGBAColor(sidebarHue: $0) } ?? shared
-        return setSidebarTint(RGBAColor(red: color.red, green: color.green, blue: color.blue, alpha: strength ?? shared.alpha),
-                              in: window)
+    /// Makes `color` the accent of `space`, its one color: its controls' and, under Tinted Glass, its sidebar's.
+    func setAccent(_ color: RGBAColor, of space: SpaceID, in window: BrowserWindowController?) {
+        guard var settings = state.spaces[space]?.settings else { return }
+        settings.accent = RGBAColor(red: color.red, green: color.green, blue: color.blue, alpha: 1)
+        guard settings != state.spaces[space]?.settings else { return }
+        perform([.updateSpaceSettings(space, settings)], in: window)
     }
 
-    /// Saves `tint` as the one tint for every space and recolors every window in place. Returns false, the look
-    /// unchanged, when it could not be saved.
+    /// Saves the one strength every space's color is drawn at, held to what the editor offers, and recolors every
+    /// window in place. Returns false, the strength unchanged, when it could not be saved.
     @discardableResult
-    func setSidebarTint(_ tint: RGBAColor, in window: BrowserWindowController?) -> Bool {
-        guard tint != store.sidebarTint else { return true }
+    func setSidebarStrength(_ strength: Double, in window: BrowserWindowController?) -> Bool {
+        let range = SpaceSettings.tintStrengthRange
+        let strength = min(max(strength, range.lowerBound), range.upperBound)
+        guard strength != store.sidebarStrength else { return true }
         do {
-            try store.setSidebarTint(tint)
+            try store.setSidebarStrength(strength)
         } catch {
             report(error, in: window)
             return false
@@ -1509,11 +1532,12 @@ public final class BrowserApplication: NSObject {
         for window in windows { window.sidebar.dragEnded() }
     }
 
-    /// Redraws every window from the store, after a command.
-    func refreshWindows() {
-        for window in windows { window.syncWithState() }
+    /// Redraws from the store every browser window that `redraws` picks, all of them by default, and every other window.
+    func refreshWindows(where redraws: (BrowserWindowController) -> Bool = { _ in true }) {
+        for window in windows where redraws(window) { window.syncWithState() }
         for window in appWindows.values { window.syncWithState() }
         for window in littleWindows.values { window.syncWithState() }
+        SettingsWindowController.shared(for: self)?.followSelectedSpace()
         // Extensions see kept tabs and favorites as pinned.
         for (id, tab) in liveTabs {
             guard let node = state.nodes[id] else { continue }
@@ -1645,6 +1669,34 @@ public final class BrowserApplication: NSObject {
 
     // MARK: Lifecycle
 
+    /// Before a quit, gives sign-ins that sites set without an end date 30 days, in every open WebKit profile, so the
+    /// next launch still has them (`BrowserProfile.keepSessionCookies`); a private window's go with it. Calls `done`
+    /// once, after this returns and within a second, so a WebKit that never answers cannot keep Loon from quitting.
+    /// False, and `done` never runs, when no WebKit profile is open.
+    func keepSignIns(then done: @escaping @MainActor () -> Void) -> Bool {
+        let end = Date(timeIntervalSinceNow: 30 * 24 * 60 * 60)
+        let profiles = contexts.values.map(\.profile).filter { $0.engine == .webkit }
+        guard !profiles.isEmpty else { return false }
+        var left = profiles.count
+        // `.common` includes the mode AppKit runs in while it waits for the quit's answer.
+        let limit = Timer(timeInterval: 1, repeats: false) { _ in
+            MainActor.assumeIsolated {
+                left = 0
+                done()
+            }
+        }
+        RunLoop.main.add(limit, forMode: .common)
+        for profile in profiles {
+            profile.keepSessionCookies(until: end) {
+                left -= 1
+                guard left == 0 else { return }
+                limit.invalidate()
+                done()
+            }
+        }
+        return true
+    }
+
     /// Saves every live page's session state and releases windows and views.
     public func shutDown() {
         // While every window is still open: the next launch reopens them.
@@ -1659,6 +1711,7 @@ public final class BrowserApplication: NSObject {
         // A clean quit: the next launch restores as usual.
         launchRecovery?.settle()
         SettingsWindowController.forget(self)
+        ExtensionOptionsWindowController.forget(self)
         historyWindow?.shutDown()
         historyWindow = nil
         if !isPrivate { for id in liveTabs.keys { saveSessionNow(id) } }
@@ -1712,7 +1765,10 @@ public final class BrowserApplication: NSObject {
         case .taken(let file, let date):
             let screenshot = Screenshot(file: file, takenAt: date)
             screenshots.append(screenshot)
-            for window in windows { window.fileJoinedLibrary(screenshot.id, choosing: false) }
+            for window in windows {
+                window.fileJoinedLibrary(screenshot.id, choosing: false)
+                window.hover(screenshot)
+            }
         case .moved(let old, let new):
             guard let index = screenshots.firstIndex(where: { $0.file == old }) else { return }
             screenshots[index].file = new
@@ -1744,12 +1800,27 @@ protocol TabPresenting: AnyObject {
 /// A question the person must answer before Loon discards kept work or moves pages into
 /// another profile.
 public struct Confirmation: Equatable, Sendable {
-    public enum Kind: Equatable, Sendable { case discardKeptItems, crossProfileMove, deleteProfile, uninstallExtension, discardNoteText }
+    public enum Kind: Equatable, Sendable {
+        case discardKeptItems, crossProfileMove, deleteProfile, uninstallExtension, discardNoteText, quitDuringDownloads
+    }
     public var kind: Kind
     public var title: String
     public var message: String
     public var confirmTitle: String
     public var isDestructive: Bool
+
+    /// The question as its alert: the first button confirms, the second is Cancel.
+    @MainActor
+    func alert() -> NSAlert {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = message
+        alert.alertStyle = isDestructive ? .critical : .warning
+        alert.addButton(withTitle: confirmTitle)
+        alert.addButton(withTitle: "Cancel")
+        alert.buttons.first?.hasDestructiveAction = isDestructive
+        return alert
+    }
 
     static func discard(_ summary: DiscardSummary, subject: String) -> Confirmation {
         var parts: [String] = []
@@ -1770,6 +1841,17 @@ public struct Confirmation: Equatable, Sendable {
         kind: .discardNoteText, title: "Close without the note’s new text?",
         message: "Loon couldn’t save the text last typed into a note on this easel. Closing now loses it; keep the window open and Loon tries again when you type or close.",
         confirmTitle: "Close Without Saving", isDestructive: true)
+
+    /// Asked before a quit while the files named are still downloading.
+    static func quit(stopping filenames: [String]) -> Confirmation {
+        let one = filenames.count == 1
+        return Confirmation(
+            kind: .quitDuringDownloads,
+            title: one ? "Quit and stop the download?" : "Quit and stop \(filenames.count) downloads?",
+            message: one ? "“\(filenames[0])” is still downloading. If you quit now, it stops and the file is not saved."
+                : "\(filenames.count) files are still downloading. If you quit now, they stop and the files are not saved.",
+            confirmTitle: "Quit", isDestructive: false)
+    }
 
     static func crossProfile(_ notice: CrossProfileNotice, state: BrowserState) -> Confirmation {
         let target = state.profiles[notice.targetProfileID]?.name ?? "the other profile"

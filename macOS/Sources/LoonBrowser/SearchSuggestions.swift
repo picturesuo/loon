@@ -4,6 +4,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 import Foundation
+import LoonCore
 
 /// Searches the profile's engine suggests for what is typed in the launcher, as Arc's bar lists them. One GET to the
 /// engine's suggestion address (`AddressInput.suggestionURL(for:)`) per change of the typed words, sharing nothing with

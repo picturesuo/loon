@@ -52,7 +52,7 @@ import Testing
         let scratch = try TempDirectory()
         let store = try LoonStore(url: scratch.database)
         let folderID = try store.folder("Projects")
-        try store.openTab("kept", in: .kept(store.space), parent: folderID)
+        try store.openTab("kept", in: .kept(store.profile), parent: folderID)
         try store.perform(.renameSpace(store.space, name: space))
         try store.openTab("temporary")
         let state = store.state

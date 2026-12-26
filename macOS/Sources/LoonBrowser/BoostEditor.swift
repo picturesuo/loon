@@ -25,7 +25,7 @@ final class BoostEditor: NSViewController, NSTextViewDelegate, NSTextFieldDelega
     let zapButton = BoostTile(label: "Zap", symbol: "bolt.fill")
     let codeButton = BoostTile(label: "Code", symbol: "curlybraces")
     let shareTile = BoostMenuTile(label: "Share")
-    let css = NSTextView()
+    let css = BoostCodeView()
     let hiddenParts = NSStackView()
     weak var pane: ContentViewController?
     private(set) var zap: BoostZap?
@@ -156,6 +156,7 @@ final class BoostEditor: NSViewController, NSTextViewDelegate, NSTextFieldDelega
         css.setAccessibilityLabel("Boost CSS")
         css.delegate = self
         scroll.documentView = css
+        scroll.documentCursor = .iBeam
         let cssHeight = scroll.heightAnchor.constraint(equalToConstant: 150).withPriority(.init(740))
         let note = NSTextField(wrappingLabelWithString: "Saved across profiles, including private windows. Only use CSS you trust. It can load remote content.")
         note.font = .systemFont(ofSize: 11)
@@ -500,8 +501,16 @@ final class BoostSettings: NSViewController {
     let filter = NSSearchField()
     let yours = SettingsGroup("Yours")
     let readyMade = SettingsGroup("Ready-made")
-    /// In place of a list with nothing to show.
-    let emptyTile = SettingTile("Click the wand by any site’s address to make one.", symbol: "wand.and.stars", tall: true)
+    /// In place of a list with nothing to show: the Boost button's picture, then where to click it. VoiceOver cannot
+    /// say "this" of a picture, so it hears the button's name.
+    let emptyTile: SettingTile = {
+        let tile = SettingTile("Click this at the end of any address to make one.", symbol: "wand.and.stars", tall: true)
+        tile.titleLabel.setAccessibilityElement(false)
+        tile.setAccessibilityElement(true)
+        tile.setAccessibilityRole(.staticText)
+        tile.setAccessibilityValue("Click the Boost button at the end of any address to make one.")
+        return tile
+    }()
     let noMatch = SettingsForm.note("No matching Boosts")
     private(set) var yourRows: [BoostRow] = []
     private(set) var readyMadeRows: [BoostRow] = []

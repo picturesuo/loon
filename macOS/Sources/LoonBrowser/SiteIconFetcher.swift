@@ -45,7 +45,7 @@ final class SiteIconFetcher: Sendable {
     /// Where an icon request, or any redirect it follows, may go: HTTPS with a host and no
     /// `name:password@`, on a port web pages may use.
     static func allows(_ url: URL) -> Bool {
-        url.scheme?.lowercased() == "https" && url.host() != nil && !url.hasUserInfo && BrowserTab.blockedPortMessage(for: url) == nil
+        url.scheme?.lowercased() == "https" && url.host() != nil && !url.hasUserInfo && AddressInput.blockedPortMessage(for: url) == nil
     }
 
     /// The body of one GET, or nil when `allows` refuses the address, the answer is not a 200 from an

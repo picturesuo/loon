@@ -144,7 +144,7 @@ extension CommandBarTests {
         XCTAssertEqual(formTab.committedNavigationCount, 1)
         let value = try await js("return document.getElementById('field').value", in: formTab) as? String
         XCTAssertEqual(value, "still here")
-        XCTAssertEqual(state.nodes[kept]?.container, .kept(library.home))
+        XCTAssertEqual(state.nodes[kept]?.container, .kept(window.profileID))
     }
 
     func testReturnOnSearchTextSearchesThroughTheConfiguredProvider() async throws {

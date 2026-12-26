@@ -218,7 +218,7 @@ final class ArcFolderImportTests: ShellTestCase {
         XCTAssertEqual(window.spaceID, before.selectedSpaceID)
         let arcHome = state.spaces(in: home)[before.spaces(in: home).count]
         XCTAssertEqual(arcHome.icon, "🏠")
-        XCTAssertEqual(titles(.kept(arcHome.id)), ["Projects", "  Docs"])
+        XCTAssertEqual(titles(.kept(home)), ["Projects", "  Docs", "News"], "both Arc spaces' pins, in one list")
         XCTAssertEqual(titles(.temporary(arcHome.id)), ["Inbox"])
         // A space Arc gave no emoji gets a picture, never its name's first letter.
         let reading = try XCTUnwrap(state.spaces(in: home).last)
@@ -237,13 +237,13 @@ final class ArcFolderImportTests: ShellTestCase {
 
         let notice = try XCTUnwrap(window.sidebar.noticeView.text)
         XCTAssertEqual(notice, "Brought over 1 profile, 3 spaces, 2 favorites, 4 tabs and 1 folder, and 1 archived tab from Arc. "
-                       + "Skipped 1 easel. Save easels in Arc with Library > Easels > Export All Easels.")
+                       + "Skipped 1 easel.")
         XCTAssertEqual(window.sidebar.noticeView.choiceTitles, ["Undo", ArcMoveCheckIn.buttonTitle])
         // Drawn as a short card: the counts as chips, the rest and How Did It Go? folded under Details.
         XCTAssertEqual(window.sidebar.noticeView.card,
                        NoticeView.Card(mark: .done, title: "Arc is here", message: nil,
                                        chips: ["1 profile", "3 spaces", "2 favorites", "4 tabs", "1 folder", "1 archived"],
-                                       details: "Skipped 1 easel. Save easels in Arc with Library > Easels > Export All Easels."))
+                                       details: "Skipped 1 easel."))
         XCTAssertFalse(window.sidebar.noticeView.detailsShown)
         window.commandBar?.close(restoringFocus: false)
         try await saveScreenshot("arc-summary", appearance: .aqua)
@@ -263,6 +263,27 @@ final class ArcFolderImportTests: ShellTestCase {
         XCTAssertEqual(browser.state.archive, before.archive)
         XCTAssertEqual(window.spaceID, before.selectedSpaceID)
         XCTAssertTrue(window.sidebar.noticeView.text?.hasPrefix("Removed what Loon brought over from Arc.") == true)
+    }
+
+    /// A space imported from Arc draws its Arc color, at the strength every space shares (the approved plan for Loon's
+    /// space-switch animation: each space draws its own color).
+    func testAnImportedSpaceDrawsItsArcColor() async throws {
+        // Arc's green, whose hue is 60 × (2 + (0.3 − 0.2) / 0.5) = 132°.
+        let green: [String: Any] = ["red": 0.2, "green": 0.7, "blue": 0.3, "alpha": 1, "colorSpace": "extendedSRGB"]
+        try writeArcFolder(extraSpaces: [["id": "S9", "title": "Garden", "profile": ["default": true],
+                                          "containerIDs": ["pinned", "P9", "unpinned", "U9"],
+                                          "customInfo": ["windowTheme": ["primaryColorPalette": ["midTone": green]]]]])
+        resetOutcome()
+        window.sidebar.accessibilityDisplayOptions = { (false, false) }
+        try performMenu("File", "Import from Arc")
+        _ = try await waitForOutcome()
+        let imported = try XCTUnwrap(browser.state.spaces.values.first { $0.name == "Garden" })
+        window.show(space: imported.id)
+        browser.setSidebarGlass(.tinted, in: window)
+        XCTAssertTrue(browser.setSidebarStrength(0.33, in: window))
+        let drawn = RGBAColor(window.sidebar.background.tint)
+        XCTAssertEqual(drawn.hueDegrees, 132, accuracy: 1)
+        XCTAssertEqual(drawn.alpha, 0.33, accuracy: 0.001)
     }
 
     func testImportingAgainAddsOnlyWhatIsNewAndSaysSo() async throws {
@@ -285,9 +306,7 @@ final class ArcFolderImportTests: ShellTestCase {
         guard case .imported(let counts) = try await waitForOutcome() else { return XCTFail("imported") }
         XCTAssertEqual(counts.pinnedTabs, 1)
         XCTAssertEqual(counts.alreadyImported, 8)
-        // The library's own first space is also called "Home"; the imported one comes after it.
-        let home = try XCTUnwrap(browser.state.spaces(in: window.profileID).last { $0.name == "Home" })
-        XCTAssertEqual(titles(.kept(home.id)), ["Projects", "  Docs", "New"])
+        XCTAssertEqual(titles(.kept(window.profileID)), ["Projects", "  Docs", "News", "New"])
     }
 
     /// Intent: a space with a sun in Arc shows a sun in Loon too, not a T. Arc saves its sun as `sunny`. A new
@@ -458,9 +477,7 @@ final class ArcFolderImportTests: ShellTestCase {
 
         XCTAssertEqual(window.sidebar.noticeView.text,
                        "Brought over 1 profile, 3 spaces, 2 favorites, 4 tabs and 1 folder, and 1 archived tab from Arc. "
-                       + "Skipped 1 easel. Save easels in Arc with Library > Easels > Export All Easels. "
-                       + "Brought over sign-ins for 2 sites (127.0.0.1 and work.test). Some sites may ask you to sign in again. "
-                       + "Google sign-ins stayed in Arc, so Google won’t sign you out there; sign in to Google once in Loon.")
+                       + "Skipped 1 easel. Sign-ins for 2 sites came over. Google sign-ins stayed in Arc; sign in to Google in Loon.")
         // The site sees the sign-in.
         _ = try await openTab("/cookie", title: "Cookie arc_session=signed-in")
 
@@ -504,9 +521,8 @@ final class ArcFolderImportTests: ShellTestCase {
         let allowedOutcome = try await waitForOutcome()
         XCTAssertEqual(allowedOutcome, .nothingNew)
         XCTAssertEqual(window.sidebar.noticeView.text,
-                       "Everything in Arc’s sidebar is already in Loon. Brought over sign-ins for 3 sites (127.0.0.1, example.test, and work.test). "
-                       + "Some sites may ask you to sign in again. "
-                       + "Google sign-ins stayed in Arc, so Google won’t sign you out there; sign in to Google once in Loon.")
+                       "Everything in Arc’s sidebar is already in Loon. Sign-ins for 3 sites came over. "
+                       + "Google sign-ins stayed in Arc; sign in to Google in Loon.")
         let allowedCookies = try await cookies(in: window.profileID)
         XCTAssertEqual(allowedCookies.count, 2)
         XCTAssertTrue(window.sidebar.noticeView.choose("Undo"))
@@ -543,6 +559,16 @@ final class ArcFolderImportTests: ShellTestCase {
         XCTAssertNil(try policy(.none))
         XCTAssertEqual(try policy(.lax), .sameSiteLax)
         XCTAssertEqual(try policy(.strict), .sameSiteStrict)
+    }
+
+    /// A repeat import that brings no new sign-ins does not repeat the Google advice the first one gave.
+    func testARepeatImportSaysOnlyThatTheSignInsWereAlreadyThere() {
+        XCTAssertEqual(ArcImportController.signInSummary(.imported(added: [:], alreadyInLoon: 3, leftOut: 0, leftInArc: 2)),
+                       "Arc’s sign-ins were already in Loon.")
+        XCTAssertEqual(ArcImportController.signInSummary(.imported(added: [:], alreadyInLoon: 0, leftOut: 0, leftInArc: 2)),
+                       "Google sign-ins stayed in Arc; sign in to Google in Loon.")
+        XCTAssertEqual(ArcImportController.signInSummary(.imported(added: ["github.com": 4], alreadyInLoon: 0, leftOut: 0, leftInArc: 0)),
+                       "Sign-ins for 1 site came over.")
     }
 
     /// Without cookie files nothing is asked.

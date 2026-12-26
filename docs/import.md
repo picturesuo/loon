@@ -114,7 +114,8 @@ Arc's as "Arc Safe Storage").
    2024-08-15) the decrypted value starts with the SHA-256 of the cookie's host, which Loon checks and
    removes.
 4. Each sign-in goes into the Loon profile that Arc profile's sidebar went to, with its domain, path,
-   expiry, Secure, HttpOnly and SameSite. A cookie that lasts only until Arc quits lasts until Loon quits.
+   expiry, Secure, HttpOnly and SameSite. A cookie that lasts only until Arc quits lasts 30 days from Loon's
+   next quit, as one set in Loon does ([privacy.md](privacy.md#what-stays-on-your-mac)).
    An Arc profile whose Loon profile browses with Chromium is not read and its sign-ins stay in Arc,
    because Loon sets sign-ins only into WebKit's store; the summary says how many profiles that left.
    When every Arc profile with sign-ins goes into a Chromium profile, macOS is not asked.
@@ -133,10 +134,11 @@ cookies only one top-level site may use (partitioned, which a WebKit cookie cann
 20,000 in one profile. A sign-in Loon already has for the same name, domain and path is kept as it is,
 so importing again adds only new ones and never signs you out of a site you signed in to in Loon.
 
-The summary counts sign-ins by site (registrable domain, such as `github.com`) and names up to three.
-A cookie Arc saved with no SameSite comes over as SameSite=Lax, which is how Chromium treats it; WebKit
-would otherwise treat it as None. Some sites will still ask you to sign in again, for example a site
-that ties its sign-in to the browser it was made in.
+The summary counts sign-ins by site (registrable domain, such as `github.com`); a later import that
+finds them all already in Loon says only that. A cookie Arc saved with no SameSite comes over as
+SameSite=Lax, which is how Chromium treats it; WebKit would otherwise treat it as None. Some sites
+will still ask you to sign in again, for example a site that ties its sign-in to the browser it was
+made in.
 
 ### Where things go
 
@@ -146,7 +148,7 @@ that ties its sign-in to the browser it was made in.
 | Another profile | A new Loon profile with Arc's name for it |
 | A space | A space with Arc's title, icon and color, after the profile's own spaces, in Arc's order. Arc's symbols become the matching ones here; a space with no icon in Arc, or a GitHub, Linear or Figma logo, gets one of ten symbols (briefcase, star, leaf and so on), never a letter |
 | Favorites | That profile's favorites, in order |
-| Pinned tabs and folders | The space's kept tree, folders nested to any depth; a tab's home page is its pinned address, and a name you gave it in Arc is its custom title |
+| Pinned tabs and folders | The profile's kept items, which every space shows, after what is already there: Arc's spaces in order, folders nested to any depth. Folders of the same name in the same place join, and a tab already kept there at the same address is not added again: Arc's copy goes to the archive, and is counted there. A tab's home page is its pinned address, and a name you gave it in Arc is its custom title |
 | Today tabs | The space's Tabs, in Arc's order |
 | A split view | Its tabs, where the split was. The split last used in each space becomes that space's split, at Arc's widths, when it holds two to four tabs |
 | An archived tab | The archive of its space's profile, with its date; one from a space not imported goes to that profile's first imported space |
@@ -161,7 +163,7 @@ Loon.
 
 Every profile, space, folder, tab and archived tab gets an ID made from Arc's own ID and the Loon
 profile. So importing again adds only what is new since the last import, under its Arc folder's Loon
-counterpart wherever that now is (renamed or moved), or at the top of the space when that folder is
+counterpart wherever that now is (renamed or moved), or at the top level when that folder is
 now in another profile. An import never removes, moves or renames anything already in Loon. An item
 you deleted in Loon comes back if its folder or space is still there (or comes back with it). A
 profile you just removed is left out until Loon has finished removing its data. A library holding an
@@ -185,7 +187,8 @@ on an M1 MacBook Air with other tests running; see Tests).
 
 The same click looks for the extensions installed in each Arc profile it brings over. Arc keeps them
 as Chrome does, unpacked under `User Data/<profile>/Extensions/<id>/<version>_0/`. When it finds any
-Loon can bring over, the summary ends "3 extensions found." with **Review…**. Review opens a list
+Loon can bring over, the summary ends "3 extensions found." with **Review…**, which the
+[welcome](macos.md#welcome) shows beside its result too. Review opens a list
 under each Arc profile, every extension ticked, with its name (a `__MSG_` name is looked up in its
 `_locales`), its version, what Loon's extension review says won't work in Loon, and the Chrome-only
 parts left behind:
@@ -195,9 +198,9 @@ parts left behind:
 - `update_url`, updates from the Chrome Web Store, is named; Loon never downloads an extension.
 
 **Bring Over** copies each ticked one, its newest version only, through the same importer as Settings >
-Extensions > Add Extension…, into the Loon profile its Arc profile went to. Each arrives turned off
-with nothing allowed, exactly as one added by hand: select it in Settings > Extensions, tick what it may
-have and click Allow Selected and Turn On. Nothing runs before that. The import's Undo stays offered
+Extensions > Add…, into the Loon profile its Arc profile went to. Each arrives turned off
+with nothing allowed, exactly as one added by hand: click **Review** beside it in Settings > Extensions, switch on what it
+may have and click **Allow and Turn On**. Nothing runs before that. The import's Undo stays offered
 for its 30 seconds through Review… and Bring Over. Undo removes the profiles the import made, with
 the extensions brought into them, but leaves extensions brought into a profile that was already
 there; uninstall those in Settings > Extensions.
@@ -238,9 +241,8 @@ file keeps working in Loon after Arc stops.
    The import is one change, and Loon does not respond until it is written and shown: about a tenth
    of a second for 1,000 links, about 2.5 seconds for 10,000 (measured on an M1 MacBook Air). From
    5,000 new folders and tabs the preview says so.
-4. Loon adds everything in one change and shows the space that received most of it (the "Arc"
-   space, unless a later import adds mostly to folders you moved elsewhere), with a short summary
-   under the address field: how many links and folders were added and into which spaces, how many
+4. Loon adds everything in one change and stays on the space it shows, with a short summary
+   under the address field: how many links and folders were added to your kept tabs, how many
    were already in Loon or left out, and how many lines were skipped. No page opens until you click it.
 
 Arc also copies one folder's links with **Copy All Links as Markdown** (hold Option in the folder's
@@ -259,8 +261,8 @@ sections:
   fewer `#`. A heading without text becomes a folder named "Untitled".
 - Each line that holds exactly one link becomes a kept tab in its heading's folder, whether it is a
   list item (`-`, `*`, `+`, `1.` or `1)`, at any indentation up to eight levels) or not: a bare
-  address, `<address>`, or `[title](address)`. Links before the first heading go at the top of the
-  space.
+  address, `<address>`, or `[title](address)`. Links before the first heading go at the top
+  level.
 - Only `http` and `https` addresses are imported.
 
 Everything else is reported, never imported silently:
@@ -278,19 +280,18 @@ A refused file imports nothing. A file with no web links has nothing to import, 
 
 ## Where the links go
 
-- One new space named "Arc", last in the profile, holds the whole outline. Nothing else in the
-  library changes, apart from what showing a space always does: it becomes the selected space, and an
-  untouched blank tab in the window is dropped.
+- The whole outline goes at the end of the profile's kept items, which every space shows. No space is made,
+  nothing already kept joins or moves, and nothing else in the library changes. (Earlier builds made a
+  space named "Arc" or "Bookmarks" for it; one you have stays.)
 - There is no automatic undo. To remove an import, delete the imported folders and tabs where they
-  now are (some may have been moved to other spaces). Deleting a space deletes everything in it,
-  including anything you added there and anything an earlier import put there.
+  now are.
 - Folder and tab order follow the file. Titles are kept exactly as written (Markdown backslash
   escapes such as `\]` removed); a bare address has no title, so the sidebar shows its host until the
   page is opened.
 - Loon does not try to tell Arc's Spaces, Favorites, pinned tabs or other sidebar tabs apart:
   every section is a folder named as in the file and every link a kept tab. So Arc's Favorites
   arrive as a folder, not as Loon favorites, and Arc's Spaces are not made into Loon spaces or
-  profiles. Afterwards, folders and tabs can be dragged to any space, and tabs into Favorites.
+  profiles. Afterwards, tabs can be dragged into Favorites or a space's Tabs.
 - A user name or password in an address (`https://user:pass@…`) is left out, as everywhere in Loon,
   and the preview counts them.
 
@@ -307,8 +308,7 @@ the same heading). So:
 
 - Importing the same file again adds nothing and says everything is already in Loon.
 - A newer export adds only what is new, at the end of the folder an earlier import made, wherever
-  that folder now is in the profile, even renamed or in another space. If the "Arc" space was
-  deleted, it is made again for whatever is no longer in the library.
+  that folder now is in the profile, even renamed.
 - An imported tab or folder you deleted comes back if you import the file again. A tab you unkept
   and closed (in the archive) does not.
 - Titles do not identify a link: a link Arc has retitled is already in Loon and keeps the title it
@@ -362,7 +362,7 @@ which starts with `<!DOCTYPE NETSCAPE-Bookmark-file-1>`):
 
 Then, in a Loon window showing the profile you want the bookmarks in, choose **File > Import
 Bookmarks…**, pick the file, read the preview and choose **Import** or **Cancel**. Loon adds
-everything in one change, shows the "Bookmarks" space and says under the address field how many
+everything in one change to the profile's kept items and says under the address field how many
 bookmarks and folders it added, how many were already in Loon and how many it skipped. No page opens
 until you click it. A file at the 10,000-bookmark limit with an icon on every bookmark (19 MB) took
 about a second to read and 2.5 seconds to add in a test build on an M1 MacBook Air, and from 5,000
@@ -376,7 +376,7 @@ new folders and tabs the preview says Loon will not respond for a few seconds.
   bookmarks keep the file's order, mixed as they are written.
 - A browser's own top folders are ordinary folders: Chrome's Bookmarks bar and Other bookmarks,
   Edge's Favorites bar, Firefox's Bookmarks Toolbar and Other Bookmarks (its Bookmarks Menu entries
-  sit at the top of the space), Safari's Favorites, Bookmarks Menu and Reading List. None of them
+  sit at the top level), Safari's Favorites, Bookmarks Menu and Reading List. None of them
   become Loon favorites.
 - Character references in titles and addresses (`&amp;`, `&quot;`, `&#39;` and the like) are decoded.
   Chromium leaves a bare `&` in an address, which stays as written.
@@ -400,11 +400,11 @@ noticing.
 
 ### Where the bookmarks go
 
-One new space named "Bookmarks", last in the profile, holds the whole file, and the rules for Arc's
+The whole file goes at the end of the profile's kept items, and the rules for Arc's
 export file apply ([Where the links go](#where-the-links-go)): nothing else in the library changes,
 there is no automatic undo, a user name or password in an address is left out, and addresses are
-read by Foundation's `URL(string:)`. The "Bookmarks" space and an Arc import's "Arc" space are
-separate: each import adds only to its own and never counts the other's rows as already there.
+read by Foundation's `URL(string:)`. A bookmarks import and an Arc import
+stay separate: neither counts the other's rows as already there.
 
 ### Importing again
 

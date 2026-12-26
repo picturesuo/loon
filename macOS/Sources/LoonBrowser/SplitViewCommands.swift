@@ -472,8 +472,10 @@ extension BrowserWindowController {
     /// The size the window's content needs for the sidebar (when shown) and every pane of `split`; with
     /// `contentWidth`, in a window that wide, where the sidebar may show wider (`SidebarWidth`).
     private func sizeNeeded(for split: SplitView, contentWidth: CGFloat? = nil) -> NSSize {
-        let shown = contentWidth.map { max(sidebarWidth, CGFloat(SidebarViewController.shownWidth(space.settings.sidebarWidth, inWindowOfWidth: $0))) }
-        let sidebar = sidebarItem.isCollapsed ? 0 : (shown ?? sidebarWidth) + splitController.splitView.dividerThickness
+        // The wider Library is only visiting: the panes give it their room, and the window keeps its size.
+        let now = shelf?.isDrawn == true ? CGFloat(shownSidebarWidth(state.sidebar.width)) : sidebarWidth
+        let shown = contentWidth.map { max(now, CGFloat(SidebarViewController.shownWidth(state.sidebar.width, inWindowOfWidth: $0))) }
+        let sidebar = sidebarItem.isCollapsed ? 0 : (shown ?? now) + splitController.splitView.dividerThickness
         return NSSize(width: sidebar + PageAreaController.minimumWidth(for: split.members.count) + pageArea.horizontalInset,
                       height: PageAreaController.minimumHeight(for: split.members.count) + pageArea.verticalInset)
     }
@@ -535,7 +537,7 @@ extension BrowserWindowController {
         let shown = pendingPane?.layout ?? shownSplit
         let needed = shown.map { sizeNeeded(for: $0) } ?? .zero
         let minSize = NSSize(width: max(base.width, needed.width), height: max(base.height, needed.height))
-        let thickness = shown.map { PageAreaController.minimumWidth(for: $0.members.count) + pageArea.horizontalInset }
+        let thickness = (shelf?.isDrawn == true ? nil : shown).map { PageAreaController.minimumWidth(for: $0.members.count) + pageArea.horizontalInset }
             ?? NSSplitViewItem.unspecifiedDimension
         // Only real changes: setting either one makes AppKit lay the window out again.
         if window.contentMinSize != minSize { window.contentMinSize = minSize }
@@ -557,16 +559,22 @@ extension BrowserWindowController {
     func noteMouseDown(_ event: NSEvent) -> Bool {
         // The peek floats over the cards: a click on it is the sidebar's, never the card's beneath.
         if peek.contains(windowPoint: event.locationInWindow, of: event.window) { return false }
+        // Floating over the page, the Library goes back to the tabs at a click anywhere else, which does nothing more.
+        if let shelf, shelf.isOpen, peek.isShown, event.window === window {
+            shelf.close(restoringFocus: true)
+            return true
+        }
+        if fullScreenCover.page != nil { return false }
         // The Peek covers the page area: a click on it or on the dimmed page is the Peek's.
         if linkPeek?.isOpen == true { return false }
-        if let waiting = waitingPane, let window, event.window === window, commandBar?.isOpen != true, shelf?.isOpen != true,
+        if let waiting = waitingPane, let window, event.window === window, commandBar?.isOpen != true,
            waiting.view.bounds.contains(waiting.view.convert(event.locationInWindow, from: nil)) {
             let remove = waiting.paneHeader?.remove
             guard remove.map({ !$0.bounds.contains($0.convert(event.locationInWindow, from: nil)) }) ?? true else { return false }
             reopenPendingLauncher()
             return true
         }
-        guard shownSplit != nil, let window, event.window === window, commandBar?.isOpen != true, shelf?.isOpen != true else { return false }
+        guard shownSplit != nil, let window, event.window === window, commandBar?.isOpen != true else { return false }
         for pane in pageArea.panes where pane.isViewLoaded && pane.view.window === window {
             let point = pane.view.convert(event.locationInWindow, from: nil)
             if pane.view.bounds.contains(point) {

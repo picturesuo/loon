@@ -67,7 +67,8 @@ extension BrowserWindowController {
         guard !moved.isEmpty, !moved.contains(where: isVisible) else { return }
         let destination: String
         switch location.container {
-        case .kept(let space), .temporary(let space): destination = state.spaces[space]?.name ?? "another space"
+        case .temporary(let space): destination = state.spaces[space]?.name ?? "another space"
+        case .kept(let profile): destination = "the kept tabs of “\(state.profiles[profile]?.name ?? "another profile")”"
         case .favorites(let profile): destination = "the Favorites of “\(state.profiles[profile]?.name ?? "another profile")”"
         }
         let text = moved.count == 1 ? "“\(moved[0].displayTitle)” moved to \(destination)." : "\(moved.count) items moved to \(destination)."
@@ -167,7 +168,7 @@ extension BrowserWindowController {
     func toggleFavorite(_ id: NodeID) {
         guard let node = state.nodes[id], node.kind.isPage else { return }
         if case .favorites = node.container {
-            moveNodes([id], to: Location(.kept(spaceID)), takeSelection: false)
+            moveNodes([id], to: Location(.kept(profileID)), takeSelection: false)
         } else {
             moveNodes([id], to: Location(.favorites(profileID)), takeSelection: false)
         }
@@ -177,9 +178,9 @@ extension BrowserWindowController {
     func groupInNewFolder(_ id: NodeID) {
         guard let node = state.nodes[id] else { return }
         let folder = NodeID()
-        let location = node.container.isKept && node.container.spaceID != nil
+        let location = node.container == .kept(profileID)
             ? Location(node.container, parent: node.parentID, index: node.position)
-            : Location(.kept(spaceID))
+            : Location(.kept(profileID))
         guard application.perform([.createFolder(id: folder, title: "New Folder", at: location),
                                    .move([id], to: Location(location.container, parent: folder))], in: self) != nil else { return }
         reveal(folder)
@@ -213,18 +214,8 @@ extension BrowserWindowController {
     }
 
     func deleteSpace(_ id: SpaceID) {
-        guard let space = state.spaces[id] else { return }
-        // A space shows no row for an easel it holds, so deleting it may not delete one unseen: its easels go to the
-        // kept items of the profile's first other space. A profile's last space cannot be deleted.
-        var left: [Command] = []
-        let easels = state.nodes.values.filter { $0.container == .kept(id) && hidesEasel($0) }
-            .sorted { ($0.createdAt, $0.id.description) < ($1.createdAt, $1.id.description) }.map(\.id)
-        if !easels.isEmpty, let other = state.spaces(in: space.profileID).first(where: { $0.id != id }) {
-            left = [.move(easels, to: Location(.kept(other.id)))]
-        }
-        application.performWithConsent(in: self, discarding: space.name) { discard, _ in
-            left + [.deleteSpace(id, discardKeptItems: discard)]
-        }
+        guard state.spaces[id] != nil else { return }
+        application.perform([.deleteSpace(id)], in: self)
     }
 
     func moveSpace(_ id: SpaceID, by offset: Int) {
@@ -393,8 +384,8 @@ extension BrowserWindowController {
             }
         }
         items.append(.separator())
-        items.append(moveToSpaceMenu(for: id))
-        if node.container.isKept, node.container.spaceID != nil {
+        if let toSpace = moveToSpaceMenu(for: id) { items.append(toSpace) }
+        if node.container == .kept(profileID) {
             if let toFolder = moveToFolderMenu(for: id) { items.append(toFolder) }
             items.append(item("New Folder with Item", #selector(groupAction(_:)), id))
         }
@@ -417,18 +408,20 @@ extension BrowserWindowController {
         switch section {
         case .favorites?: return []
         case .kept?: return [item("New Folder", #selector(newFolder(_:))), item("New Web App…", #selector(newWebApp(_:)))]
-        case .temporary?: return [item("New Tab", #selector(newTab(_:))), item("Close All Tabs", #selector(closeAllTemporary(_:)))]
+        case .temporary?: return [item("New Tab", #selector(newTab(_:))), item("Clear Tabs", #selector(clearTabs(_:)))]
         case nil: return [item("New Tab", #selector(newTab(_:))), item("New Folder", #selector(newFolder(_:))),
                           item("New Web App…", #selector(newWebApp(_:)))]
         }
     }
 
-    /// Every space of every profile; another profile's spaces need the cross-profile confirmation.
-    private func moveToSpaceMenu(for id: NodeID) -> NSMenuItem {
+    /// Every space of every profile; another profile's spaces need the cross-profile confirmation. A kept item or a
+    /// favorite is in every space of its own profile already, so it lists the other profiles' alone, nil with none.
+    private func moveToSpaceMenu(for id: NodeID) -> NSMenuItem? {
+        // An easel's pictures live in its profile's folder, and every space of that profile shows it already.
+        guard state.nodes[id]?.kind != .easel else { return nil }
         let menu = NSMenu()
-        // An easel's pictures live in its profile's folder, so it moves only between that profile's spaces.
-        let isEasel = state.nodes[id]?.kind == .easel
-        for profile in state.orderedProfiles where !isEasel || profile.id == state.profileID(ofNode: id) {
+        let own = state.nodes[id]?.isKept == false ? nil : state.profileID(ofNode: id)
+        for profile in state.orderedProfiles where profile.id != own {
             if state.profiles.count > 1 {
                 let header = NSMenuItem(title: profile.name, action: nil, keyEquivalent: "")
                 header.isEnabled = false
@@ -442,6 +435,7 @@ extension BrowserWindowController {
                 menu.addItem(entry)
             }
         }
+        guard menu.numberOfItems > 0 else { return nil }
         let parent = NSMenuItem(title: "Move to Space", action: nil, keyEquivalent: "")
         parent.submenu = menu
         return parent
@@ -454,7 +448,7 @@ extension BrowserWindowController {
         top.state = state.nodes[id]?.parentID == nil ? .on : .off
         menu.addItem(top)
         // Grouped in one pass: asking the store for each folder's children reads the whole library every time.
-        let kept = Container.kept(spaceID)
+        let kept = Container.kept(profileID)
         let folders = Dictionary(grouping: state.nodes.values.filter { $0.kind == .folder && $0.container == kept }, by: \.parentID)
             .mapValues { $0.sorted(by: BrowserState.isOrderedBefore) }
         func add(_ parent: NodeID?, depth: Int) {
@@ -497,13 +491,13 @@ extension BrowserWindowController {
         let menu = NSMenu()
         menu.addItem(item("Customize…", #selector(customizeSpaceAction(_:)), id))
         menu.addItem(item("Rename", #selector(renameSpaceAction(_:)), id))
-        menu.addItem(item("Edit Sidebar Look…", #selector(showSidebarLook(_:))))
+        menu.addItem(item("Edit Sidebar Look…", #selector(showSidebarLook(_:)), id))
         menu.addItem(.separator())
         menu.addItem(item("New Space", #selector(newSpace(_:))))
         menu.addItem(item("Move Left", #selector(moveSpaceLeftAction(_:)), id))
         menu.addItem(item("Move Right", #selector(moveSpaceRightAction(_:)), id))
         menu.addItem(.separator())
-        menu.addItem(item("Delete Space…", #selector(deleteSpaceAction(_:)), id))
+        menu.addItem(item("Delete Space", #selector(deleteSpaceAction(_:)), id))
         return menu
     }
 
@@ -564,16 +558,16 @@ extension BrowserWindowController {
     func newEasel(_ sender: Any?) {
         guard application.showsEasels else { return }
         let id = NodeID()
-        guard application.perform([.createEasel(id: id, at: Location(.kept(spaceID)))], in: self) != nil else { return }
+        guard application.perform([.createEasel(id: id, at: Location(.kept(profileID)))], in: self) != nil else { return }
         select(node: id)
     }
 
-    /// Just after the selected kept item, in its folder; with no kept item selected, the end of the space's kept items.
+    /// Just after the selected kept item, in its folder; with no kept item selected, the end of the kept items.
     var newFolderLocation: Location {
-        if let id = selectedNodeID, let node = state.nodes[id], node.container == .kept(spaceID) {
+        if let id = selectedNodeID, let node = state.nodes[id], node.container == .kept(profileID) {
             return Location(node.container, parent: node.parentID, index: node.position + 1)
         }
-        return Location(.kept(spaceID))
+        return Location(.kept(profileID))
     }
 
     /// The space button menu's Rename: shows that space and names it in its heading.
@@ -581,7 +575,8 @@ extension BrowserWindowController {
         guard let id = sender.representedObject as? SpaceID, state.spaces[id] != nil else { return }
         if id != spaceID { show(space: id) }
         guard spaceID == id else { return }
-        showSidebar()
+        closeLibrary()
+        peek.reveal()
         sidebar.spaceHeading.beginRename()
     }
 
@@ -635,22 +630,15 @@ extension BrowserWindowController {
     }
 
     @objc func moveToSpaceAction(_ sender: NSMenuItem) {
-        guard let target = sender.representedObject as? MoveTarget, let space = target.space,
+        guard let target = sender.representedObject as? MoveTarget, let id = target.space, let space = state.spaces[id],
               let node = state.nodes[target.node] else { return }
-        let location = node.isKept ? Location(.kept(space)) : Location(.temporary(space), index: 0)
+        let location = node.isKept ? Location(.kept(space.profileID)) : Location(.temporary(id), index: 0)
         moveNodes([target.node], to: location, takeSelection: false)
     }
 
     @objc func moveToFolderAction(_ sender: NSMenuItem) {
         guard let target = sender.representedObject as? MoveTarget else { return }
-        moveNodes([target.node], to: Location(.kept(spaceID), parent: target.folder), takeSelection: false)
-    }
-
-    @objc func closeAllTemporary(_ sender: Any?) {
-        let ids = state.children(of: .temporary(spaceID)).map(\.id)
-        guard !ids.isEmpty else { return }
-        for id in ids { application.saveSessionNow(id) }
-        application.perform(ids.map { .closeTab($0) }, in: self)
+        moveNodes([target.node], to: Location(.kept(profileID), parent: target.folder), takeSelection: false)
     }
 
     @objc func selectProfileAction(_ sender: NSMenuItem) {
@@ -683,8 +671,12 @@ extension BrowserWindowController {
         presentCustomization(for: spaceID)
     }
 
+    /// The space button menu's Customize…: shows that space, as Rename does, so the panel opens above its own button
+    /// and the sidebar shows each change as it is made.
     @objc func customizeSpaceAction(_ sender: NSMenuItem) {
-        (sender.representedObject as? SpaceID).map { presentCustomization(for: $0) }
+        guard let id = sender.representedObject as? SpaceID, state.spaces[id] != nil else { return }
+        if id != spaceID { show(space: id) }
+        presentCustomization(for: id)
     }
 
     @objc func moveSpaceLeftAction(_ sender: NSMenuItem) { (sender.representedObject as? SpaceID).map { moveSpace($0, by: -1) } }
@@ -751,6 +743,7 @@ extension BrowserWindowController: NSMenuItemValidation {
     /// also while the sidebar is hidden. While several rows are chosen, it copies their links, one per line.
     @objc func copyLink(_ sender: Any?) {
         if performOnChosen(#selector(copyLink(_:)), sender) { return }
+        if sidebar.ring == nil, let linkPeek, linkPeek.isOpen { return linkPeek.copyLink() }
         if sidebar.ring != nil {
             if let id = sidebar.ringTarget, let page = commandedPage(row: id) { sidebar.addressField.copyLink(page.link) }
         } else {
@@ -766,7 +759,7 @@ extension BrowserWindowController: NSMenuItemValidation {
             NSSound.beep()
             return
         }
-        if let message = BrowserTab.blockedPortMessage(for: destination.url) {
+        if let message = AddressInput.blockedPortMessage(for: destination.url) {
             sidebar.showNotice(message)
             return
         }
@@ -781,10 +774,13 @@ extension BrowserWindowController: NSMenuItemValidation {
         let text = board.string(forType: .URL) ?? board.string(forType: .string)
         return text.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
     }
-    @objc func reloadPage(_ sender: Any?) { selectedTab?.reload() }
-    @objc func stopLoading(_ sender: Any?) { selectedTab?.stopLoading() }
-    @objc func goBack(_ sender: Any?) { selectedTab?.goBack() }
-    @objc func goForward(_ sender: Any?) { selectedTab?.goForward() }
+    /// The page Back, Forward, Reload, Stop and zoom act on: an open Peek's, as it has the keyboard, else the selected one.
+    /// The page dimmed under a Peek is never changed out of sight.
+    var tabWithKeyboard: BrowserTab? { linkPeek?.tab ?? selectedTab }
+    @objc func reloadPage(_ sender: Any?) { tabWithKeyboard?.reload() }
+    @objc func stopLoading(_ sender: Any?) { tabWithKeyboard?.stopLoading() }
+    @objc func goBack(_ sender: Any?) { tabWithKeyboard?.goBack() }
+    @objc func goForward(_ sender: Any?) { tabWithKeyboard?.goForward() }
     @objc func selectNextTab(_ sender: Any?) { selectTab(offset: 1) }
     @objc func selectPreviousTab(_ sender: Any?) { selectTab(offset: -1) }
     /// Tabs › Recent Tabs Forward and Backward: a tap of `RecentTabsSwitcher`, showing the tab shown before. Their keys
@@ -794,21 +790,18 @@ extension BrowserWindowController: NSMenuItemValidation {
     @objc func showRecentTabBackward(_ sender: Any?) { recentTabs.begin(step: -1, holding: false) }
     @objc func moveTabUp(_ sender: Any?) { moveNodeUpAction(sender) }
     @objc func moveTabDown(_ sender: Any?) { moveNodeDownAction(sender) }
-    @objc func zoomInPage(_ sender: Any?) { application.zoom(selectedTab, steps: 1) }
-    @objc func zoomOutPage(_ sender: Any?) { application.zoom(selectedTab, steps: -1) }
-    @objc func actualSizePage(_ sender: Any?) { application.zoom(selectedTab, steps: 0) }
+    @objc func zoomInPage(_ sender: Any?) { application.zoom(tabWithKeyboard, steps: 1) }
+    @objc func zoomOutPage(_ sender: Any?) { application.zoom(tabWithKeyboard, steps: -1) }
+    @objc func actualSizePage(_ sender: Any?) { application.zoom(tabWithKeyboard, steps: 0) }
     @objc func toggleContentBlocking(_ sender: Any?) { application.setBlocksAdsAndTrackers(!application.blocksAdsAndTrackers) }
-    /// The address field's Allow Ads on This Site, for the page it names.
-    @objc func toggleAdsOnSite(_ sender: Any?) {
-        guard let tab = selectedTab, let site = application.adSite(of: tab) else { return }
-        application.setAdsAllowed(!application.store.adsAllowed(onSite: site, in: tab.context.profile.id), on: tab)
-    }
+    /// The Peek has no find bar, and the page under it is out of sight, so Find waits until the Peek closes.
     @objc func findInPage(_ sender: Any?) {
+        guard linkPeek?.isOpen != true else { return }
         if commandBar?.isOpen == true { commandBar?.close(restoringFocus: false) }
-        focusedPane.showFind()
+        afterFullScreen { $0.focusedPane.showFind() }
     }
-    @objc func findNextMatch(_ sender: Any?) { focusedPane.findNext() }
-    @objc func findPreviousMatch(_ sender: Any?) { focusedPane.findPrevious() }
+    @objc func findNextMatch(_ sender: Any?) { if linkPeek?.isOpen != true { focusedPane.findNext() } }
+    @objc func findPreviousMatch(_ sender: Any?) { if linkPeek?.isOpen != true { focusedPane.findPrevious() } }
 
     /// ⌘1 to ⌘8 pick that tab in sidebar order; ⌘9 picks the last one.
     @objc func selectTabByNumber(_ sender: NSMenuItem) {
@@ -833,7 +826,7 @@ extension BrowserWindowController: NSMenuItemValidation {
         if let chosen = validateChosenCommand(menuItem) { return chosen }
         if let split = validateSplitCommand(menuItem) { return split }
         if let page = validatePageCommand(menuItem) { return page }
-        let tab = selectedTab
+        let tab = tabWithKeyboard
         let node = targetNode(menuItem).flatMap { state.nodes[$0] }
         // Finding a node's siblings goes through every node, so only the three items that need them do it.
         let place = { node.flatMap { self.siblings(of: $0.id) } }
@@ -843,6 +836,7 @@ extension BrowserWindowController: NSMenuItemValidation {
         case #selector(reloadPage(_:)): return tab.map { !$0.isBlank } ?? false
         case #selector(copyLink(_:)):
             if sidebar.ring != nil { return sidebar.ringTarget.flatMap { commandedPage(row: $0) } != nil }
+            if let peek = linkPeek?.tab { return !peek.addressDisplay.link.isEmpty }
             return !sidebar.addressField.display.link.isEmpty
         // Validation only asks whether text is there: reading it at each menu check would read the pasteboard
         // before the person chose the command, and macOS's paste notice would show for that read.
@@ -873,17 +867,31 @@ extension BrowserWindowController: NSMenuItemValidation {
             return true
         case #selector(groupAction(_:)), #selector(renameAction(_:)): return node != nil
         case #selector(addAsWebAppAction(_:)): return node?.kind == .tab && (application.liveTabs[node!.id]?.url ?? node?.url).map(AddressInput.isWebAddress) == true
-        case #selector(zoomInPage(_:)): return application.zoom(of: tab, steps: 1) != nil
-        case #selector(zoomOutPage(_:)): return application.zoom(of: tab, steps: -1) != nil
-        case #selector(actualSizePage(_:)): return application.zoom(of: tab, steps: 0) != nil
+        case #selector(zoomInPage(_:)): return application.canZoom(tab, steps: 1)
+        case #selector(zoomOutPage(_:)): return application.canZoom(tab, steps: -1)
+        case #selector(actualSizePage(_:)): return application.canZoom(tab, steps: 0)
         case #selector(toggleContentBlocking(_:)): return application.validateBlockingItem(menuItem)
-        case #selector(toggleAdsOnSite(_:)): return application.validateAllowAdsItem(menuItem, for: tab)
-        case #selector(findInPage(_:)): return focusedPane.canFind
+        case #selector(findInPage(_:)): return linkPeek?.isOpen != true && focusedPane.canFind
         case #selector(capturePage(_:)): return canCapturePage
-        case #selector(findNextMatch(_:)), #selector(findPreviousMatch(_:)): return focusedPane.canFindAgain
+        case #selector(findNextMatch(_:)), #selector(findPreviousMatch(_:)): return linkPeek?.isOpen != true && focusedPane.canFindAgain
         case #selector(selectTabByNumber(_:)): return hasLeaves(atLeast: 1, tabsOnly: true)
         case #selector(selectNextSpace(_:)), #selector(selectPreviousSpace(_:)): return state.spaces(in: profileID).count > 1
         case #selector(selectSpaceByNumber(_:)): return menuItem.tag <= state.spaces(in: profileID).count
+        case #selector(moveSpaceLeftAction(_:)), #selector(moveSpaceRightAction(_:)), #selector(deleteSpaceAction(_:)):
+            guard let id = menuItem.representedObject as? SpaceID, let space = state.spaces[id] else { return false }
+            let count = state.spaces(in: space.profileID).count
+            switch menuItem.action {
+            case #selector(moveSpaceLeftAction(_:)): return space.position > 0
+            case #selector(moveSpaceRightAction(_:)): return space.position < count - 1
+            default: return count > 1
+            }
+        case #selector(moveProfileUpAction(_:)), #selector(moveProfileDownAction(_:)), #selector(deleteProfileAction(_:)):
+            guard let id = menuItem.representedObject as? ProfileID, let profile = state.profiles[id] else { return false }
+            switch menuItem.action {
+            case #selector(moveProfileUpAction(_:)): return profile.position > 0
+            case #selector(moveProfileDownAction(_:)): return profile.position < state.profiles.count - 1
+            default: return state.profiles.count > 1
+            }
         default: return true
         }
     }

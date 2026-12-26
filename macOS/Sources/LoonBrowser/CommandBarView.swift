@@ -483,7 +483,9 @@ final class CommandBarCell: NSTableCellView {
             // A label draws its text 2 pt inside its frame.
             titleLabel.leftAnchor.constraint(equalTo: leftAnchor, constant: CommandBarView.textStart - 2),
             titleLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
-            suffixLabel.leftAnchor.constraint(equalTo: titleLabel.rightAnchor, constant: -4),
+            // Constraints already leave out the 2 pt at each side of a label, so the texts meet here and the suffix's
+            // own leading space is the gap before its dash.
+            suffixLabel.leftAnchor.constraint(equalTo: titleLabel.rightAnchor),
             suffixLabel.firstBaselineAnchor.constraint(equalTo: titleLabel.firstBaselineAnchor),
             suffixLabel.rightAnchor.constraint(lessThanOrEqualTo: cueLabel.leftAnchor, constant: -12),
             titleLabel.rightAnchor.constraint(lessThanOrEqualTo: cueLabel.leftAnchor, constant: -12),

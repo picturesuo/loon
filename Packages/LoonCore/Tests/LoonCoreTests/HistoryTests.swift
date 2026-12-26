@@ -202,13 +202,13 @@ import Testing
     /// history off until a writable open upgrades it.
     @Test func aSchemaThreeLibraryUpgradesAndSchemaThreeBuildsRefuseIt() throws {
         let first = try LoonStore(url: dir.database)
-        try first.openTab("kept", in: .kept(first.space))
+        try first.openTab("kept", in: .kept(first.profile))
         try first.recordSiteVisit(to: page("site"), typed: true, in: first.profile)
         let saved = first.state, sites = first.siteVisits
         first.close()
         let raw = try RawDatabase(dir.database)
         #expect(raw.execute("DROP TABLE history_visits") == SQLITE_OK)
-        #expect(raw.removeBoostsAndProfileEngines() == SQLITE_OK)
+        #expect(raw.removeWhatCameAfterHistory() == SQLITE_OK)
         #expect(raw.execute("PRAGMA user_version = 3") == SQLITE_OK)
         let dump = try logicalDump(dir.database)
 

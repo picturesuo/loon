@@ -16,11 +16,11 @@ final class DayHeadingView: NSTableCellView, NSCollectionViewElement {
     override init(frame: NSRect) {
         super.init(frame: frame)
         identifier = Self.reuseID
-        label.font = .systemFont(ofSize: 11, weight: .semibold)
+        label.font = .systemFont(ofSize: 12, weight: .semibold)
         label.translatesAutoresizingMaskIntoConstraints = false
         addSubview(label)
         NSLayoutConstraint.activate([
-            label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: ShelfOverlayView.gridInset + 2),
+            label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: LibraryView.contentInset),
             label.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -6),
         ])
     }

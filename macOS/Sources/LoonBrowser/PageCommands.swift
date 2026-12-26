@@ -100,8 +100,13 @@ extension BrowserApplication {
 // MARK: - Browser windows
 
 extension BrowserWindowController {
-    /// The page the menu bar's and the launcher's page commands act on: the one with the keyboard.
-    var pageWithKeyboard: BrowserTab? { focusedPane.commandPage }
+    /// The page the menu bar's and the launcher's page commands act on: the one with the keyboard, which is an open
+    /// Peek's page while one shows.
+    var pageWithKeyboard: BrowserTab? {
+        guard let peek = linkPeek?.tab else { return focusedPane.commandPage }
+        guard peek.pageView != nil, !peek.isCrashed, peek.pageError == nil, CommandedPage(peek) != nil else { return nil }
+        return peek
+    }
 
     /// What Copy Link as Markdown and Duplicate Tab act on: a row menu item's page, else the page with the keyboard.
     /// A row's page that is loaded gives its current title and address; one that is not gives the saved ones.
@@ -137,7 +142,7 @@ extension BrowserWindowController {
 
     @objc func sharePage(_ sender: Any?) {
         guard let tab = pageWithKeyboard else { return }
-        application.share(tab, from: focusedPane.view)
+        application.share(tab, from: linkPeek?.isOpen == true ? linkPeek?.view?.panel ?? focusedPane.view : focusedPane.view)
     }
 
     @objc func copyLinkAsMarkdown(_ sender: Any?) {

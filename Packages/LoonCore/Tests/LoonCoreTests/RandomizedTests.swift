@@ -62,7 +62,7 @@ import Testing
 
     private func check(_ command: Command, effects: CommandEffects, before: BrowserState, after: BrowserState) {
         let discardConfirmed: Bool = switch command {
-        case .deleteNode(_, true), .deleteSpace(_, true), .deleteProfile(_, true): true
+        case .deleteNode(_, true), .deleteProfile(_, true): true
         default: false
         }
         let isDelete: Bool = switch command {

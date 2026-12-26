@@ -94,8 +94,23 @@ final class PrivateWindowTests: ShellTestCase {
         XCTAssertEqual(browser.privateBrowsers.count, 2)
     }
 
+    /// The file's extended attributes that hold the test server's address.
+    private func attributesNamingTheServer(of file: URL) -> [String] {
+        let path = file.path(percentEncoded: false)
+        var names = [CChar](repeating: 0, count: max(0, listxattr(path, nil, 0, 0)))
+        let length = listxattr(path, &names, names.count, 0)
+        XCTAssertGreaterThanOrEqual(length, 0, "the file's attributes can be read")
+        return names.prefix(max(0, length)).split(separator: 0).map { String(decoding: $0.map(UInt8.init(bitPattern:)), as: UTF8.self) }
+            .filter { name in
+                var value = [UInt8](repeating: 0, count: max(0, getxattr(path, name, nil, 0, 0, 0)))
+                let read = getxattr(path, name, &value, value.count, 0, 0)
+                return Data(value.prefix(max(0, read))).range(of: Data("127.0.0.1".utf8)) != nil
+            }
+    }
+
     /// The brief: after closing, the library file is byte-for-byte unchanged by the private browsing, nothing in Loon's
-    /// data folder changes beyond downloads, and a download still saves to the download folder and says so.
+    /// data folder changes beyond downloads, and a download still saves to the download folder and says so, marked as from
+    /// the web with neither its address nor its page's.
     func testPrivateBrowsingLeavesTheLibraryAndDataFolderUnchangedButSavesItsDownload() async throws {
         // The profile window's own pending writes land before the snapshot, not during the private browsing.
         browser.flushSessionSaves()
@@ -139,6 +154,12 @@ final class PrivateWindowTests: ShellTestCase {
         let saved = try XCTUnwrap(download.destination)
         XCTAssertEqual(saved.deletingLastPathComponent().standardizedFileURL, downloadsDirectory.standardizedFileURL)
         XCTAssertTrue(FileManager.default.fileExists(atPath: saved.path(percentEncoded: false)))
+        let record = try XCTUnwrap(quarantineCalls.first { $0.file == saved }, "the file is marked as from the web")
+        XCTAssertEqual(record.text(kLSQuarantineAgentNameKey), "Loon")
+        XCTAssertEqual(record.text(kLSQuarantineTypeKey), kLSQuarantineTypeWebDownload as String)
+        XCTAssertFalse(record.properties.values.contains { "\($0)".contains("127.0.0.1") },
+                       "the mark names neither the file's address nor the page's")
+        XCTAssertEqual(attributesNamingTheServer(of: saved), [], "nor does anything else WebKit left on the file")
         XCTAssertEqual(shelfRows(in: privateWindow).first?.hasPrefix("private-report.txt|"), true,
                        "the private window's File Library lists its download")
         XCTAssertFalse(shelfRows().contains { $0.hasPrefix("private-report.txt|") }, "the profile's File Library does not")
@@ -313,17 +334,13 @@ final class PrivateWindowTests: ShellTestCase {
     // MARK: Sound
 
     /// The sidebar's sound controls (the Arc comparison's media-controls part) work in a private window as in any:
-    /// a page whose sound comes from Web Audio, which only WebKit's playback state shows, gets its speaker and the note
-    /// that muting cannot silence it.
+    /// a page whose sound comes from Web Audio, which no element shows, gets its speaker.
     func testAPrivateWindowsWebAudioPageShowsItsSpeaker() async throws {
         let privateWindow = try openPrivateWindow()
-        privateWindow.application.mediaWatch.interval = 0.3
         let tab = try await openTab("/web-audio", title: "Web Audio", in: privateWindow)
         try await click(elementID: "play", in: tab)
         func media() -> [String]? { privateWindow.sidebar.rowStates().first { $0.id == tab.nodeID }?.media }
         try await wait("the speaker") { media() == ["Mute Tab"] }
-        let speaker = try XCTUnwrap(cell(of: tab, in: privateWindow)).speakerButton
-        try await wait("the Web Audio note") { speaker.toolTip?.contains("Web Audio") == true }
         _ = try await js("await window.audioContext.close()", in: tab)
     }
 }

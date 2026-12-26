@@ -85,7 +85,12 @@ final class SearchEngineTests: ShellTestCase {
     private func searchedAddress(of tab: BrowserTab, host: String, proxy: CheckProxy,
                                  file: StaticString = #filePath, line: UInt = #line) async throws -> String? {
         try await wait("the proxy to refuse \(host)", file: file, line: line) { proxy.lines.contains("refused \(host):443") }
-        try await wait("the tab to show the failed search", file: file, line: line) { tab.pageError != nil }
+        return try await refusedAddress(of: tab, file: file, line: line)
+    }
+
+    /// Waits until `tab` shows that its request failed and returns the address it asked for.
+    private func refusedAddress(of tab: BrowserTab, file: StaticString = #filePath, line: UInt = #line) async throws -> String? {
+        try await wait("the tab to show the failed load", file: file, line: line) { tab.pageError != nil }
         guard case .navigationFailed(let url, _, _, _) = tab.pageError else { return nil }
         return url?.absoluteString
     }
@@ -104,23 +109,38 @@ final class SearchEngineTests: ShellTestCase {
 
     // MARK: Addresses
 
+    /// A little window on a fixture page of the window's profile, and its tab.
+    private func openLittleWindow() async throws -> (LittleWindowController, BrowserTab) {
+        let little = try XCTUnwrap(browser.openLittleWindow(url: server.url("/page/little"))), tab = try XCTUnwrap(little.tab)
+        try await waitForLoad(tab, title: "Page little")
+        return (little, tab)
+    }
+
+    /// Shows a page at `address` in `tab`, then presses Return in its address field, after replacing `old` with `new`
+    /// there when an edit is given.
+    private func pressReturn(on address: String, replacing edit: (old: String, new: String)? = nil,
+                             in tab: BrowserTab, field: AddressField) async throws {
+        let url = try XCTUnwrap(URL(string: address))
+        try XCTUnwrap(tab.webView).loadSimulatedRequest(URLRequest(url: url), responseHTML: "<title>Private</title><h1>Private page</h1>")
+        try await waitForLoad(tab, title: "Private")
+        field.focus()
+        XCTAssertEqual("https://" + field.stringValue, address, "the field hides the scheme")
+        let editor = try XCTUnwrap(field.textField.currentEditor() as? NSTextView)
+        if let edit {
+            let range = (editor.string as NSString).range(of: edit.old)
+            XCTAssertNotEqual(range.location, NSNotFound, "\(edit.old) is in the address")
+            editor.insertText(edit.new, replacementRange: range)
+        }
+        editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+    }
+
     /// Intent: ⌘L then Return opens the page's own address and never searches for it (docs/privacy.md, Searches), in
     /// a browser window's address field and in a little window's.
     func testReturnOnThePagesUneditedAddressOpensItInFullAndSearchesNothing() async throws {
         let tab = try await openTab("/page/seed", title: "Page seed")
-        browser.openLittleWindow(url: server.url("/page/little"))
-        let little = try XCTUnwrap(browser.littleWindows.values.first), littleTab = try XCTUnwrap(little.tab)
-        try await waitForLoad(littleTab, title: "Page little")
+        let (little, littleTab) = try await openLittleWindow()
         let proxy = try routeThroughRefusingProxy([window])
 
-        func pressReturn(on address: String, in tab: BrowserTab, field: AddressField) async throws {
-            let url = try XCTUnwrap(URL(string: address))
-            try XCTUnwrap(tab.webView).loadSimulatedRequest(URLRequest(url: url), responseHTML: "<title>Private</title><h1>Private page</h1>")
-            try await waitForLoad(tab, title: "Private")
-            field.focus()
-            XCTAssertEqual("https://" + field.stringValue, address, "the field hides the scheme")
-            try XCTUnwrap(field.textField.currentEditor() as? NSTextView).doCommand(by: #selector(NSResponder.insertNewline(_:)))
-        }
         try await pressReturn(on: "https://intranet/hr/salaries?id=7", in: tab, field: window.sidebar.addressField)
         let reopened = try await searchedAddress(of: tab, host: "intranet", proxy: proxy)
         XCTAssertEqual(reopened, "https://intranet/hr/salaries?id=7")
@@ -130,6 +150,25 @@ final class SearchEngineTests: ShellTestCase {
         let littleReopened = try await searchedAddress(of: littleTab, host: "nas.local", proxy: proxy)
         XCTAssertEqual(littleReopened, "https://nas.local/files", "not over plain http")
         try saveViewScreenshot("return-on-unedited-address-little", view: try XCTUnwrap(little.window?.contentView))
+        XCTAssertEqual(Set(proxy.lines), ["refused intranet:443", "refused nas.local:443"], "no search engine was asked")
+    }
+
+    /// Intent: an edit of the page's address that keeps its host opens over https and is never searched for
+    /// (docs/privacy.md, Searches), in a browser window's address field and in a little window's.
+    func testReturnOnThePagesEditedAddressOpensTheEditOverHTTPSAndSearchesNothing() async throws {
+        let tab = try await openTab("/page/seed", title: "Page seed")
+        let (little, littleTab) = try await openLittleWindow()
+        let proxy = try routeThroughRefusingProxy([window])
+
+        try await pressReturn(on: "https://intranet/hr/salaries?id=7", replacing: ("7", "8"), in: tab, field: window.sidebar.addressField)
+        let opened = try await refusedAddress(of: tab)
+        try await saveScreenshot("return-on-edited-address")
+        XCTAssertEqual(opened, "https://intranet/hr/salaries?id=8")
+
+        try await pressReturn(on: "https://nas.local/files", replacing: ("files", "photos"), in: littleTab, field: little.addressField)
+        let littleOpened = try await refusedAddress(of: littleTab)
+        try saveViewScreenshot("return-on-edited-address-little", view: try XCTUnwrap(little.window?.contentView))
+        XCTAssertEqual(littleOpened, "https://nas.local/photos", "not over plain http")
         XCTAssertEqual(Set(proxy.lines), ["refused intranet:443", "refused nas.local:443"], "no search engine was asked")
     }
 

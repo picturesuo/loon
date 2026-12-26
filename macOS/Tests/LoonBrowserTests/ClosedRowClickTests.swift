@@ -62,7 +62,7 @@ final class ClosedRowClickTests: ShellTestCase {
         XCTAssertTrue(window.selectedTab === tab, "a second click on the live row changes nothing")
         XCTAssertEqual(browser.liveTabs.count, 1)
         XCTAssertEqual(server.count("/page/kept"), count + 1, "reopened exactly once")
-        XCTAssertEqual(state.nodes[id]?.container, .kept(window.spaceID))
+        XCTAssertEqual(state.nodes[id]?.container, .kept(window.profileID))
         XCTAssertEqual(state.nodes[id]?.homeURL, server.url("/page/kept"))
     }
 
@@ -84,7 +84,7 @@ final class ClosedRowClickTests: ShellTestCase {
         sheet.nameField.stringValue = "Fixture App"
         XCTAssertTrue(sheet.validate())
         sheet.addButton.performClick(nil)
-        let app = try XCTUnwrap(state.children(of: .kept(window.spaceID)).first { $0.kind == .webApp })
+        let app = try XCTUnwrap(state.children(of: .kept(window.profileID)).first { $0.kind == .webApp })
         _ = browser.perform([.setDisplayMode(app.id, .tab)], in: window)
         window.closeNode(tab.nodeID)
         clickRow(of: app.id)
@@ -103,7 +103,7 @@ final class ClosedRowClickTests: ShellTestCase {
     func testFolderStaleAndNeighbourClicksKeepTheirBehaviour() async throws {
         let id = try await closeLastPage("/page/kept", title: "Page kept", organize: "Keep Tab")
         try performMenu("File", "New Folder")
-        let folder = try XCTUnwrap(state.children(of: .kept(window.spaceID)).first { $0.kind == .folder })
+        let folder = try XCTUnwrap(state.children(of: .kept(window.profileID)).first { $0.kind == .folder })
         let editor = try XCTUnwrap(window.window?.firstResponder as? NSTextView)
         editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
         let expanded = state.nodes[folder.id]?.isExpanded

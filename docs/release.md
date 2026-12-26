@@ -32,8 +32,9 @@ every step passed, so a failed run leaves nothing behind.
 
 ## Before a release
 
-Run the macOS tests with every seed of the random-journey tests, which routine runs cut to a fifth, and the
-download tests that need a disposable Mac or virtual machine ([Tests](macos.md#tests)):
+Run the macOS tests with `LOON_ALL_SEEDS=1`, which adds what routine runs leave out: the release script's tests
+and most of the random journeys. Also run the download tests that need a disposable Mac or virtual machine
+([Tests](macos.md#tests)):
 
 ```sh
 LOON_ALL_SEEDS=1 scripts/test.sh --package-path macOS --skip PackagedAppTests
@@ -200,26 +201,26 @@ app. An ad hoc release is "rejected" by `spctl` too; its checksum still verifies
 
 ## The website
 
-The launch page lives in `site/`: the home page and the Arc backup guide, their stylesheet, a small script
-the demo clips (MP4 with a JPEG poster each) and one typeface, with no build tools. The look is a lake by a pine
-wood: Nunito (`site/fonts/`, under the SIL Open Font License beside it), round white cards and frames, and a
-sky-and-water wash behind the window whose colours change with the open tab, lake after dark at night, with
-rings spreading like ripples around the start tab's clip. The home page is drawn as Loon's own window: a sidebar with Back and
-Forward, an address pill, four favourites (Download, the source, the Arc guide and the support address), the
-Loon start tab and numbered tabs 1 to 6, one per section, which open in a raised card beside it (keys 1 to 6,
-Esc for the start tab). A seventh, Sign up, shows when the build passes `--sign-up` ([below](#the-sign-up-tab)). The start tab
-shows what Loon does, the Download button with the release's version and a clip of Loon's window. On a phone the tabs become a strip of numbered keys above the card; without JavaScript
-it is one scrolling page. Each tab keeps its `#address`, and the page's earlier addresses (`#tour`, `#more`,
-`#cost`, `#install`, `#support`) still open the tab their part moved into. The script switches the tabs, plays
-each clip only while its tab is open and remembers the Dark mode choice.
+The launch page lives in `site/`: the home page and the Arc backup guide, their stylesheet, one script and the demo
+clips (MP4 with a JPEG poster each), with no build tools. The home page is drawn as Loon's own window in its one light
+look: the sidebar with six favorites, two spaces and their tabs, and the open tab's page beside it. Each page is a
+section of `index.html` with its own `#address`. The script shows one at a time, or two in a split, and without
+JavaScript the same sections make one scrolling page. The page's earlier addresses (`#tour`, `#more`, `#cost`,
+`#install`, `#support` and others) open the page their part moved into. On a phone the favorites and tabs become two
+strips above the page. [The window](#the-window) says what works in it.
 `.github/workflows/pages.yml` publishes it with GitHub Pages from the public repository on each push to
 `main` that changes `site/` or `.github/FUNDING.yml` and each time a release is published or deleted. Pages
 deploys only from `main`, so a release's run starts a fresh run on `main`, which deploys. Its Download button
-reads Coming soon until the repository has a published release (`build.sh` then reads the release's version
-with `gh`, or takes `--version`), its Homebrew line stays hidden until
-`picturesuo/homebrew-tap` has a `loon` cask, and its Sponsor on GitHub button stays hidden until the
-repository has `.github/FUNDING.yml`, which is added once the GitHub Sponsors profile exists; the workflow
-checks all three when it builds.
+reads Coming soon until the repository has a published release, its Homebrew line stays hidden until
+`picturesuo/homebrew-tap` has a `loon` cask, and its Sponsor on GitHub button stays hidden, with an email link in its
+place, until the repository has `.github/FUNDING.yml`, which is added once the GitHub Sponsors profile exists; the
+workflow checks all three when it builds.
+
+What the Download page says of a release comes from the release: `build.sh` reads the latest one with `gh`, points the
+button at its disk image and fills in the version, the size and `release.json`'s `minimumSystemVersion`. The steps for
+an app macOS stops once show until `release.json` says `notarized`, and the warning about the optional Chromium engine
+until a release's notes no longer say that its engine "predates" Chrome's security updates. What `gh` cannot read keeps the
+warnings, and the button links to the latest release's page.
 
 The page's address is `loonbrowser.com`. It is served by the `loonbrowser/loonbrowser.github.io` repository's
 GitHub Pages site with `loonbrowser.com` as its custom domain, so GitHub sends `loonbrowser.github.io` there
@@ -236,12 +237,27 @@ site/build.sh --release --cask --sponsors --sign-up
 python3 -m http.server --directory site/_site
 ```
 
+### The window
+
+`site/site.js` runs the page as a window of Loon: its spaces, the launcher (⌘T, or T where a browser keeps ⌘T for
+itself), dragging a tab to the page's left or right third to split, resizing and swapping a split, Peek from a link in
+Trip notes, each space's color and icon, a sample Arc space that comes over and goes back with Undo, and a web search.
+Five steps on the Welcome page do each thing for the visitor and tick once it is done.
+
+- Nothing is fetched until a visitor searches. The search goes to Wikipedia's search API and a chosen result to its
+  page summary, since a web page cannot read a search engine's results. A link under the results opens the same search
+  on DuckDuckGo in a new tab.
+- Email support only fills in a letter to support@loonbrowser.com for the visitor's own email app; the page sends nothing.
+- It is drawn by hand after the app, so a change to the look of the sidebar, launcher, split header or Peek bar is made
+  here too.
+
+`SitePageTests` use it in WebKit, with stand-ins for Wikipedia and for `gh`.
+
 ### The Sign up tab
 
-Tab 7, `#join`, takes an email address for a message when a new Loon is out. It makes no account. The tab, the link
-to it on the start tab and the words on tab 5 that go with it carry `data-when="sign-up"`; the words they replace
-carry `data-when="no-sign-up"`. `build.sh --sign-up` swaps them, and both workflows that build the site pass it.
-Without it `#join` opens the start tab.
+The Sign up page, `#join`, takes an email address for a message when a new Loon is out. It makes no account. The page, its
+row in the sidebar and the link to it on the Welcome page carry `data-when="sign-up"`; `build.sh --sign-up` shows them,
+and both workflows that build the site pass it. Without it `#join` opens the Welcome page.
 
 `site/join/` is the service behind it, a Cloudflare Worker with one D1 database, on Cloudflare's free plan. The page
 needs this of `https://join.loonbrowser.com`:
@@ -256,7 +272,7 @@ needs this of `https://join.loonbrowser.com`:
   for the site. Any other status, or none in 15 seconds, shows "Try again."
 - Without JavaScript the browser goes to the answer itself, so it should be a page a person can read.
 
-`SitePageTests` build the page both ways and use it in WebKit against a stand-in for the service.
+`SitePageTests` also build the page both ways and use it in WebKit against a stand-in for the service.
 `node --test site/join/worker.test.mjs` runs the service itself over SQLite.
 
 To set the service up in a new account, sign in with `npx wrangler@4.177.0 login`, then from `site/join/`:
@@ -287,6 +303,20 @@ A release email may count as commercial under the US CAN-SPAM Act, so treat it a
 - a valid postal address: a street address, a post office box registered with the US Postal Service, or a private mailbox
   registered with a commercial mail receiving agency.
 
+### The Christmas look
+
+`build.sh --christmas` dresses the page for Christmas: the icon is a loon in a Santa hat, the lake has snow, a lit tree
+and loons in hats, the headline is "Arc left us a Christmas present: it shut down.", and a line promises a month of
+building what people request. Without it the page is as usual. Its parts carry `data-when="christmas"` and the ones they
+replace carry `data-when="no-christmas"`.
+
+Both workflows that build the page pass it only before January 25, 2027 (UTC), one month after Christmas Day 2026,
+because that line promises only the next month. From that day the page is as usual with no further change. To show the
+look longer or again, change that date in both workflows and check that each of its lines is true on the day it goes on.
+
+`site/christmas.png` is `site/plain/christmas.svg` as a browser draws it at 408 by 408. Render it again after a change
+to the drawing.
+
 ## Tests
 
 `ReleaseScriptTests` run the script from a scratch git checkout on a small Loon.app compiled for the test: a
@@ -303,8 +333,9 @@ requirement.
 `SigningCertificateScriptTests` run `scripts/make-signing-certificate.sh` with the real `openssl` and a
 `security` stand-in, so no keychain is read or changed. They check the certificate, the backup and its
 passphrase, that the passphrase is on no command line, and that an existing certificate or backup is refused.
-Both run in the macOS suite:
+Both are in the macOS suite, but `ReleaseScriptTests` are skipped without `LOON_ALL_SEEDS=1`. Run this after a
+change to `scripts/release-macos.sh`, `macOS/App/Info.plist` or `macOS/App/Loon.entitlements`:
 
 ```sh
-scripts/test.sh --package-path macOS --filter 'ReleaseScriptTests|SigningCertificateScriptTests'
+LOON_ALL_SEEDS=1 scripts/test.sh --package-path macOS --filter 'ReleaseScriptTests|SigningCertificateScriptTests'
 ```

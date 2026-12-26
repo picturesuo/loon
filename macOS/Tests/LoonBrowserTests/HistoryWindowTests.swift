@@ -96,7 +96,7 @@ final class HistoryWindowTests: ShellTestCase {
     func testAWebAppWindowsPagesAreRecordedInItsProfile() async throws {
         let app = NodeID()
         try browser.tryPerform([.addWebApp(id: app, url: server.url("/page/app"), title: "App", displayMode: .window,
-                                           at: Location(.kept(window.spaceID)))])
+                                           at: Location(.kept(window.profileID)))])
         clickRow(of: app)
         let appWindow = try XCTUnwrap(browser.appWindows[app])
         let tab = try XCTUnwrap(appWindow.tab)

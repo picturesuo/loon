@@ -53,6 +53,21 @@ extension ShellTestCase {
         XCTAssertEqual(event.hasPreciseScrollingDeltas, units == .pixel)
         return event
     }
+
+    /// The pictures a space swipe or switch lays over the sidebar while it shows another space's rows.
+    var spacePictures: [CALayer] {
+        let views = Set(window.sidebar.contentView.subviews.compactMap { $0.layer.map(ObjectIdentifier.init) })
+        return (window.sidebar.contentView.layer?.sublayers ?? []).filter { !views.contains(ObjectIdentifier($0)) && $0.contents != nil }
+    }
+
+    /// Puts a window on screen, where alone motion plays and a swipe is followed, but far off every display and fully
+    /// transparent.
+    func showFarOffScreen(_ target: BrowserWindowController) throws {
+        let shown = try XCTUnwrap(target.window)
+        shown.setFrame(NSRect(x: -30000, y: -30000, width: 1000, height: 640), display: false)
+        shown.alphaValue = 0
+        shown.orderBack(nil)
+    }
 }
 
 /// The two-finger space swipe follows the fingers and lets go early to cancel: the answer to "Should the sidebar
@@ -71,8 +86,8 @@ final class SpaceSwipeTests: ShellTestCase {
         readingTab = NodeID()
         try browser.tryPerform([
             .createSpace(id: reading, profileID: window.profileID, name: "Reading"),
-            .createFolder(id: NodeID(), title: "Recipes", at: Location(.kept(home))),
-            .createFolder(id: NodeID(), title: "Essays", at: Location(.kept(reading))),
+            .createFolder(id: NodeID(), title: "Recipes", at: Location(.kept(window.profileID))),
+            .createFolder(id: NodeID(), title: "Essays", at: Location(.kept(window.profileID))),
             .openTab(id: homeTab, url: server.url("/page/home"), title: "Home page", at: Location(.temporary(home))),
             .openTab(id: readingTab, url: server.url("/page/reading"), title: "Reading page", at: Location(.temporary(reading))),
         ])
@@ -80,11 +95,7 @@ final class SpaceSwipeTests: ShellTestCase {
         window.select(node: readingTab)
         window.show(space: home)
         window.select(node: homeTab)
-        // Motion plays only in a window on screen: this one is far off every display and fully transparent.
-        let shown = try XCTUnwrap(window.window)
-        shown.setFrame(NSRect(x: -30000, y: -30000, width: 1000, height: 640), display: false)
-        shown.alphaValue = 0
-        shown.orderBack(nil)
+        try showFarOffScreen(window)
         ShelfController.reduceMotionOverride = false
     }
 
@@ -95,6 +106,8 @@ final class SpaceSwipeTests: ShellTestCase {
     }
 
     private var list: NSView { window.sidebar.outlineView.enclosingScrollView! }
+    /// The first row of the shown space's own tabs: these rows and the heading move between spaces, not the whole list.
+    private var tabRow: CALayer? { window.sidebar.visibleTabRows.first?.layer }
     private var width: CGFloat { window.sidebar.contentView.bounds.width }
 
     /// How far a layer is drawn from where it is laid out, as the screen shows it now.
@@ -104,15 +117,22 @@ final class SpaceSwipeTests: ShellTestCase {
         return (layer.presentation() ?? layer).position.x - layer.position.x
     }
 
-    /// The pictures of the next space laid over the sidebar while the swipe shows it.
-    private var pictures: [CALayer] {
-        let views = Set(window.sidebar.contentView.subviews.compactMap { $0.layer.map(ObjectIdentifier.init) })
-        return (window.sidebar.contentView.layer?.sublayers ?? []).filter { !views.contains(ObjectIdentifier($0)) && $0.contents != nil }
-    }
-
     private func settle() async throws {
         try await Task.sleep(for: .milliseconds(600))
         CATransaction.flush()
+        // On a busy Mac the slide's completion can come later than that.
+        try await wait("the slide to end") { spacePictures.isEmpty && tabRow?.animation(forKey: "spaceSwitch") == nil }
+        CATransaction.flush()
+    }
+
+    /// Waits for the slide to have moved the rows but not yet put them in place, when a fade beside it would show too.
+    private func waitUntilRowsAreOnTheirWay() async throws {
+        var first: CGFloat?
+        try await wait("the rows to be on their way") {
+            guard let left = try? abs(shift(tabRow)), left > 1 else { return false }
+            guard let start = first else { first = left; return false }
+            return left < start - 1
+        }
     }
 
     func testTheListFollowsTheFingersAndLettingGoEarlyKeepsTheSpace() async throws {
@@ -122,16 +142,13 @@ final class SpaceSwipeTests: ShellTestCase {
         XCTAssertEqual(window.spaceID, home, "a followed swipe does not switch at 56 pt")
         XCTAssertTrue(window.spaceMotion.isFollowingSwipe)
         XCTAssertEqual(try shift(window.sidebar.spaceHeading.layer), -60, accuracy: 0.5)
-        XCTAssertEqual(try shift(list.layer), -60, accuracy: 0.5)
+        XCTAssertEqual(try shift(tabRow), -60, accuracy: 0.5)
 
-        // The next space is pictured beside the list, from its own rows, with the page it would show selected.
-        let copy = try XCTUnwrap(window.spaceMotion.swipeCopy)
-        XCTAssertEqual(copy.spaceHeading.toolTip, "Reading")
-        let copied = copy.rowSummaries().compactMap { row in (row["id"] as? String).map { [$0: row["selected"] as? Bool] } }
-        XCTAssertEqual(copied.count, 2, "the Essays folder and the Reading page")
-        XCTAssertEqual(copied.last, [readingTab.description: true])
-        XCTAssertEqual(pictures.count, 2, "the heading and the list")
-        for picture in pictures { XCTAssertEqual(try shift(picture), width - 60, accuracy: 0.5) }
+        // The next space is drawn beside the list, from its own rows, with the page it would show selected.
+        let drawn = try XCTUnwrap(window.spaceMotion.swipeDrawings[reading]).rows
+        XCTAssertEqual(drawn, [SpaceSwipeDrawing.Row(pages: [readingTab], isSelected: true)])
+        XCTAssertEqual(spacePictures.count, 2, "the heading and the tabs")
+        for picture in spacePictures { XCTAssertEqual(try shift(picture), width - 60, accuracy: 0.5) }
         let chip = try XCTUnwrap(window.sidebar.spaceBar.chips.first { $0.spaceID == reading })
         CATransaction.flush()
         let quiet = SpaceChip.otherSpaceStrength
@@ -149,15 +166,74 @@ final class SpaceSwipeTests: ShellTestCase {
         XCTAssertEqual(window.spaceID, home)
         XCTAssertEqual(window.selectedNodeID, homeTab)
         try await settle()
-        XCTAssertEqual(try shift(list.layer), 0, accuracy: 0.01)
-        XCTAssertNil(list.layer?.animation(forKey: "spaceSwitch"))
-        XCTAssertTrue(pictures.isEmpty)
+        XCTAssertEqual(try shift(tabRow), 0, accuracy: 0.01)
+        XCTAssertNil(tabRow?.animation(forKey: "spaceSwitch"))
+        XCTAssertTrue(spacePictures.isEmpty)
         XCTAssertEqual(CGFloat(try XCTUnwrap(chip.layer?.presentation()?.opacity)), quiet, accuracy: 0.01)
 
-        // What the swipe pictured is what the window shows once it switches.
+        // What the swipe drew is what the window shows once it switches: under the two folders every space shows, the
+        // Reading page, selected.
         window.show(space: reading)
-        XCTAssertEqual(window.sidebar.rowSummaries().compactMap { row in (row["id"] as? String).map { [$0: row["selected"] as? Bool] } },
-                       copied)
+        let shown = window.sidebar.rowSummaries().compactMap { row in (row["id"] as? String).map { [$0: row["selected"] as? Bool] } }
+        XCTAssertEqual(shown.count, 3)
+        XCTAssertEqual(shown.last, [readingTab.description: true])
+    }
+
+    /// The approved plan to start the swipe without its freeze: "Tests count work, never time: a swipe makes no second
+    /// sidebar and no row views", and it draws its neighbor once, only the rows in view.
+    func testASwipeDrawsTheRowsInViewOnceAndMakesNoSidebarOrRowViews() async throws {
+        // Far more rows than the list shows, in the space the swipe brings in.
+        let days = (1...200).map { _ in NodeID() }
+        try browser.tryPerform(days.enumerated().map { day, id in
+            .openTab(id: id, url: URL(string: "https://lisbon-guide.invalid/day/\(day + 1)")!, title: "Lisbon, day \(day + 1)",
+                     at: Location(.temporary(reading)))
+        })
+        window.window?.contentView?.layoutSubtreeIfNeeded()
+        let windows = NSApp.windows.count, sidebars = count(SidebarRootView.self), rows = count(NSTableRowView.self)
+        try trackpadScroll(list, .began, -4, time: 1)
+        try trackpadScroll(list, .changed, -56, time: 1.1)
+        let first = spacePictures.map(ObjectIdentifier.init)
+        XCTAssertEqual(first.count, 2, "the heading and the tabs")
+        for step in 1...6 { try trackpadScroll(list, .changed, -12, time: 1.1 + 0.02 * Double(step)) }
+        XCTAssertEqual(try shift(tabRow), -132, accuracy: 0.5)
+        XCTAssertEqual(spacePictures.map(ObjectIdentifier.init), first, "drawn once, however far the fingers go on")
+        XCTAssertEqual(NSApp.windows.count, windows, "no window for a second sidebar")
+        XCTAssertEqual(count(SidebarRootView.self), sidebars, "no second sidebar")
+        XCTAssertEqual(count(NSTableRowView.self), rows, "no row views")
+        // Reading's 201 rows start where this space's one tab does, and only those down to the list's end are drawn.
+        let outline = window.sidebar.outlineView
+        let room = list.convert(list.bounds, to: outline).maxY - window.sidebar.tabRowsRect.minY
+        let drawn = try XCTUnwrap(window.spaceMotion.swipeDrawings[reading]).rows
+        XCTAssertEqual(drawn.count, Int((room / (Theme.rowHeight + outline.intercellSpacing.height)).rounded(.up)))
+        XCTAssertEqual(Array(drawn.prefix(2)), [SpaceSwipeDrawing.Row(pages: [readingTab], isSelected: true),
+                                                SpaceSwipeDrawing.Row(pages: [days[0]], isSelected: false)])
+        try trackpadScroll(list, .ended, 0, time: 1.5)
+        try await settle()
+    }
+
+    /// The approved plan to start the swipe without its freeze keeps "private windows as now": a private window has one
+    /// space, so its rows stay where they are.
+    func testASwipeInAPrivateWindowMovesNothing() async throws {
+        try performMenu("File", "New Private Window")
+        let privateWindow = try XCTUnwrap(browser.privateBrowsers.last?.windows.first)
+        _ = try await openTab("/page/one", title: "Page one", in: privateWindow)
+        try showFarOffScreen(privateWindow)
+        defer { privateWindow.window?.orderOut(nil) }
+        try await settle()
+        let sidebar = privateWindow.sidebar
+        let rows = try XCTUnwrap(sidebar.outlineView.enclosingScrollView)
+        try trackpadScroll(rows, .began, -4, time: 1)
+        try trackpadScroll(rows, .changed, -Int32(sidebar.contentView.bounds.width * 0.6), time: 1.2)
+        XCTAssertFalse(privateWindow.spaceMotion.isFollowingSwipe)
+        XCTAssertEqual(try shift(sidebar.spaceHeading.layer), 0, accuracy: 0.01)
+        XCTAssertEqual(try shift(sidebar.visibleTabRows.first?.layer), 0, accuracy: 0.01)
+        try trackpadScroll(rows, .ended, 0, time: 1.5)
+    }
+
+    /// How many views of a kind the app's windows hold, shown or not.
+    private func count<Kind: NSView>(_ kind: Kind.Type) -> Int {
+        func tally(_ view: NSView) -> Int { view.subviews.reduce(view is Kind ? 1 : 0) { $0 + tally($1) } }
+        return NSApp.windows.reduce(0) { $0 + ($1.contentView.map(tally) ?? 0) }
     }
 
     func testLettingGoPastHalfwayOrWithAFlickSwitchesOnce() async throws {
@@ -165,17 +241,20 @@ final class SpaceSwipeTests: ShellTestCase {
         try trackpadScroll(list, .began, -4, time: 1)
         for step in 1...7 { try trackpadScroll(list, .changed, -Int32(width / 12), time: 1 + 0.05 * Double(step)) }
         XCTAssertEqual(window.spaceID, home)
-        let left = try shift(list.layer)
+        let left = try shift(tabRow)
         XCTAssertLessThan(left, -width / 2)
         try trackpadScroll(list, .ended, 0, time: 1.8)
         XCTAssertEqual(window.spaceID, reading)
         XCTAssertEqual(window.selectedNodeID, readingTab)
         // The arriving list starts where the pictured one was, not a whole width away.
-        XCTAssertEqual(try shift(list.layer), width + left, accuracy: 3)
+        // Read from the slide itself: it covers about a point each millisecond, so where the row is drawn is already past it.
+        let row = try XCTUnwrap(tabRow)
+        let slide = try XCTUnwrap(row.animation(forKey: "spaceSwitch") as? CABasicAnimation)
+        XCTAssertEqual(try XCTUnwrap(slide.fromValue as? CGFloat) - row.position.x, width + left, accuracy: 0.5)
         try trackpadScroll(list, [], -100, momentum: 1, time: 1.81)
         XCTAssertEqual(window.spaceID, reading, "the swipe's momentum switches nothing more")
         try await settle()
-        XCTAssertTrue(pictures.isEmpty)
+        XCTAssertTrue(spacePictures.isEmpty)
 
         // A short, quick swipe to the right is a flick: the previous space shows.
         try trackpadScroll(list, .began, 2, time: 3)
@@ -193,7 +272,54 @@ final class SpaceSwipeTests: ShellTestCase {
         try trackpadScroll(list, .ended, 0, time: 5.4)
         XCTAssertEqual(window.spaceID, home)
         try await settle()
-        XCTAssertTrue(pictures.isEmpty)
+        XCTAssertTrue(spacePictures.isEmpty)
+    }
+
+    /// The sidebar and the gutter fade from one space's color to the next's, in a switch and under a swipe (the approved
+    /// plan for Loon's space-switch animation, and the request to keep Arc's change of color between spaces).
+    func testTheSidebarAndGutterFadeBetweenTheTwoSpacesColors() async throws {
+        window.sidebar.accessibilityDisplayOptions = { (false, false) }
+        browser.setAccent(RGBAColor(sidebarHue: 24), of: home, in: window)
+        browser.setAccent(RGBAColor(sidebarHue: 175), of: reading, in: window)
+        browser.setSidebarGlass(.tinted, in: window)
+        let gutter = try XCTUnwrap(window.pageArea.view as? TintedView)
+        /// The red the sidebar and the gutter are drawn with now: orange has more of it than teal in both.
+        func reds() throws -> [CGFloat] {
+            CATransaction.flush()
+            return try [window.sidebar.background, gutter].map { view in
+                let color = try XCTUnwrap(view.layer?.presentation()?.backgroundColor ?? view.layer?.backgroundColor)
+                return try XCTUnwrap(NSColor(cgColor: color)?.usingColorSpace(.sRGB)).redComponent
+            }
+        }
+        func assertBetween(_ now: [CGFloat], _ orange: [CGFloat], _ teal: [CGFloat], _ when: String) {
+            for part in 0..<2 {
+                XCTAssertLessThan(now[part], orange[part] - 0.001, "\(when), part \(part)")
+                XCTAssertGreaterThan(now[part], teal[part] + 0.001, "\(when), part \(part)")
+            }
+        }
+        try await settle()
+        let orange = try reds()
+        window.show(space: reading)
+        try await waitUntilRowsAreOnTheirWay()
+        let switching = try reds()
+        try await settle()
+        let teal = try reds()
+        for part in 0..<2 { XCTAssertGreaterThan(orange[part], teal[part] + 0.01, "each space has its own color, part \(part)") }
+        assertBetween(switching, orange, teal, "during the switch")
+        window.show(space: home)
+        try await settle()
+
+        try trackpadScroll(list, .began, -4, time: 1)
+        try trackpadScroll(list, .changed, -Int32(width / 4), time: 1.1)
+        let quarter = try reds()
+        assertBetween(quarter, orange, teal, "under the fingers")
+        try trackpadScroll(list, .changed, -Int32(width / 4), time: 1.2)
+        XCTAssertEqual(window.spaceID, home)
+        assertBetween(try reds(), quarter, teal, "farther on")
+        try trackpadScroll(list, .changed, Int32(width / 2) - 10, time: 1.4)
+        try trackpadScroll(list, .ended, 0, time: 1.8)
+        try await settle()
+        XCTAssertEqual(try reds(), orange, "letting go early brings the first space's color back")
     }
 
     func testAModifierOrVerticalScrollNeverSwitchesAndReduceMotionSwitchesAt56Points() async throws {
@@ -217,23 +343,27 @@ final class SpaceSwipeTests: ShellTestCase {
         try trackpadScroll(list, .began, -4, time: 3)
         try trackpadScroll(list, .changed, -40, time: 3.1)
         XCTAssertFalse(window.spaceMotion.isFollowingSwipe)
-        XCTAssertEqual(try shift(list.layer), 0, accuracy: 0.01)
+        XCTAssertEqual(try shift(tabRow), 0, accuracy: 0.01)
         XCTAssertEqual(window.spaceID, home)
         try trackpadScroll(list, .changed, -16, time: 3.2)
         XCTAssertEqual(window.spaceID, reading)
         try trackpadScroll(list, .ended, 0, time: 3.3)
     }
 
-    /// The request that nothing phase out between spaces: rows and the pictured neighbor keep their full strength and
+    /// The requests that "folders should go across spaces" with the sidebar the same in each, and that nothing phase out between spaces: rows and the pictured neighbor keep their full strength and
     /// stay flat and in front of the sidebar's near-white wash, behind which they all but vanish in Light.
     func testRowsSlideFlatAtFullStrengthWhileWhatTheSpacesShareStaysStill() async throws {
         let sidebar = window.sidebar
-        let still: [NSView] = [sidebar.addressField, sidebar.reloadButton, sidebar.favoritesGrid.enclosingScrollView!, sidebar.spaceBar]
         func check(_ when: String) throws {
             CATransaction.flush()
-            XCTAssertGreaterThan(abs(try shift(list.layer)), 1, "\(when): the rows are moving")
-            XCTAssertEqual(pictures.count, 2, "\(when): the other space's heading and rows")
-            for layer in try [XCTUnwrap(sidebar.spaceHeading.layer), XCTUnwrap(list.layer)] + pictures {
+            let folders = try browser.state.children(of: .kept(window.profileID)).map {
+                try XCTUnwrap(sidebar.outlineView.rowView(atRow: sidebar.row(of: $0.id), makeIfNecessary: false))
+            }
+            XCTAssertEqual(folders.count, 2)
+            let still = folders + [list, sidebar.addressField, sidebar.reloadButton, sidebar.favoritesGrid.enclosingScrollView!, sidebar.spaceBar]
+            XCTAssertGreaterThan(abs(try shift(tabRow)), 1, "\(when): the rows are moving")
+            XCTAssertEqual(spacePictures.count, 2, "\(when): the other space's heading and rows")
+            for layer in try [XCTUnwrap(sidebar.spaceHeading.layer), XCTUnwrap(tabRow)] + spacePictures {
                 let shown = try XCTUnwrap(layer.presentation())
                 XCTAssertEqual(shown.opacity, 1, "\(when)")
                 XCTAssertTrue(CATransform3DIsIdentity(shown.transform), "\(when)")
@@ -250,40 +380,38 @@ final class SpaceSwipeTests: ShellTestCase {
         try check("halfway through a swipe")
         try trackpadScroll(list, .ended, 0, time: 1.3)
         XCTAssertEqual(window.spaceID, reading)
-        try await Task.sleep(for: .milliseconds(30))
+        try await waitUntilRowsAreOnTheirWay()
         try check("finishing a swipe")
         try await settle()
         window.selectNextSpace(nil)
-        try await Task.sleep(for: .milliseconds(30))
+        try await waitUntilRowsAreOnTheirWay()
         try check("switching by key")
     }
 
     /// The request that sidebars be consistent across spaces: rows are pictured in the ink the window shows them in, so
     /// no text changes color as a space leaves or arrives.
     func testRowsArePicturedInTheInkTheWindowShowsThemIn() async throws {
-        let homeKept = NodeID(), readingKept = NodeID()
-        try browser.tryPerform([(homeKept, home!), (readingKept, reading!)].map { id, space in
-            .openTab(id: id, url: URL(string: "https://kept.invalid/")!, title: "Kept page", at: Location(.kept(space)))
+        let homeRow = NodeID(), readingRow = NodeID()
+        try browser.tryPerform([(homeRow, home!), (readingRow, reading!)].map { id, space in
+            .openTab(id: id, url: URL(string: "https://same.invalid/")!, title: "Same page", at: Location(.temporary(space), index: 0))
         })
         for name in [NSAppearance.Name.aqua, .darkAqua] {
             window.window?.appearance = NSAppearance(named: name)
             window.show(space: home)
             try await settle()
-            let kept = try ink(of: homeKept)
+            let row = try ink(of: homeRow)
             try trackpadScroll(list, .began, -4, time: 1)
             try trackpadScroll(list, .changed, -Int32(width * 0.6), time: 1.2)
             // Both spaces have the page in the same place.
-            XCTAssertEqual(try picturedStrength(at: kept.place), kept.strength, accuracy: 0.02, "arriving, \(name.rawValue)")
-            let pictured = try XCTUnwrap(window.spaceMotion.swipeCopy).rowStates().map(\.titleColor)
+            XCTAssertEqual(try picturedStrength(at: row.place), row.strength, accuracy: 0.02, "arriving, \(name.rawValue)")
             try trackpadScroll(list, .ended, 0, time: 1.5)
             XCTAssertEqual(window.spaceID, reading)
             try await settle()
-            XCTAssertEqual(try ink(of: readingKept).place, kept.place)
-            XCTAssertEqual(pictured, window.sidebar.rowStates().map(\.titleColor), "\(name.rawValue)")
+            XCTAssertEqual(try ink(of: readingRow).place, row.place)
             window.show(space: home)
             try await settle()
             window.selectNextSpace(nil)
-            XCTAssertEqual(try picturedStrength(at: kept.place), kept.strength, accuracy: 0.02, "leaving, \(name.rawValue)")
+            XCTAssertEqual(try picturedStrength(at: row.place), row.strength, accuracy: 0.02, "leaving, \(name.rawValue)")
             try await settle()
         }
     }
@@ -298,7 +426,7 @@ final class SpaceSwipeTests: ShellTestCase {
 
     /// The least see-through point the pictures draw in `place` between them, were they all at rest.
     private func picturedStrength(at place: NSRect) throws -> CGFloat {
-        let clear = try pictures.reduce(CGFloat(1)) { clear, layer in
+        let clear = try spacePictures.reduce(CGFloat(1)) { clear, layer in
             let picture = NSBitmapImageRep(cgImage: layer.contents as! CGImage)
             let scale = CGFloat(picture.pixelsWide) / layer.bounds.width
             let part = place.intersection(layer.frame)
@@ -314,14 +442,12 @@ final class SpaceSwipeTests: ShellTestCase {
         return 1 - clear
     }
 
-    /// The request that sidebar spacing be consistent: a swipe into a space with a wider sidebar once left its rows
+    /// The request that sidebar spacing be consistent: once the sidebar grew after a swipe, the arriving space's rows were
     /// scrolled 4 pt sideways, out of line with the heading.
     func testASwipeLeavesTheRowsLinedUpWithTheHeading() async throws {
         try XCTSkipIf(CGDisplayIsAsleep(CGMainDisplayID()) != 0, "AppKit scrolls the list only while the display is awake")
-        var settings = try XCTUnwrap(browser.state.spaces[reading]).settings
-        settings.sidebarWidth = 300
         // Rows past the list's height, as in the space it was found leaving.
-        try browser.tryPerform([.updateSpaceSettings(reading, settings)] + (0..<40).map {
+        try browser.tryPerform((0..<40).map {
             .openTab(id: NodeID(), url: URL(string: "https://row-\($0).invalid/")!, title: "Row \($0)", at: Location(.temporary(home)))
         })
         window.show(space: home)
@@ -330,6 +456,7 @@ final class SpaceSwipeTests: ShellTestCase {
         for step in 1...16 { try trackpadScroll(list, .changed, 9, time: 1 + 0.05 * Double(step)) }
         try trackpadScroll(list, .ended, 0, time: 2.4)
         XCTAssertEqual(window.spaceID, reading)
+        try browser.tryPerform([.setSidebarWidth(300)])
         try await settle()
         let icon = try XCTUnwrap(window.sidebar.nodeCell(of: readingTab)).icon, heading = window.sidebar.spaceHeading.iconView
         XCTAssertEqual(icon.convert(NSPoint(x: icon.bounds.midX, y: 0), to: nil).x,

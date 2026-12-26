@@ -85,13 +85,6 @@ final class AppIconShellTests: XCTestCase {
         XCTAssertTrue(NSApp.sendAction(try XCTUnwrap(item.action), to: item.target, from: item), file: file, line: line)
     }
 
-    /// The widths of the bitmaps `image` draws from. A representation's own `pixelsWide` is its size in points times
-    /// the display's scale: 256 for a 512-pixel bitmap on a hosted runner's 1x display, and 512 for a blurry
-    /// 256-pixel one on a Retina display.
-    private func bitmapWidths(_ image: NSImage?) -> [Int?]? {
-        image?.representations.map { $0.cgImage(forProposedRect: nil, context: nil, hints: nil)?.width }
-    }
-
     private func checked(_ menu: NSMenu) -> [String] { menu.items.filter { $0.state != .off }.map(\.title) }
 
     // MARK: The menu
@@ -139,7 +132,7 @@ final class AppIconShellTests: XCTestCase {
         for icon in AppIcon.allCases {
             let image = try XCTUnwrap(menu.item(withTitle: icon.displayName)?.image, icon.displayName)
             XCTAssertEqual(image.size, NSSize(width: 16, height: 16), icon.displayName)
-            XCTAssertEqual(bitmapWidths(image), [32], "drawn for a Retina menu")
+            XCTAssertEqual(image.representations.map(\.pixelsWide), [32], "drawn for a Retina menu")
         }
         let pictures = try AppIcon.allCases.map { try XCTUnwrap(menu.item(withTitle: $0.displayName)?.image?.tiffRepresentation) }
         XCTAssertEqual(Set(pictures).count, 8, "each item's picture is its own icon's")
@@ -233,11 +226,10 @@ final class AppIconShellTests: XCTestCase {
         await controller.settle()
         XCTAssertEqual(controller.icon, .autumn)
         XCTAssertEqual(applied.count, 1)
-        XCTAssertTrue(applied.last === controller.image)
         XCTAssertEqual(changes, 1)
-        // 256 pt at 2x: sharp at every size the Dock and the app switcher draw, and cheap to hand over.
-        XCTAssertEqual(controller.image?.size, NSSize(width: 256, height: 256))
-        XCTAssertEqual(bitmapWidths(controller.image), [512])
+        // 128 pt at 2x, the largest the Dock and the app switcher draw, and cheap to hand over.
+        XCTAssertEqual(applied.last?.size, NSSize(width: 128, height: 128))
+        XCTAssertEqual(applied.last?.representations.map(\.pixelsWide), [256])
 
         // The day changes with no season change: nothing is applied again.
         today = Self.date(2026, 11, 30)
@@ -272,6 +264,48 @@ final class AppIconShellTests: XCTestCase {
         XCTAssertEqual(Set(applied.map(ObjectIdentifier.init)).count, 5)
     }
 
+    /// Intent: the icon looked wrong when very small, so each size is drawn on its own pixels and every place shows
+    /// the nearest drawing; and Loon's Dock tile keeps macOS 26's rim and shadow while Loon runs, its windows not.
+    func testEachPlaceDrawsTheNearestDrawingAndOnlyTheDockTileHasAnEdge() async throws {
+        guard let artwork = Self.artwork else { throw XCTSkip("this source copy has no icon artwork") }
+        func drawing(_ name: String) throws -> [UInt8] {
+            let image = try XCTUnwrap(NSImage(contentsOf: artwork.appending(path: "\(name).png")), name)
+            return try pixels(of: image, wide: XCTUnwrap(image.representations.first).pixelsWide)
+        }
+        let controller = makeController(choice: .pinned(.stargazer))
+        controller.start()
+        await controller.settle()
+        let image = try XCTUnwrap(controller.image)
+        for width in [64, 68, 128, 224] {
+            XCTAssertEqual(try pixels(of: image, wide: width), try drawing("stargazer-\(width)"), "\(width) pixels wide")
+        }
+        let menu = try XCTUnwrap(submenu(controller).item(withTitle: "Stargazer")?.image)
+        XCTAssertEqual(try pixels(of: menu, wide: 32), try drawing("stargazer-32"))
+        let loaded = await controller.artwork(.stargazer, points: 76)
+        let welcome = try XCTUnwrap(loaded)
+        XCTAssertEqual(try pixels(of: welcome, wide: 152), try drawing("stargazer-152"))
+        let tile = try XCTUnwrap(applied.last)
+        if #available(macOS 26, *) {
+            XCTAssertEqual(try pixels(of: tile, wide: 256), try drawing("stargazer-dock"))
+        } else {
+            XCTAssertEqual(try pixels(of: tile, wide: 256), try drawing("stargazer-256"))
+        }
+    }
+
+    /// What a view shows of `image` when it covers a square `wide` pixels across.
+    private func pixels(of image: NSImage, wide: Int) throws -> [UInt8] {
+        let rep = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: wide, pixelsHigh: wide, bitsPerSample: 8,
+                                                 samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+                                                 bytesPerRow: wide * 4, bitsPerPixel: 32)?.retagging(with: .sRGB))
+        NSGraphicsContext.saveGraphicsState()
+        defer { NSGraphicsContext.restoreGraphicsState() }
+        let context = try XCTUnwrap(NSGraphicsContext(bitmapImageRep: rep))
+        context.imageInterpolation = .high
+        NSGraphicsContext.current = context
+        image.draw(in: NSRect(x: 0, y: 0, width: wide, height: wide))
+        return Array(UnsafeBufferPointer(start: try XCTUnwrap(rep.bitmapData), count: wide * wide * 4))
+    }
+
     func testAPinnedIconIgnoresTheDate() async throws {
         guard Self.artwork != nil else { throw XCTSkip("this source copy has no icon artwork") }
         let controller = makeController()
@@ -301,9 +335,9 @@ final class AppIconShellTests: XCTestCase {
         await controller.settle()
         XCTAssertEqual(controller.icon, .stargazer)
         XCTAssertEqual(applied.count, 1)
-        let stargazer = try XCTUnwrap(AppIconController.bitmap(at: artwork.appending(path: "stargazer.png"), pixels: 512))
-        XCTAssertEqual(controller.image?.cgImage(forProposedRect: nil, context: nil, hints: nil)?.dataProvider?.data as Data?,
-                       stargazer.dataProvider?.data as Data?, "the shown image is the last choice's artwork")
+        let stargazer = try XCTUnwrap(NSImage(contentsOf: artwork.appending(path: "stargazer-256.png")))
+        XCTAssertEqual(try pixels(of: XCTUnwrap(controller.image), wide: 256), try pixels(of: stargazer, wide: 256),
+                       "the shown image is the last choice's artwork")
     }
 
     func testMissingOrUndecodableArtworkLeavesTheBundleIcon() async throws {
@@ -311,7 +345,9 @@ final class AppIconShellTests: XCTestCase {
         let broken = FileManager.default.temporaryDirectory.appending(path: "loon-bad-icons-\(UUID().uuidString)", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: broken, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: broken) }
-        try Data("not a png".utf8).write(to: broken.appending(path: "autumn.png"))
+        for file in ["autumn", "autumn-dock"] + AppIconController.drawnPixels.map({ "autumn-\($0)" }) {
+            try Data("not a png".utf8).write(to: broken.appending(path: "\(file).png"))
+        }
         for icons in [empty, broken, nil] as [URL?] {
             defaults.removeObject(forKey: "appIconChoice")
             let controller = makeController(icons: icons, choice: .seasonal)
@@ -340,11 +376,8 @@ final class AppIconShellTests: XCTestCase {
         await controller.settle()
         let sailor = try XCTUnwrap(controller.image)
         XCTAssertTrue(before.mark.image === sailor, "a view made before the change follows it")
-        let after = StartView()
-        // NSApp hands back a copy drawn at the display's scale: 256 pixels wide on a 1x display, 512 on a Retina one.
-        let widths = try XCTUnwrap(bitmapWidths(after.mark.image))
-        XCTAssertEqual(widths.count, 1, "a view made now shows the artwork")
-        XCTAssertGreaterThanOrEqual(try XCTUnwrap(widths[0]), 128, "sharp at the mark's 64 pt on a Retina display")
+        let after = StartView(appIcon: controller)
+        XCTAssertTrue(after.mark.image === sailor, "a view made now shows the artwork, not the Dock tile's image")
 
         controller.choose(.pinned(.beanie))
         await controller.settle()

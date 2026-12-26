@@ -21,7 +21,7 @@ final class ExtensionActionTests: ShellTestCase {
         let settings = ExtensionsSettingsController.show(for: browser, profile: window.profileID)
         let installed = await settings.installPackage(at: fixture("messenger"))
         let id = try XCTUnwrap(installed)
-        for name in ["storage", "http://127.0.0.1/*"] { try XCTUnwrap(settings.reviewCheckboxes[name]).performClick(nil) }
+        for name in ["storage", "http://127.0.0.1/*"] { try XCTUnwrap(settings.reviewSwitches[name]).performClick(nil) }
         await settings.approveReview()
         XCTAssertNil(settings.lastError)
         let tab = try XCTUnwrap(window.selectedTab)
@@ -45,7 +45,7 @@ final class ExtensionActionTests: ShellTestCase {
         let (first, settings) = try await installMessenger()
         let installed = await settings.installPackage(at: fixture("messenger"))
         let second = try XCTUnwrap(installed)
-        for name in ["storage", "http://127.0.0.1/*"] { try XCTUnwrap(settings.reviewCheckboxes[name]).performClick(nil) }
+        for name in ["storage", "http://127.0.0.1/*"] { try XCTUnwrap(settings.reviewSwitches[name]).performClick(nil) }
         await settings.approveReview()
         XCTAssertNotEqual(first, second)
         let tab = try XCTUnwrap(window.selectedTab)
@@ -189,7 +189,7 @@ final class ExtensionActionTests: ShellTestCase {
         let settings = ExtensionsSettingsController.show(for: browser, profile: window.profileID)
         let installed = await settings.installPackage(at: fixture("messenger"))
         let id = try XCTUnwrap(installed)
-        for name in ["storage", "http://127.0.0.1/*"] { try XCTUnwrap(settings.reviewCheckboxes[name]).performClick(nil) }
+        for name in ["storage", "http://127.0.0.1/*"] { try XCTUnwrap(settings.reviewSwitches[name]).performClick(nil) }
         await settings.approveReview()
         XCTAssertNil(settings.lastError)
         let tab = try XCTUnwrap(window.selectedTab)
@@ -239,7 +239,7 @@ final class ExtensionActionTests: ShellTestCase {
 
     /// Closes an Extensions settings window and lets its last refresh finish (see KnownDefectTests).
     private func settle(_ settings: ExtensionsSettingsController) async throws {
-        ExtensionsSettingsController.forget(browser)
+        SettingsWindowController.forget(browser)
         try await Task.sleep(for: .milliseconds(300))
         await settings.refreshTask?.value
     }

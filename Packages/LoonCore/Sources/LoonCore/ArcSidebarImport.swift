@@ -544,8 +544,8 @@ extension ArcSidebarImport {
         public init(selectedSpaceID: SpaceID) { self.selectedSpaceID = selectedSpaceID }
 
         /// The commands that remove what the import added from `state`, as one batch: its folders and tabs
-        /// wherever they now are (or the archive, for a tab closed since), its archive entries, its spaces and its
-        /// profiles, with everything in them, then the space shown before. Site visits stay.
+        /// wherever they now are (or the archive, for a tab closed since), its archive entries, its spaces with
+        /// their open tabs and its profiles with everything in them, then the space shown before. Site visits stay.
         public func commands(for state: BrowserState) -> [Command] {
             let addedNodes = Set(nodes)
             let removedProfiles = profiles.filter { state.profiles[$0] != nil }
@@ -565,7 +565,7 @@ extension ArcSidebarImport {
             }
             let archived = (archive + nodes).filter { state.archive[$0] != nil }
             if !archived.isEmpty { commands.append(.deleteArchived(archived)) }
-            commands += removedSpaces.map { .deleteSpace($0, discardKeptItems: true) }
+            commands += removedSpaces.map { .deleteSpace($0) }
             commands += removedProfiles.map { .deleteProfile($0, discardKeptItems: true) }
             commands.append(.selectSpace(selectedSpaceID))
             return commands
@@ -606,11 +606,12 @@ extension ArcSidebarImport {
     /// its Arc parent's counterpart wherever that now is, and never removes, moves or renames anything. Profiles
     /// in `reservedProfiles` (deleted, their data not yet removed) are left out. `spaceSettings` dresses a new
     /// space given its position in its profile. `spaceIcon` gives a new space without an Arc icon one, given
-    /// its position among the spaces this plan makes; nil leaves it without one.
+    /// its position among the spaces this plan makes; nil leaves it without one. The pinned tabs of every space join
+    /// the profile's one kept list after what is already there (`KeptJoin`); a repeat goes to the archive, dated `now`.
     public static func plan(_ library: Library, into profile: ProfileID, state: BrowserState,
                             reservedProfiles: Set<ProfileID> = [],
                             spaceSettings: (Int) -> SpaceSettings = { _ in SpaceSettings() },
-                            spaceIcon: (Int) -> String? = { _ in nil }) throws(CoreError) -> Plan {
+                            spaceIcon: (Int) -> String? = { _ in nil }, now: Date = Date()) throws(CoreError) -> Plan {
         guard state.profiles[profile] != nil else { throw .notFound("profile \(profile)") }
         var plan = Plan(undo: Undo(selectedSpaceID: state.selectedSpaceID))
         var nodes: [NewNode] = []
@@ -621,6 +622,12 @@ extension ArcSidebarImport {
         var firstSpaceOfProfile: [ProfileID: SpaceID] = [:]
         var splitCandidates: [SpaceID: (split: SplitView, lastActive: Date)] = [:]
         var visited = Set<String>()
+        // One space's pinned items, folders before what they hold, until they join their profile's list.
+        var pins: [Node] = []
+        var kept: [(profile: ProfileID, join: KeptJoin)] = []
+        // Folders of Arc's holding something an earlier import brought.
+        var importedBefore = Set<NodeID>()
+        var repeated: [ArchiveEntry] = []
 
         func loonProfile(_ arc: ArcProfile) -> ProfileID? {
             let id = loonProfileID(for: arc, into: profile)
@@ -662,14 +669,22 @@ extension ArcSidebarImport {
                     }
                     if exists(id) {
                         plan.counts.alreadyImported += 1
+                        if let folder = location.parent { importedBefore.insert(folder) }
+                        continue
+                    }
+                    if url.hasUserInfo { plan.counts.removedUserInfo += 1 }
+                    if place == .pinned {
+                        let address = url.removingUserInfo
+                        pins.append(Node(id: id, kind: .tab, container: location.container, parentID: location.parent, position: 0,
+                                         title: title, customTitle: item.title, url: address, homeURL: address,
+                                         createdAt: now, lastActiveAt: now))
                         continue
                     }
                     nodes.append(NewNode(id: id, .tab(url: url.removingUserInfo, title: title), at: location))
                     if let custom = item.title { customTitles.append((id, custom)) }
-                    if url.hasUserInfo { plan.counts.removedUserInfo += 1 }
                     plan.undo.nodes.append(id)
                     switch place {
-                    case .pinned: plan.counts.pinnedTabs += 1
+                    case .pinned: break
                     case .today: plan.counts.todayTabs += 1
                     case .favorites: plan.counts.favorites += 1
                     }
@@ -681,21 +696,21 @@ extension ArcSidebarImport {
                     let inside: Location
                     if let existing = state.nodes[id] {
                         plan.counts.alreadyImported += 1
+                        if let folder = location.parent { importedBefore.insert(folder) }
                         inside = existing.kind == .folder && state.profileID(ofNode: id) == loon
                             ? Location(existing.container, parent: id) : top
                     } else {
-                        nodes.append(NewNode(id: id, .folder(title: item.title ?? "Untitled"), at: location))
-                        plan.undo.nodes.append(id)
-                        plan.counts.folders += 1
+                        pins.append(Node(id: id, kind: .folder, container: location.container, parentID: location.parent, position: 0,
+                                         title: item.title ?? "Untitled", createdAt: now, lastActiveAt: now))
                         inside = Location(location.container, parent: id)
                     }
                     add(item.childIDs, at: inside, top: top, in: loon, place: place, space: space)
                 case .split(let widths):
-                    let added = nodes.count
+                    let added = nodes.count, addedPins = pins.count
                     add(item.childIDs, at: location, top: top, in: loon, place: place, space: space)
                     guard let space, place != .favorites else { continue }
                     // Only a split whose every page is a tab this import adds can become the space's split.
-                    let members = nodes[added...].map(\.id)
+                    let members = nodes[added...].map(\.id) + pins[addedPins...].map(\.id)
                     let tabs = item.childIDs.filter { child in
                         if case .tab? = library.sidebar.items[child]?.kind { return true }
                         return false
@@ -754,14 +769,49 @@ extension ArcSidebarImport {
             importedSpaces[arcSpace.id] = spaceID
             if firstSpaceOfProfile[loon] == nil { firstSpaceOfProfile[loon] = spaceID }
             if plan.firstSpaceID == nil { plan.firstSpaceID = spaceID }
-            let root = Location(.kept(spaceID))
+            let root = Location(.kept(loon))
             if let pinned = arcSpace.pinnedContainerID, let container = library.sidebar.items[pinned] {
                 add(container.childIDs, at: root, top: root, in: loon, place: .pinned, space: spaceID)
+                if !kept.contains(where: { $0.profile == loon }) {
+                    var join = KeptJoin()
+                    join.add(try BrowserState.parentsFirst(state.nodes.values.filter { $0.container == root.container }))
+                    kept.append((loon, join))
+                }
+                let index = kept.firstIndex { $0.profile == loon }!
+                let repeats = kept[index].join.repeats.count
+                kept[index].join.add(pins)
+                for node in kept[index].join.repeats[repeats...] {
+                    repeated.append(ArchiveEntry(id: node.id, profileID: loon, spaceID: spaceID, url: node.url,
+                                                 title: node.displayTitle, archivedAt: now, reason: .closed))
+                }
+                pins = []
             }
             if let unpinned = arcSpace.unpinnedContainerID, let container = library.sidebar.items[unpinned] {
                 let today = Location(.temporary(spaceID))
                 add(container.childIDs, at: today, top: today, in: loon, place: .today, space: spaceID)
             }
+        }
+
+        /// The new items of a joined list as commands' nodes, folders first. A folder is left out when all it would bring
+        /// is what an earlier import already did: its own row joined another or was renamed since.
+        func newNodes(in join: KeptJoin, of loon: ProfileID, under parent: NodeID?) -> [NewNode] {
+            (join.children[parent] ?? []).flatMap { node -> [NewNode] in
+                let inside = node.kind == .folder ? newNodes(in: join, of: loon, under: node.id) : []
+                guard state.nodes[node.id] == nil, !(inside.isEmpty && (importedBefore.contains(node.id) || join.children[node.id] != nil)) else { return inside }
+                let location = Location(.kept(loon), parent: parent)
+                guard node.kind == .tab, let url = node.url else {
+                    plan.counts.folders += 1
+                    return [NewNode(id: node.id, .folder(title: node.title), at: location)] + inside
+                }
+                plan.counts.pinnedTabs += 1
+                if let custom = node.customTitle { customTitles.append((node.id, custom)) }
+                return [NewNode(id: node.id, .tab(url: url, title: node.title), at: location)]
+            }
+        }
+        for (loon, join) in kept {
+            let added = newNodes(in: join, of: loon, under: nil)
+            nodes += added
+            plan.undo.nodes += added.map(\.id)
         }
 
         for favorites in library.sidebar.favorites {
@@ -778,7 +828,9 @@ extension ArcSidebarImport {
 
         // The archive's newest entries, in the profile of the space each came from.
         let spaceProfiles = Dictionary(library.sidebar.spaces.map { ($0.id, $0.profile) }, uniquingKeysWith: { first, _ in first })
-        var entries: [ArchiveEntry] = []
+        var entries = repeated
+        plan.undo.archive += repeated.map(\.id)
+        plan.counts.archived += repeated.count
         let newest = library.archive.sorted { $0.archivedAt > $1.archivedAt }
         plan.counts.olderArchived = max(newest.count - maximumArchiveEntries, 0)
         for archived in newest.prefix(maximumArchiveEntries) {
@@ -808,12 +860,19 @@ extension ArcSidebarImport {
             plan.counts.sites += sites.count
         }
 
+        // A split's page may have been a repeat: the tab that stays takes its place.
+        func importedJoin(of space: SpaceID) -> KeptJoin? {
+            let loon = library.sidebar.spaces.first { importedSpaces[$0.id] == space }.flatMap { loonProfile($0.profile) }
+            return kept.first { $0.profile == loon }?.join
+        }
         plan.commands = setup
         if !nodes.isEmpty { plan.commands.append(.appendNodes(nodes)) }
         plan.commands += customTitles.map { .setCustomTitle($0.0, $0.1) }
         for (space, candidate) in splitCandidates.sorted(by: { $0.key.description < $1.key.description })
         where state.splitViews[space] == nil {
-            plan.commands.append(.setSplitView(space, candidate.split))
+            let join = importedJoin(of: space)
+            guard let split = join.map({ $0.repointed(candidate.split) }) ?? candidate.split else { continue }
+            plan.commands.append(.setSplitView(space, split))
         }
         if !entries.isEmpty { plan.commands.append(.addArchiveEntries(entries)) }
         return plan

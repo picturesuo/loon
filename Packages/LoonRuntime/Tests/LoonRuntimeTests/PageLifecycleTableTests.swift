@@ -46,7 +46,7 @@ import Testing
     @Test("T4") func t4() {
         let from = F.state(.closed, committed: pageA)
         check(from, .navigate(b, rememberedZoom: nil), from, [])
-        check(from, .didCommit(F.token(1), document: F.document(b), rememberedZoom: nil), from, [])
+        check(from, .didCommit(F.token(1), document: F.document(b, "B"), rememberedZoom: nil), from, [])
     }
 
     @Test("T5") func t5() {
@@ -462,6 +462,28 @@ import Testing
         check(loading, .siteZoomChanged(1.5), loading, [])
         let unloaded = F.state(.noView(pending: a, restoresSession: false))
         check(unloaded, .siteZoomChanged(1.5), unloaded, [])
+    }
+
+    /// Intent: a page Loon shrinks to fit keeps the person's zoom apart from the fit, and only theirs is remembered.
+    @Test("T56") func t56() {
+        check(F.state(committed: pageA), .fit(0.93), F.state(committed: pageA, fit: 0.93), [.setZoom(0.93)])
+        let fitted = F.state(committed: pageA, fit: 0.93)
+        check(fitted, .fit(0.93), fitted, [])
+        check(fitted, .fit(1), F.state(committed: pageA), [.setZoom(1)])
+        // A zoom the person chose wins, here or on another page of the site, and drops the fit.
+        check(fitted, .zoom(1.1), F.state(committed: pageA, zoom: 1.1),
+              [.setZoom(1.1), .rememberZoom(site: "http://a.test", zoom: 1.1)])
+        check(fitted, .siteZoomChanged(1.5), F.state(committed: pageA, zoom: 1.5), [.setZoom(1.5)])
+        let chosen = F.state(committed: pageA, zoom: 1.1)
+        check(chosen, .fit(0.93), chosen, [])
+        // The next document starts at actual size, or at its site's zoom.
+        check(F.state(committed: pageA, current: F.shell(b, 1, .provisional), fit: 0.93),
+              .didCommit(F.token(1), document: F.document(b, "B"), rememberedZoom: nil),
+              F.state(committed: F.document(b, "B"), commitCount: 2, current: F.shell(b, 1, .committed)),
+              [.setZoom(1), .dismissPrompts(.navigation), .record(url: b, title: "B"), .redraw])
+        // Before a commit there is nothing to fit.
+        let loading = F.state(current: F.shell(a, 1, .provisional))
+        check(loading, .fit(0.93), loading, [])
     }
 
     @Test("T49") func t49() {

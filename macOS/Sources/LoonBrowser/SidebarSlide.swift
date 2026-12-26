@@ -5,8 +5,8 @@
 
 import AppKit
 
-/// Shows and hides the docked sidebar in one short slide. AppKit's own lays the page out again at every step, which a
-/// long page cannot keep up with. Here the sidebar and the page move as one strip on Core Animation, and the page is
+/// Shows and hides the docked sidebar, and widens it for the Library, in one short slide. AppKit's own lays the page
+/// out again at every step, which a long page cannot keep up with. Here the sidebar and the page move as one strip on Core Animation, and the page is
 /// laid out once: it stays as wide as the window for the whole slide, so hiding lays it out as the slide starts and
 /// showing lays it out as the slide ends. The window clips the part that reaches past its right edge.
 ///
@@ -60,7 +60,7 @@ final class SidebarSlide {
             holdPageWide(by: distance)
             item.isCollapsed = false
             browser.window?.contentView?.layoutSubtreeIfNeeded()
-            // The column comes back as wide as it was when it hid, which may be another space's width.
+            // The column comes back as wide as it was when it hid, which another window may have changed since.
             browser.applySidebarWidth()
         }
         slide(toDocked: true, strip, from: -distance, to: 0)
@@ -75,6 +75,19 @@ final class SidebarSlide {
         holdPageWide(by: distance)
         browser.window?.contentView?.layoutSubtreeIfNeeded()
         slide(toDocked: false, strip, from: 0, to: -distance)
+    }
+
+    /// Gives the Library that has just taken the tabs' place its width. A docked sidebar gets wider and pushes the page
+    /// along, laid out once as in any other slide, and the floating one comes out, or gets wider where it is.
+    func widenForLibrary() {
+        guard !item.isCollapsed else { return browser.peek.isShown ? browser.peek.widen() : browser.peek.reveal() }
+        browser.updateWindowMinimumSize()
+        let extra = LibraryView.width + split.dividerThickness - columns[1].frame.minX
+        if extra > 0 { holdPageWide(by: extra, fillingWindow: false) }
+        browser.applySidebarWidth()
+        browser.window?.contentView?.layoutSubtreeIfNeeded()
+        // The window buttons keep their place: the sidebar's leading edge does not move.
+        if extra > 0 { slide(toDocked: true, split.subviews, from: -extra, to: 0) }
     }
 
     /// Ends the slide under way at once, where it was going.
@@ -94,7 +107,7 @@ final class SidebarSlide {
         if keyboardInPeek { browser.focusShownPage() }
     }
 
-    private func holdPageWide(by overhang: CGFloat) {
+    private func holdPageWide(by overhang: CGFloat, fillingWindow: Bool = true) {
         // The column would cut off what reaches past the window's right edge, which the slide brings into view.
         if overhang > 0, pageColumnClips == nil {
             pageColumnClips = columns[1].clipsToBounds
@@ -103,7 +116,7 @@ final class SidebarSlide {
             columns[1].clipsToBounds = clips
             pageColumnClips = nil
         }
-        browser.pageArea.overhang = overhang
+        browser.pageArea.reach(past: overhang, fillingWindow: fillingWindow)
     }
 
     /// Moves `views` from where a slide under way has them, or else from `start`.

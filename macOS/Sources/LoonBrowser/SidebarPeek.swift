@@ -11,16 +11,16 @@ import LoonCore
 /// holds it. The page is never resized: the panel is a window overlay, and the sidebar's own content moves into it
 /// and back, so the same address field, list and bottom strip serve the docked sidebar and the peek.
 ///
-/// A full screen page on WebKit fills a window of WebKit's own, where neither sidebar is. While it does, the edge and the
-/// peek are in that window, whether the sidebar in Loon's is docked or hidden.
+/// A full screen page covers the docked sidebar, in Loon's window (`FullScreenCover`) or in one of WebKit's own. While it
+/// does, the edge and the peek are over it there, whether the sidebar under it is docked or hidden.
 @MainActor
 final class SidebarPeek: NSObject {
     /// How much of the window's left edge wakes the peek.
     static let edgeWidth: CGFloat = 6
     /// How long the pointer rests on the edge before the peek comes out, so crossing the edge on the way to
-    /// something else shows nothing.
-    static let dwell: TimeInterval = 0.15
-    static let slideDuration: TimeInterval = 0.2
+    /// something else shows nothing: a pointer faster than 120 pt a second is across by then.
+    static let dwell: TimeInterval = 0.05
+    static let slideDuration: TimeInterval = 0.1
     /// How long after the pointer leaves the peek it slides back, so a short trip off it keeps it.
     static let leaveDelay: TimeInterval = 0.4
     /// The panel's distance from the window's top, left and bottom edges, as Arc floats its sidebar.
@@ -29,11 +29,6 @@ final class SidebarPeek: NSObject {
     /// Arc's hairline around the floating sidebar.
     static let borderWidth: CGFloat = 1
     static let borderColor = NSColor.white.withAlphaComponent(0.3)
-    /// The window's top-left corner that shows the window buttons and the sidebar button beside them while the pointer
-    /// is in it: their row, on the docked sidebar and on the peek, where it sits `inset` further in.
-    static let buttonCornerSize = NSSize(width: SidebarViewController.sidebarButtonFrame.maxX + inset + 2,
-                                         height: SidebarViewController.sidebarButtonFrame.maxY + inset)
-    static let buttonFadeDuration: TimeInterval = 0.15
 
     enum Phase: Equatable { case hidden, showing, shown, hiding }
 
@@ -41,21 +36,10 @@ final class SidebarPeek: NSObject {
     let edge = PeekEdgeView()
     let hover = PeekHoverView()
     let buttonCorner = WindowButtonCornerView()
-    /// Stands where the docked sidebar's button does while the sidebar is hidden, so showing it takes one click and
-    /// nothing has to come out first.
-    let showButton = ShowSidebarButton()
-    private var showButtonLeading: NSLayoutConstraint!
-    private var edgeTop: NSLayoutConstraint!
-    /// Whether the pointer is in `buttonCorner`, which shows the window buttons.
-    private(set) var pointerInButtonCorner = false
-    /// Whether the window buttons were last left shown, so only a change fades them.
-    private var buttonsRevealed: Bool?
-    /// What the sidebar buttons last faded to; their own alphaValue lags behind while they fade.
-    private var sidebarButtonAlpha: CGFloat = 0
     private(set) var phase = Phase.hidden
     /// Whether the pointer is over the peek (the panel and the margin between it and the window's edge).
     private(set) var pointerInside = false
-    /// Reads where the pointer is in the window.
+    /// Reads where the pointer is in the edge's window: Loon's, or that of a page in full screen.
     var pointerLocation: () -> NSPoint = { .zero }
     /// Where the pointer was when the sidebar hid, until it leaves the edge.
     private var pointerWhenHidden: NSPoint?
@@ -82,10 +66,9 @@ final class SidebarPeek: NSObject {
         super.init()
         edge.peek = self
         hover.peek = self
+        hover.resizeEdge.peek = self
         buttonCorner.peek = self
-        pointerLocation = { [weak browser] in browser?.window?.mouseLocationOutsideOfEventStream ?? .zero }
-        showButton.target = browser.splitController
-        showButton.action = #selector(NSSplitViewController.toggleSidebar(_:))
+        pointerLocation = { [edge] in edge.window?.mouseLocationOutsideOfEventStream ?? .zero }
         buttonPlacement.placeBeforeDrawing = { [weak self] in self?.buttonCorner.needsLayout = true }
         NotificationCenter.default.addObserver(self, selector: #selector(menuBeganTracking), name: NSMenu.didBeginTrackingNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(menuEndedTracking), name: NSMenu.didEndTrackingNotification, object: nil)
@@ -96,42 +79,26 @@ final class SidebarPeek: NSObject {
     /// Puts the edge and the (hidden) peek in the window, over the page area. Called once the window has content.
     func install() {
         guard let host = browser.window?.contentView, edge.superview == nil else { return }
-        for view in [edge, hover, buttonCorner] { view.translatesAutoresizingMaskIntoConstraints = false }
-        host.addSubview(buttonCorner, positioned: .above, relativeTo: nil)
-        // Among the split view's own views, under the launcher and the File Library, which cover the whole window there.
-        let split = browser.splitController.splitView
-        split.addSubview(showButton, positioned: .above, relativeTo: nil)
-        showButtonLeading = showButton.leadingAnchor.constraint(equalTo: split.leadingAnchor, constant: browser.sidebar.sidebarButtonMinX)
-        hoverWidth = hover.widthAnchor.constraint(equalToConstant: Self.inset + panelWidth)
+        for view in [edge, hover] { view.translatesAutoresizingMaskIntoConstraints = false }
+        host.addSubview(buttonCorner)
+        hoverWidth = hover.widthAnchor.constraint(equalToConstant: hoverAreaWidth)
         NSLayoutConstraint.activate([
             hoverWidth,
             edge.widthAnchor.constraint(equalToConstant: Self.edgeWidth),
-            showButtonLeading,
-            showButton.topAnchor.constraint(equalTo: split.topAnchor, constant: SidebarViewController.sidebarButtonFrame.minY),
-            buttonCorner.topAnchor.constraint(equalTo: host.topAnchor),
-            buttonCorner.leadingAnchor.constraint(equalTo: host.leadingAnchor),
-            buttonCorner.widthAnchor.constraint(equalToConstant: Self.buttonCornerSize.width),
-            buttonCorner.heightAnchor.constraint(equalToConstant: Self.buttonCornerSize.height),
         ])
         hover.isHidden = true
         place(in: host)
         sidebarVisibilityChanged()
     }
 
-    /// Puts the edge and the peek over everything in `host` but the button corner.
+    /// Puts the edge and the peek over everything in `host`.
     private func place(in host: NSView) {
         for view in [hover, edge] {
             view.removeFromSuperview()
-            if buttonCorner.superview === host {
-                host.addSubview(view, positioned: .below, relativeTo: buttonCorner)
-            } else {
-                host.addSubview(view)
-            }
+            host.addSubview(view)
         }
-        // The last window's went with the views.
-        edgeTop = edge.topAnchor.constraint(equalTo: host.topAnchor)
         NSLayoutConstraint.activate([
-            edgeTop,
+            edge.topAnchor.constraint(equalTo: host.topAnchor),
             edge.bottomAnchor.constraint(equalTo: host.bottomAnchor),
             edge.leadingAnchor.constraint(equalTo: host.leadingAnchor),
             hover.topAnchor.constraint(equalTo: host.topAnchor),
@@ -140,30 +107,64 @@ final class SidebarPeek: NSObject {
         ])
     }
 
-    /// Moves the edge and the peek to the window of a page now in full screen, and back to Loon's as it leaves.
+    /// Moves the edge and the peek over a page now in full screen, and back to Loon's own window as it leaves.
     func followFullScreenPage() {
-        let page = browser.fullScreenPage as? PageWebView
-        let video = page?.fullscreenState == .inFullscreen ? page?.window : nil
-        guard let host = (video ?? browser.window)?.contentView, edge.superview != nil, edge.superview !== host else { return }
+        var page = browser.fullScreenPage
+        // WebKit's window is not up until the page is all the way in.
+        if let webView = page as? PageWebView, webView.fullscreenState != .inFullscreen { page = nil }
+        guard let host = (page?.window ?? browser.window)?.contentView, edge.superview != nil,
+              edge.superview !== host || isOverFullScreenPage != (page != nil) else { return }
+        // Behind the page, an open Library would keep the edge from answering.
+        if page != nil { browser.closeLibrary() }
         dock()
-        isOverFullScreenPage = video != nil
-        place(in: host)
+        isOverFullScreenPage = page != nil
+        if edge.superview !== host { place(in: host) }
         pointerWhenHidden = nil
         edge.isHidden = !isSidebarAway
         updateWindowButtons()
     }
 
-    /// The panel's width: the space's sidebar width as this window shows it.
+    /// The panel's width: the sidebar's width as this window shows it, a dragged one before it is saved, or the Library's.
     var panelWidth: CGFloat {
-        CGFloat(browser.shownSidebarWidth(browser.space.settings.sidebarWidth))
+        guard !showsLibrary, let dragged = browser.sidebar.editing.pendingWidth else { return browser.shownColumnWidth }
+        return CGFloat(browser.shownSidebarWidth(dragged))
     }
 
-    /// Follows the space's sidebar width (a space switch, a narrower window) while the peek is out.
+    /// The Library has a width of its own, which nothing drags.
+    private var showsLibrary: Bool { browser.shelf?.isDrawn == true }
+
+    /// Follows the sidebar's width (a new width, a narrower window) while the peek is out.
     func updateWidth() {
+        hover.resizeEdge.isHidden = showsLibrary
         guard let hoverWidth else { return }
-        let width = Self.inset + panelWidth
+        let width = hoverAreaWidth
         if hoverWidth.constant != width { hoverWidth.constant = width }
     }
+
+    /// Gets the peek that is out as wide as the Library that has just taken the tabs' place in it.
+    func widen() {
+        hover.resizeEdge.isHidden = showsLibrary
+        guard browser.window?.isVisible == true, !reduceMotion, let hoverWidth else { return updateWidth() }
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = Self.slideDuration
+            context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            hoverWidth.animator().constant = hoverAreaWidth
+        }
+    }
+
+    /// The margin left of the panel, the panel and the half of its resize edge beyond it.
+    private var hoverAreaWidth: CGFloat { Self.inset + panelWidth + PeekResizeEdgeView.width / 2 }
+
+    /// The person drags the panel's right edge: the panel follows within the docked sidebar's limits, and the width is
+    /// saved as a move of the docked sidebar's divider is.
+    func edgeDragged(toWidth width: CGFloat) {
+        guard isShown, !showsLibrary else { return }
+        browser.sidebar.widthDragged(browser.shownSidebarWidth(Double(width.rounded())))
+        updateWidth()
+    }
+
+    /// Saved at once: a sidebar docked before the pause ends opens at the saved width.
+    func edgeDragEnded() { browser.sidebar.fireWidthTimer() }
 
     /// The edge listens only while the sidebar is hidden and the peek is in.
     func sidebarVisibilityChanged() {
@@ -171,14 +172,15 @@ final class SidebarPeek: NSObject {
         pointerWhenHidden = hidden ? pointerLocation() : nil
         edge.isHidden = !hidden || isShown
         if !hidden { dock() }
+        // The pointer may have touched the edge with no peek after it to bring the content back.
+        if phase == .hidden, !browser.sidebarItem.isCollapsed { browser.sidebar.takeContentBack() }
         updateWindowButtons()
     }
 
-    /// Whether a point in `window` falls on the peek while it is out.
+    /// Whether a point in `window` falls on the peek or its resize edge while it is out.
     func contains(windowPoint point: NSPoint, of window: NSWindow?) -> Bool {
         guard isShown, window === hover.window else { return false }
-        let panel = hover.panel
-        return panel.bounds.contains(panel.convert(point, from: nil))
+        return ([hover.panel, hover.resizeEdge] as [NSView]).contains { !$0.isHidden && $0.bounds.contains($0.convert(point, from: nil)) }
     }
 
     /// Set from the moment the window starts into full screen until it is there, before its style says so: from
@@ -187,71 +189,39 @@ final class SidebarPeek: NSObject {
 
     private let buttonPlacement = WindowButtonPlacement()
 
+    private var windowButtons: [NSButton] {
+        [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].compactMap { browser.window?.standardWindowButton($0) }
+    }
+
+    /// Slides the panel, and the window buttons with it while they are on it: they belong to the title bar, over the panel.
+    private func slide(in entering: Bool) {
+        var views: [NSView] = [hover.panel]
+        if buttonPlacement.inset == Self.inset { views.append(contentsOf: windowButtons as [NSView]) }
+        for view in views {
+            PeekPanelView.animate(view, in: entering, distance: Self.inset + panelWidth, duration: Self.slideDuration, fade: reduceMotion)
+        }
+    }
+
     /// Puts the window buttons back on their line after AppKit moved them.
     func placeWindowButtons() { buttonPlacement.place() }
 
     /// The window buttons live in the sidebar, on its top row's line: while it is hidden they show only on the peek,
     /// which floats `inset` in from the window's corner, so they move in by the same inset and keep clear of its
-    /// rounded corner. Full screen keeps them in its own title bar, away from the page. Out of full screen they stay
-    /// out of sight until the pointer reaches their corner, and fade in and out as it comes and goes (a cut with
-    /// Reduce Motion).
+    /// rounded corner. Full screen keeps them in its own title bar, away from the page.
     func updateWindowButtons() {
         guard let window = browser.window else { return }
-        let isPeekHere = isShown && !isOverFullScreenPage
+        let isPeekHere = isShown && (!isOverFullScreenPage || hover.window === window)
         let hidden = browser.sidebarItem.isCollapsed && !isPeekHere && !window.styleMask.contains(.fullScreen)
         let inPeek = browser.sidebarItem.isCollapsed && isPeekHere && !window.styleMask.contains(.fullScreen)
         let fullScreen = window.styleMask.contains(.fullScreen) || isEnteringFullScreen || browser.pageArea?.isFullScreen == true
-        let buttons = [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].compactMap { window.standardWindowButton($0) }
+        let buttons = windowButtons
         // Showing a button lays its row out again, which puts the others back at their usual places, so every
         // button changes visibility before any moves.
         for button in buttons where button.isHidden != hidden { button.isHidden = hidden }
+        // Both slides, the peek's and the docked sidebar's, move the buttons by their layers.
+        for button in buttons { button.wantsLayer = true }
         let inset: CGFloat? = fullScreen ? nil : inPeek ? Self.inset : 0
-        let changesOwner = (buttonPlacement.inset == nil) != (inset == nil)
         buttonPlacement.place(in: window, inset: inset)
-        // Full screen shows them whole in its own title bar, which macOS reveals at the screen's top.
-        let revealed = pointerInButtonCorner || browser.pageArea?.isFullScreen == true
-        let opacity: Float = revealed ? 1 : 0
-        // Back from full screen the buttons have just moved from macOS's place to the sidebar's line: a fade would
-        // show them there on their way out.
-        let fades = buttonsRevealed != nil && buttonsRevealed != revealed && !reduceMotion && !changesOwner
-        buttonsRevealed = revealed
-        // Out of sight through each button's layer, never its alphaValue: AppKit takes a close or zoom button at
-        // alphaValue 0 for none, and then ⌘W and Zoom do nothing. AppKit can replace the buttons (a style change),
-        // so each is set every time, not only on a change.
-        for button in buttons {
-            button.wantsLayer = true
-            guard let layer = button.layer, layer.opacity != opacity else { continue }
-            if fades {
-                let fade = CABasicAnimation(keyPath: "opacity")
-                fade.fromValue = layer.presentation()?.opacity ?? layer.opacity
-                fade.toValue = opacity
-                fade.duration = Self.buttonFadeDuration
-                fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
-                layer.add(fade, forKey: "window.buttons.fade")
-            } else {
-                layer.removeAnimation(forKey: "window.buttons.fade")
-            }
-            layer.opacity = opacity
-        }
-        // The sidebar button goes with them, except that full screen's title bar has no part in it. While neither the
-        // docked sidebar nor the peek is there to hold it, `showButton` takes its place, except over a split, whose
-        // first card has its own buttons in that corner.
-        let split = browser.pageArea?.isSplit == true
-        showButton.isHidden = !browser.sidebarItem.isCollapsed || phase != .hidden || split
-        // A pointer on its way to the button must not bring the peek out first, so the edge listens below its corner.
-        edgeTop?.constant = split ? 0 : Self.buttonCornerSize.height
-        if let showButtonLeading, showButtonLeading.constant != browser.sidebar.sidebarButtonMinX {
-            showButtonLeading.constant = browser.sidebar.sidebarButtonMinX
-        }
-        let sidebarButtons = [browser.sidebar.sidebarButton, showButton], alpha: CGFloat = pointerInButtonCorner ? 1 : 0
-        if sidebarButtonAlpha != alpha {
-            sidebarButtonAlpha = alpha
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = reduceMotion ? 0 : Self.buttonFadeDuration
-                context.timingFunction = CAMediaTimingFunction(name: .easeOut)
-                for button in sidebarButtons { button.animator().alphaValue = alpha }
-            }
-        }
     }
 
     // MARK: The pointer
@@ -263,6 +233,9 @@ final class SidebarPeek: NSObject {
         dwellTimer = Timer.scheduledTimer(withTimeInterval: Self.dwell, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated { self?.dwellEnded() }
         }
+        // Moving the content takes longer than a frame, so it happens while the pointer rests, not between the rest and
+        // the slide. A docked sidebar in Loon's window, under a page in full screen, keeps its content until the peek.
+        if browser.sidebarItem.isCollapsed { browser.sidebar.lendContent(to: hover.panel.contentHost) }
     }
 
     func pointerExitedEdge() {
@@ -273,6 +246,8 @@ final class SidebarPeek: NSObject {
 
     private func dwellEnded() {
         dwellTimer = nil
+        // A busy app can get here before it hears that the pointer has left.
+        guard edge.isMousePoint(edge.convert(pointerLocation(), from: nil), in: edge.bounds) else { return }
         show()
     }
 
@@ -284,24 +259,13 @@ final class SidebarPeek: NSObject {
 
     func pointerEnteredPeek() {
         pointerInside = true
-        leaveTimer?.invalidate()
-        leaveTimer = nil
         if phase == .hiding { show() }
+        scheduleLeave()
     }
 
     func pointerExitedPeek() {
         pointerInside = false
         scheduleLeave()
-    }
-
-    func pointerEnteredButtonCorner() {
-        pointerInButtonCorner = true
-        updateWindowButtons()
-    }
-
-    func pointerExitedButtonCorner() {
-        pointerInButtonCorner = false
-        updateWindowButtons()
     }
 
     private var canPeek: Bool {
@@ -324,7 +288,8 @@ final class SidebarPeek: NSObject {
         if browser.commandBar?.isOpen == true { reasons.append("launcher") }
         if browser.shelf?.isOpen == true { reasons.append("library") }
         if let window = hover.window {
-            if !(window.childWindows ?? []).isEmpty { reasons.append("popover") }
+            // In full screen macOS keeps the title bar in a child window too, as wide as the window and mostly unseen.
+            if window.childWindows?.contains(where: { $0.frame.width < window.frame.width }) == true { reasons.append("popover") }
             if window.attachedSheet != nil { reasons.append("sheet") }
         }
         return reasons
@@ -338,12 +303,17 @@ final class SidebarPeek: NSObject {
         }
     }
 
-    /// The pointer has been away for the leave delay. Something still holding the peek is asked again after the
-    /// same delay, so the peek slides away at most that long after the hold ends.
-    private func leaveTimerFired() {
-        leaveTimer = nil
-        guard isShown, !pointerInside else { return }
-        if holds.isEmpty { hide() } else { scheduleLeave() }
+    /// Asks again after every leave delay while the peek is out, so it slides away at most that long after a hold ends.
+    /// AppKit reports no exit for a pointer that crosses the peek's side between two of its readings, or that leaves with
+    /// the window out of sight, so a pointer believed to be on the peek is looked up.
+    func leaveTimerFired() {
+        guard isShown else { return }
+        if pointerInside {
+            pointerInside = hover.isMousePoint(hover.convert(pointerLocation(), from: nil), in: hover.bounds)
+        } else if holds.isEmpty {
+            return hide()
+        }
+        scheduleLeave()
     }
 
     @objc private func menuBeganTracking(_ notification: Notification) { trackingMenus += 1 }
@@ -363,7 +333,11 @@ final class SidebarPeek: NSObject {
         if edge.superview == nil { install() }
         switch phase {
         case .showing, .shown: return
-        case .hiding: slideTimer?.invalidate()
+        case .hiding:
+            slideTimer?.invalidate()
+            // A closed Library was leaving with the peek; the tabs come back in it.
+            browser.shelf?.finishLeaving()
+            updateWidth()
         case .hidden:
             updateWidth()
             browser.sidebar.lendContent(to: hover.panel.contentHost)
@@ -376,7 +350,7 @@ final class SidebarPeek: NSObject {
         edge.isHidden = true
         updateWindowButtons()
         hover.superview?.layoutSubtreeIfNeeded()
-        hover.panel.animate(in: true, distance: Self.inset + panelWidth, duration: Self.slideDuration, fade: reduceMotion)
+        slide(in: true)
         slideTimer?.invalidate()
         slideTimer = Timer.scheduledTimer(withTimeInterval: Self.slideDuration, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated {
@@ -384,6 +358,19 @@ final class SidebarPeek: NSObject {
                 self.phase = .shown
             }
         }
+        scheduleLeave()
+    }
+
+    /// Brings the peek out for a command rather than the pointer (⌘L, Focus Sidebar, a menu item that opens
+    /// something on the sidebar): the pointer is somewhere else, and AppKit reports no exit from a view the pointer
+    /// never entered, so it counts as outside from the start and the peek slides away once nothing holds it.
+    func reveal() {
+        // A slide still on its way out has not collapsed the column yet, and one docking a peek would take the
+        // keyboard from what this command opens when it ends.
+        if !browser.sidebarSlide.isDocked || browser.sidebarItem.isCollapsed { browser.sidebarSlide.finish() }
+        guard isSidebarAway, !isShown else { return }
+        show()
+        pointerExitedPeek()
     }
 
     /// Slides the peek back out of sight; the sidebar's content returns to its column once it is gone.
@@ -392,7 +379,7 @@ final class SidebarPeek: NSObject {
         leaveTimer?.invalidate()
         leaveTimer = nil
         phase = .hiding
-        hover.panel.animate(in: false, distance: Self.inset + panelWidth, duration: Self.slideDuration, fade: reduceMotion)
+        slide(in: false)
         slideTimer?.invalidate()
         slideTimer = Timer.scheduledTimer(withTimeInterval: Self.slideDuration, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated {
@@ -402,7 +389,7 @@ final class SidebarPeek: NSObject {
         }
     }
 
-    /// Puts the peek away at once: the sidebar's column opened under it (⌘S, the sidebar button, View > Show Sidebar, ⌘L)
+    /// Puts the peek away at once: the sidebar's column opened under it (⌘S, the sidebar button, View > Show Sidebar)
     /// and takes its content in place, or the window is going.
     func dock() {
         guard phase != .hidden else { return }
@@ -416,7 +403,11 @@ final class SidebarPeek: NSObject {
         pointerInside = false
         // Read before the panel hides, which would take the keyboard from a view inside it.
         let keyboardInSidebar = hasKeyboard
-        hover.panel.stopAnimating()
+        PeekPanelView.stopAnimating(hover.panel)
+        for button in windowButtons { PeekPanelView.stopAnimating(button) }
+        // The Library was the peek's: the column, hidden or just opened, shows the tabs.
+        browser.closeLibrary()
+        browser.shelf?.finishLeaving()
         // The recent files list sits on the sidebar's content, which goes back to the hidden column.
         if isSidebarAway { browser.recentFiles?.hide() }
         hover.isHidden = true
@@ -425,7 +416,7 @@ final class SidebarPeek: NSObject {
         updateWindowButtons()
         // A row clicked in the peek left the keyboard on the list, which is now out of sight in the hidden column:
         // the page it chose takes the keyboard instead. When the column opened, whoever opened it says where the
-        // keyboard goes: the page for ⌘S, the address field for ⌘L.
+        // keyboard goes.
         if keyboardInSidebar, isSidebarAway { browser.focusShownPage() }
     }
 
@@ -434,12 +425,13 @@ final class SidebarPeek: NSObject {
         guard browser.sidebar.isViewLoaded, let responder = browser.sidebar.contentView.window?.firstResponder else { return false }
         // A field being edited hands the keyboard to the window's shared field editor, whose delegate is the field.
         let owner = (responder as? NSTextView).flatMap { $0.isFieldEditor ? $0.delegate as? NSResponder : nil } ?? responder
-        return (owner as? NSView)?.isDescendant(of: browser.sidebar.contentView!) == true
+        guard let view = owner as? NSView else { return false }
+        return view.isDescendant(of: browser.sidebar.contentView) || browser.sidebar.library.map(view.isDescendant(of:)) == true
     }
 }
 
-/// The window's leftmost points under its button corner while the sidebar is hidden. Resting the pointer there, or
-/// dragging a tab onto it, brings the peek out. It takes no clicks of its own.
+/// The window's leftmost points while the sidebar is hidden. Resting the pointer there, or dragging a tab onto it, brings
+/// the peek out. It takes no clicks of its own.
 @MainActor
 final class PeekEdgeView: NSView {
     weak var peek: SidebarPeek?
@@ -463,24 +455,31 @@ final class PeekEdgeView: NSView {
     }
 }
 
-/// The peek's area: the floating panel and the margin between it and the window's left edge. It tracks the pointer
-/// over all of it; clicks outside the panel go on to the page area beneath.
+/// The peek's area: the floating panel, its resize edge and the margin between it and the window's left edge. It tracks
+/// the pointer over all of it; clicks in the margin go on to the page area beneath.
 @MainActor
 final class PeekHoverView: NSView {
     weak var peek: SidebarPeek?
     let panel = PeekPanelView()
+    let resizeEdge = PeekResizeEdgeView()
 
     override init(frame: NSRect) {
         super.init(frame: frame)
         identifier = NSUserInterfaceItemIdentifier("sidebar.peek")
-        panel.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(panel)
+        for view in [panel, resizeEdge] {
+            view.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(view)
+        }
         let inset = SidebarPeek.inset
         NSLayoutConstraint.activate([
             panel.topAnchor.constraint(equalTo: topAnchor, constant: inset),
             panel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: inset),
-            panel.trailingAnchor.constraint(equalTo: trailingAnchor),
+            panel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -PeekResizeEdgeView.width / 2),
             panel.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -inset),
+            resizeEdge.topAnchor.constraint(equalTo: panel.topAnchor),
+            resizeEdge.trailingAnchor.constraint(equalTo: trailingAnchor),
+            resizeEdge.bottomAnchor.constraint(equalTo: panel.bottomAnchor),
+            resizeEdge.widthAnchor.constraint(equalToConstant: PeekResizeEdgeView.width),
         ])
     }
 
@@ -500,64 +499,50 @@ final class PeekHoverView: NSView {
                                        owner: self, userInfo: nil))
     }
 
+    // The peek tracks the pointer from the moment it shows. AppKit alone would start only with the window's next drawing.
+    override func viewDidUnhide() {
+        super.viewDidUnhide()
+        updateTrackingAreas()
+    }
+
     override func mouseEntered(with event: NSEvent) { peek?.pointerEnteredPeek() }
     override func mouseExited(with event: NSEvent) { peek?.pointerExitedPeek() }
 }
 
-/// The window's top-left corner, where the window buttons sit: the pointer resting in it shows them. Clicks go on
-/// to the buttons and the sidebar beneath.
+/// The strip over the panel's right edge, half of it beyond, that drags the sidebar's width.
+@MainActor
+final class PeekResizeEdgeView: NSView {
+    /// As wide as the gap that drags the docked sidebar.
+    static let width = PageAreaController.sidebarGap
+    weak var peek: SidebarPeek?
+    /// Where the button went down and how wide the panel was then, so taking hold beside the edge moves nothing.
+    private var start = (x: CGFloat(0), width: CGFloat(0))
+
+    // Its top lies in the title bar, where AppKit would move the window.
+    override var mouseDownCanMoveWindow: Bool { false }
+
+    override func resetCursorRects() { addCursorRect(bounds, cursor: .resizeLeftRight) }
+
+    override func mouseDown(with event: NSEvent) {
+        start = (event.locationInWindow.x, peek?.panelWidth ?? 0)
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        peek?.edgeDragged(toWidth: start.width + event.locationInWindow.x - start.x)
+    }
+
+    override func mouseUp(with event: NSEvent) { peek?.edgeDragEnded() }
+}
+
+/// An empty view whose layout puts the window buttons back on their line before the window is drawn, whenever AppKit
+/// moved them (`WindowButtonPlacement`).
 @MainActor
 final class WindowButtonCornerView: NSView {
     weak var peek: SidebarPeek?
 
-    override init(frame: NSRect) {
-        super.init(frame: frame)
-        // Always, as the buttons answer in a window that is not in front too.
-        trackPointer([.mouseEnteredAndExited, .activeAlways])
-        identifier = NSUserInterfaceItemIdentifier("window.buttons.corner")
-        setAccessibilityElement(false)
-    }
-
-    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
-
-    /// Runs before the window is drawn whenever AppKit moved the window buttons (`WindowButtonPlacement`).
     override func layout() {
         super.layout()
         peek?.placeWindowButtons()
-    }
-
-    override func hitTest(_ point: NSPoint) -> NSView? { nil }
-    override func mouseEntered(with event: NSEvent) { peek?.pointerEnteredButtonCorner() }
-    override func mouseExited(with event: NSEvent) { peek?.pointerExitedButtonCorner() }
-}
-
-/// The hidden sidebar's button, on a plate of its own that keeps it readable over any page.
-@MainActor
-final class ShowSidebarButton: BarButton {
-    init() {
-        super.init(side: SidebarViewController.toolbarButtonSize, plateCorner: Theme.sidebarCorner)
-        image = Theme.symbol("sidebar.left", "Show Sidebar", pointSize: 15, weight: .medium)
-        imagePosition = .imageOnly
-        contentTintColor = .labelColor
-        setAccessibilityLabel("Show Sidebar")
-        toolTip = "Show Sidebar  ⌘S"
-        identifier = NSUserInterfaceItemIdentifier("page.showSidebar")
-        alphaValue = 0
-        wantsLayer = true
-        shadow = Theme.cardShadow()
-    }
-
-    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
-
-    override func layout() {
-        super.layout()
-        castShadowFromOutline(cornerRadius: Theme.sidebarCorner)
-    }
-
-    override func draw(_ dirtyRect: NSRect) {
-        Theme.sheetFill.setFill()
-        NSBezierPath(roundedRect: bounds, xRadius: Theme.sidebarCorner, yRadius: Theme.sidebarCorner).fill()
-        super.draw(dirtyRect)
     }
 }
 
@@ -641,20 +626,20 @@ final class PeekPanelView: NSView {
 
     private static let animationKey = "sidebar.peek.slide"
 
-    /// Slides the panel in from beyond the window's left edge, or back out, by `distance`, easing out; with
+    /// Slides `view` in from beyond the window's left edge, or back out, by `distance`, easing out; with
     /// `fade` it fades in place instead. The frame never moves, so the end state holds without the animation.
-    func animate(in entering: Bool, distance: CGFloat, duration: TimeInterval, fade: Bool) {
-        guard let layer else { return }
+    static func animate(_ view: NSView, in entering: Bool, distance: CGFloat, duration: TimeInterval, fade: Bool) {
+        guard let layer = view.layer else { return }
         let animation: CABasicAnimation
         if fade {
             animation = CABasicAnimation(keyPath: "opacity")
             let current = layer.presentation()?.opacity ?? (entering ? 0 : 1)
-            animation.fromValue = layer.animation(forKey: Self.animationKey) == nil ? (entering ? 0 : 1) : current
+            animation.fromValue = layer.animation(forKey: animationKey) == nil ? (entering ? 0 : 1) : current
             animation.toValue = entering ? 1 : 0
         } else {
             animation = CABasicAnimation(keyPath: "transform.translation.x")
             let current = (layer.presentation()?.value(forKeyPath: "transform.translation.x") as? CGFloat) ?? 0
-            animation.fromValue = layer.animation(forKey: Self.animationKey) == nil ? (entering ? -distance : 0) : current
+            animation.fromValue = layer.animation(forKey: animationKey) == nil ? (entering ? -distance : 0) : current
             animation.toValue = entering ? 0 : -distance
         }
         animation.duration = duration
@@ -662,10 +647,10 @@ final class PeekPanelView: NSView {
         // Leaving holds its end until the peek is taken down, so it does not flash back in for a frame.
         animation.fillMode = .both
         animation.isRemovedOnCompletion = entering
-        layer.add(animation, forKey: Self.animationKey)
+        layer.add(animation, forKey: animationKey)
     }
 
-    func stopAnimating() {
-        layer?.removeAnimation(forKey: Self.animationKey)
+    static func stopAnimating(_ view: NSView) {
+        view.layer?.removeAnimation(forKey: animationKey)
     }
 }

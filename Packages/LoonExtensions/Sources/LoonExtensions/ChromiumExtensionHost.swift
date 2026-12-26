@@ -20,6 +20,10 @@ public protocol ProfileExtensions: AnyObject, Sendable {
     func disable(_ id: ExtensionID) async throws
     func uninstall(_ id: ExtensionID) async throws
     func setPrivateBrowsingAccess(_ allowed: Bool, for id: ExtensionID) async throws
+    /// The extension's own options page while it runs; nil when it declares none or is off.
+    func optionsPageURL(for id: ExtensionID) -> URL?
+    /// The package's own files, as installed, for reading its manifest and icons.
+    func packageFolder(_ id: ExtensionID) -> URL?
     /// Whether this engine can run an extension in a private window at all.
     var offersPrivateBrowsingAccess: Bool { get }
     /// Whether an enabled extension may be filtering the profile's page requests. Requests Loon makes itself, such
@@ -148,7 +152,17 @@ public final class ChromiumExtensionHost: ProfileExtensions {
         records.first { $0.id == id }?.chromiumID
     }
 
-    /// The package's own files, as installed, for reading its manifest and icons.
+    /// The manifest's `options_ui.page`, else its `options_page`, in Chromium's copy of the extension. Chromium has
+    /// no page of its own to show it from, so Loon opens it.
+    public func optionsPageURL(for id: ExtensionID) -> URL? {
+        guard running.contains(id), let record = records.first(where: { $0.id == id }), let chromiumID = record.chromiumID,
+              let manifest = try? Self.manifest(in: packageURL(directoryName: record.directoryName)) else { return nil }
+        let page = (manifest["options_ui"] as? [String: Any])?["page"] as? String ?? manifest["options_page"] as? String
+        guard let path = page?.trimmingPrefix("/"), !path.isEmpty else { return nil }
+        // Kept as declared, with any query and fragment; URL escapes a space itself.
+        return URL(string: "chrome-extension://\(chromiumID)/\(path)")
+    }
+
     public func packageFolder(_ id: ExtensionID) -> URL? {
         records.first { $0.id == id }.map { packageURL(directoryName: $0.directoryName) }
     }

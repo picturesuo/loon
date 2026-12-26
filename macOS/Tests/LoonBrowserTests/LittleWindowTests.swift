@@ -69,9 +69,78 @@ final class LittleWindowTests: ShellTestCase {
         XCTAssertEqual(frame.size, NSSize(width: 900, height: 640))
         XCTAssertEqual(little.window?.frameAutosaveName, "", "the frame is not saved")
         XCTAssertEqual(little.addressField.display.site, "127.0.0.1:\(server.base.port!)")
-        XCTAssertEqual(little.openInSpaceButton.title, "Open in \(window.space.name)")
+        XCTAssertEqual(little.openInSpacePlate.openButton.title, "Open in \(window.space.name)")
         try await saveLittleWindowScreenshot(little, "little-window")
         try await saveScreenshot("little-window-row-in-sidebar")
+    }
+
+    /// The close, minimize and zoom buttons sat 6 pt above Back, Forward and the address field here, and 3 pt above
+    /// them in a web app's window. They share one center line in both, and stay on it when AppKit lays the title bar
+    /// out again: after a resize, a title change and full screen, whose own title bar is left to macOS.
+    func testTheWindowButtonsShareTheBarsCenterLineHereAndInAWebAppsWindow() throws {
+        delegate().newLittleWindow(nil)
+        let little = try onlyLittleWindow()
+        let app = NodeID()
+        try browser.tryPerform([.addWebApp(id: app, url: server.url("/page/app"), title: "App", displayMode: .window,
+                                           at: Location(.kept(window.profileID)))])
+        clickRow(of: app)
+        let webApp = try XCTUnwrap(browser.appWindows[app])
+
+        for (controller, beside) in [(little, [little.addressField]), (webApp, [])] as [(PageWindowController, [NSView])] {
+            let nsWindow = try XCTUnwrap(controller.window)
+            let name = "\(type(of: controller))"
+            let root = try XCTUnwrap(nsWindow.contentView)
+            let lights = try [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].map { try XCTUnwrap(nsWindow.standardWindowButton($0)) }
+            func lines(_ views: [NSView]) -> [CGFloat] {
+                views.map { root.bounds.maxY - $0.convert($0.bounds, to: root).midY }
+            }
+            func assertOneLine(_ moment: String, line: UInt = #line) {
+                let bar = lines([controller.backButton, controller.forwardButton] + beside)
+                XCTAssertEqual(Set(lines(lights) + bar).count, 1, "\(name) \(moment): \(lines(lights)) beside \(bar)", line: line)
+            }
+            root.layoutSubtreeIfNeeded()
+            assertOneLine("as it opens")
+            // Each is drawn as a 12 pt circle; a click at its top, middle or bottom reaches it.
+            for light in lights {
+                let middle = light.convert(NSPoint(x: light.bounds.midX, y: light.bounds.midY), to: root)
+                for offset in [-5.5, 0, 5.5] {
+                    let hit = root.superview?.hitTest(NSPoint(x: middle.x, y: middle.y + offset))
+                    XCTAssertTrue(hit === light, "\(name): a click \(offset) pt from \(middle) reaches \(String(describing: hit))")
+                }
+            }
+
+            nsWindow.setContentSize(NSSize(width: root.bounds.width - 40, height: root.bounds.height - 30))
+            root.layoutSubtreeIfNeeded()
+            assertOneLine("after a resize")
+            nsWindow.title = "Another page"
+            assertOneLine("right after a title change")
+
+            nsWindow.delegate?.windowWillEnterFullScreen?(Notification(name: NSWindow.willEnterFullScreenNotification, object: nsWindow))
+            nsWindow.title = "A page in full screen"
+            root.layoutSubtreeIfNeeded()
+            XCTAssertNotEqual(lines([lights[0]]), lines([controller.backButton]), "\(name): macOS lays out full screen's title bar")
+            nsWindow.delegate?.windowDidExitFullScreen?(Notification(name: NSWindow.didExitFullScreenNotification, object: nsWindow))
+            assertOneLine("back from full screen")
+        }
+    }
+
+    // "copy link buttons doesn't show that you copied the URL": here the button that was clicked shows it.
+    func testCopyLinkCopiesTheAddressAndShowsItOnTheButton() async throws {
+        let url = server.url("/page/handed")
+        delegate().application(NSApp, open: [url])
+        let little = try onlyLittleWindow()
+        try await waitForLoad(try XCTUnwrap(little.tab), title: "Page handed")
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name("loon-test-\(UUID().uuidString)"))
+        defer { pasteboard.releaseGlobally() }
+        little.addressField.pasteboard = pasteboard
+
+        little.copyLinkButton.performClick(nil)
+        XCTAssertTrue(showsCopied(little.copyLinkButton), "a checkmark says the address was copied")
+        XCTAssertFalse(showsCopied(little.addressField.copyButton), "and only on the button clicked")
+        try await saveLittleWindowScreenshot(little, "little-window-copied")
+        XCTAssertEqual(pasteboard.string(forType: .string), url.absoluteString)
+        try await wait("the link icon to come back") { !self.showsCopied(little.copyLinkButton) }
+        XCTAssertEqual(little.copyLinkButton.image?.accessibilityDescription, "Copy Link")
     }
 
     func testTheSameLinkWhileItsWindowIsOpenGivesOneWindow() async throws {
@@ -128,6 +197,72 @@ final class LittleWindowTests: ShellTestCase {
         XCTAssertTrue(browser.littleWindows.isEmpty)
         XCTAssertTrue(window.selectedTab === tab)
         XCTAssertTrue(tab.webView === webView)
+    }
+
+    /// Down to its minimum width the bar keeps every control inside the window. The address field gives up its room
+    /// first, then Open in <space> its shortcut, then the end of a long space name; widening brings them back.
+    func testANarrowLittleWindowKeepsItsBarInside() async throws {
+        delegate().application(NSApp, open: [server.url("/page/narrow")])
+        let little = try onlyLittleWindow()
+        try await waitForLoad(try XCTUnwrap(little.tab), title: "Page narrow")
+        let nsWindow = try XCTUnwrap(little.window)
+        let root = try XCTUnwrap(nsWindow.contentView)
+        let plate = little.openInSpacePlate, button = plate.openButton
+
+        for (name, fitsAtMinimum) in [("Space 3", true), ("Research and Reading", false)] {
+            try browser.tryPerform([.renameSpace(window.spaceID, name: name)])
+            XCTAssertEqual(button.title, "Open in \(name)")
+            for width in Array(stride(from: 900.0, through: 480, by: -7)) + [480, 900] {
+                let context = "\(name) at \(width)"
+                nsWindow.setContentSize(NSSize(width: width, height: 400))
+                root.layoutSubtreeIfNeeded()
+                XCTAssertEqual(little.bar.frame.width, width, accuracy: 0.5, "the bar is as wide as the window: \(context)")
+                let shown = plate.convert(plate.plate, to: little.bar)
+                XCTAssertEqual(shown.maxX, width - 10, accuracy: 0.5, context)
+                XCTAssertGreaterThanOrEqual(shown.minX, little.copyLinkButton.frame.maxX + 8 - 0.5, context)
+                XCTAssertEqual(shown.height, little.addressField.frame.height, "as tall as the address field: \(context)")
+                XCTAssertGreaterThanOrEqual(little.addressField.frame.width, 120 - 0.5, context)
+                if !button.showsShortcut {
+                    XCTAssertEqual(little.addressField.frame.width, 120, accuracy: 0.5, "the address field gave way first: \(context)")
+                }
+                let wholeName = button.frame.width >= button.width(showingShortcut: false)
+                XCTAssertTrue(wholeName || !button.showsShortcut, "the shortcut goes before the name is cut: \(context)")
+                if width == 900 {
+                    XCTAssertTrue(button.showsShortcut, context)
+                    if fitsAtMinimum { XCTAssertEqual(little.addressField.frame.width, 460, accuracy: 0.5, context) }
+                }
+                if width == 480 {
+                    XCTAssertFalse(button.showsShortcut, context)
+                    XCTAssertEqual(wholeName, fitsAtMinimum, context)
+                }
+            }
+            nsWindow.setContentSize(NSSize(width: 480, height: 400))
+            try await saveLittleWindowScreenshot(little, "little-window-narrow-\(name)")
+        }
+    }
+
+    // "Command-O, Option-Command-O and Option-click keep working", and the arrow opens the same menu.
+    func testThePlatesHalvesOpenThePageAndTheListOfSpaces() async throws {
+        delegate().application(NSApp, open: [server.url("/page/plate")])
+        let little = try onlyLittleWindow()
+        let tab = try XCTUnwrap(little.tab)
+        try await waitForLoad(tab, title: "Page plate")
+        let root = try XCTUnwrap(little.window?.contentView)
+        root.layoutSubtreeIfNeeded()
+        let plate = little.openInSpacePlate
+        func hit(_ x: CGFloat) -> NSView? {
+            root.hitTest(root.superview!.convert(NSPoint(x: x, y: plate.plate.midY), from: plate))
+        }
+        XCTAssertEqual(hit(plate.plate.minX + 3)?.identifier?.rawValue, "little.openInSpace")
+        XCTAssertEqual(hit(plate.otherSpacesButton.frame.minX - 3)?.identifier?.rawValue, "little.openInSpace", "the shortcut is part of the button")
+        let arrow = try XCTUnwrap(hit(plate.plate.maxX - 3) as? NSButton)
+        XCTAssertEqual(arrow.accessibilityLabel(), "Open in Other Space")
+        XCTAssertTrue(arrow.target === little)
+        XCTAssertEqual(arrow.action, #selector(LittleWindowController.chooseSpace(_:)))
+
+        plate.openButton.performClick(nil)
+        XCTAssertTrue(browser.littleWindows.isEmpty)
+        XCTAssertTrue(window.selectedTab === tab)
     }
 
     func testOptionCommandOAsksWhichSpaceAndMovesThePageThere() async throws {

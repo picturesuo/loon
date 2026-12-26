@@ -28,18 +28,20 @@ kept and temporary tabs from `BrowserState`, and makes every change, including d
   selected space. Its `engine`, WebKit or Chromium, is chosen when it is made
   and never changes; a profile from before engines is WebKit's.
 - **Space** - a view inside a profile with a name, an icon (emoji or symbol
-  name) and `SpaceSettings`: accent and tint colors, sidebar width, compact
-  mode and the idle interval after which temporary tabs are archived. The
-  tint's alpha is the space's own strength, 0 for none; how it is drawn depends
-  on the library's one `SidebarGlass` setting and shared tint
-  (`shownTint(under:shared:)`): Neutral draws none; Tinted draws the library's
-  shared tint once one is saved, otherwise the space's own tint at its strength
-  or 0.18 when it has none. `SpaceSettings`' default tint is hue 232
-  (`RGBAColor(sidebarHue:)`) at strength 0; the macOS New Space command and
-  the Arc and bookmarks imports store the space's accent color at strength 0 instead, which only
-  a library without a shared tint ever draws.
+  name) and `SpaceSettings`: accent and tint colors and the idle interval
+  after which temporary tabs are archived, counted from when each was last
+  selected or last in a sweep's `keeping` set, the pages the host has in use. The
+  accent is the space's color; how the sidebar is tinted with it depends on the
+  library's one `SidebarGlass` setting and strength
+  (`shownTint(under:strength:)`): Neutral draws no tint; Tinted draws the accent's
+  hue at the library's strength once one is saved, otherwise at the strength of
+  the space's own tint (its alpha) or 0.18 when it has none. A gray accent draws
+  gray. The tint's own color, which earlier builds drew, is kept as saved and no
+  longer drawn. `SpaceSettings`' default tint is hue 232
+  (`RGBAColor(sidebarHue:)`) at strength 0; the macOS New Space command and the
+  Arc and bookmarks imports store the space's accent color at strength 0 instead.
 - **Node** - a folder, tab, web app or easel in one `Container`:
-  - `.kept(space)`: the space's kept tree. Folders nest without limit.
+  - `.kept(profile)`: the kept tree all of a profile's spaces share. Folders nest without limit.
   - `.temporary(space)`: the space's flat list of temporary tabs.
   - `.favorites(profile)`: tabs and web apps shared by all of a profile's spaces.
 
@@ -88,25 +90,49 @@ only break through a profile, space or folder they name, so removing one of
 those, moving a space to another profile, or changing a folder's kind or
 container checks the whole library again.
 
+`state` itself is not observed: an observed property compares its old and new
+values at every set, which for `state` was every node of the library on each
+commit. Whoever keeps something made from the library reads one of three
+counters instead. `stateRevision` moves with every commit. `structureRevision`
+moves only with a commit that gave the library other rows: a node added,
+removed, moved or of another kind, a folder opened or closed, the kept items
+hidden or shown, or a split view made, changed or ended. `revision(ofSpace:)`
+moves only with a commit after which a window showing that space draws
+something else: the space's tabs or split view, its profile's kept items or
+favorites, or what every window shows, such as a space's name. The store works
+these out from the rows the commit wrote. In the macOS shell the launcher and
+the address field search one reading of the library for each `stateRevision`,
+the sidebar checks its rows against the library only once `structureRevision`
+has moved, and a command redraws the window it was given in and each window
+whose space's revision moved since it was drawn.
+
 The rules the store enforces:
 
 - **Cycles are rejected.** Moving a folder into itself or a descendant throws
   `wouldCreateCycle`.
 - **Kept items are never silently destroyed.** Closing a kept tab or web app
-  only unloads it. Deleting a folder, space or profile that holds kept tabs or
+  only unloads it. Deleting a folder or profile that holds kept tabs or
   apps throws `wouldDiscardKeptItems` unless the caller passes
   `discardKeptItems: true`. `ungroupFolder` removes a folder but keeps its
-  contents. Deleting a space archives its temporary tabs. The last profile, and
+  contents. Deleting a space archives its temporary tabs and leaves the kept
+  items, which belong to the profile. The last profile, and
   a profile's last space, cannot be deleted.
 - **Cross-profile moves need consent.** Moving nodes into another profile throws
   `crossProfileMoveNeedsConfirmation(CrossProfileNotice)` unless the caller
   passes `crossProfile: .confirmed`. URLs, titles and folder structure move.
   Site data never moves, because LoonCore never has it. The saved session state
-  is discarded, because it can embed form data. `crossProfileNotice(moving:to:)`
+  is discarded, because it lists what was browsed in the profile the node leaves. `crossProfileNotice(moving:to:)`
   previews the notice for drag feedback.
 - **Session state is opaque.** `setSessionState(_:for:)` stores an engine blob,
-  such as WebKit's `interactionState`, per tab. Nothing in this module
-  interprets it.
+  such as WebKit's `interactionState`, per tab. The store does not interpret it.
+- **Form text is taken out before that.** WebKit's state holds what was typed in a page's fields, the body of
+  each sent form, passwords included, and the page's `history.state`. The app saves it only through
+  `SavedPageHistory.withoutFormText(_:)`, which keeps every entry's addresses, title, frames, scroll and zoom and
+  drops those three. It returns nil for a state it cannot read to the end, which is then not saved.
+- **Form text an older build stored is removed by the step to schema 8**, which runs the saved histories through
+  the same function and deletes those it cannot read. It changes no other table. A `meta` row,
+  `freed_pages_hold_form_text`, then stays until the store has vacuumed the file and emptied the write-ahead log,
+  so an interrupted clean-up runs again at the next open.
 - **Stored URLs carry no credentials.** A `user:password@` prefix is stripped
   (`URL.removingUserInfo`) from every page URL the store keeps - `openTab`,
   `appendNodes`, `addWebApp`, `updatePage` and `setHomeURL` - and from URLs read
@@ -120,11 +146,11 @@ The rules the store enforces:
   old bytes can stay in SQLite's free pages and write-ahead log until SQLite reuses
   them, so this is not secure erasure, and backups, Loon's own copies in `Backups`
   among them (see Persistence), keep what they copied.
-- **An easel lives only in a space's kept tree.** It goes at the top or in a
+- **An easel lives only in a profile's kept tree.** It goes at the top or in a
   folder, never in Tabs or Favorites, never in a split view, and never into
   another profile (its pictures live in its profile's folder). Closing one is
   refused: it has no page. It counts as kept work, so deleting it, or a folder,
-  space or profile that holds one, needs `discardKeptItems: true`
+  or profile that holds one, needs `discardKeptItems: true`
   (`DiscardSummary.easels`). Removing an item, an easel or anything holding one
   reports the picture files to delete in `CommandEffects.removedEaselFiles`;
   the store never touches files.
@@ -138,11 +164,11 @@ The rules the store enforces:
 
 - **A split view only holds pages its space shows.** `setSplitView(_:_:)` gives
   a space its split, replacing any it had, or ends it with nil. Its two to four
-  pages must be different tabs or web apps the space shows (its kept and temporary
-  items and its profile's favorites), no web app that opens in its own window, and
+  pages must be different tabs or web apps the space shows (its temporary tabs
+  and its profile's kept items and favorites), no web app that opens in its own window, and
   its shares in range (`BrowserState.splitViewProblem(_:in:)` says why one is
   refused). A page closed (a kept page too), archived, deleted, moved to another
-  space or profile, or set to open in its own window leaves its split in the same
+  space's tabs or another profile, or set to open in its own window leaves its split in the same
   transaction: the others stay (one of four leaving makes three sharing the width
   equally; from three, the two left keep their shares relative to each other),
   and a split left with one page ends, as does one whose space or profile is
@@ -175,15 +201,17 @@ The rules the store enforces:
   at the current schema opens as stored, in Neutral, and is adopted at the next
   writable open. A value
   this build does not know reads as Neutral and is left as it is.
-  `setSidebarTint(_:)` keeps the library's one tint (`sidebarTint`), changed in
-  the macOS sidebar look editor, in the `meta` row `sidebar_tint` as four
-  numbers; it rewrites no space either. A new library is created with Neutral
+  `setSidebarStrength(_:)` keeps the library's one strength (`sidebarStrength`),
+  changed in the macOS sidebar look editor, as the alpha of the four numbers in
+  the `meta` row `sidebar_tint`; the color before it, which earlier builds drew in
+  every space, stays as it was saved and is not drawn. It rewrites no space
+  either. A new library is created with Neutral
   in `sidebar_glass` and hue 232 at 0.18 in `sidebar_tint`, in the migration
   transaction that writes its first profile and space. A
   library without the row (one an earlier build saved), or with a value this
-  build cannot read, has no shared tint and draws each space's own until one is
-  chosen; `setSidebarGlass(_:tint:)` saves the first one with the glass in one
-  transaction.
+  build cannot read, has no strength of its own and draws each space at that
+  space's until one is chosen; `setSidebarGlass(_:strength:)` saves the first one
+  with the glass in one transaction.
 - **The launcher highlight is one `meta` row.** `setLauncherHighlight(_:)` keeps the color the macOS launcher fills
   its chosen row with (`launcherHighlight`), as four numbers in the `meta` row `launcher_highlight`, and `nil` deletes
   the row so each space's accent is used again. It refuses a color that is out of range or not opaque. It needs no
@@ -286,13 +314,29 @@ The rules the store enforces:
   file keeps it until a writable open); a row in any other form, such as a later
   build's, is left exactly as it is.
 
-- **Hidden kept items live in `meta` rows**, one per space, keyed `kept_collapsed:<space id>` with the
-  value `1`. `setKeptCollapsed(_:_:)` hides (true) or shows a space's kept items in the sidebar
-  (`Space.keptCollapsed`); showing them removes the row, and deleting the space removes it in the same
-  transaction. It needs no schema change, and builds that do not know the row ignore it and show every list. A
-  command that puts a node into a space's hidden kept items (keeping, making, moving or restoring it there) shows
-  them again in the same transaction, so the item does not vanish; changes inside the list, and items leaving
-  it, leave it hidden. A row whose space is gone (an earlier build deleted it) is ignored and left as it is.
+- **The sidebar's layout lives in one `meta` row**, `sidebar_layout`, for every space and window
+  (`BrowserState.sidebar`): its width, whether its rows are compact and whether the kept items are hidden, written
+  `<width> <compact> <hides kept items>` with the last two `1` or `0`. `setSidebarWidth(_:)`,
+  `setCompactSidebar(_:)` and `setHidesKeptItems(_:)` change it. A missing row, or one this build cannot read, gives
+  the defaults (250 pt, regular, shown). A command that puts a node into the hidden kept items (keeping, making,
+  moving or restoring it there) shows them again in the same transaction, so the item does not vanish; changes inside
+  the list, and items leaving it, leave it hidden.
+
+- **Kept items belong to the profile from schema 7.** Before it each space had its own list, and its own width,
+  compact mode and hidden items. The step to 7 joins the lists of a profile's spaces in the order of the space
+  buttons (`BrowserState.joinKeptLists`):
+  - folders of the same name in the same place become one, open if either was, and hold what both held;
+  - a tab whose home page an earlier space's list already has in the same place is a repeat: the earlier tab stays,
+    takes the repeat's name if it has none of its own, and the repeat goes to the archive. Two tabs with different
+    names given by the person both stay, as do two in one list or in different folders, and every web app and easel;
+  - every item keeps its id. A selection or split that names a repeat names the tab that stays; a split left with one
+    page ends;
+  - the layout is the selected space's.
+
+  The step runs in the one transaction of every upgrade, after the copy the store makes first, so a failure leaves
+  the library as it was and the copy opens in the build before. A library at schemas 2 to 6 that cannot be written
+  shows the joined list and takes no change (`libraryNotUpgraded` where only its folder is locked) until it is opened writable. The `sidebar_width` and
+  `compact_mode` columns of `spaces` stay and hold the defaults.
 
 ## Persistence
 
@@ -330,15 +374,24 @@ The rules the store enforces:
   it writes nothing when that day's copy is already there. It reads through its own read-only connection,
   which in WAL mode neither waits for the store's writes nor holds them up.
   There is no daily copy for a read-only open, for an in-memory store
-  (`LoonStore.inMemory()`), or on the UTC day this store created the library. Each kind keeps its three newest copies and removes
-  older ones; no other file in the folder is read, changed or removed.
-  `LibraryBackup.copies(of:)` lists the whole copies by those names, each with
-  its file's modification time and, for a copy made before an upgrade, the version
-  it is in; the macOS app's library error window offers the newest from it.
-- A copy leaves out History visits and site suggestions: in the `.partial` file,
-  with `secure_delete` on, `history_visits` and `site_visits` are emptied and
+  (`LoonStore.inMemory()`), or on the UTC day this store created the library. Each kind keeps its three newest copies of the library and removes
+  older ones. Another library's copies under the same name stay: the `meta` row `library_id`, a random id each
+  library gets when it first opens at this build's schema and its copies carry, tells them apart, or the profiles they name when either
+  has no id yet. No other file in the folder is changed or removed.
+  `LibraryBackup.copies(of:)` lists the whole copies by those names and the libraries set aside
+  beside the library, newest first; the macOS app's library error window lists them all.
+- `LibraryBackup.test(_:)` opens a duplicate of a copy in a temporary folder with this build's own
+  migrations and checks, so a copy that passes opens once it is put back. `putBack` writes that duplicate
+  beside the library, gives the library a second name (`<name>-damaged-<date>.sqlite`, `-newer-` or
+  `-older-`), then renames the duplicate over it, so there is a library file at every moment.
+- `LoonStore(url:createsLibrary: false)` throws `libraryMissing` for a missing or empty file instead of
+  creating a library, before SQLite could delete the log beside it. An upgrade that a step or the checks refuse
+  throws `upgradeFailed`; a file SQLite cannot read, a failed `quick_check` included, throws `database`.
+- A copy leaves out History visits, site suggestions and the tabs' saved histories: in the `.partial` file,
+  with `secure_delete` on, `history_visits`, `site_visits` and `tab_sessions` are emptied and
   the file is vacuumed, so clearing them and the 90-day limit hold for every
-  copy and nothing of those rows stays in it. A deleted profile's other rows
+  copy and nothing of those rows stays in it. `Daily.make()` first writes any earlier copy that still has rows in
+  `tab_sessions` again the same way, keeping its name and modification time. A deleted profile's other rows
   stay in the copies made before it was deleted until newer copies replace them.
 - Each copy is written under a `.partial` name, must pass `PRAGMA quick_check`,
   is flushed with `F_FULLFSYNC`, and only then takes its name, so a copy's name
@@ -373,7 +426,9 @@ The rules the store enforces:
   - a database from a newer Loon (`schemaTooNew`). Schema 2 adds easels (the
     `nodes` table rebuilt to accept the `easel` kind, and an `easel_items`
     table), schema 3 adds `site_visits`, schema 4 adds `history_visits` and
-    schema 5 adds the profiles' `engine` column. Schema 6 adds `boosts`, so earlier builds
+    schema 5 adds the profiles' `engine` column. Schema 6 adds `boosts`, schema 7 gives each
+    profile one kept list, and schema 8 changes no table but takes form text out of the saved histories, so
+    earlier builds
     refuse a library this build has upgraded;
   - a SQLite file that Loon did not create (`notALoonDatabase`);
   - a non-database file (`database(SQLITE_NOTADB)`);
@@ -463,10 +518,21 @@ against SQLite's own in-memory database:
   read-only file keeps them, a refused library is not written); and seeded random sequences with split views mixed in keep every
   invariant, end a split only through its own command or one of those rules,
   and reopen to the same state.
-- **Hidden kept items.** A space's hidden kept items stay hidden after a reopen while another space's stay shown,
-  with the schema and its version unchanged; showing them, or deleting the space, removes the row; keeping a tab,
-  making a folder, moving a tab in and restoring one there show them again, while changes inside the list, a new
+- **One kept list.** A schema 6 library's lists join by the rules above, every item with its id, across profiles,
+  nested folders, chosen names, selections and splits; 300 seeded libraries lose and double no page; the sidebar takes the
+  selected space's layout; the copy made first still opens at schema 6; and a library that cannot be written shows
+  the joined list with its file unchanged.
+- **Sidebar layout.** Width, compact mode and hidden kept items come back after a reopen; keeping a tab, making a
+  folder, moving a tab in and restoring one there show hidden items again, while changes inside the list, a new
   temporary tab and a tab leaving the list leave them hidden.
+- **Form text.** A history WebKit recorded, holding a typed name, a sent password and a script's draft, keeps its
+  pages and loses all three; one cut short anywhere gives nothing to save; a schema 7 library with that history,
+  an archived tab's and an unreadable one upgrades with its state unchanged, and neither it, its log nor any of its
+  copies, an earlier build's among them, holds the text.
+- **Going back.** A missing, empty or table-less file is not made into a library unasked, and the log beside it stays;
+  each library keeps its own three copies, with ids or without; a copy is tested by opening and upgrading a
+  duplicate, leaving its bytes as they were; a set-aside library comes back with the rows only its log holds; and a crash after
+  each step of putting a copy back leaves a library in place and the old one whole.
 - **Copies.** A schema 2 library being upgraded is first copied at schema 2
   with its `application_id`, passing `quick_check`, holding the same rows and
   reopening to the same state under schema 2's migrations, and a reopen copies
@@ -482,7 +548,7 @@ against SQLite's own in-memory database:
   copies stay, while daily copies, other names and other
   files are kept; a daily copy is written once a UTC day off the main thread
   with the same rows, keeping three; daily and pre-upgrade copies hold no
-  History visit or site suggestion, nor any of their text, and every other row; a new library and a read-only open get
+  saved tab history, History visit or site suggestion, nor any of their text, and every other row; a new library and a read-only open get
   none; and copies made after a Crest folder or `crest.sqlite` is moved stay
   beside `loon.sqlite` unchanged through the next launch.
 - **Opening.** Reopening in a fresh store, newer schemas, foreign files, junk

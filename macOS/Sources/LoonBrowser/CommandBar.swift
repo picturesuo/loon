@@ -154,6 +154,7 @@ final class CommandBarController: NSObject {
         // field with ⌘L, keeps the keyboard.
         if hasKeyboard { window.makeFirstResponder(nil) }
         overlay.removeFromSuperview()
+        browser.dropSearchListIfUnused()
         overlay.field.stringValue = ""
         query = ""
         rows = []
@@ -288,8 +289,7 @@ final class CommandBarController: NSObject {
             return (CommandBarSearch.recentTabs(in: state, profile: browser.profileID, currentSpace: browser.spaceID,
                                                 shown: browser.selectedTab?.nodeID), action)
         }
-        let all = CommandBarSearch.entries(in: state, profile: browser.profileID, currentSpace: browser.spaceID,
-                                           commands: browser.launcherCommands)
+        let all = browser.searchList.rows(with: browser.launcherCommands)
         let visited = siteCompletion.completion?.site.site
         let suggested = suggestsSearches(for: action) ? CommandBarSearch.suggestionEntries(suggestions, query: query) : []
         let rows = CommandBarSearch.typedRows(all, query: query, site: site, action: action, suggestions: suggested,
@@ -532,7 +532,7 @@ final class CommandBarController: NSObject {
             overlay.setNotice("Loon opens web addresses (http or https) and searches from here.")
             return
         }
-        if let message = BrowserTab.blockedPortMessage(for: url) {
+        if let message = AddressInput.blockedPortMessage(for: url) {
             overlay.setNotice(message)
             return
         }
@@ -648,10 +648,9 @@ final class CommandBarController: NSObject {
         }
     }
 
-    /// Switches to the folder's space and opens it and the folders around it in the sidebar.
+    /// Opens the folder and the folders around it in the sidebar.
     private func reveal(folder id: NodeID) {
-        guard let folder = browser.state.nodes[id], let space = folder.container.spaceID else { return }
-        if space != browser.spaceID { browser.show(space: space) }
+        guard browser.state.nodes[id] != nil else { return }
         browser.showSidebar()
         browser.reveal(id)
     }
@@ -779,11 +778,11 @@ extension BrowserWindowController {
         commandBar?.toggle()
     }
 
-    /// Closes the window's other overlay (the launcher or the downloads panel), so only one is open and
+    /// Closes the window's other overlay (the launcher or the Library), so only one is open and
     /// Escape always means the one on screen.
     func closeOverlays(except keep: NSView? = nil) {
         if let bar = commandBar, bar.isOpen, bar.overlay !== keep { bar.close(restoringFocus: false) }
-        if let shelf, shelf.isOpen, shelf.overlay !== keep { shelf.close(restoringFocus: false) }
+        if let shelf, shelf.isOpen, shelf.view !== keep { shelf.close(restoringFocus: false) }
         if let recentFiles, recentFiles.view !== keep { recentFiles.hide() }
     }
 }

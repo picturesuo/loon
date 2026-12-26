@@ -24,7 +24,7 @@ import Testing
         case folderSelected, folderInASplitView
         // Untouched rows lose what they refer to.
         case spaceDeletedWithItsTabs, spaceMovedToAnotherProfile, profileDeletedWithItsFavorites
-        case folderDeletedWithItsChildren, folderMovedToAnotherSpace, folderTurnedIntoATab
+        case folderDeletedWithItsChildren, folderMovedToAnotherProfile, folderTurnedIntoATab
     }
 
     /// A library with each kind of row an invariant names: two profiles, a second space, nested folders,
@@ -48,12 +48,12 @@ import Testing
             try store.perform(.createSpace(id: second, profileID: personal, name: "Second"))
             try store.perform(.createProfile(id: work, name: "Work", firstSpaceID: workSpace))
             folder = try store.folder("Folder")
-            first = try store.openTab("first", in: .kept(home), parent: folder)
-            second1 = try store.openTab("second", in: .kept(home), parent: folder)
+            first = try store.openTab("first", in: .kept(personal), parent: folder)
+            second1 = try store.openTab("second", in: .kept(personal), parent: folder)
             inner = try store.folder("Inner", parent: folder)
-            innerTab = try store.openTab("inner", in: .kept(home), parent: inner)
+            innerTab = try store.openTab("inner", in: .kept(personal), parent: inner)
             app = NodeID()
-            try store.perform(.addWebApp(id: app, url: page("app"), title: "App", at: Location(.kept(home))))
+            try store.perform(.addWebApp(id: app, url: page("app"), title: "App", at: Location(.kept(personal))))
             temporary1 = try store.openTab("temporary-1")
             temporary2 = try store.openTab("temporary-2")
             secondTab = try store.openTab("other-space", in: .temporary(second))
@@ -138,9 +138,9 @@ import Testing
             case .folderDeletedWithItsChildren:
                 next.setNode(nil, for: inner)
                 return "node \(innerTab) parent invalid"
-            case .folderMovedToAnotherSpace:
+            case .folderMovedToAnotherProfile:
                 next.updateNode(inner) { node in
-                    node.container = .kept(second)
+                    node.container = .kept(work)
                     node.parentID = nil
                     node.position = 0
                 }

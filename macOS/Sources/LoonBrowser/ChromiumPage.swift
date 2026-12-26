@@ -7,6 +7,7 @@ import AppKit
 import LoonChromium
 import LoonCore
 import LoonRuntime
+import LoonWebKit
 import WebKit
 
 /// The one Chromium engine of the process (`LCEngine`): where its files and data are, started when a Chromium
@@ -115,6 +116,7 @@ final class ChromiumPageView: NSView, PageView, LCBrowserDelegate {
     var dialogKeyHandler: ((NSEvent) -> Bool)?
     var onFocusRequest: (() -> Void)?
     var escapeHandler: (() -> Bool)?
+    var onWidthChange: (() -> Void)?
     private(set) var browser: LCBrowser?
     private weak var tab: BrowserTab?
     private(set) var isShowingFullScreen = false
@@ -159,6 +161,12 @@ final class ChromiumPageView: NSView, PageView, LCBrowserDelegate {
         return self
     }
 
+    override func setFrameSize(_ newSize: NSSize) {
+        let width = frame.width
+        super.setFrameSize(newSize)
+        if frame.width != width { onWidthChange?() }
+    }
+
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         // Chromium claims Command keys itself, but AppKit would offer Control-Space to the menu first.
         // Give the renderer first refusal; its unhandled-key callback can still run the menu command.
@@ -191,6 +199,17 @@ final class ChromiumPageView: NSView, PageView, LCBrowserDelegate {
         responderObservation = window?.observe(\.firstResponder, options: [.new]) { [weak self] window, _ in
             MainActor.assumeIsolated { self?.firstResponderChanged(in: window) }
         }
+        LCBrowser.settleZooms()
+    }
+
+    override func viewDidHide() {
+        super.viewDidHide()
+        LCBrowser.settleZooms()
+    }
+
+    override func viewDidUnhide() {
+        super.viewDidUnhide()
+        LCBrowser.settleZooms()
     }
 
     /// A navigation can swap in a new view that takes the keyboard, and AppKit gives the keyboard to the window when
@@ -214,6 +233,8 @@ final class ChromiumPageView: NSView, PageView, LCBrowserDelegate {
     func close() {
         responderObservation = nil
         tab = nil
+        // Chromium closes a page in its own time; muted, it is silent from now, Web Audio included.
+        browser?.audioMuted = true
         browser?.close()
         removeFromSuperview()
     }
@@ -261,6 +282,8 @@ final class ChromiumPageView: NSView, PageView, LCBrowserDelegate {
         return image
     }
 
+    func exitFullScreen() { browser?.exitFullscreen() }
+
     func runScript(_ body: String, arguments: [String: Any]) async throws -> Any? {
         guard let browser else { throw PageViewError() }
         let data = try JSONSerialization.data(withJSONObject: arguments)
@@ -272,6 +295,13 @@ final class ChromiumPageView: NSView, PageView, LCBrowserDelegate {
         guard let json else { throw PageViewError() }
         let value = try JSONSerialization.jsonObject(with: Data(json.utf8), options: .fragmentsAllowed)
         return value is NSNull ? nil : value
+    }
+
+    func runWaitingScript(_ body: String, arguments: [String: Any], completion: @escaping @MainActor (Any?) -> Void) {
+        guard let browser, let data = try? JSONSerialization.data(withJSONObject: arguments) else { return completion(nil) }
+        browser.evaluateFunctionBody(body, argumentsJSON: String(decoding: data, as: UTF8.self)) { json in
+            completion(json.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8), options: .fragmentsAllowed) })
+        }
     }
 
     /// Read from the page's main document: Chromium does not say whether a page plays media.
@@ -422,12 +452,16 @@ final class ChromiumPageView: NSView, PageView, LCBrowserDelegate {
             return NSApp.mainMenu?.performKeyEquivalent(with: event) ?? false
         }
         if dialogKeyHandler?(event) == true { return true }
-        // As `PageWebView.keyDown(with:)`: Escape closes a Peek showing the page before the page sees it.
         if event.type == .keyDown, event.keyCode == PageWebView.escapeKeyCode,
-           event.modifierFlags.intersection(.deviceIndependentFlagsMask).isEmpty, escapeHandler?() == true {
-            return true
+           event.modifierFlags.intersection(.deviceIndependentFlagsMask).isEmpty {
+            // Chromium leaves Escape in full screen to its app.
+            if isShowingFullScreen {
+                leaveFullScreen()
+                return true
+            }
+            // As `PageWebView.keyDown(with:)`: Escape closes a Peek showing the page before the page sees it.
+            if escapeHandler?() == true { return true }
         }
-        if event.type == .keyDown { tab?.hasKeyInputSinceCommit = true }
         return false
     }
 
@@ -448,6 +482,7 @@ final class ChromiumPageView: NSView, PageView, LCBrowserDelegate {
 
     func browser(_ browser: LCBrowser, fullscreenChanged fullscreen: Bool) {
         isShowingFullScreen = fullscreen
+        if let tab { tab.host?.tabFullScreenDidChange(tab) }
     }
 
     func browser(_ browser: LCBrowser, mediaCaptureChangedVideo video: Bool, audio: Bool) {
@@ -466,6 +501,10 @@ final class ChromiumPageView: NSView, PageView, LCBrowserDelegate {
 
     func browser(_ browser: LCBrowser, webAudioRunningChanged running: Bool) {
         tab?.chromiumWebAudioChanged()
+    }
+
+    func browserWasHeard(_ browser: LCBrowser) {
+        tab?.chromiumWasHeard()
     }
 
     // MARK: Drags
@@ -587,6 +626,10 @@ extension BrowserTab {
         return chromiumView?.browser.map(\.zoomFactor)
     }
 
+    /// Whether a trackpad pinch magnified the page. The pinch is WebKit's magnification, apart from the page zoom and
+    /// never remembered for the site; a Chromium page does not report one.
+    var isPinched: Bool { (webView?.magnification ?? 1) != 1 }
+
     func setEngineZoom(_ zoom: Double) {
         webView?.pageZoom = CGFloat(zoom)
         chromiumView?.browser?.zoomFactor = zoom
@@ -624,7 +667,7 @@ extension BrowserTab {
         chromiumIssued = (typed, target)
         var front: [PageEvent] = [.issued(nil)]
         // A step to another place in the same document starts no navigation Chromium reports; nothing started.
-        if let target, target.fragment != nil, Self.isSameDocument(target, as: page.committed?.url) {
+        if let target, target.fragment != nil, WebKitPage.isSameDocument(target, as: page.committed?.url) {
             chromiumIssued = nil
             front.append(.loadingChanged(false))
         }
@@ -684,7 +727,6 @@ extension BrowserTab {
 
     func chromiumDidCommit(_ address: String) {
         settlesWhenDownloadArrives = false
-        hasKeyInputSinceCommit = false
         hasTextInputSinceCommit = false
         let url = URL(string: address) ?? Self.blank
         mediaDocumentCommitted(url)

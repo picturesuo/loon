@@ -279,15 +279,18 @@ final class NavigationTests: ShellTestCase {
 
     // MARK: Hidden sidebar
 
-    /// ⌘L, and Return with nothing typed in the launcher ⌘T opens, show a hidden sidebar before focusing the
-    /// address field, so nothing is typed into a field nobody can see. The launcher itself leaves it hidden.
-    func testOpenLocationAndNewTabShowAHiddenSidebarFirst() async throws {
+    /// ⌘L, and Return with nothing typed in the launcher ⌘T opens, bring a hidden sidebar out as a peek before
+    /// focusing the address field, so nothing is typed into a field nobody can see. The sidebar stays hidden, as the
+    /// person chose: the peek stays while the address is edited and slides away once the page opens, as Arc keeps
+    /// its sidebar hidden while ⌘L edits the address. The launcher itself leaves it hidden.
+    func testOpenLocationAndNewTabPeekAHiddenSidebarAndLeaveItHidden() async throws {
+        window.peek.pressedMouseButtons = { 0 }
         let tab = try XCTUnwrap(window.selectedTab)
         try typeAddress(server.url("/page/one").absoluteString)
         try await waitForLoad(tab, title: "Page one")
         let field = window.sidebar.addressField
-        for item in ["Open Location…", "New Tab"] {
-            window.sidebarItem.isCollapsed = true
+        window.sidebarItem.isCollapsed = true
+        for (item, page) in [("Open Location…", "two"), ("New Tab", "three")] {
             window.window?.contentView?.layoutSubtreeIfNeeded()
             XCTAssertTrue(field.isHiddenOrHasHiddenAncestor, "the sidebar is hidden before \(item)")
             try performMenu("File", item)
@@ -297,19 +300,28 @@ final class NavigationTests: ShellTestCase {
                 window.commandBar?.activateSelection()
             }
             window.window?.contentView?.layoutSubtreeIfNeeded()
-            XCTAssertFalse(window.sidebarItem.isCollapsed, "\(item) shows the sidebar")
+            XCTAssertTrue(window.sidebarItem.isCollapsed, "\(item) leaves the sidebar hidden")
+            XCTAssertTrue(window.peek.isShown, "\(item) brings the sidebar out as a peek")
+            XCTAssertTrue(field.isDescendant(of: window.peek.hover.panel))
             XCTAssertTrue(field.isEditing, "\(item) focuses the address field")
             XCTAssertFalse(field.isHiddenOrHasHiddenAncestor, "\(item) leaves the field where it can be seen")
             XCTAssertGreaterThan(field.visibleRect.width, 0)
+            XCTAssertEqual(window.peek.holds, ["address"])
+            try await Task.sleep(for: .seconds(SidebarPeek.leaveDelay * 2))
+            XCTAssertTrue(window.peek.isShown, "the peek stays while the address is edited")
+            if item == "New Tab" {
+                XCTAssertTrue(try XCTUnwrap(window.selectedTab).isBlank, "⌘T opened a new tab")
+                try await saveScreenshot("12-new-tab-peeks-hidden-sidebar")
+            }
+            let shown = try XCTUnwrap(window.selectedTab)
+            try typeAddress(server.url("/page/\(page)").absoluteString)
+            try await waitForLoad(shown, title: "Page \(page)")
+            try await wait("the peek slides away once the page opens") { self.window.peek.phase == .hidden }
+            XCTAssertTrue(window.sidebarItem.isCollapsed, "the sidebar is still hidden after \(item)")
         }
-        let blank = try XCTUnwrap(window.selectedTab)
-        XCTAssertTrue(blank.isBlank, "⌘T opened a new tab")
-        try await saveScreenshot("12-new-tab-shows-hidden-sidebar")
-        try typeAddress(server.url("/page/two").absoluteString)
-        try await waitForLoad(blank, title: "Page two")
     }
 
-    /// Switching to a blank tab while the sidebar is hidden neither reopens the sidebar nor
+    /// Switching to a blank tab while the sidebar is hidden neither brings the sidebar out nor
     /// focuses the hidden field; ⌘L still does both.
     func testSwitchingToABlankTabWithTheSidebarHiddenFocusesNothingOutOfSight() async throws {
         let tab = try XCTUnwrap(window.selectedTab)
@@ -323,7 +335,7 @@ final class NavigationTests: ShellTestCase {
         XCTAssertTrue(window.sidebarItem.isCollapsed, "switching tabs keeps the sidebar hidden")
         XCTAssertFalse(window.sidebar.addressField.isEditing, "and focuses no hidden field")
         try performMenu("File", "Open Location…")
-        XCTAssertFalse(window.sidebarItem.isCollapsed)
+        XCTAssertTrue(window.peek.isShown)
         XCTAssertTrue(window.sidebar.addressField.isEditing)
     }
 
@@ -343,19 +355,18 @@ final class NavigationTests: ShellTestCase {
             XCTAssertEqual(field.fill, chrome.fieldFill, "the field draws the fill its hint was checked over: \(label)")
         }
         check("default tint")
-        browser.setSidebarGlass(.tinted, in: window)
-        let orange = RGBAColor(red: 0.89, green: 0.45, blue: 0.20, alpha: 0.35)
-        browser.setSidebarTint(orange, in: window)
-        assertSidebarIsDrawn(with: orange)
+        drawSidebar(with: RGBAColor(sidebarHue: 24, alpha: 0.35))
         check("strongest orange tint")
-        // The look editor's 175° hue at its strongest, in Dark: white at Arc's 10 % lifts the field too far for even
-        // white words to reach 4.5:1 over it, so the field draws a weaker fill there.
+        // The look editor's 175° hue at its strongest, in Dark.
         let dark = try XCTUnwrap(NSAppearance(named: .darkAqua))
         window.window?.appearance = dark
-        let cyan = RGBAColor(sidebarHue: 175, alpha: SpaceSettings.tintStrengthRange.upperBound)
-        browser.setSidebarTint(cyan, in: window)
-        assertSidebarIsDrawn(with: cyan)
+        drawSidebar(with: RGBAColor(sidebarHue: 175, alpha: SpaceSettings.tintStrengthRange.upperBound))
         check("dark, strongest 175° tint")
-        XCTAssertLessThan(field.fill.alphaComponent, Theme.sidebarFillAlpha(dark))
+        // The same hue undimmed is brighter than any space draws: white at Arc's 10 % would lift the field too far for
+        // even white words to reach 4.5:1 over it, so the fill weakens.
+        let pale = SidebarChrome.make(tint: RGBAColor(sidebarHue: 175, alpha: SpaceSettings.tintStrengthRange.upperBound),
+                                      appearance: dark)
+        XCTAssertLessThan(pale.fieldFill.alphaComponent, Theme.sidebarFillAlpha(dark))
+        XCTAssertGreaterThanOrEqual(pale.contrast(of: pale.fieldHint, over: pale.field), SidebarChrome.minimumContrast)
     }
 }

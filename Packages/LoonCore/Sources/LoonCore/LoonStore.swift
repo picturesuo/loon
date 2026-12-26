@@ -18,7 +18,17 @@ import Observation
 @MainActor
 @Observable
 public final class LoonStore {
-    public private(set) var state: BrowserState
+    /// Not observed: an observed property compares its old and new values at every set to decide whether to tell
+    /// its observers, which for `state` compared every node of the library on each commit. A reader that must know
+    /// when it changed reads `stateRevision` or `structureRevision`.
+    @ObservationIgnored public private(set) var state: BrowserState { didSet { stateRevision += 1 } }
+    /// Changes with every commit to `state`, so whatever was prepared from the library is prepared again only then.
+    @ObservationIgnored public private(set) var stateRevision = 0
+    /// Changes with every commit that gave the library other rows: a node added, removed, moved or of another
+    /// kind, a folder opened or closed, the kept items hidden or shown, or a split view made, changed or ended. A
+    /// list drawn at one revision still has the library's rows in order while it reads the same revision.
+    @ObservationIgnored public private(set) var structureRevision = 0
+    @ObservationIgnored private var spaceRevisions: [SpaceID: Int] = [:]
     /// Profiles deleted with consent whose website and extension data the shell has not yet
     /// confirmed removed. Each is recorded in the same transaction as the deletion, so quitting
     /// or crashing right afterwards never loses it; `completeProfileRemoval(_:)` retires it.
@@ -37,10 +47,13 @@ public final class LoonStore {
     /// The engine each profile chose for its typed searches. A profile without an entry searches with
     /// `SearchEngine.default`; see `searchEngine(for:)`.
     public private(set) var searchEngines: [ProfileID: SearchEngine]
-    /// The one tint every space shows under Tinted Glass: saved with a new library (hue 232 at 18 percent) and
-    /// changed in the sidebar look editor. Nil in a library an earlier build made where none was chosen yet, which
-    /// draws each space's own stored tint.
-    public private(set) var sidebarTint: RGBAColor?
+    /// The library's saved tint, whose alpha is the one strength every space shows its own color at under Tinted Glass.
+    /// Its color is what earlier builds drew in every space: kept as it was saved, and not drawn. Nil in a library an
+    /// earlier build made where no strength was chosen yet.
+    private(set) var sidebarTint: RGBAColor?
+    /// The strength Tinted Glass draws every space's color at, changed in the sidebar look editor. Nil where none was
+    /// chosen yet, and each space then shows its own (`SpaceSettings.shownTint(under:strength:)`).
+    public var sidebarStrength: Double? { sidebarTint?.alpha }
     /// The color the launcher fills its chosen row with, for every space; nil uses each space's accent.
     public private(set) var launcherHighlight: RGBAColor?
     /// The sites each profile visited, by site (see `SiteMemory`), at most `SiteMemory.capacity` per profile.
@@ -94,10 +107,12 @@ public final class LoonStore {
     /// no row is edited, repaired or erased. An existing library at an earlier schema is copied to the `Backups`
     /// folder beside it (`LibraryBackup`) before it is upgraded, and refused unchanged with `backupFailed` when that
     /// copy cannot be made. A library that opens has any `user:password@`
-    /// an older build stored in its page addresses removed from the file, and one saved before
-    /// `sidebarGlass` existed gets Neutral Glass with its old default tints retired.
-    public convenience init(url: URL, clock: @escaping () -> Date = Date.init) throws(CoreError) {
-        try self.init(url: url, clock: clock, migrations: Schema.migrations, busyTimeoutMilliseconds: 2000)
+    /// an older build stored in its page addresses removed from the file, one from before schema 8 the form text in its
+    /// saved page histories (`SavedPageHistory`), and one saved before
+    /// `sidebarGlass` existed gets Neutral Glass with its old default tints retired. With `createsLibrary` false, a
+    /// file that is missing or holds no library throws `libraryMissing`, leaving it and the files beside it alone.
+    public convenience init(url: URL, createsLibrary: Bool = true, clock: @escaping () -> Date = Date.init) throws(CoreError) {
+        try self.init(url: url, createsLibrary: createsLibrary, clock: clock, migrations: Schema.migrations, busyTimeoutMilliseconds: 2000)
     }
 
     /// A new library that lives only in this process's memory: SQLite's `:memory:` database, with no file,
@@ -109,12 +124,18 @@ public final class LoonStore {
 
     /// `afterEachLegacyUserInfoWrite` is a test hook for the open-time userinfo removal: called
     /// after each value it rewrites, a returned error aborts and rolls back that removal.
-    init(url: URL?, clock: @escaping () -> Date, migrations: [Migration], busyTimeoutMilliseconds: Int32,
+    init(url: URL?, createsLibrary: Bool = true, clock: @escaping () -> Date, migrations: [Migration], busyTimeoutMilliseconds: Int32,
          afterEachLegacyUserInfoWrite: (() -> CoreError?)? = nil) throws(CoreError) {
         let lock = try url.map { url throws(CoreError) in try FileLock(path: url.path + ".lock") }
+        // Before SQLite opens it, which deletes the write-ahead log beside an empty file.
+        if !createsLibrary, let url, LibraryBackup.isMissing(url) { throw .libraryMissing }
         let database = try Database(path: url?.path ?? ":memory:", busyTimeoutMilliseconds: busyTimeoutMilliseconds)
         // A database at version 0 that `migrate` accepts is an empty one, which it makes into a new library.
         let isNew = (try? database.scalarInt("PRAGMA user_version")) == 0
+        if isNew, !createsLibrary {
+            try Persistence.refuseForeign(database)
+            throw .libraryMissing
+        }
         var opened: (schema: StoredSchema, state: BrowserState, removals: Set<ProfileID>, zooms: [ProfileID: [String: Double]],
                      visits: [ProfileID: [String: SiteVisit]], glass: SidebarGlass?, blocks: Bool,
                      allowed: [ProfileID: Set<String>], permissions: [ProfileID: [String: [SiteCapability: SitePermission]]],
@@ -146,7 +167,12 @@ public final class LoonStore {
         let storedGlass = opened.glass
         // Only once the whole library loaded: a refused library is never written.
         Persistence.removeLegacyUserInfo(database, afterEachWrite: afterEachLegacyUserInfoWrite)
-        Persistence.removeIgnoredSplitViews(database, keeping: state)
+        // Opened as stored before schema 7, `state` holds splits the file does not until its lists are joined there too.
+        if opened.schema.sharedKept { Persistence.removeIgnoredSplitViews(database, keeping: state) }
+        // One opened as stored, below this build's schema, stays as it is and gets its id with the upgrade.
+        if url != nil, let newest = migrations.map(\.version).max(), (try? database.scalarInt("PRAGMA user_version")) == newest {
+            Persistence.giveLibraryID(database)
+        }
         if storedGlass == nil, let adopted = Persistence.adoptSidebarGlass(database, state: state, schema: opened.schema) {
             state = adopted
         }
@@ -156,6 +182,7 @@ public final class LoonStore {
             _ = try? Persistence.pruneHistory(database, before: clock().addingTimeInterval(-History.retention),
                                               profiles: state.profiles.keys)
         }
+        Persistence.eraseFreedPages(database)
         self.sidebarTint = try Persistence.loadSidebarTint(database)
         self.launcherHighlight = try Persistence.loadLauncherHighlight(database)
         self.answeredArcOffer = try Persistence.metaValue(Self.arcOfferKey, in: database) != nil
@@ -171,6 +198,11 @@ public final class LoonStore {
         self.clock = clock
         self.createdAt = isNew ? clock() : nil
     }
+
+    /// Changes with every commit after which a window showing `space` draws something else: its tabs, its profile's kept
+    /// items and favorites, its split view, or what every window shows. A window drawn at one revision still shows the
+    /// library while it reads the same one.
+    public func revision(ofSpace space: SpaceID) -> Int { spaceRevisions[space] ?? 0 }
 
     /// Applies one command atomically and returns what the shell must do with
     /// live web views.
@@ -211,7 +243,10 @@ public final class LoonStore {
             }
             try extra?(next)
         }
+        if next.hasOtherRows(than: state) { structureRevision += 1 }
+        let redrawn = next.spacesDrawnOtherwise(than: state, unloaded: effects.unloadedTabs)
         state = next
+        for space in redrawn { spaceRevisions[space] = stateRevision }
         pendingProfileRemovals.formUnion(effects.deletedProfiles)
         for id in effects.deletedProfiles {
             pageZooms[id] = nil
@@ -335,11 +370,11 @@ public final class LoonStore {
 
     // MARK: Sidebar glass
 
-    /// Sets how every space's sidebar is drawn and, when given, the library's shared `tint` with it, in one
-    /// transaction: neither changes unless both are saved. Each space keeps its own tint, whichever is chosen.
-    public func setSidebarGlass(_ glass: SidebarGlass, tint: RGBAColor? = nil) throws(CoreError) {
+    /// Sets how every space's sidebar is drawn and, when given, the library's one `strength` with it, in one
+    /// transaction: neither changes unless both are saved. No space is rewritten, whichever is chosen.
+    public func setSidebarGlass(_ glass: SidebarGlass, strength: Double? = nil) throws(CoreError) {
         guard !isClosed else { throw .closed }
-        if let tint, !tint.isValid { throw .invalidState("invalid sidebar tint") }
+        let tint = try strength.map { value throws(CoreError) in try tint(atStrength: value) }
         var next = state
         try Persistence.transaction(database) { () throws(CoreError) in
             next = try Persistence.writeSidebarGlass(glass, state: state, in: database, schema: schema)
@@ -350,14 +385,22 @@ public final class LoonStore {
         if let tint { sidebarTint = tint }
     }
 
-    /// Sets the one tint every space shows under Tinted Glass. No space's own stored tint changes.
-    public func setSidebarTint(_ tint: RGBAColor) throws(CoreError) {
+    /// Sets the one strength every space's color is drawn at under Tinted Glass. No space is rewritten.
+    public func setSidebarStrength(_ strength: Double) throws(CoreError) {
         guard !isClosed else { throw .closed }
-        guard tint.isValid else { throw .invalidState("invalid sidebar tint") }
+        let tint = try tint(atStrength: strength)
         try Persistence.transaction(database) { () throws(CoreError) in
             try Persistence.writeSidebarTint(tint, in: database)
         }
         sidebarTint = tint
+    }
+
+    /// The saved tint at another strength, its color kept.
+    private func tint(atStrength strength: Double) throws(CoreError) -> RGBAColor {
+        var tint = sidebarTint ?? SpaceSettings.defaultSidebarTint
+        tint.alpha = strength
+        guard tint.isValid else { throw .invalidState("invalid sidebar strength") }
+        return tint
     }
 
     /// Sets the color the launcher fills its chosen row with, for every space; nil goes back to each space's accent.
@@ -696,7 +739,8 @@ public final class LoonStore {
     }
 
     /// Saves or clears a tab's or app's opaque navigation state. It is
-    /// discarded when the node is deleted or moves to another profile.
+    /// discarded when the node is deleted or moves to another profile. A caller passes WebKit's state through
+    /// `SavedPageHistory` first: nothing here looks for form text in it.
     public func setSessionState(_ data: Data?, for id: NodeID) throws(CoreError) {
         guard !isClosed else { throw .closed }
         guard let node = state.nodes[id], node.kind.isPage else { throw .notFound("tab \(id)") }

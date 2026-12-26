@@ -165,7 +165,7 @@ public enum LibraryRename {
 
     /// Checkpoints the write-ahead log into the database and leaves WAL mode, so the library is
     /// one file whose rename moves all of it. The store turns WAL back on when it opens the file.
-    private static func leaveWAL(_ url: URL) throws(CoreError) {
+    static func leaveWAL(_ url: URL) throws(CoreError) {
         let db = try Database(path: path(url), busyTimeoutMilliseconds: 2000)
         defer { db.close() }
         try Persistence.refuseForeign(db)

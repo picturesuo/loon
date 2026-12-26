@@ -57,7 +57,7 @@ public enum WindowSnapshot {
         }
 
         var peekImage: NSBitmapImageRep?
-        let peekContent = controller.sidebar.contentView!
+        let peekContent = controller.sidebar.library ?? controller.sidebar.contentView!
         let peekRect = controller.peek.hover.panel.convert(controller.peek.hover.panel.bounds, to: root)
         if controller.peek.isShown, let rep = peekContent.bitmapImageRepForCachingDisplay(in: peekContent.bounds) {
             rep.size = peekContent.bounds.size
@@ -82,13 +82,12 @@ public enum WindowSnapshot {
                 sidebarImage.draw(in: target, from: .zero, operation: .sourceOver, fraction: 1,
                                   respectFlipped: true, hints: nil)
                 // Put the window buttons back on top of the painted column.
-                // As faded as the buttons are: out of sight until the pointer reaches their corner.
                 if let close = window.standardWindowButton(.closeButton), let titlebar = close.superview,
                    let rep = titlebar.bitmapImageRepForCachingDisplay(in: titlebar.bounds) {
                     rep.size = titlebar.bounds.size
                     titlebar.cacheDisplay(in: titlebar.bounds, to: rep)
                     rep.draw(in: flip(titlebar.convert(titlebar.bounds, to: root)), from: .zero,
-                             operation: .sourceOver, fraction: CGFloat(close.layer?.opacity ?? 1), respectFlipped: true, hints: nil)
+                             operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
                 }
             }
             let island = flip(controller.pageArea.grid.convert(controller.pageArea.grid.bounds, to: root))
@@ -132,7 +131,8 @@ public enum WindowSnapshot {
                 rep.draw(in: target, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
             }
             NSGraphicsContext.restoreGraphicsState()
-            // A Peek dims the page area and floats its panel over it: the bar from the view, the page from its snapshot.
+            // A Peek dims the page area and floats its panel over it: the bar from the view, the page from its snapshot,
+            // or from the view what stopped a page that has none to show.
             if let overlay = controller.linkPeek?.view, !overlay.isHidden, overlay.window === window {
                 let area = flip(overlay.convert(overlay.bounds, to: root))
                 let panel = flip(overlay.panel.convert(overlay.panel.bounds, to: root))
@@ -148,13 +148,23 @@ public enum WindowSnapshot {
                 }
                 NSGraphicsContext.saveGraphicsState()
                 NSBezierPath(roundedRect: panel, xRadius: radius, yRadius: radius).addClip()
-                if let rep = overlay.bar.bitmapImageRepForCachingDisplay(in: overlay.bar.bounds) {
-                    rep.size = overlay.bar.bounds.size
-                    overlay.bar.cacheDisplay(in: overlay.bar.bounds, to: rep)
-                    rep.draw(in: flip(overlay.bar.convert(overlay.bar.bounds, to: root)), from: .zero, operation: .sourceOver,
+                let pageRect = flip(overlay.pageContainer.convert(overlay.pageContainer.bounds, to: root))
+                if overlay.problemView.isHidden {
+                    linkPeekPage?.draw(in: pageRect)
+                } else {
+                    // The fill `ProblemView.updateLayer` gives its layer, which is not drawn offscreen.
+                    window.effectiveAppearance.performAsCurrentDrawingAppearance {
+                        NSColor.textBackgroundColor.setFill()
+                        pageRect.fill()
+                    }
+                }
+                for part in [overlay.bar, overlay.problemView] where !part.isHidden {
+                    guard let rep = part.bitmapImageRepForCachingDisplay(in: part.bounds) else { continue }
+                    rep.size = part.bounds.size
+                    part.cacheDisplay(in: part.bounds, to: rep)
+                    rep.draw(in: flip(part.convert(part.bounds, to: root)), from: .zero, operation: .sourceOver,
                              fraction: 1, respectFlipped: true, hints: nil)
                 }
-                linkPeekPage?.draw(in: flip(overlay.pageContainer.convert(overlay.pageContainer.bounds, to: root)))
                 NSGraphicsContext.restoreGraphicsState()
             }
             // The hidden sidebar's peek floats over the page; its glass is not drawn offscreen either, so its content
@@ -184,11 +194,10 @@ public enum WindowSnapshot {
                     rep.size = titlebar.bounds.size
                     titlebar.cacheDisplay(in: titlebar.bounds, to: rep)
                     rep.draw(in: flip(titlebar.convert(titlebar.bounds, to: root)), from: .zero,
-                             operation: .sourceOver, fraction: CGFloat(close.layer?.opacity ?? 1), respectFlipped: true, hints: nil)
+                             operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
                 }
             }
-            let windowOverlays = [controller.peek.pointerInButtonCorner ? controller.peek.showButton : nil, controller.pageArea.dropPlaceView, controller.pageArea.sizeNotice, controller.commandBar?.shownOverlay, controller.shelf?.shownOverlay,
-                                  controller.recentTabs.view].compactMap { $0 }
+            let windowOverlays = [controller.pageArea.dropPlaceView, controller.pageArea.sizeNotice, controller.commandBar?.shownOverlay, controller.recentTabs.view].compactMap { $0 }
             for overlay in windowOverlays where !overlay.isHidden && overlay.window === window {
                 guard let rep = overlay.bitmapImageRepForCachingDisplay(in: overlay.bounds) else { continue }
                 rep.size = overlay.bounds.size

@@ -329,7 +329,12 @@ final class ExtensionEngineTests: XCTestCase {
     }
 
     private func context(_ host: ExtensionHost, _ id: ExtensionID) -> WKWebExtensionContext? {
-        host.controller.extensionContexts.first { $0.uniqueIdentifier == id.rawValue }
+        contexts(host, id).first
+    }
+
+    /// What WebKit holds of one extension. The host keeps an empty extension of its own loaded beside them.
+    private func contexts(_ host: ExtensionHost, _ id: ExtensionID) -> [WKWebExtensionContext] {
+        host.controller.extensionContexts.filter { $0.uniqueIdentifier == id.rawValue }
     }
 
     // Review of the site-icon change: a grant revoked without a reload (an extension with no static rules)
@@ -376,7 +381,7 @@ final class ExtensionEngineTests: XCTestCase {
             for _ in 0..<100 where host.installedExtension(id)?.isLoaded == true { await Task.yield() }
             assertHeld(revoked, "round \(round), revoked")
             try await reload.value
-            XCTAssertEqual(host.controller.extensionContexts.count, 1, "round \(round): only the reloaded blocker is left")
+            XCTAssertEqual(contexts(host, id).count, 1, "round \(round): only the reloaded blocker is left")
 
             try await host.setPermission("declarativeNetRequest", .grant(), for: id)
             let disabled = try XCTUnwrap(context(host, id))
@@ -384,7 +389,37 @@ final class ExtensionEngineTests: XCTestCase {
             assertHeld(disabled, "round \(round), turned off")
         }
         await host.waitForUnloads()
-        XCTAssertTrue(host.controller.extensionContexts.isEmpty, "WebKit lets the blocker go once it has read its rules")
+        XCTAssertEqual(contexts(host, id), [], "WebKit lets the blocker go once it has read its rules")
+    }
+
+    // A page opened while Loon turned a request blocker off was lost: WebKit ended the page's process when a report
+    // of its loading arrived just after the last extension was unloaded (https://bugs.webkit.org/show_bug.cgi?id=328608).
+    // Frames that load without pause keep such reports on their way at every moment.
+    func testAPageLoadingWhileTheLastExtensionIsTurnedOffStaysOpen() async throws {
+        let profile = try harness.makeProfile(), host = profile.host
+        let id = try await host.install(from: EngineHarness.fixture("blocker")).id
+        try await host.setPermission("declarativeNetRequest", .grant(), for: id)
+        let tab = try harness.openTab(in: profile), page = try XCTUnwrap(tab.webView)
+        for round in 1...5 {
+            try await host.enable(id)
+            try await harness.load(tab, "/page.html")
+            _ = try await page.callAsyncJavaScript("""
+                window.framesLoaded = 0;
+                for (let i = 0; i < 4; i++) {
+                    const frame = document.createElement('iframe');
+                    frame.onload = () => { frame.srcdoc = `<p>${++framesLoaded}</p>`; };
+                    document.body.append(frame);
+                }
+                """, contentWorld: .page)
+            func framesLoaded() async -> Int { (try? await page.evaluateJavaScript("window.framesLoaded")) as? Int ?? 0 }
+            _ = try await harness.waitFor("frames loading") { await framesLoaded() > 20 ? true : nil }
+            try host.disable(id)
+            await host.waitForUnloads()
+            XCTAssertEqual(contexts(host, id), [], "round \(round): WebKit has let the blocker go")
+            let atUnload = await framesLoaded()
+            XCTAssertGreaterThan(atUnload, 20, "round \(round): the page is still the one that was loading")
+            _ = try await harness.waitFor("round \(round): the page goes on loading") { await framesLoaded() > atUnload ? true : nil }
+        }
     }
 
     private func waitForScript(_ tab: ExtensionTab, _ expected: String, description: String) async throws {
@@ -472,11 +507,9 @@ final class ExtensionEngineTests: XCTestCase {
         let packages = try FileManager.default.contentsOfDirectory(atPath: profile.storageDirectory.appending(path: "packages").path)
         XCTAssertTrue(packages.isEmpty, "uninstall removes package files")
 
-        // Enabling also injects into the page already open, so a load after the reinstall would count a second visit.
-        try await harness.load(tab, "/page.html")
         let reinstalled = try await installMessenger(in: profile)
         XCTAssertNotEqual(reinstalled, id)
-        let reply2 = try await awaitMessengerReply(tab)
+        let reply2 = try await messengerReply(tab)
         XCTAssertEqual(reply2["visits"] as? Int, 1, "a reinstall starts with empty storage")
     }
 
@@ -811,7 +844,7 @@ final class ExtensionEngineTests: XCTestCase {
         async let first: Void = host.enable(installed.id)
         async let second: Void = host.enable(installed.id)
         _ = try await (first, second)
-        XCTAssertEqual(profile.host.controller.extensionContexts.count, 1)
+        XCTAssertEqual(contexts(host, installed.id).count, 1)
         XCTAssertNil(profile.host.installedExtension(installed.id)?.loadError)
 
         try profile.host.disable(installed.id)
@@ -827,7 +860,7 @@ final class ExtensionEngineTests: XCTestCase {
         }
         XCTAssertEqual(profile.host.installedExtension(installed.id)?.isLoaded, false)
         XCTAssertEqual(profile.host.installedExtension(installed.id)?.isEnabled, false)
-        XCTAssertTrue(profile.host.controller.extensionContexts.isEmpty)
+        XCTAssertEqual(contexts(host, installed.id), [])
     }
 
     func testEnableAfterDisableDuringLoadStartsFreshLoad() async throws {
@@ -858,7 +891,7 @@ final class ExtensionEngineTests: XCTestCase {
         XCTAssertEqual(state?.isEnabled, true)
         XCTAssertEqual(state?.isLoaded, true)
         XCTAssertNil(state?.loadError)
-        XCTAssertEqual(host.controller.extensionContexts.count, 1, "the superseded load must not also load")
+        XCTAssertEqual(contexts(host, installed.id).count, 1, "the superseded load must not also load")
 
         let tab = try harness.openTab(in: profile)
         try await harness.load(tab, "/page.html")
@@ -892,7 +925,7 @@ final class ExtensionEngineTests: XCTestCase {
         XCTAssertEqual(state?.isLoaded, true)
         XCTAssertEqual(state?.allowsPrivateBrowsing, true)
         XCTAssertNil(state?.loadError, "the superseded load must not report an error for the reloaded extension")
-        XCTAssertEqual(host.controller.extensionContexts.count, 1)
+        XCTAssertEqual(contexts(host, installed.id).count, 1)
 
         let tab = try harness.openTab(in: profile)
         let reply = try await messengerReply(tab)

@@ -15,7 +15,7 @@ import XCTest
 @MainActor
 final class OrganizationTests: ShellTestCase {
     var state: BrowserState { browser.state }
-    var keptRoots: [Node] { state.children(of: .kept(window.spaceID)) }
+    var keptRoots: [Node] { state.children(of: .kept(window.profileID)) }
 
     /// Types into the inline rename field the sidebar just opened and presses Return.
     func typeRename(_ text: String, file: StaticString = #filePath, line: UInt = #line) throws {
@@ -80,7 +80,7 @@ final class OrganizationTests: ShellTestCase {
         XCTAssertEqual(validateDrop(drag, item: papersItem, index: NSOutlineViewDropOnItemIndex), .move)
         XCTAssertTrue(acceptDrop(drag, item: papersItem, index: NSOutlineViewDropOnItemIndex))
         let moved = try XCTUnwrap(state.nodes[tab.nodeID])
-        XCTAssertEqual(moved.container, .kept(window.spaceID))
+        XCTAssertEqual(moved.container, .kept(window.profileID))
         XCTAssertEqual(moved.parentID, papers.id)
         XCTAssertEqual(moved.homeURL, server.url("/form"), "keeping records the page as its home")
         XCTAssertEqual(rowTitles(), ["Research", "  Papers", "    Form"])
@@ -156,7 +156,7 @@ final class OrganizationTests: ShellTestCase {
         let kept = window.sidebar.item(.section(.kept))
         XCTAssertEqual(validateDrop(drag, item: kept, index: 1), .move, "just below the hint row is still the section")
         XCTAssertTrue(acceptDrop(drag, item: kept, index: 1))
-        XCTAssertEqual(state.nodes[tab.nodeID]?.container, .kept(window.spaceID))
+        XCTAssertEqual(state.nodes[tab.nodeID]?.container, .kept(window.profileID))
         XCTAssertEqual(keptRoots.map(\.id), [tab.nodeID])
         XCTAssertTrue(window.selectedTab === tab)
     }
@@ -169,7 +169,7 @@ final class OrganizationTests: ShellTestCase {
 
         window.select(a)
         try performMenu("Tabs", "Keep Tab")
-        XCTAssertEqual(state.nodes[a.nodeID]?.container, .kept(window.spaceID))
+        XCTAssertEqual(state.nodes[a.nodeID]?.container, .kept(window.profileID))
         XCTAssertEqual(state.nodes[a.nodeID]?.homeURL, server.url("/page/a"))
         try typeAddress(server.url("/page/a2").absoluteString)
         try await waitForLoad(a, title: "Page a2")
@@ -192,14 +192,14 @@ final class OrganizationTests: ShellTestCase {
         try performContextMenu("Go to Home Page", for: a.nodeID)
         try await waitForLoad(reopened, title: "Page a")
 
-        // Favorites belong to the profile and show in every space.
+        // Favorites and kept tabs belong to the profile and show in every space.
         window.select(b)
         try performMenu("Tabs", "Add to Favorites")
         XCTAssertEqual(state.nodes[b.nodeID]?.container, .favorites(window.profileID))
         let second = try XCTUnwrap(window.createSpace(in: window.profileID, name: "Second"))
         window.show(space: second)
         XCTAssertTrue(window.leafOrder.contains(b.nodeID), "a favorite shows in another space of the profile")
-        XCTAssertFalse(window.leafOrder.contains(a.nodeID))
+        XCTAssertTrue(window.leafOrder.contains(a.nodeID), "and so does a kept tab")
         clickRow(of: b.nodeID)
         XCTAssertTrue(window.selectedTab === b, "the same live page shows in the other space")
 
@@ -264,19 +264,16 @@ final class OrganizationTests: ShellTestCase {
         try performMenu("Spaces", "Previous Space")
         XCTAssertEqual(window.spaceID, work)
 
-        // Deleting a space with kept items asks first.
+        // Deleting a space keeps the kept tabs, which every space shows, so it asks nothing.
         let kept = try await openTab("/page/kept", title: "Page kept")
         try performMenu("Tabs", "Keep Tab")
-        browser.confirmationHandler = { _ in false }
+        let asked = browser.confirmationsAsked.count
         window.deleteSpace(work)
-        XCTAssertNotNil(state.spaces[work])
-        XCTAssertEqual(browser.confirmationsAsked.last?.kind, .discardKeptItems)
-        XCTAssertTrue(browser.confirmationsAsked.last?.message.contains("1 kept tab") ?? false)
-        browser.confirmationHandler = { _ in true }
-        window.deleteSpace(work)
+        XCTAssertEqual(browser.confirmationsAsked.count, asked)
         XCTAssertNil(state.spaces[work])
         XCTAssertEqual(window.spaceID, home, "the window falls back to a space of the same profile")
-        XCTAssertTrue(kept.isClosed)
+        XCTAssertGreaterThanOrEqual(window.sidebar.row(of: kept.nodeID), 0, "the kept tab is still in the sidebar")
+        XCTAssertFalse(kept.isClosed, "and its page is still open")
     }
 
     // MARK: Profiles
@@ -358,13 +355,12 @@ final class OrganizationTests: ShellTestCase {
         window.newFolder(nil)
         try typeRename("Reading")
         let folder = try XCTUnwrap(keptRoots.first)
-        XCTAssertTrue(window.moveNodes([b.nodeID], to: Location(.kept(window.spaceID), parent: folder.id), takeSelection: false))
+        XCTAssertTrue(window.moveNodes([b.nodeID], to: Location(.kept(window.profileID), parent: folder.id), takeSelection: false))
         window.toggleFavorite(c.nodeID)
         var settings = window.space.settings
         settings.accent = Theme.accentPresets[3]
-        settings.sidebarWidth = 312
-        settings.compactMode = true
-        browser.perform([.updateSpaceSettings(window.spaceID, settings), .setSpaceIcon(window.spaceID, icon: "leaf")], in: window)
+        browser.perform([.updateSpaceSettings(window.spaceID, settings), .setSidebarWidth(312), .setCompactSidebar(true),
+                         .setSpaceIcon(window.spaceID, icon: "leaf")], in: window)
         window.select(b)
         try typeAddress(server.url("/page/b2").absoluteString)
         try await waitForLoad(b, title: "Page b2")
@@ -387,7 +383,7 @@ final class OrganizationTests: ShellTestCase {
         XCTAssertEqual(window.space.icon, "leaf")
         window.window?.contentView?.layoutSubtreeIfNeeded()
         XCTAssertEqual(window.sidebarWidth, 312, accuracy: 1, "the saved sidebar width is applied")
-        XCTAssertTrue(window.space.settings.compactMode, "compact mode is applied")
+        XCTAssertTrue(browser.state.sidebar.isCompact, "compact mode is applied")
         XCTAssertEqual(window.sidebar.outlineView.rect(ofRow: window.sidebar.row(of: b.nodeID)).height,
                        Theme.compactRowHeight + window.sidebar.outlineView.intercellSpacing.height)
     }

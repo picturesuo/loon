@@ -9,10 +9,10 @@ import WebKit
 
 /// The site controls, as Arc lays them out: for the page the window shows, in the window's profile, four page
 /// actions (Share, Capture Page, Copy Link as Markdown, Print), the window's extension buttons, the site's settings
-/// (zoom, Allow Ads, camera, microphone and the data the site keeps) and the connection's security, with a menu of
-/// the rest. The sliders glyph at the address field's end and the address field's site icon open it. Each setting
-/// changes the same setting its menu item or prompt does, and the panel reads that setting each time it is shown,
-/// so the two always agree.
+/// (zoom, Allow Ads, Boosts, camera, microphone and the data the site keeps) and the connection's security. The
+/// sliders glyph at the address field's end and the address field's site icon open it. Each setting changes the same
+/// setting its menu item or prompt does, and the panel reads that setting each time it is shown, so the two always
+/// agree.
 @MainActor
 final class SitePanelController: NSViewController, NSWindowDelegate {
     unowned let application: BrowserApplication
@@ -39,7 +39,6 @@ final class SitePanelController: NSViewController, NSWindowDelegate {
     let microphoneRow = SiteSettingRow(name: "Microphone", symbol: "mic.fill", id: "microphone")
     let dataRow = SiteSettingRow(name: "Site Data", symbol: "internaldrive.fill", id: "data")
     let securityPill = SiteSecurityPill()
-    let moreButton = SiteControlTile(style: .round)
     /// The site's data as last read; nil while it is being read or cleared, and for a Chromium page, whose data
     /// WebKit does not keep.
     private(set) var dataRecords: [WKWebsiteDataRecord]?
@@ -128,19 +127,8 @@ final class SitePanelController: NSViewController, NSWindowDelegate {
         for row in settingRows { row.widthAnchor.constraint(equalTo: rows.widthAnchor).isActive = true }
 
         let divider = SiteControlsDivider()
-        moreButton.image = Theme.symbol("ellipsis", "More", pointSize: 15, weight: .semibold)
-        moreButton.toolTip = "More"
-        moreButton.setAccessibilityLabel("More for \(siteName)")
-        moreButton.identifier = NSUserInterfaceItemIdentifier("sitePanel.more")
-        moreButton.target = self
-        moreButton.action = #selector(showMore)
-        moreButton.widthAnchor.constraint(equalToConstant: SiteControlTile.height).isActive = true
-        moreButton.heightAnchor.constraint(equalToConstant: SiteControlTile.height).isActive = true
-        let footer = NSStackView()
-        footer.addView(securityPill, in: .leading)
-        footer.addView(moreButton, in: .trailing)
-
-        let stack = NSStackView(views: [actionRow, extensionsHeading, extensionsHost, settingsHeading, rows, divider, footer])
+        let stack = NSStackView(views: [actionRow, extensionsHeading, extensionsHost, settingsHeading, rows, divider,
+                                        securityPill])
         stack.orientation = .vertical
         stack.alignment = .leading
         // Arc's gaps: 11 pt above a heading, 9 pt under it, 16 pt above the next heading and the divider.
@@ -160,7 +148,7 @@ final class SitePanelController: NSViewController, NSWindowDelegate {
             stack.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -Self.inset),
             stack.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -Self.inset),
             root.widthAnchor.constraint(equalToConstant: Self.width),
-        ] + [actionRow, extensionsHost, rows, divider, footer].map { $0.widthAnchor.constraint(equalTo: stack.widthAnchor) })
+        ] + [actionRow, extensionsHost, rows, divider].map { $0.widthAnchor.constraint(equalTo: stack.widthAnchor) })
         view = root
     }
 
@@ -253,7 +241,7 @@ final class SitePanelController: NSViewController, NSWindowDelegate {
         let tiles: [NSView] = [shareTile, captureTile, markdownTile, printTile]
             + ((extensionBar?.superview === extensionsHost ? extensionBar?.tiles : nil) ?? [])
         let rows: [NSView] = settingRows.filter { !$0.isHidden }
-        return (tiles + rows + [moreButton]).filter(\.canBecomeKeyView)
+        return (tiles + rows).filter(\.canBecomeKeyView)
     }
 
     // MARK: Showing
@@ -343,50 +331,16 @@ final class SitePanelController: NSViewController, NSWindowDelegate {
         browserWindow?.printPage(nil)
     }
 
-    @objc func showMore() {
-        let menu = moreMenu()
-        guard panel != nil else { return }
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: moreButton.bounds.maxY + 4), in: moreButton)
-    }
-
-    /// The rest of the site's menu, behind the footer's ... button.
-    func moreMenu() -> NSMenu {
-        let menu = NSMenu(title: "More")
-        menu.autoenablesItems = false
-        let zoom = tab.pageZoom ?? 1
-        for (title, action, enabled) in [
-            ("Copy Link", #selector(copyLink), true),
-            ("Reset Zoom to 100%", #selector(resetZoom), zoom != 1),
-            ("Clear Cookies and Site Data", #selector(clearData), dataRecords?.isEmpty == false),
-            ("Extension Settings…", #selector(extensionSettings), true),
-        ] as [(String, Selector, Bool)] {
-            if title == "Extension Settings…" { menu.addItem(.separator()) }
-            let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
-            item.target = self
-            item.isEnabled = enabled
-            menu.addItem(item)
-        }
-        return menu
-    }
-
-    @objc func copyLink() {
-        browserWindow?.sidebar.addressField.copyLink()
-    }
-
-    @objc func extensionSettings() {
-        close()
-        ExtensionsSettingsController.show(for: application, profile: tab.context.profile.id)
-    }
-
     // MARK: Settings
 
     private func zoomChoices() -> [SiteSettingRow.Choice] {
-        let zoom = tab.pageZoom ?? 1
+        // The person's own zoom, which steps start from and Reset forgets; the row shows the size on screen.
+        let zoom = tab.page.zoom
         return [
             .init(title: "Zoom Out", isEnabled: PageZoom.zoom(zoom, steps: -1) != zoom) { [weak self] in
                 self?.zoom(steps: -1) },
             .init(title: "Zoom In", isEnabled: PageZoom.zoom(zoom, steps: 1) != zoom) { [weak self] in self?.zoom(steps: 1) },
-            .init(title: "Reset to 100%", isSelected: zoom == 1, isEnabled: zoom != 1) { [weak self] in self?.resetZoom() },
+            .init(title: "Reset to 100%", isSelected: tab.pageZoom == 1, isEnabled: zoom != 1) { [weak self] in self?.resetZoom() },
         ]
     }
 
@@ -396,7 +350,7 @@ final class SitePanelController: NSViewController, NSWindowDelegate {
     }
 
     /// Back to 100%, which the profile then forgets for the site, as View > Actual Size does.
-    @objc func resetZoom() {
+    func resetZoom() {
         application.zoom(tab, steps: 0)
         refresh()
     }
@@ -445,7 +399,7 @@ final class SitePanelController: NSViewController, NSWindowDelegate {
         }
     }
 
-    /// The same choice as the address field's Allow Ads on This Site: it reloads the page so its ads show or go.
+    /// Reloads the page so its ads show or go.
     private func setAds(_ allowed: Bool) {
         guard adsRow.isLit != allowed else { return }
         application.setAdsAllowed(allowed, on: tab)
@@ -470,6 +424,12 @@ final class SitePanelController: NSViewController, NSWindowDelegate {
 
     // MARK: Site data
 
+    /// The kinds of data a site keeps in a profile: every kind but the memory cache, which is the open page's own
+    /// process holding what it loaded. That cache is there for any page just shown, survives Clear while the page
+    /// stays open and goes with the page, so counting it made the row read "Cached files" on a site that kept
+    /// nothing, and again right after Clear.
+    static let keptTypes = WKWebsiteDataStore.allWebsiteDataTypes().subtracting([WKWebsiteDataTypeMemoryCache])
+
     /// Reads the data the window's profile keeps for the site's registrable domain.
     func readData() {
         guard tab.engine == .webkit else { return }
@@ -480,7 +440,7 @@ final class SitePanelController: NSViewController, NSWindowDelegate {
         dataRecords = nil
         dataRow.stateText = "Looking…"
         Task { @MainActor [weak self] in
-            let records = await store.dataRecords(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes())
+            let records = await store.dataRecords(ofTypes: Self.keptTypes)
                 .filter { $0.displayName == domain }
             guard let self, request == dataRequests else { return }
             show(records)
@@ -489,7 +449,7 @@ final class SitePanelController: NSViewController, NSWindowDelegate {
 
     /// Removes every kind of data the profile keeps for the site's registrable domain, and nothing of another site's
     /// or another profile's.
-    @objc func clearData() {
+    func clearData() {
         guard let records = dataRecords, !records.isEmpty else { return }
         dataRequests += 1
         let request = dataRequests
@@ -506,6 +466,8 @@ final class SitePanelController: NSViewController, NSWindowDelegate {
     private func show(_ records: [WKWebsiteDataRecord]) {
         dataRecords = records
         dataRow.stateText = Self.summary(of: records.reduce(into: Set<String>()) { $0.formUnion($1.dataTypes) })
+        // Three kinds or more run past the row's width.
+        dataRow.toolTip = dataRow.stateText
     }
 
     /// What kinds of data a site keeps, in words: "Cookies and cached files", or "None" when it keeps nothing.
@@ -516,8 +478,8 @@ final class SitePanelController: NSViewController, NSWindowDelegate {
             ("databases", [WKWebsiteDataTypeIndexedDBDatabases, WKWebsiteDataTypeWebSQLDatabases,
                            WKWebsiteDataTypeFileSystem]),
             ("service workers", [WKWebsiteDataTypeServiceWorkerRegistrations]),
-            ("cached files", [WKWebsiteDataTypeDiskCache, WKWebsiteDataTypeMemoryCache,
-                              WKWebsiteDataTypeOfflineWebApplicationCache, WKWebsiteDataTypeFetchCache]),
+            ("cached files", [WKWebsiteDataTypeDiskCache, WKWebsiteDataTypeOfflineWebApplicationCache,
+                              WKWebsiteDataTypeFetchCache]),
         ]
         var names = kinds.filter { !$0.1.isDisjoint(with: types) }.map(\.0)
         if !types.subtracting(kinds.reduce(into: Set<String>()) { $0.formUnion($1.1) }).isEmpty { names.append("other data") }
@@ -621,12 +583,11 @@ final class SiteControlsBackground: NSView {
     }
 }
 
-/// A square tile of the site controls: a page action (raised, as Arc draws its top row), an extension or the add
-/// tile (flat), or the footer's round ... button. In the panel's Tab loop even with Keyboard Navigation off, so every
-/// tile has a keyboard path.
+/// A square tile of the site controls: a page action (raised, as Arc draws its top row), or an extension or the add
+/// tile (flat). In the panel's Tab loop even with Keyboard Navigation off, so every tile has a keyboard path.
 @MainActor
 class SiteControlTile: NSButton {
-    enum Style { case raised, flat, round }
+    enum Style { case raised, flat }
     static let height: CGFloat = 32
     static let gap: CGFloat = 8
     static let corner: CGFloat = 8
@@ -638,7 +599,6 @@ class SiteControlTile: NSButton {
     static let raisedOutline = Theme.adaptive(light: NSColor.black.withAlphaComponent(0.1), dark: NSColor.black.withAlphaComponent(0.55))
     static let flatTop = Theme.adaptive(light: NSColor.black.withAlphaComponent(0.05), dark: NSColor.white.withAlphaComponent(0.09))
     static let flatBottom = Theme.adaptive(light: NSColor.black.withAlphaComponent(0.05), dark: NSColor.white.withAlphaComponent(0.04))
-    static let roundFill = Theme.adaptive(light: NSColor.black.withAlphaComponent(0.06), dark: NSColor.white.withAlphaComponent(0.1))
 
     init(style: Style) {
         self.style = style
@@ -663,10 +623,7 @@ class SiteControlTile: NSButton {
     /// A button keeps its push bezel's alignment insets even unbordered, which grew a 32 pt tile to 40 pt in a stack.
     override var alignmentRectInsets: NSEdgeInsets { NSEdgeInsetsZero }
 
-    var tileShape: NSBezierPath {
-        style == .round ? NSBezierPath(ovalIn: bounds)
-            : NSBezierPath(roundedRect: bounds, xRadius: Self.corner, yRadius: Self.corner)
-    }
+    var tileShape: NSBezierPath { NSBezierPath(roundedRect: bounds, xRadius: Self.corner, yRadius: Self.corner) }
 
     override func mouseEntered(with event: NSEvent) { hovering = true; needsDisplay = true }
     override func mouseExited(with event: NSEvent) { hovering = false; needsDisplay = true }
@@ -682,9 +639,6 @@ class SiteControlTile: NSButton {
             outline.stroke()
         case .flat:
             NSGradient(starting: Self.flatTop, ending: Self.flatBottom)?.draw(in: shape, angle: -90)
-        case .round:
-            Self.roundFill.setFill()
-            shape.fill()
         }
         if isEnabled && (isHighlighted || hovering) {
             (isHighlighted ? Theme.pressFill : Theme.hoverFill).setFill()

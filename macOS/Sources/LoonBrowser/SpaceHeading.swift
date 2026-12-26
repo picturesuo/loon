@@ -6,21 +6,23 @@
 import AppKit
 import LoonCore
 
-/// The current space's icon and name, above its kept items. A click opens the sidebar's look; a double-click
-/// names the space in place, where Return keeps the new name and Escape the old one. A caret after the name hides or
-/// shows the kept items, as Arc's caret beside a space's title hides its pinned tabs: it shows while the pointer is
-/// over the heading, and stays while they are hidden so the list does not seem lost.
+/// The current space's icon and name, above the profile's kept items. A click hides or shows the kept items; a
+/// double-click names the space in place, where Return keeps the new name and Escape the old one. A caret after the
+/// name hides or shows them too, as Arc's caret beside a space's title hides its pinned tabs: it shows while the pointer
+/// is over the heading, and stays while they are hidden so the list does not seem lost.
 @MainActor
 final class SpaceHeadingView: NSView, NSTextFieldDelegate {
     weak var sidebar: SidebarViewController?
     let iconView = NSImageView()
     let nameField = NSTextField(labelWithString: "")
     let caretButton = NSButton()
-    /// Whether the shown space's kept items are hidden.
-    private(set) var keptCollapsed = false
-    /// Whether the shown space has kept items, which the caret is for: with none it never shows.
+    /// Whether the kept items are hidden, which they are in every space at once.
+    private(set) var keptHidden = false
+    /// Whether the profile has kept items, which the caret is for: with none it never shows.
     private var hasKeptItems = false
     private var isHovering = false
+    /// Whether the kept items were hidden before the last single click, for a double-click to put back.
+    private var keptHiddenBeforeClick = false
     /// Set while Escape ends the rename, so its end is not read as a commit.
     private var cancelling = false
     /// The space being named, fixed when the rename starts: the draft is saved to it even if another space shows
@@ -28,12 +30,12 @@ final class SpaceHeadingView: NSView, NSTextFieldDelegate {
     private(set) var renamingSpaceID: SpaceID?
     /// While renaming, the field takes the heading's whole width, so a short name has room to grow as it is typed.
     private var editorWidth: NSLayoutConstraint!
-    /// Keeps the caret's room after the name while the space has kept items, whether or not the caret shows, so a long
+    /// Keeps the caret's room after the name while there are kept items, whether or not the caret shows, so a long
     /// name is not cut shorter as the pointer comes and goes. A rename gives the field the whole width instead.
     private var caretRoom: NSLayoutConstraint!
-    /// What a click does; tests replace it, and it otherwise opens the look.
+    /// Runs on every click, before it hides or shows the kept items.
     var onClick: () -> Void = {}
-    /// What the caret does: hides the kept items when given true, shows them when given false.
+    /// What a click and the caret do: hides the kept items when given true, shows them when given false.
     var onCollapse: (Bool) -> Void = { _ in }
 
     static let height: CGFloat = 26
@@ -45,7 +47,7 @@ final class SpaceHeadingView: NSView, NSTextFieldDelegate {
         iconView.translatesAutoresizingMaskIntoConstraints = false
         iconView.imageScaling = .scaleProportionallyDown
         nameField.translatesAutoresizingMaskIntoConstraints = false
-        nameField.font = .systemFont(ofSize: 13, weight: .semibold)
+        nameField.font = .systemFont(ofSize: Self.nameSize, weight: .semibold)
         nameField.lineBreakMode = .byTruncatingTail
         nameField.cell?.usesSingleLineMode = true
         nameField.maximumNumberOfLines = 1
@@ -81,23 +83,25 @@ final class SpaceHeadingView: NSView, NSTextFieldDelegate {
         ])
         editorWidth = nameField.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Theme.rowIconX)
         // Above the name's compression resistance, so a long name is cut short to keep the caret in the heading.
-        caretRoom = caretButton.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -Theme.rowIconX + 4)
+        caretRoom = caretButton.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -Theme.rowIconX + Self.caretOverhang)
         caretRoom.priority = .defaultHigh
         setAccessibilityElement(true)
         setAccessibilityRole(.button)
-        setAccessibilityHelp("Edit the sidebar’s look. Double-click to rename the space.")
         trackPointer([.mouseEnteredAndExited, .activeAlways])
     }
 
     static let caretSide: CGFloat = 20
+    /// How far the caret's target may reach past where a name without one ends.
+    static let caretOverhang: CGFloat = 4
+    static let nameSize: CGFloat = 13
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
     var isRenaming: Bool { nameField.isEditable }
 
-    /// Shows the space's icon and name in the sidebar's quiet color, and the caret for its kept items when it has
+    /// Shows the space's icon and name in the sidebar's quiet color, and the caret for the kept items when there are
     /// any; leaves a name being typed alone.
-    func configure(_ space: Space, color: NSColor, hasKeptItems: Bool) {
+    func configure(_ space: Space, color: NSColor, hasKeptItems: Bool, keptHidden: Bool) {
         // The space being named was deleted, here or in another window, and the window fell back to another space
         // without a switch: there is nothing left to save the draft to, and it must not name the replacement.
         if isRenaming, let id = renamingSpaceID, id != space.id, sidebar?.browser?.state.spaces[id] == nil {
@@ -110,9 +114,11 @@ final class SpaceHeadingView: NSView, NSTextFieldDelegate {
         toolTip = space.name
         setAccessibilityLabel(space.name)
         self.hasKeptItems = hasKeptItems
-        keptCollapsed = space.keptCollapsed
-        let title = keptCollapsed ? "Show Kept Tabs" : "Hide Kept Tabs"
-        caretButton.image = Theme.symbol(keptCollapsed ? "chevron.right" : "chevron.down", title, pointSize: 9, weight: .semibold)
+        self.keptHidden = keptHidden
+        let title = keptHidden ? "Show Kept Tabs" : "Hide Kept Tabs"
+        let press = hasKeptItems ? (keptHidden ? "Shows the kept tabs. " : "Hides the kept tabs. ") : ""
+        setAccessibilityHelp(press + "Double-click to rename the space.")
+        caretButton.image = Theme.symbol(keptHidden ? "chevron.right" : "chevron.down", title, pointSize: 9, weight: .semibold)
         caretButton.contentTintColor = color
         caretButton.toolTip = title
         caretButton.setAccessibilityLabel(title)
@@ -127,12 +133,12 @@ final class SpaceHeadingView: NSView, NSTextFieldDelegate {
     /// a rename, whose field takes the heading's width.
     private func refreshCaret() {
         caretRoom.isActive = hasKeptItems && !isRenaming
-        caretButton.isHidden = !hasKeptItems || isRenaming || !(isHovering || keptCollapsed)
+        caretButton.isHidden = !hasKeptItems || isRenaming || !(isHovering || keptHidden)
     }
 
     @objc private func caretClicked() {
         guard hasKeptItems else { return }
-        onCollapse(!keptCollapsed)
+        onCollapse(!keptHidden)
     }
 
     override func mouseEntered(with event: NSEvent) {
@@ -158,14 +164,22 @@ final class SpaceHeadingView: NSView, NSTextFieldDelegate {
     }
 
     override func mouseDown(with event: NSEvent) {
-        guard event.clickCount >= 2 else { return onClick() }
-        // The first click opened the look at once; the second one, a rename, puts it away again.
-        sidebar?.browser?.dismissSidebarLook()
+        guard event.clickCount >= 2 else {
+            keptHiddenBeforeClick = keptHidden
+            return click()
+        }
+        // The first click hid or showed the kept items at once; the second one, a rename, puts them back.
+        if hasKeptItems, keptHidden != keptHiddenBeforeClick { onCollapse(keptHiddenBeforeClick) }
         beginRename()
     }
 
-    override func accessibilityPerformPress() -> Bool {
+    private func click() {
         onClick()
+        caretClicked()
+    }
+
+    override func accessibilityPerformPress() -> Bool {
+        click()
         return true
     }
 

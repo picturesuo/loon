@@ -128,18 +128,17 @@ class ShellTestCase: XCTestCase {
         server.stop()
         // Only WebKit's successful removal counts, including for profiles the test already closed.
         for id in profileIDs {
-            var removed = false
-            var lastError = "none"
-            for _ in 0..<60 where !removed {
-                try? await Task.sleep(for: .milliseconds(250))
+            var refusal: String?
+            try? await waitAsync("WebKit to delete the synthetic test profile \(id)") {
                 do {
                     try await BrowserProfile.removeStorage(identifier: id)
-                    removed = true
+                    refusal = nil
                 } catch {
-                    lastError = error.localizedDescription
+                    refusal = error.localizedDescription
                 }
+                return refusal == nil
             }
-            XCTAssertTrue(removed, "the synthetic test profile \(id) was deleted (WebKit's last answer: \(lastError))")
+            XCTAssertNil(refusal, "WebKit's last answer about the synthetic test profile \(id)")
         }
         await endWornNetworkProcess()
         try? FileManager.default.removeItem(at: dataDirectory)
@@ -337,6 +336,46 @@ class ShellTestCase: XCTestCase {
         }
     }
 
+    /// Queues mouse events for a view's own tracking loop, once an event arrives where it was posted. macOS keeps a
+    /// queued event's place on the screen and works out its place in the window as it is read. For a moment after a
+    /// window moves, as a new one does to the middle of the screen, that is its place in the window as it stood before.
+    func postMouse(_ events: NSEvent..., file: StaticString = #filePath, line: UInt = #line) throws {
+        let first = try XCTUnwrap(events.first, file: file, line: line), mask = NSEvent.EventTypeMask(rawValue: 1 << first.type.rawValue)
+        let deadline = Date(timeIntervalSinceNow: 5)
+        while true {
+            NSApp.discardEvents(matching: mask, before: nil)
+            NSApp.postEvent(first, atStart: false)
+            let arrived = NSApp.nextEvent(matching: mask, until: Date(timeIntervalSinceNow: 0.5), inMode: .eventTracking, dequeue: true)?.locationInWindow
+            if let arrived, hypot(arrived.x - first.locationInWindow.x, arrived.y - first.locationInWindow.y) < 1 { break }
+            guard Date() < deadline else {
+                XCTFail("a mouse event posted at \(first.locationInWindow) arrives at \(arrived.map { "\($0)" } ?? "no place")", file: file, line: line)
+                break
+            }
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02))
+        }
+        for event in events { NSApp.postEvent(event, atStart: false) }
+    }
+
+    /// Presses at `point` in `target`, moves sideways in ten steps and lets go. The view under the press gets every event,
+    /// handed over here because AppKit drops a press in a window that is not on screen or not the front app's.
+    /// `step` runs after each move with the pointer's new place, the button still down.
+    func drag(from point: NSPoint, by distance: CGFloat, in target: NSWindow, step: (NSPoint) -> Void) throws {
+        func event(_ type: NSEvent.EventType, at place: NSPoint) throws -> NSEvent {
+            try XCTUnwrap(NSEvent.mouseEvent(with: type, location: place, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                             windowNumber: target.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
+                                             pressure: type == .leftMouseUp ? 0 : 1))
+        }
+        let pressed = try XCTUnwrap(target.contentView?.superview?.hitTest(point))
+        pressed.mouseDown(with: try event(.leftMouseDown, at: point))
+        var place = point
+        for part in 1...10 {
+            place.x = point.x + distance * CGFloat(part) / 10
+            pressed.mouseDragged(with: try event(.leftMouseDragged, at: place))
+            step(place)
+        }
+        pressed.mouseUp(with: try event(.leftMouseUp, at: place))
+    }
+
     /// Clicks a button with the mouse. The release is queued first, because AppKit follows the press until it comes.
     func click(_ button: NSButton, modifiers: NSEvent.ModifierFlags = []) throws {
         let nsWindow = try XCTUnwrap(button.window)
@@ -347,8 +386,47 @@ class ShellTestCase: XCTestCase {
                                              timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: nsWindow.windowNumber,
                                              context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseDown ? 1 : 0))
         }
-        NSApp.postEvent(try event(.leftMouseUp), atStart: false)
+        try postMouse(try event(.leftMouseUp))
         button.mouseDown(with: try event(.leftMouseDown))
+    }
+
+    /// A press and release on the sidebar's list at `place`, in the list's coordinates, given to the view the window's
+    /// hit test finds there, with the release queued first because the list follows the press until it comes. A plain
+    /// click gives the list the keyboard and changes its selection only in the key window, which a hidden test window
+    /// never is, so the window says it is during the click.
+    func clickList(at place: NSPoint, modifiers: NSEvent.ModifierFlags = [], file: StaticString = #filePath, line: UInt = #line) throws {
+        let list = window.sidebar.outlineView
+        let nsWindow = try XCTUnwrap(window.window, file: file, line: line)
+        nsWindow.layoutIfNeeded()
+        XCTAssertTrue(list.visibleRect.contains(place), "the place is on screen", file: file, line: line)
+        let point = list.convert(place, to: nil)
+        let hit = try XCTUnwrap(nsWindow.contentView?.superview?.hitTest(point), file: file, line: line)
+        func event(_ type: NSEvent.EventType) throws -> NSEvent {
+            try XCTUnwrap(NSEvent.mouseEvent(with: type, location: point, modifierFlags: modifiers,
+                                             timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: nsWindow.windowNumber,
+                                             context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseDown ? 1 : 0),
+                          file: file, line: line)
+        }
+        try postMouse(try event(.leftMouseUp), file: file, line: line)
+        let isKey = try XCTUnwrap(class_getInstanceMethod(NSWindow.self, #selector(getter: NSWindow.isKeyWindow)), file: file, line: line)
+        let real = method_setImplementation(isKey, imp_implementationWithBlock({ _ in true } as @convention(block) (NSWindow) -> Bool))
+        defer { method_setImplementation(isKey, real) }
+        hit.mouseDown(with: try event(.leftMouseDown))
+        while NSApp.nextEvent(matching: .leftMouseUp, until: nil, inMode: .default, dequeue: true) != nil {}
+    }
+
+    /// Clicks the sidebar's list below its last row, where there is nothing to select.
+    func clickTheListsEmptyPart(file: StaticString = #filePath, line: UInt = #line) throws {
+        let list = window.sidebar.outlineView
+        try XCTUnwrap(window.window, file: file, line: line).layoutIfNeeded()
+        let place = NSPoint(x: list.bounds.midX, y: list.rect(ofRow: list.numberOfRows - 1).maxY + 12)
+        XCTAssertEqual(list.row(at: place), -1, file: file, line: line)
+        try clickList(at: place, file: file, line: line)
+    }
+
+    /// Whether a Copy Link button shows as the checkmark that says the address was copied.
+    func showsCopied(_ button: NSButton) -> Bool {
+        !button.isHiddenOrHasHiddenAncestor && button.image?.accessibilityDescription == "Link copied"
     }
 
     func artifactsDirectory() -> URL? {
@@ -411,6 +489,18 @@ extension ShellTestCase {
 
     var temporaryTitles: [String] {
         temporaryNodes.map { browser.liveTabs[$0.id]?.title ?? $0.title }
+    }
+
+    /// Draws the window's sidebar under Tinted Glass with `look`, one of the editor's hues at a strength it offers: the
+    /// hue is the space's color and the strength every space's.
+    func drawSidebar(with look: RGBAColor, in target: BrowserWindowController? = nil,
+                     file: StaticString = #filePath, line: UInt = #line) {
+        let target = target ?? window!
+        browser.setSidebarGlass(.tinted, in: target)
+        browser.setAccent(look, of: target.spaceID, in: target)
+        XCTAssertTrue(browser.setSidebarStrength(look.alpha, in: target), file: file, line: line)
+        let drawn = SpaceSettings(accent: look).shownTint(under: .tinted, strength: look.alpha)
+        assertSidebarIsDrawn(with: drawn, in: target, file: file, line: line)
     }
 
     /// Fails unless the window's sidebar is drawn with `tint`, so a check made over a tinted sidebar cannot
@@ -540,18 +630,19 @@ extension ShellTestCase {
     }
 
 
-    /// What a window's downloads panel lists, each line as "file name|status", newest first, read from the panel's
-    /// rows (opened for the reading if it was closed).
-    func shelfRows(in target: BrowserWindowController? = nil) -> [String] {
+    /// What the Library's Media or Downloads lists, each line as "file name|status", read from its tiles or rows (opened
+    /// for the reading if it was closed).
+    func shelfRows(_ section: LibrarySection = .downloads, in target: BrowserWindowController? = nil) -> [String] {
         let target = target ?? window!
-        let wasOpen = target.shelf?.isOpen == true
-        if !wasOpen { target.showDownloads(nil) }
-        defer { if !wasOpen { target.shelf?.close(restoringFocus: false) } }
-        guard let shelf = target.shelf else { return [] }
+        let shelf = target.library, wasOpen = shelf.isOpen
+        shelf.show(section)
+        defer { if !wasOpen { shelf.close(restoringFocus: false) } }
         target.window?.contentView?.layoutSubtreeIfNeeded()
-        // The original file name, which identifies a tile whatever short name it shows.
+        // The original file name, which identifies a file whatever short name it shows.
         let names = Dictionary(shelf.items.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
-        return shelf.tileStates().map { "\($0.id.flatMap { names[$0] } ?? $0.name)|\($0.status)" }
+        func line(_ id: UUID?, _ name: String, _ status: String) -> String { "\(id.flatMap { names[$0] } ?? name)|\(status)" }
+        return section == .media ? shelf.tileStates().map { line($0.id, $0.name, $0.status) }
+            : shelf.downloadRowStates().map { line($0.id, $0.name, $0.status) }
     }
 
     /// Shows the window's recent files, as resting the pointer on the File Library button does.
@@ -639,10 +730,10 @@ struct QuarantineCall {
     func resetSpringLoading() {}
 }
 
-/// How many seeds a random-journey test runs. The journeys take most of a full run's time, so a routine run
-/// takes the first fifth of `all` (rounded up), the same seeds every time; `LOON_ALL_SEEDS=1` runs all of them,
-/// a check before every release (docs/release.md). A whole number in `variable` sets the count instead, to
-/// replay or widen one test's journeys.
+/// How many seeds a random-journey test runs, or how often a repeated scenario does. The journeys take most of a
+/// full run's time, so a routine run takes the first fifth of `all` (rounded up), the same seeds every time;
+/// `LOON_ALL_SEEDS=1` runs all of them, a check before every release (docs/release.md). A whole number in
+/// `variable` sets the count instead, to replay or widen one test's journeys.
 func journeySeedCount(of all: Int, variable: String? = nil,
                       environment: [String: String] = ProcessInfo.processInfo.environment) -> Int {
     if let variable, let count = environment[variable].flatMap(Int.init) { return count }

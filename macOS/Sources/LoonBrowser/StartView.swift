@@ -15,9 +15,11 @@ final class StartView: NSView {
     let hintLabel = NSTextField(wrappingLabelWithString: "")
     let actionButton = NSButton(title: "Open", target: nil, action: nil)
     /// The icon the app shows now: the one `AppIconController` chose, or the bundle's until then.
-    let mark = NSImageView(image: NSApp.applicationIconImage)
+    let mark: NSImageView
 
-    init() {
+    init(appIcon: AppIconController = .shared) {
+        // `NSApp.applicationIconImage` is the Dock tile's, with its rim and shadow, once an icon is shown.
+        mark = NSImageView(image: appIcon.image ?? NSApp.applicationIconImage)
         super.init(frame: .zero)
         // A host without its own icon, such as the test runner, would show a generic one, so the mark is
         // left out.

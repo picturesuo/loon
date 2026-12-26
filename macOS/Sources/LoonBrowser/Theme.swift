@@ -251,13 +251,21 @@ enum Theme {
         }
     }
 
-    /// Accent presets for new spaces and the customization panel. Original palette.
-    static let accentPresets: [RGBAColor] = [
-        RGBAColor(red: 0.36, green: 0.42, blue: 0.95), RGBAColor(red: 0.17, green: 0.62, blue: 0.56),
-        RGBAColor(red: 0.89, green: 0.45, blue: 0.20), RGBAColor(red: 0.80, green: 0.27, blue: 0.47),
-        RGBAColor(red: 0.53, green: 0.38, blue: 0.86), RGBAColor(red: 0.30, green: 0.60, blue: 0.25),
-        RGBAColor(red: 0.20, green: 0.55, blue: 0.85), RGBAColor(red: 0.55, green: 0.50, blue: 0.42),
-    ]
+    /// The colors offered for a space, by the customization panel and the sidebar look editor alike and by turns to new
+    /// spaces: the editor's hues, in its order.
+    static let accentPresets = SidebarLookController.hues.map { RGBAColor(accentHue: $0) }
+
+    /// The preset to mark for a space's `accent`: the one nearest its hue, within 10°, which takes in the pink and purple
+    /// earlier builds gave new spaces, 7° and 9° off. An accent from Arc or the color panel may be near none, and a gray
+    /// has no hue; then none is marked until one is chosen.
+    static func accentPreset(near accent: RGBAColor) -> Int? {
+        if accent.red == accent.green, accent.green == accent.blue { return nil }
+        let apart = SidebarLookController.hues.map { hue in
+            let turn = abs(hue - accent.hueDegrees)
+            return min(turn, 360 - turn)
+        }
+        return apart.indices.min { apart[$0] < apart[$1] }.flatMap { apart[$0] <= 10 ? $0 : nil }
+    }
 
     nonisolated static func stableHash(_ text: String) -> Int {
         var hash: UInt32 = 2_166_136_261
@@ -284,6 +292,11 @@ struct SidebarChrome: Equatable {
     /// The address field's placeholder and search glyph, readable over the field's fill. Used
     /// instead of the vibrant system colors, which tints and offscreen renders can make unreadable.
     var fieldHint: NSColor
+    /// The address field's link, site controls and Boosts glyphs at rest: half ink, about the system's secondary label,
+    /// stronger only where it needs to be to reach `SelectionStyle.focusedEdgeContrast`, the least an icon reads at,
+    /// over the field's fill one `SelectionStyle.backgroundTolerance` closer to the ink, where the glass can draw it.
+    /// The system's own strength cannot be asked for here: in the glass's vibrant appearance that label is an opaque grey.
+    var fieldGlyph = NSColor.secondaryLabelColor
     /// Whether the window asks for more contrast (Increase Contrast or a high-contrast appearance), as the sidebar
     /// decided it; the selection plate gains a separator edge.
     var increaseContrast = false
@@ -308,16 +321,25 @@ struct SidebarChrome: Equatable {
             fillAlpha = max(0, fillAlpha - 0.01)
             field = composite(ink.withAlphaComponent(fillAlpha), over: background)
         }
-        func readable(from alpha: CGFloat, over surface: NSColor) -> NSColor {
+        func readable(from alpha: CGFloat, over surface: NSColor, at ratio: Double = minimumContrast) -> NSColor {
             var alpha = alpha
-            while alpha < 1, contrast(composite(ink.withAlphaComponent(alpha), over: surface), surface) < minimumContrast {
+            while alpha < 1, contrast(composite(ink.withAlphaComponent(alpha), over: surface), surface) < ratio {
                 alpha = min(1, alpha + 0.05)
             }
             return ink.withAlphaComponent(alpha)
         }
         return SidebarChrome(background: background, secondary: readable(from: 0.55, over: background),
                              tertiary: readable(from: 0.4, over: background), field: field,
-                             fieldFill: ink.withAlphaComponent(fillAlpha), fieldHint: readable(from: 0.4, over: field))
+                             fieldFill: ink.withAlphaComponent(fillAlpha), fieldHint: readable(from: 0.4, over: field),
+                             fieldGlyph: readable(from: 0.5, over: mix(field, ink, SelectionStyle.backgroundTolerance),
+                                                  at: SelectionStyle.focusedEdgeContrast))
+    }
+
+    /// `accent` for the Boosts glyph while a Boost changes the page: itself, or moved toward the ink only as far as it
+    /// needs to read over the field's fill. Room for the glass, as `fieldGlyph` has, would leave the blue almost white
+    /// over Dark's strongest tints, where it could no longer be told from the glyph at rest.
+    func fieldGlyph(lit accent: NSColor) -> NSColor {
+        SelectionStyle.focusEdge(accent: accent, background: field, ink: fieldGlyph.withAlphaComponent(1))
     }
 
     /// What is painted over a sidebar's glass: `tint` as it is, nothing for Neutral Glass, or, where the glass must not
@@ -479,6 +501,8 @@ struct SelectionStyle: Equatable {
     static let plateShadowAlpha: CGFloat = 0.13
     static let plateShadowOffset: CGFloat = 1
     static let plateShadowBlur: CGFloat = 2
+    /// How far around a plate `draw(in:)` lets its shadow fall.
+    static let shadowRoom: CGFloat = 8
     /// The edge Increase Contrast adds in the separator color, and the neutral edge of a thinned plate.
     static let contrastEdgeWidth: CGFloat = 1
 
@@ -550,7 +574,7 @@ struct SelectionStyle: Equatable {
     func draw(in shape: NSBezierPath) {
         if shadowAlpha > 0 {
             NSGraphicsContext.saveGraphicsState()
-            let outside = NSBezierPath(rect: shape.bounds.insetBy(dx: -8, dy: -8))
+            let outside = NSBezierPath(rect: shape.bounds.insetBy(dx: -Self.shadowRoom, dy: -Self.shadowRoom))
             outside.append(shape)
             outside.windingRule = .evenOdd
             outside.addClip()
@@ -632,7 +656,8 @@ struct SelectionStyle: Equatable {
     }
 
     /// The accent, moved toward the ink until it reads at 3:1 against `background`: the edge of a focused
-    /// selection, the ring of a field being edited and the icon of the selected space's chip.
+    /// selection, the ring of a field being edited, the icon of the selected space's chip and the address field's
+    /// Boosts glyph while a Boost is on.
     static func focusEdge(accent: NSColor, background: NSColor, ink: NSColor) -> NSColor {
         focusEdge(accent: accent, backgrounds: [background], ink: ink)
     }

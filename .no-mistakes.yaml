@@ -5,4 +5,4 @@
 # improvise a bare `swift test`. PackagedAppTests need a built app; docs/macos.md (Tests) lists
 # that step with the rest of the local checks.
 commands:
-  test: 'scripts/test.sh --package-path Packages/LoonCore && scripts/test.sh --package-path Packages/LoonExtensions && scripts/test.sh --package-path macOS --skip PackagedAppTests'
+  test: 'scripts/test.sh --package-path Packages/LoonCore && scripts/test.sh --package-path Packages/LoonExtensions && scripts/test.sh --package-path Living && scripts/test.sh --package-path macOS --skip PackagedAppTests'

@@ -70,7 +70,7 @@ extension BrowserWindowController {
         // The page shown next is activated in the same commit, so closing them all stays one change.
         if let next { commands.append(.activate(next)) }
         // Saved before the commit, which removes the nodes the history is saved on.
-        for node in closing { application.saveSessionNow(node.id) }
+        application.prepareToClose(closing.map(\.id))
         guard application.perform(commands, in: self) != nil else { return 0 }
         sidebar.endChoosing()
         if let next, state.nodes[next] != nil { select(node: next, activate: false, staged: application.holdsRestore) }
@@ -114,22 +114,23 @@ extension BrowserWindowController {
 
     // MARK: Moves
 
-    /// Move to Space on chosen rows: kept items go to the end of that space's kept items and tabs to the top of its
+    /// Move to Space on chosen rows: kept items go to the end of its profile's kept items and tabs to the top of its
     /// Tabs list, each group in its order, in one commit (asking first when that is another profile).
     func moveChosen(_ ids: [NodeID], toSpace space: SpaceID) {
+        guard let profile = state.spaces[space]?.profileID else { return }
         let nodes = ids.compactMap { state.nodes[$0] }
         let kept = nodes.filter(\.container.isKept).map(\.id), temporary = nodes.filter { !$0.container.isKept }.map(\.id)
         guard application.performWithConsent(in: self, { _, consent in
-            (kept.isEmpty ? [] : [.move(kept, to: Location(.kept(space)), crossProfile: consent)])
+            (kept.isEmpty ? [] : [.move(kept, to: Location(.kept(profile)), crossProfile: consent)])
                 + (temporary.isEmpty ? [] : [.move(temporary, to: Location(.temporary(space), index: 0), crossProfile: consent)])
         }) != nil else { return }
-        announceMoveAway(ids, to: Location(.kept(space)))
+        announceMoveAway(ids, to: Location(kept.isEmpty ? .temporary(space) : .kept(profile)))
     }
 
-    /// Move to Folder on chosen rows: all of them, in their order, to the end of a folder of this space's kept items
-    /// (or of the kept items), in one commit. Temporary tabs become kept there.
+    /// Move to Folder on chosen rows: all of them, in their order, to the end of a kept folder (or of the kept
+    /// items), in one commit. Temporary tabs become kept there.
     func moveChosen(_ ids: [NodeID], toFolder folder: NodeID?) {
-        moveNodes(ids, to: Location(.kept(spaceID), parent: folder), takeSelection: false)
+        moveNodes(ids, to: Location(.kept(profileID), parent: folder), takeSelection: false)
         if let folder, state.nodes[folder]?.isExpanded == false { setFolder(folder, expanded: true) }
     }
 
@@ -139,10 +140,10 @@ extension BrowserWindowController {
         let nodes = ids.compactMap { state.nodes[$0] }
         guard !nodes.isEmpty else { return }
         let folder = NodeID()
-        let location = nodes.first { $0.container == .kept(spaceID) }
-            .map { Location($0.container, parent: $0.parentID, index: $0.position) } ?? Location(.kept(spaceID))
+        let location = nodes.first { $0.container == .kept(profileID) }
+            .map { Location($0.container, parent: $0.parentID, index: $0.position) } ?? Location(.kept(profileID))
         guard application.perform([.createFolder(id: folder, title: "New Folder", at: location),
-                                   .move(nodes.map(\.id), to: Location(.kept(spaceID), parent: folder))], in: self) != nil else { return }
+                                   .move(nodes.map(\.id), to: Location(.kept(profileID), parent: folder))], in: self) != nil else { return }
         reveal(folder)
         sidebar.beginRename(folder)
     }
@@ -216,9 +217,11 @@ extension BrowserWindowController {
             items.append(markdown)
         }
         items.append(.separator())
-        // With one space there is nowhere to move them, and an empty submenu would slip past a private window's filter.
+        // Sometimes there is nowhere to move them, and an empty submenu would slip past a private window's filter. An
+        // easel's pictures live in its profile's folder, and every space of that profile shows it already.
         let toSpace = moveChosenToSpaceMenu(ids, title: "Move \(count) to Space")
-        if toSpace.submenu?.items.contains(where: { $0.action != nil }) == true { items.append(toSpace) }
+        if !ids.contains(where: { state.nodes[$0]?.kind == .easel }),
+           toSpace.submenu?.items.contains(where: { $0.action != nil }) == true { items.append(toSpace) }
         items.append(moveChosenToFolderMenu(ids, title: "Move \(count) to Folder"))
         items.append(chosenItem("New Folder with \(count)", #selector(groupAction(_:)), chosen))
         items.append(.separator())
@@ -228,9 +231,9 @@ extension BrowserWindowController {
 
     private func moveChosenToSpaceMenu(_ ids: [NodeID], title: String) -> NSMenuItem {
         let menu = NSMenu()
-        // An easel's pictures live in its profile's folder, so it moves only between that profile's spaces.
-        let hasEasel = ids.contains { state.nodes[$0]?.kind == .easel }
-        for profile in state.orderedProfiles where !hasEasel || profile.id == profileID {
+        // Kept items and favorites are in every space of this profile already.
+        let hasKept = ids.contains { state.nodes[$0]?.isKept == true }
+        for profile in state.orderedProfiles where !(hasKept && profile.id == profileID) {
             if state.profiles.count > 1 {
                 let header = NSMenuItem(title: profile.name, action: nil, keyEquivalent: "")
                 header.isEnabled = false
@@ -259,7 +262,7 @@ extension BrowserWindowController {
                 add(state.children(ofFolder: node.id), depth: depth + 1)
             }
         }
-        add(state.children(of: .kept(spaceID)), depth: 0)
+        add(state.children(of: .kept(profileID)), depth: 0)
         let parent = NSMenuItem(title: title, action: nil, keyEquivalent: "")
         parent.submenu = menu
         return parent
@@ -300,8 +303,11 @@ extension BrowserWindowController {
         func title(_ several: String, _ one: String) { if isMenuBar { item.title = ids == nil ? one : several } }
         switch action {
         case #selector(closeTab(_:)):
-            // ⌘W closes an open Peek first.
-            if linkPeek?.isOpen == true { return nil }
+            // ⌘W closes an open Peek first, and the menu bar's item says so.
+            if linkPeek?.isOpen == true, sidebar.ring == nil {
+                if isMenuBar { item.title = "Close Peek" }
+                return true
+            }
             title("Close \(count ?? "")", "Close Tab")
             return ids.map { !pages($0).isEmpty }
         case #selector(closeNodeAction(_:)):

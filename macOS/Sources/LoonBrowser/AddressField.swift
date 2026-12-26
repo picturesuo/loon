@@ -23,6 +23,13 @@ final class AddressTextField: NSTextField {
         super.mouseDown(with: event)
     }
 
+    // For a secondary click at rest AppKit starts editing without making the field first responder, so `onEditingChange`
+    // would not hear of it and the site would stay drawn over the text being edited. Editing starts here first instead.
+    override func rightMouseDown(with event: NSEvent) {
+        if currentEditor() == nil { (superview as? AddressField)?.focus() }
+        super.rightMouseDown(with: event)
+    }
+
     // ⌘↩ never reaches the field editor as a command; the window offers it to the views first.
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         let isReturn = event.keyCode == 36 || event.keyCode == 76
@@ -31,12 +38,6 @@ final class AddressTextField: NSTextField {
             return super.performKeyEquivalent(with: event)
         }
         return true
-    }
-
-    /// At rest a secondary click shows the address field's own menu; while editing, the text menu.
-    override func menu(for event: NSEvent) -> NSMenu? {
-        if currentEditor() == nil, let field = superview as? AddressField { return field.restingMenu }
-        return super.menu(for: event)
     }
 
     override func becomeFirstResponder() -> Bool {
@@ -64,7 +65,7 @@ final class SiteButton: NSButton {
     /// keyboard while that field is still being edited, when the button does not open the panel yet.
     var hasSite = false
     var opensSitePanel = false {
-        didSet { setAccessibilityHelp(opensSitePanel ? "Shows this site’s settings" : nil) }
+        didSet { if opensSitePanel != oldValue { setAccessibilityHelp(opensSitePanel ? "Shows this site’s settings" : nil) } }
     }
 
     override func hitTest(_ point: NSPoint) -> NSView? { opensSitePanel ? super.hitTest(point) : nil }
@@ -94,8 +95,8 @@ struct AddressBoost: Equatable {
 ///
 /// At rest it shows only the site (`AddressDisplay.site`) in a label over the text field, which keeps the
 /// full address but is drawn transparent, so the field keeps the keyboard path, the accessibility value and
-/// every editing behavior. Editing shows the full address; hovering shows a button that copies it and one that opens
-/// the site's controls, as Arc's does. A page that can have a Boost keeps the Boosts button at the field's end.
+/// every editing behavior. Editing shows the full address; hovering shows a button that copies it and, where the page
+/// has a site panel, one that opens it, as Arc's does. A page that can have a Boost keeps the Boosts button at the field's end.
 @MainActor
 final class AddressField: NSView, NSTextFieldDelegate {
     static let placeholder = "Search or enter address"
@@ -117,17 +118,26 @@ final class AddressField: NSView, NSTextFieldDelegate {
     let textField = AddressTextField()
     let siteLabel = AddressSiteLabel(labelWithString: "")
     let copyButton = AddressGlyphButton()
-    /// The site's controls: the site panel on a web page, and elsewhere the menu a secondary click on the field at rest offers.
+    /// Opens the site panel; hidden where there is none (`offersSitePanel`).
     let siteControlsButton = AddressGlyphButton()
     let boostButton = AddressGlyphButton()
     /// Where Copy Link writes; tests give their own so the person's clipboard is never touched.
     var pasteboard = NSPasteboard.general
+    private lazy var copiedSign = CopiedSign(on: copyButton, pointSize: 15) { [weak self] in
+        self?.showGlyphColors()
+        self?.showSite()
+    }
     private var hovering = false { didSet { if hovering != oldValue { showSite() } } }
     private var moveMonitor: Any?
     private var siteTrailing: [NSLayoutConstraint] = []
+    private var copyCenter: NSLayoutConstraint!
     private var siteControlsCenter: NSLayoutConstraint!
     /// The editing ring's color, readable against the sidebar (`SelectionStyle.focusEdge`).
     var focusColor = NSColor.controlAccentColor { didSet { showRing() } }
+    /// The link, site controls and Boosts glyphs at rest (`SidebarChrome.fieldGlyph`); a little window keeps the system's.
+    var glyphColor = NSColor.secondaryLabelColor { didSet { showGlyphColors() } }
+    /// The Boosts glyph while a Boost changes the page (`SidebarChrome.fieldGlyph(lit:)`).
+    var litGlyphColor = NSColor.controlAccentColor { didSet { showGlyphColors() } }
     weak var target: AnyObject?
     var action: Selector?
     /// Called once Return or Escape has ended editing, to give keyboard focus back to the page.
@@ -147,8 +157,14 @@ final class AddressField: NSView, NSTextFieldDelegate {
     /// The Boosts button's state, or nil where the page can have no Boost, which hides the button.
     var boost: AddressBoost? { didSet { if boost != oldValue { showBoost() } } }
     var onBoostButton: (() -> Void)?
-    /// Whether the page shown is a web page with a site the site panel can show; set with each `show(_:)`.
-    var offersSitePanel = false { didSet { showSecurityIcon() } }
+    /// Whether the page shown is a web page with a site the site panel can show. A little window has no site panel.
+    var offersSitePanel = false {
+        didSet {
+            guard offersSitePanel != oldValue else { return }
+            showSecurityIcon()
+            showSite()
+        }
+    }
     /// Offered each key command of the field editor first; true means it was handled.
     var commandHandler: ((Selector, NSTextView) -> Bool)?
     /// Completes a visited site as it is typed.
@@ -159,14 +175,6 @@ final class AddressField: NSView, NSTextFieldDelegate {
     private(set) var display = AddressDisplay(text: "", security: .local)
     /// The page whose address the text field was last given. Editing keeps it while `display` follows the page on.
     private var filled = AddressDisplay(text: "", security: .local)
-    /// What a secondary click on the field at rest offers, for the page it names. Its items act through the
-    /// window's responder chain, which validates them for the shown page.
-    let restingMenu: NSMenu = {
-        let menu = NSMenu(title: "Address")
-        menu.addItem(NSMenuItem(title: "Allow Ads on This Site", action: #selector(BrowserWindowController.toggleAdsOnSite(_:)),
-                                keyEquivalent: ""))
-        return menu
-    }()
     /// The placeholder and search glyph color.
     private(set) var hintColor = NSColor.tertiaryLabelColor
 
@@ -234,7 +242,7 @@ final class AddressField: NSView, NSTextFieldDelegate {
             button.isBordered = false
             button.bezelStyle = .accessoryBarAction
             button.imagePosition = .imageOnly
-            button.contentTintColor = .secondaryLabelColor
+            button.contentTintColor = glyphColor
             button.setAccessibilityLabel(label)
             button.toolTip = label
             button.identifier = NSUserInterfaceItemIdentifier(id)
@@ -259,6 +267,7 @@ final class AddressField: NSView, NSTextFieldDelegate {
         siteTrailing = [siteLabel.trailingAnchor.constraint(equalTo: textField.trailingAnchor),
                         siteLabel.trailingAnchor.constraint(equalTo: boostButton.leadingAnchor, constant: -2),
                         siteLabel.trailingAnchor.constraint(equalTo: copyButton.leadingAnchor, constant: -2)]
+        copyCenter = copyButton.centerXAnchor.constraint(equalTo: trailingAnchor, constant: -Self.lastGlyphInset)
         siteControlsCenter = siteControlsButton.centerXAnchor.constraint(equalTo: trailingAnchor, constant: -Self.lastGlyphInset)
         NSLayoutConstraint.activate([
             securityIcon.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
@@ -274,8 +283,8 @@ final class AddressField: NSView, NSTextFieldDelegate {
             siteLabel.leadingAnchor.constraint(equalTo: textField.leadingAnchor),
             siteLabel.firstBaselineAnchor.constraint(equalTo: textField.firstBaselineAnchor),
             siteTrailing[0],
+            copyCenter,
             siteControlsCenter,
-            copyButton.centerXAnchor.constraint(equalTo: siteControlsButton.centerXAnchor, constant: -Self.glyphPitch),
             boostButton.centerXAnchor.constraint(equalTo: trailingAnchor, constant: -Self.lastGlyphInset),
         ])
         for button in [copyButton, siteControlsButton, boostButton] {
@@ -303,8 +312,6 @@ final class AddressField: NSView, NSTextFieldDelegate {
     }
     override var wantsUpdateLayer: Bool { true }
 
-    override func menu(for event: NSEvent) -> NSMenu? { isEditing ? super.menu(for: event) : restingMenu }
-
     override func mouseEntered(with event: NSEvent) { hovering = true }
     override func mouseExited(with event: NSEvent) { hovering = false }
     private func pointerMoved(_ event: NSEvent) {
@@ -312,21 +319,23 @@ final class AddressField: NSView, NSTextFieldDelegate {
         hovering = visibleRect.contains(convert(event.locationInWindow, from: nil))
     }
 
-    /// At rest, the site over the transparent full address, the Boosts button where the page can have a Boost, and the
-    /// copy and site controls buttons while the pointer is over the field; while editing, or with no site (a blank page's placeholder), the text field alone.
+    /// At rest, the site over the transparent full address, the Boosts button where the page can have a Boost, and, while
+    /// the pointer is over the field, the copy button and, where the page has a site panel, the site controls button;
+    /// while editing, or with no site (a blank page's placeholder), the text field alone.
     private func showSite() {
         let resting = !isEditing
         let showsSite = resting && !display.site.isEmpty
         siteLabel.stringValue = display.site
         siteLabel.isHidden = !showsSite
         textField.alphaValue = showsSite ? 0 : 1
-        let showsCopy = resting && (hovering || isShowingSiteControls) && !display.link.isEmpty
+        let showsCopy = resting && (hovering || isShowingSiteControls || copiedSign.isShowing) && !display.link.isEmpty
         copyButton.isHidden = !showsCopy
-        siteControlsButton.isHidden = !showsCopy
+        siteControlsButton.isHidden = !showsCopy || !offersSitePanel
         let showsBoost = resting && boost != nil
         boostButton.isHidden = !showsBoost
-        // Editing hides every glyph, and they come back where they were.
+        // Editing hides every glyph, and they come back where they were. A button the page never shows leaves no gap.
         siteControlsCenter.constant = -Self.lastGlyphInset - (boost == nil ? 0 : Self.glyphPitch)
+        copyCenter.constant = siteControlsCenter.constant - (offersSitePanel ? Self.glyphPitch : 0)
         NSLayoutConstraint.deactivate(siteTrailing)
         siteTrailing[showsCopy ? 2 : showsBoost ? 1 : 0].isActive = true
         textField.toolTip = resting && !display.link.isEmpty ? display.link : nil
@@ -336,9 +345,16 @@ final class AddressField: NSView, NSTextFieldDelegate {
         let label = boost?.active.map { "Edit Boost \($0)" } ?? "Boost This Site"
         boostButton.setAccessibilityLabel(label)
         boostButton.toolTip = label
-        boostButton.contentTintColor = boost?.active == nil ? .secondaryLabelColor : .controlAccentColor
         boostButton.layer?.backgroundColor = boost?.isPanelOpen == true ? Theme.hoverFill.cgColor : nil
+        showGlyphColors()
         showSite()
+    }
+
+    /// The copied sign's checkmark keeps its own color until it goes, when the sign asks for the link's again.
+    private func showGlyphColors() {
+        if !copiedSign.isShowing { copyButton.contentTintColor = glyphColor }
+        siteControlsButton.contentTintColor = glyphColor
+        boostButton.contentTintColor = boost?.active == nil ? glyphColor : litGlyphColor
     }
 
     /// A click at rest on the place of a hover button that is hidden because the field missed the pointer coming in
@@ -352,7 +368,7 @@ final class AddressField: NSView, NSTextFieldDelegate {
         let point = convert(event.locationInWindow, from: nil)
         if copyButton.frame.contains(point) {
             copyLink()
-        } else if siteControlsButton.frame.contains(point) {
+        } else if offersSitePanel, siteControlsButton.frame.contains(point) {
             siteControlsPressed()
         } else {
             return false
@@ -360,16 +376,17 @@ final class AddressField: NSView, NSTextFieldDelegate {
         return true
     }
 
-    /// Writes the page's address to the pasteboard, as a URL and as text, without tracking parameters
-    /// (`CleanLink`). False when there is none.
+    /// Writes the page's address, or `address`, to the pasteboard, as a URL and as text, without tracking parameters
+    /// (`CleanLink`). False when there is none. The link glyph shows the copied sign only without `address`, which can
+    /// be another row's or come from another button.
     @discardableResult
     func copyLink(_ address: String? = nil) -> Bool {
         let source = address ?? display.link
         guard !source.isEmpty else { return false }
         let link = CleanLink.cleaned(source)
         pasteboard.declareTypes([.string, .URL], owner: nil)
-        pasteboard.setString(link, forType: .string)
-        pasteboard.setString(link, forType: .URL)
+        guard pasteboard.setString(link, forType: .string), pasteboard.setString(link, forType: .URL) else { return false }
+        if address == nil { copiedSign.show(for: source) }
         return true
     }
 
@@ -381,14 +398,7 @@ final class AddressField: NSView, NSTextFieldDelegate {
         if securityIcon.opensSitePanel { onSiteButton?(securityIcon) }
     }
 
-    @objc private func siteControlsPressed() {
-        if securityIcon.opensSitePanel {
-            onSiteButton?(siteControlsButton)
-        } else {
-            let below = NSPoint(x: siteControlsButton.frame.minX, y: siteControlsButton.frame.minY - 4)
-            restingMenu.popUp(positioning: nil, at: below, in: self)
-        }
-    }
+    @objc private func siteControlsPressed() { onSiteButton?(siteControlsButton) }
 
     /// Set on the layer at once, not at the next display, so the ring follows the editing exactly. Called
     /// when editing starts and ends, and after the placeholder changes: changing it while editing makes
@@ -411,10 +421,11 @@ final class AddressField: NSView, NSTextFieldDelegate {
     /// The visited site the field reads as completed, while its text is still that completion.
     var completedSite: SiteCompletion? { siteCompletion.site(for: stringValue) }
 
-    /// The full address of the page the field names, while its text is unedited; nil once something else is typed.
-    /// The text alone hides `https://`, so read as typed it could turn into plain http or a search.
-    var uneditedAddress: URL? {
-        stringValue == filled.text ? URL(string: filled.link) : nil
+    /// The full address of the page the field names, as it was or edited on the same host; nil once another site or a
+    /// search is typed. The text alone hides `https://`, so read as typed it could turn into plain http or a search.
+    var pageAddress: URL? {
+        guard let page = URL(string: filled.link) else { return nil }
+        return stringValue == filled.text ? page : AddressInput.editedAddress(stringValue, of: page)
     }
 
     private func fillWithPageAddress() {
@@ -437,6 +448,7 @@ final class AddressField: NSView, NSTextFieldDelegate {
 
     func show(_ display: AddressDisplay) {
         self.display = display
+        copiedSign.pageShows(display.link)
         showSecurityIcon()
         if !isEditing { fillWithPageAddress() }
         showSite()
@@ -453,10 +465,13 @@ final class AddressField: NSView, NSTextFieldDelegate {
         case .loopback: ("info.circle", .secondaryLabelColor)
         }
         let label = isEditing ? "Search" : Self.securityDescription(display.security)
-        securityIcon.image = Theme.symbol(symbol, label, pointSize: 11, weight: .semibold)
-        securityIcon.contentTintColor = tint
-        securityIcon.setAccessibilityLabel(label)
-        securityIcon.toolTip = label
+        // Every page event comes here, and nearly all leave the icon as it is. The label names its one symbol.
+        if securityIcon.toolTip != label {
+            securityIcon.image = Theme.symbol(symbol, label, pointSize: 11, weight: .semibold)
+            securityIcon.setAccessibilityLabel(label)
+            securityIcon.toolTip = label
+        }
+        if securityIcon.contentTintColor != tint { securityIcon.contentTintColor = tint }
         securityIcon.hasSite = offersSitePanel
         securityIcon.opensSitePanel = !isEditing && offersSitePanel
         refreshSiteIcon()

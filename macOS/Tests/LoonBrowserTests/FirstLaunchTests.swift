@@ -113,16 +113,74 @@ final class FirstLaunchTests: ShellTestCase {
         XCTAssertTrue(window.sidebar.defaultBrowserCard.isHidden, "the sidebar does not ask again")
     }
 
+    /// Intent: a new person answers the default browser question once, not twice. This tries every answer the last step
+    /// can get, on a Mac that names another browser and on one that still names Loon's earlier identifier, where the
+    /// sidebar asks again even in a library that answered, unless that is saved too.
+    func testAnyAnswerOnTheLastStepIsTheAnswerToTheSidebarsOfferToo() async throws {
+        let library = try XCTUnwrap(dataDirectory)
+        defer { dataDirectory = library }
+        let mac = browser.defaultBrowser
+        let loon = try XCTUnwrap(mac.identifier)
+        let earlier = StorageNames.earlierBundleIdentifier
+        let notNow: StandInWebLinkHandlers.Answer? = nil
+        for chosen in [DefaultBrowserTests.arc, earlier] {
+            for (index, answer) in [notNow, .use, .useForBoth, .keep].enumerated() {
+                let given = "\(answer.map { "Make Loon Default, then \($0)" } ?? "Not Now") with \(chosen) the default"
+                dataDirectory = library.appending(path: "\(chosen)-\(index)", directoryHint: .isDirectory)
+                defaults.removePersistentDomain(forName: suiteName)
+                try relaunch()
+                window.newTab()
+                handlers = StandInWebLinkHandlers(handlers: ["http": chosen, "https": chosen], loon: loon)
+                let defaultBrowser = DefaultBrowser(app: mac.app, identifier: loon, info: try DefaultBrowserTests.packagedInfo(),
+                                                    handlers: handlers, preferences: defaults)
+                browser.defaultBrowser = defaultBrowser
+                let welcome = showWelcome()
+                welcome.show(.defaultBrowser)
+                if let answer {
+                    handlers.answer = answer
+                    welcome.defaultButton.performClick(nil)
+                    XCTAssertTrue(window.sidebar.defaultBrowserCard.isHidden, "the sidebar asks while macOS does: \(given)")
+                    try await wait("macOS's answer") { self.browser.defaultBrowserRequest == nil }
+                } else {
+                    welcome.notNowButton.performClick(nil)
+                    if chosen == earlier { try await saveScreenshot("welcome-not-now", appearance: .aqua) }
+                }
+                XCTAssertNil(browser.welcome, given)
+                XCTAssertEqual(handlers.requests.isEmpty, answer == nil, "only Make Loon Default asks macOS: \(given)")
+                XCTAssertTrue(window.sidebar.defaultBrowserCard.isHidden, "the sidebar asks what was just answered: \(given)")
+
+                try relaunch()
+                browser.defaultBrowser = defaultBrowser
+                browser.startDefaultBrowserOffer()
+                XCTAssertTrue(window.sidebar.defaultBrowserCard.isHidden, "the next launch asks again: \(given)")
+                handlers.handlers = ["http": DefaultBrowserTests.arc, "https": DefaultBrowserTests.arc]
+                browser.startDefaultBrowserOffer()
+                XCTAssertTrue(window.sidebar.defaultBrowserCard.isHidden, "choosing another browser later asks again: \(given)")
+            }
+        }
+    }
+
     func testMakeItYoursSetsTheSidebarColorSizeAndSpaces() throws {
         let welcome = showWelcome()
         welcome.show(.makeItYours)
         let look = try XCTUnwrap(welcome.look)
         look.chooseGlass(look.tintedButton)
         look.chooseHue(try XCTUnwrap(look.hueButtons.first { $0.identifier?.rawValue == "sidebarLook.hue.24" }))
-        let orange = RGBAColor(sidebarHue: 24)
+        let orange = RGBAColor(accentHue: 24)
         XCTAssertEqual(browser.sidebarGlass, .tinted)
-        XCTAssertEqual([browser.sidebarTint.red, browser.sidebarTint.green, browser.sidebarTint.blue],
-                       [orange.red, orange.green, orange.blue])
+        XCTAssertEqual(browser.state.spaces[window.spaceID]?.settings.accent, orange)
+        look.strengthSlider.doubleValue = 40
+        look.strengthChanged()
+        XCTAssertEqual(welcome.preview.tint, RGBAColor(sidebarHue: 24, alpha: 0.4), "the preview follows the hue and the strength")
+        for button in [welcome.continueButton, welcome.undoButton, welcome.addSpaceButton, welcome.defaultButton] {
+            XCTAssertEqual(RGBAColor(button.accent), orange, "\(button.title) takes the color picked")
+        }
+        XCTAssertEqual(RGBAColor(welcome.stepDots[WelcomeWindowController.Step.makeItYours.rawValue].color), orange)
+        // The space's row in the list, its icon drawn from its most solid pixel.
+        let icon = try XCTUnwrap(welcome.spaceRowViews.first?.iconButton.image?.tiffRepresentation.flatMap(NSBitmapImageRep.init))
+        let pixels = (0..<icon.pixelsWide).flatMap { x in (0..<icon.pixelsHigh).compactMap { icon.colorAt(x: x, y: $0) } }
+        let solid = try XCTUnwrap(pixels.max { $0.alphaComponent < $1.alphaComponent })
+        XCTAssertEqual(RGBAColor(solid).hueDegrees, 24, accuracy: 5, "the row's icon takes the color picked")
 
         welcome.addSpaceButton.performClick(nil)
         let spaces = browser.state.spaces(in: window.profileID)
@@ -150,7 +208,7 @@ final class FirstLaunchTests: ShellTestCase {
 
         welcome.sizeControl.selectedSegment = 2
         welcome.chooseSize()
-        XCTAssertEqual(browser.state.spaces(in: window.profileID).map(\.settings.sidebarWidth), [310, 310], "Wide, on every space")
+        XCTAssertEqual(browser.state.sidebar.width, 310, "Wide, in every space")
         try saveWelcome(welcome, "2-make-it-yours")
     }
 
@@ -190,7 +248,9 @@ final class FirstLaunchTests: ShellTestCase {
         welcome.browserTile.performClick(nil)
         XCTAssertTrue(welcome.showsResult)
         XCTAssertEqual(welcome.resultTitle.stringValue, "Your bookmarks are here")
+        XCTAssertEqual(welcome.resultMessage.stringValue, "They’re at the top of the sidebar, in every space.")
         XCTAssertEqual(welcome.resultChips.titles, ["2 bookmarks", "1 folder"])
         XCTAssertEqual(welcome.step, .bringOver, "Continue moves on")
+        try saveWelcome(welcome, "1-bookmarks-are-here")
     }
 }

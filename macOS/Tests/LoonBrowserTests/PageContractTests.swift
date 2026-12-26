@@ -4,7 +4,9 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 import AppKit
+import LoonChromium
 import LoonCore
+import SQLite3
 import XCTest
 @testable import LoonBrowser
 
@@ -210,7 +212,7 @@ class PageContractTests: ShellTestCase {
         try await wait("the popup's tab") { self.popupTab() != nil }
         let popup = try XCTUnwrap(popupTab())
         try await waitForLoad(popup)
-        XCTAssertTrue(popup.title.hasSuffix(" with opener"), "the popup keeps its opener: \(popup.title)")
+        try await wait("the popup to say it kept its opener") { popup.title.hasSuffix(" with opener") }
         XCTAssertEqual(popup.engine, Self.engine)
 
         startScript("window.close()", in: popup)
@@ -449,6 +451,41 @@ class PageContractTests: ShellTestCase {
         try await wait("the shell to hear the text") { tab.hasTextInputSinceCommit }
     }
 
+    /// Real editors take text themselves, so no input event follows (measured on Lexical, Draft.js, ProseMirror and a
+    /// web terminal), and the shell must still hear it: page sleep, Clear and the idle archive spare a page by this
+    /// signal alone. Keys no field takes, such as Space to scroll or a site's own shortcut, give the page no text.
+    func testTextAPageTakesItselfIsHeardAndKeysOutsideAFieldAreNot() async throws {
+        let nsWindow = try XCTUnwrap(window.window)
+        let tab = try await open("/page/shortcuts", title: "Page shortcuts")
+        try await expectTyping(" k", reaches: tab, in: nsWindow)
+        XCTAssertFalse(tab.hasTextInputSinceCommit, "no field took these keys")
+
+        // As a web terminal does, the page cancels each key and keeps the text itself.
+        _ = try await open("/long/terminal", title: "Long terminal")
+        XCTAssertFalse(tab.hasTextInputSinceCommit, "the new page was given nothing")
+        try await pageScript("""
+            document.addEventListener('keydown', event => event.preventDefault());
+            document.getElementById('field').focus();
+            return 1
+            """, in: tab)
+        try await expectTyping("x", reaches: tab, in: nsWindow)
+        try await wait("the shell to hear the typed letter") { tab.hasTextInputSinceCommit }
+        let field = try await pageScript("return document.getElementById('field').value", in: tab) as? String
+        XCTAssertEqual(field, "", "the page took the key, so its field gave no input event")
+
+        // The paste is made by script because a real one would read the person's clipboard.
+        _ = try await open("/page/pasted", title: "Page pasted")
+        XCTAssertFalse(tab.hasTextInputSinceCommit, "the new page was given nothing")
+        try await pageScript("""
+            document.addEventListener('paste', event => event.preventDefault());
+            const clipboardData = new DataTransfer();
+            clipboardData.setData('text/plain', 'draft');
+            document.body.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
+            return 1
+            """, in: tab)
+        try await wait("the shell to hear the paste") { tab.hasTextInputSinceCommit }
+    }
+
     // MARK: Keyboard
 
     /// Leaving the address field hands the keyboard back to the page, in the browser window and in a little
@@ -555,7 +592,7 @@ class PageContractTests: ShellTestCase {
     func testALinkToAnotherSiteFromAKeptTabPeeksAndEscapeClosesThePeek() async throws {
         let id = NodeID()
         try browser.tryPerform([.openTab(id: id, url: server.url("/app?\(server.port)"), title: "Fixture App",
-                                         at: Location(.kept(window.spaceID)))])
+                                         at: Location(.kept(window.profileID)))])
         window.select(node: id)
         let kept = try XCTUnwrap(browser.liveTabs[id])
         try await waitForLoad(kept, title: "Fixture App")
@@ -587,7 +624,7 @@ class PageContractTests: ShellTestCase {
         }
         let id = NodeID()
         try browser.tryPerform([.openTab(id: id, url: server.url("/app?\(server.port)"), title: "Fixture App",
-                                         at: Location(.kept(window.spaceID)))])
+                                         at: Location(.kept(window.profileID)))])
         window.select(node: id)
         let kept = try XCTUnwrap(browser.liveTabs[id])
         try await waitForLoad(kept, title: "Fixture App")
@@ -642,6 +679,7 @@ class PageContractTests: ShellTestCase {
         try await waitAsync("the page to hear the drop") {
             (try? await self.pageScript("return window.heard", in: tab)) as? String == self.server.url("/page/held").absoluteString
         }
+        try await wait("the shell to hear the drop, which the page took itself") { tab.hasTextInputSinceCommit }
         XCTAssertNil(browser.state.splitViews[window.spaceID], "a drop over the middle makes no split")
 
         let side = linkDrag(server.url("/page/dragged"),
@@ -705,6 +743,58 @@ class PageContractTests: ShellTestCase {
         }
         XCTAssertNil(browser.state.splitViews[window.spaceID], "a file makes no split")
         XCTAssertEqual(tab.url, server.url("/page/one"), "the page stays where it was")
+    }
+
+    // MARK: Closing a page that plays
+
+    /// The person's report: "the delay when canceling on a tab and the sound still playing". A close saves the library,
+    /// which waits for the disk; here the library is held for 1.5 seconds, and the clip stops well before it is free.
+    /// Reopen Closed Tab then brings back a page that plays. The clip is silent, so the run makes no noise.
+    func testAClosedTabsClipStopsWithoutWaitingForTheLibrary() async throws {
+        if Self.engine == .webkit { try skipWhileTheSpeakerIsOff() }
+        var tab = try await open("/reported-clip/one", title: "Clip one")
+        let closes: [(name: String, run: (BrowserTab) throws -> Void)] = [
+            ("its x", { tab in
+                let row = try XCTUnwrap(self.cell(of: tab))
+                row.setHover(true)
+                try self.click(row.closeButton)
+            }),
+            ("Close Tab (⌘W)", { _ in try self.performMenu("File", "Close Tab") }),
+        ]
+        for close in closes {
+            let reports = server.count("/playing/one")
+            try await clickElement("play", in: tab)
+            try await wait("the clip to play") { tab.playsSound && self.server.count("/playing/one") > reports }
+
+            let free = try holdLibrary(for: 1.5)
+            try close.run(tab)
+            XCTAssertTrue(tab.isClosed, "\(close.name) closed the tab")
+            XCTAssertGreaterThan(Date(), free, "\(close.name) waited for the library")
+            let heard = server.requests.filter { $0.path == "/playing/one" }.compactMap { $0.query.flatMap(Double.init) }.max()
+            let stopped = Date(timeIntervalSince1970: try XCTUnwrap(heard) / 1000)
+            XCTAssertGreaterThan(free.timeIntervalSince(stopped), 0.5, "\(close.name) stopped the clip while the library was held")
+
+            try performMenu("File", "Reopen Closed Tab")
+            tab = try XCTUnwrap(window.selectedTab)
+            try await waitForLoad(tab, title: "Clip one")
+        }
+        try await clickElement("play", in: tab)
+        try await wait("the reopened page's clip to play") { tab.playsSound }
+    }
+
+    /// Holds the library's write lock for `seconds`, so whatever saves waits for it, and returns the earliest it is free.
+    private func holdLibrary(for seconds: Double) throws -> Date {
+        var library: OpaquePointer?
+        let file = dataDirectory.appending(path: StorageNames.database).path(percentEncoded: false)
+        XCTAssertEqual(sqlite3_open_v2(file, &library, SQLITE_OPEN_READWRITE, nil), SQLITE_OK)
+        XCTAssertEqual(sqlite3_exec(library, "BEGIN IMMEDIATE", nil, nil, nil), SQLITE_OK, "nothing else is saving")
+        nonisolated(unsafe) let held = library
+        let free = Date(timeIntervalSinceNow: seconds)
+        DispatchQueue.global().asyncAfter(deadline: .now() + seconds) {
+            sqlite3_exec(held, "ROLLBACK", nil, nil, nil)
+            sqlite3_close(held)
+        }
+        return free
     }
 
     // MARK: Helpers
@@ -918,12 +1008,36 @@ final class ChromiumPageContractTests: PageContractTests {
         XCTAssertEqual(hosts.subtracting(["127.0.0.1", "localhost"]), [], "hosts Chromium contacted on its own")
     }
 
-    /// The ad and tracker blocker does not reach Chromium pages, so Allow Ads on This Site is unavailable there.
-    func testAllowAdsOnThisSiteIsUnavailableOnAChromiumPage() async throws {
+    /// Chromium asks macOS's Spotlight service to record where a finished file came from, and reports the download
+    /// complete only once that call returns; Spotlight can stop answering, and the call then never returns (intent: a
+    /// download in a Chromium profile still finishes). Loon sends Chromium's call through `LCSpotlight`.
+    func testADownloadFinishesWhileSpotlightGivesNoAnswer() async throws {
+        LCSpotlight.shared.givesNoAnswer = true
+        addTeardownBlock { LCSpotlight.shared.givesNoAnswer = false }
+        let asked = LCSpotlight.shared.asked
+        let tab = try await open("/download-link", title: "Download Link")
+        try await clickElement("dl", in: tab)
+        let downloads = window.context.downloads
+        try await wait("the download to finish") { downloads.items.first?.state == .finished }
+        XCTAssertGreaterThan(LCSpotlight.shared.asked, asked, "Chromium's own call to Spotlight went through Loon's limit")
+        let destination = try XCTUnwrap(downloads.items.first?.destination)
+        XCTAssertEqual(try String(contentsOf: destination, encoding: .utf8), "Loon fixture download\n")
+        XCTAssertNotNil(quarantineCalls.first { $0.file == destination }, "the finished file is quarantined")
+        let leftovers = try FileManager.default.contentsOfDirectory(atPath: downloadsDirectory.path(percentEncoded: false))
+            .filter { $0.hasSuffix(".loondownload") }
+        XCTAssertEqual(leftovers, [], "no partial file remains")
+    }
+
+    /// The ad and tracker blocker does not reach Chromium pages, so the site panel, which the address field's site
+    /// controls open there too, leaves Allow Ads out.
+    func testTheSitePanelLeavesAllowAdsOutOnAChromiumPage() async throws {
         let tab = try await open("/page/ads", title: "Page ads")
-        let item = NSMenuItem(title: "Allow Ads on This Site", action: nil, keyEquivalent: "")
-        XCTAssertFalse(browser.validateAllowAdsItem(item, for: tab))
         XCTAssertNil(browser.adSite(of: tab))
+        let controls = window.sidebar.addressField.siteControlsButton
+        XCTAssertTrue(NSApp.sendAction(try XCTUnwrap(controls.action), to: controls.target, from: controls))
+        let panel = try XCTUnwrap(window.sitePanel, "the site controls opened the site panel")
+        XCTAssertTrue(panel.adsRow.isHidden)
+        XCTAssertFalse(panel.cameraRow.isHidden, "the site's other settings stay")
     }
 
     /// A tab dragged from a WebKit profile into a Chromium one reloads there on Chromium, as any move between
@@ -987,8 +1101,8 @@ final class ChromiumPageContractTests: PageContractTests {
         XCTAssertEqual(media(of: tab), [])
     }
 
-    /// Sound a Chromium page makes through Web Audio shows the speaker, and muting silences it, unlike on WebKit,
-    /// whose speaker says muting cannot (`MediaControlsTests`).
+    /// Sound a Chromium page makes through Web Audio shows the speaker, and muting silences it. The mute outlasts the
+    /// speaker.
     func testAChromiumPagesWebAudioShowsTheSpeakerAndMutingSilencesIt() async throws {
         let tab = try await open("/web-audio", title: "Web Audio")
         try await clickElement("play", in: tab)
@@ -1000,7 +1114,74 @@ final class ChromiumPageContractTests: PageContractTests {
         XCTAssertTrue(try XCTUnwrap(tab.chromiumView?.browser).audioMuted)
         try await pageScript("await window.audioContext.close(); return 1", in: tab)
         try await wait("no running audio") { tab.chromiumView?.browser?.webAudioRunning == false }
-        XCTAssertEqual(media(of: tab), ["Unmute Tab"], "a muted page keeps its speaker to unmute it")
+        XCTAssertEqual(media(of: tab), [])
+        XCTAssertTrue(tab.isMuted)
+    }
+
+    /// The person's report: "I see there are a lot of speakers on things that aren't actually playing. Maybe only show
+    /// the speaker if it ever plays sound." Chromium's own answers here; `MediaControlsTests` has WebKit's.
+    func testAChromiumTabShowsTheSpeakerOnlyWhileItSounds() async throws {
+        let tab = try await open("/quiet-player", title: "Quiet player")
+        try await clickElement("play", in: tab)
+        try await wait("the audio context to run") { tab.chromiumView?.browser?.webAudioRunning == true }
+        try await Task.sleep(for: .seconds(1))
+        XCTAssertEqual(media(of: tab), [], "a silent clip and an idle audio context make no sound")
+        try await saveScreenshot("chromium-speaker-1-silent")
+
+        // A clip with its volume up and no audio track: one the page just drew, then the same as a recording.
+        try await pageScript("""
+            const canvas = document.createElement('canvas');
+            document.body.append(canvas);
+            const draw = canvas.getContext('2d');
+            setInterval(() => { draw.fillStyle = `hsl(${Date.now() % 360} 80% 50%)`; draw.fillRect(0, 0, 300, 150); }, 50);
+            const stream = canvas.captureStream(20), recorder = new MediaRecorder(stream), parts = [];
+            recorder.ondataavailable = event => parts.push(event.data);
+            const ended = new Promise(done => { recorder.onstop = done; });
+            recorder.start();
+            await new Promise(done => setTimeout(done, 700));
+            recorder.stop();
+            await ended;
+            for (const source of [stream, new Blob(parts, {type: recorder.mimeType})]) {
+              const clip = document.createElement('video');
+              clip.loop = true;
+              if (source instanceof Blob) clip.src = URL.createObjectURL(source); else clip.srcObject = source;
+              document.body.append(clip);
+              await clip.play();
+            }
+            return 1;
+            """, in: tab)
+        try await wait("the clips to play") { tab.mediaElementsPlaying }
+        try await Task.sleep(for: .seconds(1))
+        XCTAssertEqual(media(of: tab), [], "a clip without an audio track makes no sound")
+
+        // Muted before it sounds, so Chromium says so of a muted page too.
+        try performContextMenu("Mute Tab", for: tab.nodeID)
+        XCTAssertEqual(media(of: tab), [])
+        try await pageScript("window.sound(); return 1", in: tab)
+        try await wait("the crossed-out speaker") { self.media(of: tab) == ["Unmute Tab"] }
+        try await saveScreenshot("chromium-speaker-2-muted-sounds")
+        try performContextMenu("Unmute Tab", for: tab.nodeID)
+        try await wait("the plain speaker") { self.media(of: tab) == ["Mute Tab"] }
+
+        let reading = try XCTUnwrap(window.newTab(url: server.url("/page/reading")))
+        try await waitForLoad(reading, title: "Page reading")
+        browser.pageSleep.now = { Date().addingTimeInterval(3_600) }
+        XCTAssertEqual(browser.pageSleep.immediateProtection(of: tab.nodeID, trigger: .pressure), .mediaPlaying)
+        browser.pageSleep.now = Date.init
+        try await pageScript("await window.audioContext.suspend(); return 1", in: tab)
+        try await wait("the speaker to go") { self.media(of: tab) == [] }
+    }
+
+    /// The person's report: "the delay when canceling on a tab and the sound still playing". No pause reaches a Chromium
+    /// page's Web Audio, so Chromium silences the page as its tab closes rather than when Chromium is done closing it.
+    func testAClosingChromiumPagesWebAudioIsSilentAtOnce() async throws {
+        let tab = try await open("/web-audio", title: "Web Audio")
+        try await clickElement("play", in: tab)
+        try await wait("the page to sound") { tab.playsSound }
+        let page = try XCTUnwrap(tab.chromiumView?.browser)
+        XCTAssertFalse(page.audioMuted)
+        window.closeNode(tab.nodeID)
+        XCTAssertTrue(page.audioMuted)
     }
 
     /// The row of a Chromium page using the camera and microphone shows both, from Chromium's report, and drops them

@@ -25,15 +25,13 @@ final class SidebarPressureTests: ShellTestCase {
         try await super.tearDown()
     }
 
-    private func update(_ space: SpaceID, _ change: (inout SpaceSettings) -> Void) throws {
-        var settings = try XCTUnwrap(state.spaces[space]).settings
-        change(&settings)
-        browser.perform([.updateSpaceSettings(space, settings)], in: window)
+    private func setSidebar(width: Double, compact: Bool = false) {
+        browser.perform([.setSidebarWidth(width), .setCompactSidebar(compact)], in: window)
         window.window?.contentView?.layoutSubtreeIfNeeded()
     }
 
-    /// Imports `text` as an Arc export into the window's profile and returns the new space.
-    private func importExport(_ text: String) throws -> SpaceID {
+    /// Imports `text` as an Arc export into the window's profile.
+    private func importExport(_ text: String) throws {
         let file = dataDirectory.appending(path: "Arc Data Export.md")
         try Data(text.utf8).write(to: file)
         ArcImportController.chooseFileOverride = { file }
@@ -43,7 +41,6 @@ final class SidebarPressureTests: ShellTestCase {
             XCTFail("import did not happen: \(String(describing: ArcImportController.lastOutcome))")
             throw CocoaError(.fileReadUnknown)
         }
-        return window.spaceID
     }
 
     // MARK: Selection over every accent
@@ -56,10 +53,14 @@ final class SidebarPressureTests: ShellTestCase {
         let root = try XCTUnwrap(window.window?.contentView?.superview)
         var lowest: [String: Double] = [:]
         browser.setSidebarGlass(.tinted, in: window)
-        for preset in Theme.accentPresets {
-            try update(window.spaceID) { $0.accent = preset }
-            browser.setSidebarTint(RGBAColor(red: preset.red, green: preset.green, blue: preset.blue, alpha: 0.35), in: window)
-            assertSidebarIsDrawn(with: RGBAColor(red: preset.red, green: preset.green, blue: preset.blue, alpha: 0.35))
+        let strongest = SpaceSettings.tintStrengthRange.upperBound
+        // Yellow and gray, which an Arc space can bring, are among the brightest washes.
+        for preset in Theme.accentPresets + [RGBAColor(red: 1, green: 1, blue: 0), RGBAColor(red: 0.5, green: 0.5, blue: 0.5)] {
+            var settings = try XCTUnwrap(state.spaces[window.spaceID]).settings
+            settings.accent = preset
+            try browser.tryPerform([.updateSpaceSettings(window.spaceID, settings)])
+            XCTAssertTrue(browser.setSidebarStrength(strongest, in: window))
+            assertSidebarIsDrawn(with: settings.shownTint(under: .tinted, strength: strongest))
             for name in [NSAppearance.Name.aqua, .darkAqua] {
                 let data = try await WindowSnapshot.png(of: window, appearance: NSAppearance(named: name))
                 let rep = try XCTUnwrap(NSBitmapImageRep(data: data))
@@ -79,7 +80,10 @@ final class SidebarPressureTests: ShellTestCase {
                 let contrast = SidebarChrome.contrast(SidebarChrome.composite(title, over: drawn), drawn)
                 lowest[name.rawValue] = min(lowest[name.rawValue] ?? .infinity, contrast)
                 XCTAssertGreaterThanOrEqual(contrast, SidebarChrome.minimumContrast,
-                                            "selected title on the drawn selection, \(name.rawValue), accent \(preset), tint 0.35")
+                                            "selected title on the drawn selection, \(name.rawValue), accent \(preset), tint \(strongest)")
+                // AppKit's pictures are freed when the main run loop turns, and nothing else here lets it: without this,
+                // every one stays in memory until the test ends, about 1 GB in all.
+                await Task.yield()
             }
         }
         print("SIDEBAR-PRESSURE lowest drawn selected-title contrast: \(lowest.sorted { $0.key < $1.key })")
@@ -87,12 +91,14 @@ final class SidebarPressureTests: ShellTestCase {
 
     // MARK: A large migrated library
 
-    /// Six spaces, one of them an imported tree of about five hundred folders and tabs four levels deep,
+    /// Six spaces showing an imported tree of about five hundred folders and tabs four levels deep,
     /// at the narrowest, a narrow and a normal width, normal and compact, Light and Dark: the sidebar keeps
     /// its width (or AppKit's floor of 168 pt when 160 is set), the current space's button stays in view,
     /// the tree keeps its rows and selection without a reload, and no row-height note nests in another.
     func testSixSpacesWithALargeImportedTreeKeepTheirWidthRowsAndSelection() async throws {
-        for index in 1...4 { _ = try XCTUnwrap(window.createSpace(in: window.profileID, name: "Space \(index)")) }
+        var last = window.spaceID
+        for index in 1...5 { last = try XCTUnwrap(window.createSpace(in: window.profileID, name: "Space \(index)")) }
+        window.show(space: last)
         var export = ""
         for s in 1...5 {
             export += "# Section \(s)\n"
@@ -106,9 +112,9 @@ final class SidebarPressureTests: ShellTestCase {
             }
         }
         let requests = server.requests.count
-        let arc = try importExport(export)
+        try importExport(export)
         XCTAssertEqual(state.spaces(in: window.profileID).count, 6)
-        let imported = state.nodes.values.filter { $0.container == .kept(arc) }
+        let imported = state.nodes.values.filter { $0.container == .kept(window.profileID) }
         XCTAssertEqual(imported.filter { $0.kind == .folder }.count, 105)
         XCTAssertEqual(imported.filter { $0.kind == .tab }.count, 400)
         let leaf = try XCTUnwrap(imported.first { $0.title == "Leaf 5.4.2.8" })
@@ -125,12 +131,12 @@ final class SidebarPressureTests: ShellTestCase {
         let root = try XCTUnwrap(window.window?.contentView?.superview)
         for compact in [false, true] {
             for width in [160.0, 200, 260] {
-                try update(arc) { $0.sidebarWidth = width; $0.compactMode = compact }
+                setSidebar(width: width, compact: compact)
                 let narrowest = window.sidebarItem.minimumThickness + window.sidebarWidth - window.sidebar.view.frame.width
                 XCTAssertEqual(window.sidebarWidth, max(width, narrowest), accuracy: 0.5, "width \(width), compact \(compact)")
                 XCTAssertLessThanOrEqual(window.sidebarWidth, max(width, SidebarViewController.minimumWidth + 8) + 0.5)
-                let chip = try XCTUnwrap(bar.chips.first { $0.spaceID == arc })
-                XCTAssertTrue(bar.showsWhole(chip), "the Arc space's button is in view at \(width), compact \(compact)")
+                let chip = try XCTUnwrap(bar.chips.first { $0.spaceID == last })
+                XCTAssertTrue(bar.showsWhole(chip), "the current space's button is in view at \(width), compact \(compact)")
                 for name in [NSAppearance.Name.aqua, .darkAqua] {
                     window.window?.appearance = NSAppearance(named: name)
                     root.displayIfNeeded()
@@ -152,19 +158,19 @@ final class SidebarPressureTests: ShellTestCase {
     /// needs at every width, narrow and compact included, so no part of it is cut off.
     func testTheImportSummaryShowsAllOfItsTextAtEveryWidth() throws {
         let link = { (name: String) in self.server.url("/page/\(name)").absoluteString }
-        let arc = try importExport("# Personal\n- [One](\(link("one")))\n# Work\n- [Four](\(link("four")))\n")
+        try importExport("# Personal\n- [One](\(link("one")))\n# Work\n- [Four](\(link("four")))\n")
         let work = try XCTUnwrap(state.nodes.values.first { $0.title == "Work" })
         let other = ProfileID(), otherSpace = SpaceID()
         browser.perform([.createProfile(id: other, name: "Other", firstSpaceID: otherSpace)], in: window)
         profileIDs.insert(other.rawValue)
-        browser.perform([.move([work.id], to: Location(.kept(otherSpace)), crossProfile: .confirmed)], in: window)
-        _ = try importExport("# Personal\n- [One](\(link("one")))\n- [Two](\(link("two")))\nA note.\n# Work\n- [Five](\(link("five")))\n")
+        browser.perform([.move([work.id], to: Location(.kept(other)), crossProfile: .confirmed)], in: window)
+        try importExport("# Personal\n- [One](\(link("one")))\n- [Two](\(link("two")))\nA note.\n# Work\n- [Five](\(link("five")))\n")
         let notice = window.sidebar.noticeView
-        XCTAssertEqual(notice.text, "Imported 1 link from Arc into “Arc”. 3 links and folders were already in Loon. "
+        XCTAssertEqual(notice.text, "Imported 1 link from Arc into your kept tabs, which every space shows. 3 links and folders were already in Loon. "
                        + "1 item was left out because its folder is now in another profile. Skipped 1 line that isn’t a web link.")
         for compact in [false, true] {
             for width in [160.0, 200, 260] {
-                try update(arc) { $0.sidebarWidth = width; $0.compactMode = compact }
+                setSidebar(width: width, compact: compact)
                 // As the window's display cycle does: layout passes until nothing asks for another.
                 window.window?.layoutIfNeeded()
                 let label = notice.label
@@ -194,7 +200,7 @@ final class SidebarPressureTests: ShellTestCase {
                 for l in 1...3 { export += "- [Leaf \(s).\(f).\(l)](\(server.url("/page/x\(s)-\(f)-\(l)").absoluteString))\n" }
             }
         }
-        let arc = try importExport(export)
+        try importExport(export)
         func node(_ title: String) throws -> Node { try XCTUnwrap(state.nodes.values.first { $0.title == title }, title) }
         let chain = try ["Section 2", "Folder 2.2", "Deep 2.2", "Deeper 2.2", "Leaf 2.2.2"].map(node)
         let selected = try node("Leaf 2.2.3")
@@ -216,7 +222,7 @@ final class SidebarPressureTests: ShellTestCase {
         }
         func lefts() throws -> [CGFloat] { try chain.map { try cell($0.id).frame.minX } }
         func set(_ width: Double, compact: Bool) throws {
-            try update(arc) { $0.sidebarWidth = width; $0.compactMode = compact }
+            setSidebar(width: width, compact: compact)
             window.window?.layoutIfNeeded()
         }
 
@@ -292,7 +298,7 @@ final class SidebarPressureTests: ShellTestCase {
         XCTAssertEqual(state.nodes[chain[3].id]?.title, "Deeper, renamed")
 
         // Moving the live tab up two levels puts it at its new level's indentation, still the same page.
-        XCTAssertTrue(window.moveNodes([selected.id], to: Location(.kept(arc), parent: chain[1].id), takeSelection: false))
+        XCTAssertTrue(window.moveNodes([selected.id], to: Location(.kept(window.profileID), parent: chain[1].id), takeSelection: false))
         window.window?.layoutIfNeeded()
         XCTAssertEqual(try cell(selected.id).frame.minX, try cell(chain[2].id).frame.minX, accuracy: 0.5, "beside Deep 2.2 now")
         XCTAssertEqual(outline.selectedRow, window.sidebar.row(of: selected.id))
@@ -323,14 +329,14 @@ final class SidebarPressureTests: ShellTestCase {
         XCTAssertEqual(bar.chips.map(\.spaceID), spaces)
         for compact in [false, true] {
             for width in [160.0, 200, 260] {
-                try update(home) { $0.sidebarWidth = width; $0.compactMode = compact }
+                setSidebar(width: width, compact: compact)
                 window.window?.layoutIfNeeded()
                 XCTAssertTrue(bar.chips.allSatisfy(bar.showsWhole), "the strip holds its chips at \(width) pt")
                 XCTAssertLessThanOrEqual(window.sidebarWidth, max(width, SidebarViewController.minimumWidth + 8) + 0.5, "eight chips never widen the sidebar")
                 XCTAssertTrue(try chipInView(home))
             }
         }
-        try update(home) { $0.sidebarWidth = 200; $0.compactMode = false }
+        setSidebar(width: 200, compact: false)
 
         try performMenu("Spaces", "Space 8")
         XCTAssertEqual(window.spaceID, spaces[7])
@@ -339,7 +345,7 @@ final class SidebarPressureTests: ShellTestCase {
         XCTAssertEqual(window.spaceID, home, "⌃⌘→ wraps to the first space")
         XCTAssertTrue(try chipInView(home))
 
-        browser.perform([.deleteSpace(spaces[3], discardKeptItems: true), .deleteSpace(spaces[5], discardKeptItems: true)], in: window)
+        browser.perform([.deleteSpace(spaces[3]), .deleteSpace(spaces[5])], in: window)
         XCTAssertEqual(bar.chips.map(\.spaceID), spaces.filter { $0 != spaces[3] && $0 != spaces[5] })
         let other = ProfileID(), otherSpace = SpaceID()
         browser.perform([.createProfile(id: other, name: "Other", firstSpaceID: otherSpace)], in: window)
@@ -361,7 +367,7 @@ final class SidebarPressureTests: ShellTestCase {
     // MARK: Fast work around a live page
 
     /// A page with typed input stays the same page while the person clicks quickly through imported tabs,
-    /// searches, moves the page into an imported folder and onto another space's button, and the sidebar
+    /// searches, moves the page into an imported folder, out of it and onto another space's button, and the sidebar
     /// reloads many times: each imported page loads once however often it is selected, and selection and
     /// open folders survive every reload.
     func testFastSelectionSearchAndMovesKeepTheLivePage() async throws {
@@ -376,7 +382,7 @@ final class SidebarPressureTests: ShellTestCase {
         let work = try XCTUnwrap(window.createSpace(in: window.profileID, name: "Work"))
 
         let names = ["alpha", "beta", "gamma", "delta", "epsilon", "zeta"]
-        let arc = try importExport("# Reading\n" + names.map { "- [Read \($0)](\(server.url("/page/\($0)").absoluteString))\n" }.joined()
+        try importExport("# Reading\n" + names.map { "- [Read \($0)](\(server.url("/page/\($0)").absoluteString))\n" }.joined()
                                    + "## Later\n- [Read later](\(server.url("/page/later").absoluteString))\n")
         let reading = try XCTUnwrap(state.nodes.values.first { $0.title == "Reading" })
         let later = try XCTUnwrap(state.nodes.values.first { $0.title == "Later" })
@@ -391,7 +397,7 @@ final class SidebarPressureTests: ShellTestCase {
             try await waitForLoad(live)
         }
         for name in names { XCTAssertEqual(server.count("/page/\(name)"), 1, "\(name) loaded once") }
-        window.show(space: home)
+        clickRow(of: formTab.nodeID)
         XCTAssertTrue(window.selectedTab === formTab)
 
         // Search for the folder, then open a tab by search.
@@ -399,22 +405,22 @@ final class SidebarPressureTests: ShellTestCase {
         let bar = try XCTUnwrap(window.commandBar)
         bar.setQuery("read later")
         XCTAssertEqual(bar.results.first?.title, "Read later")
-        // A tab of another space never takes the top row, so Return would search the words: ↓ chooses the tab.
-        bar.moveSelection(by: 1)
         XCTAssertEqual(bar.selectedEntry?.title, "Read later")
         bar.activateSelection()
-        XCTAssertEqual(window.spaceID, arc)
+        XCTAssertEqual(window.spaceID, home)
         let laterTab = try XCTUnwrap(browser.liveTabs[try XCTUnwrap(window.selectedNodeID)])
         try await waitForLoad(laterTab)
         XCTAssertEqual(server.count("/page/later"), 1)
 
-        // Move the live page into the imported folder, then onto the Work button.
-        window.show(space: home)
-        XCTAssertTrue(window.moveNodes([formTab.nodeID], to: Location(.kept(arc), parent: later.id), takeSelection: false))
+        // Move the live page into the imported folder, out of it again, then onto the Work button.
+        XCTAssertTrue(window.moveNodes([formTab.nodeID], to: Location(.kept(window.profileID), parent: later.id), takeSelection: false))
         XCTAssertEqual(state.nodes[formTab.nodeID]?.parentID, later.id)
-        window.show(space: arc)
+        window.show(space: work)
         window.select(node: formTab.nodeID)
-        XCTAssertTrue(window.selectedTab === formTab)
+        XCTAssertTrue(window.selectedTab === formTab, "a kept page is the same page in every space")
+        window.show(space: home)
+        window.select(node: formTab.nodeID)
+        browser.perform([.unkeepTab(formTab.nodeID, into: home)], in: window)
         let drag = try dragPasteboard(for: [formTab.nodeID])
         let workChip = try XCTUnwrap(window.sidebar.spaceBar.chips.first { $0.spaceID == work })
         XCTAssertTrue(workChip.performDragOperation(drag))
@@ -424,7 +430,7 @@ final class SidebarPressureTests: ShellTestCase {
         // The sidebar reloads on every selection; twenty more keep what is selected and open.
         let selected = window.selectedNodeID
         browser.perform([.setFolderExpanded(later.id, false)], in: window)
-        let expanded = state.nodes.values.filter { $0.kind == .folder && $0.container == .kept(arc) }.map { ($0.id, $0.isExpanded) }
+        let expanded = state.nodes.values.filter { $0.kind == .folder && $0.container == .kept(window.profileID) }.map { ($0.id, $0.isExpanded) }
         for _ in 1...20 { window.sidebar.reload() }
         XCTAssertEqual(window.selectedNodeID, selected)
         for (id, isExpanded) in expanded {

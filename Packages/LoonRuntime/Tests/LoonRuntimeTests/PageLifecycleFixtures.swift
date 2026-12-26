@@ -43,7 +43,7 @@ enum Fixture {
     /// A state built from `PageLifecycle.initial`; the commit count defaults to 1 with a document.
     static func state(_ lifecycle: Lifecycle = .live, committed: Document? = nil, commitCount: Int? = nil,
                       current: Navigation? = nil, superseded: [UInt64] = [], overlay: Overlay = .none,
-                      zoom: Double = 1, chosenZoom: Double? = nil, progress: Double = 0,
+                      zoom: Double = 1, fit: Double = 1, chosenZoom: Double? = nil, progress: Double = 0,
                       announced: URL? = nil, documentLost: Bool = false,
                       lostTarget: URL? = nil) -> PageState {
         var state = PageLifecycle.initial
@@ -54,6 +54,7 @@ enum Fixture {
         state.superseded = superseded.map(NavigationToken.init)
         state.overlay = overlay
         state.zoom = zoom
+        state.fit = fit
         state.zoomChosenBeforeCommit = chosenZoom
         state.progress = progress
         state.announced = announced

@@ -14,8 +14,6 @@ import Testing
     typealias S = SidebarEditing
     let node = NodeID(UUID(uuidString: "00000000-0000-0000-0000-00000000000A")!)
     let other = NodeID(UUID(uuidString: "00000000-0000-0000-0000-00000000000B")!)
-    let home = SpaceID(UUID(uuidString: "00000000-0000-0000-0000-000000000001")!)
-    let away = SpaceID(UUID(uuidString: "00000000-0000-0000-0000-000000000002")!)
 
     func run(_ state: S, _ event: SidebarEditingEvent) -> (S, [SidebarEditingEffect]) { SidebarEditingCore.reduce(state, event) }
 
@@ -91,12 +89,12 @@ import Testing
         #expect(!effects.contains(.rebuildOutline))
     }
 
-    @Test func s15ToS17TheWidthGoesToItsOwnSpace() {
-        let (pending, start) = run(S(), .widthDragged(home, 220))
-        #expect(pending.pendingWidth == .init(space: home, width: 220))
+    @Test func s15ToS17TheDraggedWidthIsSavedOnce() {
+        let (pending, start) = run(S(), .widthDragged(220))
+        #expect(pending.pendingWidth == 220)
         #expect(start == [.startWidthTimer])
-        #expect(run(pending, .widthTimerFired) == (S(), [.saveWidth(home, 220)]))
-        #expect(run(pending, .spaceWillChange) == (S(), [.saveWidth(home, 220)]))
+        #expect(run(pending, .widthTimerFired) == (S(), [.saveWidth(220)]))
+        #expect(run(pending, .spaceWillChange) == (S(), [.saveWidth(220)]))
         #expect(run(S(), .widthTimerFired) == (S(), []))
         #expect(run(S(), .spaceWillChange) == (S(), []))
     }
@@ -121,9 +119,9 @@ import Testing
     func randomSequences(seed: UInt64) {
         var random = SeededRandom(seed: seed)
         var state = S.initial
-        var lastDrag: [SpaceID: Double] = [:]
+        var lastDrag: Double?
         var history: [String] = []
-        let nodes = [node, other], spaces = [home, away]
+        let nodes = [node, other]
         for step in 0..<60 {
             let event: SidebarEditingEvent = switch random.next(15) {
             case 0, 1: .reloadRequested
@@ -134,7 +132,7 @@ import Testing
             case 6: .renameEnded(commit: random.next(2) == 0)
             case 7: .nodeRemoved(nodes[random.next(2)])
             case 8: .expansionReport(began: random.next(2) == 0)
-            case 9: .widthDragged(spaces[random.next(2)], Double(180 + 10 * random.next(10)))
+            case 9: .widthDragged(Double(180 + 10 * random.next(10)))
             case 10: .widthTimerFired
             case 11: .spaceWillChange
             case 12: .dropValidated(hint: random.next(3) == 0 ? nil : "H\(random.next(2))")
@@ -150,15 +148,13 @@ import Testing
                     continue
                 }
             }
-            // 2. A width is saved to the space of its own drag.
-            for case .saveWidth(let space, let width) in effects {
-                if state.pendingWidth != .init(space: space, width: width) || lastDrag[space] != width {
-                    failures.append("saveWidth(\(space), \(width)) with pending \(String(describing: state.pendingWidth))")
-                }
+            // 2. The width saved is the last one dragged.
+            for case .saveWidth(let width) in effects where state.pendingWidth != width || lastDrag != width {
+                failures.append("saveWidth(\(width)) with pending \(String(describing: state.pendingWidth))")
             }
-            if case .widthDragged(let space, let width) = event {
-                lastDrag = [space: width]
-                if next.pendingWidth?.space != space { failures.append("the drag's space was not kept") }
+            if case .widthDragged(let width) = event {
+                lastDrag = width
+                if next.pendingWidth != width { failures.append("the dragged width was not kept") }
             }
             // 3. After a drag ends, no hint.
             if case .dragEnded = event, next.hint != nil || effects != [.clearHint] { failures.append("hint after dragEnded") }

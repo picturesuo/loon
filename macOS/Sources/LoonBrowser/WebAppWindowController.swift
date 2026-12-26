@@ -58,9 +58,12 @@ public final class WebAppWindowController: PageWindowController {
         refresh()
     }
 
-    /// The settings of the space the app belongs to, or of the selected space.
+    /// The settings of the space whose look the app's window takes: every space of its profile shows the app, so the one
+    /// last shown in that profile.
     private var spaceSettings: SpaceSettings {
-        application.state.spaces[node?.container.spaceID ?? application.state.selectedSpaceID]?.settings ?? SpaceSettings()
+        let state = application.state
+        let space = state.profileID(ofNode: nodeID).flatMap { state.profiles[$0]?.lastSelectedSpaceID }
+        return space.flatMap { state.spaces[$0]?.settings } ?? state.selectedSpace.settings
     }
 
     /// Recolors the window's chrome with the sidebar look, without reloading anything else.
@@ -74,18 +77,16 @@ public final class WebAppWindowController: PageWindowController {
         if let tab, !tab.displayTitle.isEmpty { titleLabel.stringValue = tab.displayTitle }
     }
 
-    @objc func findInPage(_ sender: Any?) { content.showFind() }
     @objc func findNextMatch(_ sender: Any?) { content.findNext() }
     @objc func findPreviousMatch(_ sender: Any?) { content.findPrevious() }
 
     /// Shows the app as a tab in a browser window of its profile, keeping the same page.
     @objc func openInBrowser() {
-        guard let node, let profile = application.state.profileID(ofNode: nodeID) else { return }
+        guard let profile = application.state.profileID(ofNode: nodeID) else { return }
         application.perform([.setDisplayMode(nodeID, .tab)], in: nil)
-        let space = node.container.spaceID ?? application.state.profiles[profile]!.lastSelectedSpaceID
+        let space = application.state.profiles[profile]!.lastSelectedSpaceID
         let browser = application.windows.first { $0.spaceID == space } ?? application.window(showing: profile)
             ?? application.openWindow(space: space)
-        if browser.spaceID != space, node.container.spaceID != nil { browser.show(space: space) }
         browser.select(node: nodeID)
         if !application.isHidden { browser.showWindow(nil) }
     }
@@ -103,7 +104,7 @@ public final class WebAppWindowController: PageWindowController {
     override func browserWindow() -> BrowserWindowController? {
         guard let profile = application.state.profileID(ofNode: nodeID) else { return nil }
         if let window = application.window(showing: profile) { return window }
-        let space = node?.container.spaceID ?? application.state.profiles[profile]?.lastSelectedSpaceID
+        let space = application.state.profiles[profile]?.lastSelectedSpaceID
         return application.openWindow(space: space)
     }
 
@@ -112,7 +113,7 @@ public final class WebAppWindowController: PageWindowController {
     public override func windowWillClose(_ notification: Notification) {
         if !released, tab != nil {
             // Closing an app keeps it: the core reports it unloaded and its row stays.
-            application.saveSessionNow(nodeID)
+            application.prepareToClose([nodeID])
             application.perform([.closeTab(nodeID)], in: nil)
         }
         super.windowWillClose(notification)
@@ -133,9 +134,9 @@ extension WebAppWindowController: NSMenuItemValidation {
         switch menuItem.action {
         case #selector(findInPage(_:)): return content.canFind
         case #selector(findNextMatch(_:)), #selector(findPreviousMatch(_:)): return content.canFindAgain
-        case #selector(zoomInPage(_:)): return application.zoom(of: tab, steps: 1) != nil
-        case #selector(zoomOutPage(_:)): return application.zoom(of: tab, steps: -1) != nil
-        case #selector(actualSizePage(_:)): return application.zoom(of: tab, steps: 0) != nil
+        case #selector(zoomInPage(_:)): return application.canZoom(tab, steps: 1)
+        case #selector(zoomOutPage(_:)): return application.canZoom(tab, steps: -1)
+        case #selector(actualSizePage(_:)): return application.canZoom(tab, steps: 0)
         case #selector(toggleContentBlocking(_:)): return application.validateBlockingItem(menuItem)
         default: return true
         }

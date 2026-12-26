@@ -109,6 +109,7 @@ class ChromiumServicePage: NSObject, LCBrowserDelegate {
     func browser(_ browser: LCBrowser, fullscreenChanged fullscreen: Bool) {}
     func browser(_ browser: LCBrowser, mediaCaptureChangedVideo video: Bool, audio: Bool) {}
     func browser(_ browser: LCBrowser, webAudioRunningChanged running: Bool) {}
+    func browserWasHeard(_ browser: LCBrowser) {}
 }
 
 /// Loads, turns on and off, and removes a Chromium profile's extensions through Chromium's own chrome://extensions

@@ -6,9 +6,9 @@
 import AppKit
 
 /// What the space bar's + opens, as Arc's: a dark panel in the space's accent above the +, its caret pointing at
-/// it, with a row per thing to create in groups split by thin lines, each row's shortcut at its right. New Tab, the
-/// last row, is chosen when it opens. The arrow keys move the choice, Return or a click creates it, and Escape, the
-/// + or a click anywhere else closes the panel.
+/// it, with a row per thing to create in groups split by thin lines, each row's shortcut at its right where all of them
+/// fit. New Tab, the last row, is chosen when it opens. The arrow keys move the choice, Return or a click creates it, and
+/// Escape, the + or a click anywhere else closes the panel.
 @MainActor
 final class CreationPanel: NSView {
     struct Entry: Equatable {
@@ -106,8 +106,9 @@ final class CreationPanel: NSView {
         translatesAutoresizingMaskIntoConstraints = false
         root.addSubview(self, positioned: .above, relativeTo: nil)
         let width = widthAnchor.constraint(equalToConstant: Self.width)
-        // In a sidebar narrower than the panel and its margins, the panel narrows rather than leaving it.
-        width.priority = .defaultHigh
+        // In a sidebar narrower than the panel and its margins, the panel narrows. Below the split view's hold on the
+        // sidebar's width (260), or the panel would widen the sidebar instead.
+        width.priority = .defaultLow
         NSLayoutConstraint.activate([
             width,
             widthAnchor.constraint(lessThanOrEqualTo: root.widthAnchor, constant: -16),
@@ -243,7 +244,11 @@ final class CreationPanel: NSView {
 
     override func layout() {
         super.layout()
-        for (row, frame) in zip(rows, rowFrames.rows) { row.frame = frame }
+        let fitsShortcuts = rows.allSatisfy { $0.widthWithShortcut <= bounds.width }
+        for (row, frame) in zip(rows, rowFrames.rows) {
+            row.frame = frame
+            row.showsShortcut = fitsShortcuts
+        }
     }
 
     /// Where the caret's tip is, across the panel: under the +'s center, kept clear of the rounded corners.
@@ -290,6 +295,21 @@ final class CreationRowView: NSView {
     let symbol = NSImageView()
     let titleLabel: NSTextField
     let shortcutLabel: NSTextField
+    private var titleBeforeShortcut: NSLayoutConstraint!
+    /// Off in a panel too narrow for every title and shortcut, which keeps the titles whole.
+    var showsShortcut = true {
+        didSet {
+            guard showsShortcut != oldValue else { return }
+            shortcutLabel.isHidden = !showsShortcut
+            titleBeforeShortcut.isActive = showsShortcut
+        }
+    }
+    /// The narrowest row that shows its title and its shortcut whole.
+    var widthWithShortcut: CGFloat {
+        CreationPanel.titleInset + titleLabel.intrinsicContentSize.width + Self.shortcutGap
+            + shortcutLabel.intrinsicContentSize.width + CreationPanel.shortcutInset
+    }
+    private static let shortcutGap: CGFloat = 8
     var isEnabled = true { didSet { alphaValue = isEnabled ? 1 : 0.35 } }
 
     /// The shortcut's text, Arc's way: modifiers in the system's order, then the key, with thin spaces between.
@@ -328,6 +348,7 @@ final class CreationRowView: NSView {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)
         }
+        titleBeforeShortcut = titleLabel.trailingAnchor.constraint(lessThanOrEqualTo: shortcutLabel.leadingAnchor, constant: -Self.shortcutGap)
         NSLayoutConstraint.activate([
             symbol.centerXAnchor.constraint(equalTo: leadingAnchor, constant: CreationPanel.symbolInset + CreationPanel.symbolSize / 2),
             symbol.centerYAnchor.constraint(equalTo: centerYAnchor),
@@ -335,7 +356,8 @@ final class CreationRowView: NSView {
             symbol.heightAnchor.constraint(equalToConstant: CreationPanel.symbolSize),
             titleLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: CreationPanel.titleInset),
             titleLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
-            titleLabel.trailingAnchor.constraint(lessThanOrEqualTo: shortcutLabel.leadingAnchor, constant: -8),
+            titleBeforeShortcut,
+            titleLabel.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -CreationPanel.shortcutInset),
             shortcutLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -CreationPanel.shortcutInset),
             shortcutLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
         ])

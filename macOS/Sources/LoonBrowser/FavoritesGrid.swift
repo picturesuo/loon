@@ -74,7 +74,7 @@ final class FavoritesGridView: NSView {
     func reload() {
         guard let browser else { return }
         let state = browser.state
-        compact = sidebar?.shownSpaceID.flatMap { state.spaces[$0] }?.settings.compactMode ?? browser.space.settings.compactMode
+        compact = state.sidebar.isCompact
         let favorites = state.children(of: .favorites(browser.profileID)).filter { $0.kind != .folder }
         if tiles.map(\.nodeID) != favorites.map(\.id) {
             tiles.forEach { $0.removeFromSuperview() }
@@ -93,7 +93,7 @@ final class FavoritesGridView: NSView {
     }
 
     func refreshSelection() {
-        for tile in tiles { tile.isSelected = tile.nodeID == sidebar?.shownSelection }
+        for tile in tiles { tile.isSelected = tile.nodeID == browser?.selectedNodeID }
     }
 
     /// What one favorite tile shows, for tests.
@@ -128,7 +128,7 @@ final class FavoritesGridView: NSView {
         tile.icon.alphaValue = Theme.siteIconAlpha(quiet: !tile.isLoaded, hasArtwork: artwork != nil)
         // As in rows: a saved icon stands in for the spinner while the page loads.
         tile.isLoading = (tab?.isLoading ?? false) && !(tab?.isCrashed ?? false) && artwork == nil
-        tile.isSelected = node.id == sidebar.shownSelection
+        tile.isSelected = node.id == browser.selectedNodeID
         tile.accent = sidebar.accent
         tile.chrome = sidebar.chrome
         // As on a kept tab's row; a tab whose home address gave a download (its address is blank) goes home only from
@@ -140,7 +140,7 @@ final class FavoritesGridView: NSView {
         tile.setAccessibilityHelp(help)
         var label = title + (node.kind == .webApp ? ", web app" : ", favorite")
         if tile.isAway { label += ", away from its home page" }
-        let position = browser.splitPosition(of: node.id, in: sidebar.shownSpaceID)
+        let position = browser.splitPosition(of: node.id)
         tile.splitBadge.image = position.flatMap { Theme.symbol($0.symbol, $0.spoken, pointSize: 9, weight: .semibold) }
         tile.splitBadge.contentTintColor = sidebar.chrome.secondary
         tile.splitBadge.isHidden = position == nil
@@ -382,9 +382,26 @@ extension FavoritesGridView: NSDraggingSource {
     }
 }
 
+/// A tile's icon, with the corners of its square rounded as in Arc: a site's full square would otherwise look bigger
+/// and harder than the round icons beside it. Round icons and letter tiles draw nothing there.
+final class TileIconView: NSImageView {
+    static let corner: CGFloat = 4
+
+    /// Clipped while drawing, not by the layer, so a dragged tile's picture and a snapshot have the corners too.
+    override func draw(_ dirtyRect: NSRect) {
+        NSGraphicsContext.saveGraphicsState()
+        // An icon centered in its tile can start between two pixels, and would then come out wider than tall.
+        let square = backingAlignedRect(bounds, options: .alignAllEdgesNearest)
+        NSBezierPath(roundedRect: square, xRadius: Self.corner, yRadius: Self.corner).addClip()
+        super.draw(dirtyRect)
+        NSGraphicsContext.restoreGraphicsState()
+    }
+}
+
 /// One favorite: its icon on a small rounded tile, filled with the space's accent while it is shown.
 @MainActor
 final class FavoriteTile: NSView {
+    /// Arc's too: its pinned tiles draw a 16 pt icon in a 47 pt tile.
     static let artworkSize = Theme.siteIconSize
     let splitBadge = NSImageView()
     /// The unread count an open page puts in its title, as Arc badges mail and chat favorites.
@@ -393,7 +410,7 @@ final class FavoriteTile: NSView {
     var isAway = false
     let nodeID: NodeID
     private weak var grid: FavoritesGridView?
-    let icon = NSImageView()
+    let icon = TileIconView()
     let spinner = NSProgressIndicator()
     var accent = NSColor.controlAccentColor { didSet { needsDisplay = true } }
     var chrome: SidebarChrome? { didSet { needsDisplay = true } }

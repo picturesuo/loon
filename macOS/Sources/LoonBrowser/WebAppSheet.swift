@@ -7,7 +7,7 @@ import AppKit
 import LoonCore
 
 /// Adds a web app from a URL: its name, whether it opens in its own window, and whether it is
-/// a favorite (shared by the profile's spaces) or kept in this space.
+/// a favorite (shared by the profile's spaces) or kept in this profile.
 @MainActor
 final class WebAppSheetController: NSViewController, NSTextFieldDelegate {
     weak var browser: BrowserWindowController?
@@ -101,7 +101,7 @@ final class WebAppSheetController: NSViewController, NSTextFieldDelegate {
     @objc func add() {
         guard validate(), let url, let browser else { return }
         let name = nameField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        let location = favoriteCheckbox.state == .on ? Location(.favorites(browser.profileID)) : Location(.kept(browser.spaceID))
+        let location = favoriteCheckbox.state == .on ? Location(.favorites(browser.profileID)) : Location(.kept(browser.profileID))
         browser.addWebApp(url: url, title: name.isEmpty ? (url.host() ?? url.absoluteString) : name,
                           displayMode: windowCheckbox.state == .on ? .window : .tab, at: location)
         finish()
@@ -137,13 +137,13 @@ extension BrowserWindowController {
         window.beginSheet(sheet)
     }
 
-    /// Makes a tab's current page a web app that opens in its own window, kept in this space.
+    /// Makes a tab's current page a web app that opens in its own window, kept in this profile.
     @objc func addAsWebAppAction(_ sender: Any?) {
         guard let id = targetNode(sender), let node = state.nodes[id],
               let url = application.liveTabs[id]?.url ?? node.url, AddressInput.isWebAddress(url) else { return }
         let title = application.liveTabs[id]?.title ?? node.title
         if let app = addWebApp(url: url, title: title.isEmpty ? (url.host() ?? "Web App") : title, displayMode: .window,
-                               at: Location(.kept(spaceID))) {
+                               at: Location(.kept(profileID))) {
             sidebar.showNotice("Added “\(state.nodes[app]?.displayTitle ?? "web app")” to Kept. It opens in its own window.",
                                style: .info)
         }

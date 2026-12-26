@@ -3,295 +3,468 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Loon: a free browser for your Mac, with tabs in a sidebar</title>
-<meta name="description" content="Loon is a free, open source Mac browser with spaces, folders and favorites in a vertical sidebar. It brings your Arc spaces over in one click. No account, no tracking.">
-<meta property="og:title" content="Loon: a free browser for your Mac, with tabs in a sidebar">
-<meta property="og:description" content="Spaces, folders and favorites in a vertical sidebar. Brings your Arc spaces over in one click. Free and open source.">
+<title>Loon: the free Mac browser that brings your Arc sidebar home</title>
+<meta name="description" content="Loon is a free, open-source Mac browser with spaces, folders and favorites in a sidebar. It brings your Arc spaces over in one click. No account, no tracking.">
+<meta property="og:title" content="Loon: the free Mac browser that brings your Arc sidebar home">
+<meta property="og:description" content="Spaces, folders and favorites in a sidebar. Brings your Arc spaces over in one click. Free and open source.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://loonbrowser.com/">
 <link rel="canonical" href="https://loonbrowser.com/">
-<meta name="theme-color" content="#a6d6ea" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0f2a38" media="(prefers-color-scheme: dark)">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#d3e1e7">
 <link rel="icon" type="image/png" href="favicon.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="stylesheet" href="style.css">
-<script>
-  // A saved theme applies before the page paints; otherwise the system setting rules. The js class shows one
-  // section at a time beside the sidebar; without it every section is one scrolling page.
-  (function () {
-    document.documentElement.classList.add('js');
-    try {
-      var t = localStorage.getItem('loon-theme');
-      if (t === 'dark' || t === 'light') document.documentElement.dataset.theme = t;
-    } catch (e) {}
-  })();
-</script>
+<script>document.documentElement.classList.add('js')</script>
 </head>
 <body>
-<!-- The page is drawn as Loon's own window. The sidebar holds window dots, Back and Forward, an address pill, four
-     favourites, the Loon start tab and the numbered tabs; the open tab's section sits in the raised card beside it, and
-     the number keys and Esc switch tabs. Phones get the tabs as a strip of numbered keys above the card. Without
-     JavaScript the same parts are one scrolling page: the start tab's words, the tabs as contents, every section,
-     then the favourites and the colophon. -->
-<div class="win" id="win">
-  <aside class="side" aria-label="Loon's window">
-    <div class="chrome">
-      <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
-      <button type="button" class="nav-b" id="back" aria-label="Back" disabled><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-      <button type="button" class="nav-b" id="fwd" aria-label="Forward" disabled><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-    </div>
-    <p class="addr"><span class="sr-only">Address: </span><span id="addr-site">loonbrowser.com/</span><b id="addr-hash"></b></p>
+<!-- The page is Loon's own window: the sidebar on the left, the open tab's page beside it. Every page is a section
+     below, so without JavaScript the same page scrolls through all of them and the sidebar's links jump to each;
+     site.js shows one section at a time, or two in a split.
+     site/build.sh shows the data-when parts that are true on the day it builds, and fills in the release. -->
+<svg class="defs" width="0" height="0" aria-hidden="true">
+<defs>
+<!-- Line icons: Lucide (ISC License, https://lucide.dev/license) as macOS/Sources/LoonBrowser/ChromeGlyph.swift draws them, and
+     Loon's own. -->
+<g id="i-side"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></g>
+<path id="i-back" d="m10.25 19.5-7.5-7.5 7.5-7.5M21.25 12H2.75"/>
+<path id="i-next" d="M2.75 12h18.5m-7.5-7.5 7.5 7.5-7.5 7.5"/>
+<path id="i-left" d="m15 18-6-6 6-6"/><path id="i-right" d="m9 18 6-6-6-6"/><path id="i-down" d="m6 9 6 6 6-6"/>
+<path id="i-reload" d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8m0-5v5h-5"/>
+<path id="i-download" d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>
+<path id="i-plus" d="M5 12h14M12 5v14"/><path id="i-x" d="M18 6 6 18M6 6l12 12"/><path id="i-check" d="m4 12.5 5 5L20 6.5"/>
+<g id="i-search"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></g>
+<g id="i-palette"><g fill="currentColor"><circle cx="13.5" cy="6.5" r=".5"/><circle cx="17.5" cy="10.5" r=".5"/><circle cx="8.5" cy="7.5" r=".5"/><circle cx="6.5" cy="12.5" r=".5"/></g><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></g>
+<g id="i-info"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></g>
+<g id="i-split"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M12 3v18"/></g>
+<path id="i-import" d="M12 3v12m-4-4 4 4 4-4M8 5H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-4"/>
+<path id="i-folder" d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>
+<path id="i-leaf" d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10ZM2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/>
+<path id="i-star" d="m12 2 3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01Z"/>
+<path id="i-heart" d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>
+<g id="i-sun"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2m-7.07-14.93 1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></g>
+<g id="i-mail"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></g>
+<path id="i-code" d="m16 18 6-6-6-6M8 6l-6 6 6 6"/><path id="i-out" d="M7 17 17 7M7 7h10v10"/><path id="i-swap" d="M8 3 4 7l4 4M4 7h16M16 21l4-4-4-4M20 17H4"/>
+<path id="i-grow" d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>
+<path id="i-link" d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
+<!-- Theme.loonIcon, the Home space's loon on the water. -->
+<g id="i-loon" transform="scale(1.5)" stroke="none" fill="currentColor"><path fill-rule="evenodd" d="M.9 9.1C2.6 8.3 4.3 7.3 6.2 7.3 7.3 7.3 8.3 7.7 9 7.5 9.5 6.8 9.3 5.6 9.6 4.6 9.9 3.5 10.8 2.7 11.9 2.7 12.5 2.7 12.9 2.95 13.2 3.25L15.5 4.05 13.1 4.45C12.6 4.8 12.1 5.5 12 6.4 11.9 7.5 12.7 8.3 12.3 9.4 11.9 10.6 10.2 11.3 8.2 11.3 5.2 11.3 2.6 10.6.9 9.1ZM9.2 5.45 12.4 5.85V6.6L9.2 6.2ZM11.55 3.6a.45.45 0 1 0 .9 0 .45.45 0 1 0-.9 0Z"/><path stroke="currentColor" stroke-width="1.1" stroke-linecap="round" d="M2.6 13.3H9.4M11.4 13.3h2.2"/></g>
 
-    <ul class="favs" aria-label="Favourites">
-      <li><a class="fav" href="#download" data-go="download">
-        <svg aria-hidden="true" viewBox="0 0 16 16" width="17" height="17"><path d="M8 1.5v9m0 0-3.5-3.5M8 10.5l3.5-3.5M2.5 14h11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <span class="fav-name">Download</span></a></li>
-      <li><a class="fav" href="https://github.com/picturesuo/loon">
-        <svg aria-hidden="true" viewBox="0 0 16 16" width="17" height="17"><path d="M5.5 4 1.5 8l4 4M10.5 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <span class="fav-name">Source on GitHub</span></a></li>
-      <li><a class="fav" href="arc-backup.html">
-        <svg aria-hidden="true" viewBox="0 0 16 16" width="17" height="17"><path d="M3 1.5h6.5l3.5 3.5v9.5H3zM5.5 8h5M5.5 10.5h5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>
-        <span class="fav-name">Arc guide</span></a></li>
-      <li><a class="fav" href="mailto:support@loonbrowser.com">
-        <svg aria-hidden="true" viewBox="0 0 16 16" width="17" height="17"><path d="M1.5 3.5h13v9h-13zM1.5 3.5 8 9l6.5-5.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>
-        <span class="fav-name">support@loonbrowser.com</span></a></li>
+<!-- App icons, for the favorites and the head of each one's page. -->
+<linearGradient id="a-blue" x2="0" y2="1"><stop stop-color="#5cc0ff"/><stop offset="1" stop-color="#0a74ea"/></linearGradient>
+<linearGradient id="a-sky" x2="0" y2="1"><stop stop-color="#1c86f7"/><stop offset="1" stop-color="#5fd0ff"/></linearGradient>
+<linearGradient id="a-ink" x2="0" y2="1"><stop stop-color="#3b434d"/><stop offset="1" stop-color="#14181d"/></linearGradient>
+<linearGradient id="a-rose" x2="0" y2="1"><stop stop-color="#ff7d9c"/><stop offset="1" stop-color="#e62e50"/></linearGradient>
+<linearGradient id="a-paper" x2="0" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#f1f0ec"/></linearGradient>
+<linearGradient id="a-sun" x2="0" y2="1"><stop stop-color="#ffd84f"/><stop offset="1" stop-color="#fbb51f"/></linearGradient>
+<clipPath id="a-tile"><rect width="32" height="32" rx="7.4"/></clipPath>
+<symbol id="app-download" viewBox="0 0 32 32"><rect width="32" height="32" rx="7.4" fill="url(#a-blue)"/><path d="M16 7v11m-5-4.8 5 5 5-5M8 20.5v2A2.5 2.5 0 0 0 10.5 25h11a2.5 2.5 0 0 0 2.5-2.5v-2" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="app-github" viewBox="0 0 32 32"><rect width="32" height="32" rx="7.4" fill="url(#a-ink)"/><path transform="translate(5 5) scale(1.375)" fill="#fff" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></symbol>
+<symbol id="app-email" viewBox="0 0 32 32"><rect width="32" height="32" rx="7.4" fill="url(#a-sky)"/><rect x="5.5" y="9" width="21" height="14.5" rx="2.6" fill="#fff"/><path d="m6.5 10.5 8.1 6.9a2.2 2.2 0 0 0 2.8 0l8.1-6.9" fill="none" stroke="#3b9bf5" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="app-map" viewBox="0 0 32 32"><g clip-path="url(#a-tile)"><path fill="#7ecb84" d="M0 0h32v32H0z"/><path fill="#6fbdf0" d="M32 9c-7 0-7 8-14 9S9 25 9 32h23Z"/><path d="M-2 21C7 19 9 9 14-2" fill="none" stroke="#fff" stroke-width="5"/><path d="M-2 21C7 19 9 9 14-2" fill="none" stroke="#ffd052" stroke-width="2.4"/><path d="M21 6.5a5.5 5.5 0 0 1 5.5 5.5c0 4-5.5 9.5-5.5 9.5S15.5 16 15.5 12A5.5 5.5 0 0 1 21 6.5Z" fill="#ee4b43"/><circle cx="21" cy="12" r="2.1" fill="#fff"/></g></symbol>
+<symbol id="app-notes" viewBox="0 0 32 32"><g clip-path="url(#a-tile)"><path fill="url(#a-paper)" d="M0 0h32v32H0z"/><path fill="url(#a-sun)" d="M0 0h32v9.5H0z"/><path d="M6.5 15.5h19M6.5 20.3h19M6.5 25.1h11.5" stroke="#b9bbc0" stroke-width="1.8" stroke-linecap="round"/></g><rect x=".3" y=".3" width="31.4" height="31.4" rx="7.1" fill="none" stroke="#000" stroke-opacity=".12" stroke-width=".6"/></symbol>
+<symbol id="app-sponsor" viewBox="0 0 32 32"><rect width="32" height="32" rx="7.4" fill="url(#a-rose)"/><path d="M16 25C11.5 21.3 7 17.8 7 13.2A4.7 4.7 0 0 1 11.7 8.5c1.9 0 3.4 1 4.3 2.6.9-1.6 2.4-2.6 4.3-2.6A4.7 4.7 0 0 1 25 13.2C25 17.8 20.5 21.3 16 25Z" fill="#fff"/></symbol>
+</defs>
+</svg>
+
+<div class="win" id="win">
+  <button type="button" class="edge js-only" id="edge" aria-label="Show sidebar"></button>
+  <aside class="side" id="side" aria-label="Loon’s sidebar">
+    <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
+    <div class="tools js-only">
+      <button type="button" id="tuck" aria-label="Hide sidebar" title="Hide sidebar" aria-expanded="true" aria-controls="side"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-side"/></svg></button>
+      <button type="button" id="back" aria-label="Back" title="Back" disabled><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-back"/></svg></button>
+      <button type="button" id="fwd" aria-label="Forward" title="Forward" disabled><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-next"/></svg></button>
+      <button type="button" id="reload" aria-label="Reload" title="Reload"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-reload"/></svg></button>
+    </div>
+    <div class="addr">
+      <a href="#launcher" aria-label="Search or enter address"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-info"/></svg><span id="addr">loonbrowser.com</span></a>
+      <a class="addr-end" href="#customize" aria-label="Make it yours" title="Make it yours"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-palette"/></svg></a>
+    </div>
+    <ul class="favs" aria-label="Favorites">
+      <li><a class="fav" href="#download" aria-label="Download"><svg viewBox="0 0 32 32" aria-hidden="true"><use href="#app-download"/></svg></a></li>
+      <li><a class="fav" href="https://github.com/picturesuo/loon" aria-label="GitHub"><svg viewBox="0 0 32 32" aria-hidden="true"><use href="#app-github"/></svg></a></li>
+      <li><a class="fav" href="#email" aria-label="Email support"><svg viewBox="0 0 32 32" aria-hidden="true"><use href="#app-email"/></svg></a></li>
+      <li><a class="fav" href="#map" aria-label="Lake map"><svg viewBox="0 0 32 32" aria-hidden="true"><use href="#app-map"/></svg></a></li>
+      <li><a class="fav" href="#notes" aria-label="Trip notes"><svg viewBox="0 0 32 32" aria-hidden="true"><use href="#app-notes"/></svg></a></li>
+      <li><a class="fav" href="#sponsor" aria-label="Sponsor Loon"><svg viewBox="0 0 32 32" aria-hidden="true"><use href="#app-sponsor"/></svg></a></li>
     </ul>
 
-    <nav class="tablist" aria-label="Sections">
-      <a class="tab start" href="./" data-go="">
-        <img src="icon.png" width="22" height="22" alt=""><span class="tab-name">Loon</span></a>
-      <ol>
-        <li><a class="tab" href="#tabs" data-go="tabs"><kbd class="key" aria-label="key 1">1</kbd><span class="tab-name">Tabs in a sidebar</span></a></li>
-        <li><a class="tab" href="#split" data-go="split"><kbd class="key" aria-label="key 2">2</kbd><span class="tab-name">Split view and launcher</span></a></li>
-        <li><a class="tab" href="#arc" data-go="arc"><kbd class="key" aria-label="key 3">3</kbd><span class="tab-name">Coming from Arc</span></a></li>
-        <li><a class="tab" href="#built-in" data-go="built-in"><kbd class="key" aria-label="key 4">4</kbd><span class="tab-name">Built in</span></a></li>
-        <li><a class="tab" href="#free" data-go="free"><kbd class="key" aria-label="key 5">5</kbd><span class="tab-name">Free and private</span></a></li>
-        <li><a class="tab" href="#download" data-go="download"><kbd class="key" aria-label="key 6">6</kbd><span class="tab-name">Download</span></a></li>
-        <li data-when="sign-up" hidden><a class="tab" href="#join" data-go="join"><kbd class="key" aria-label="key 7">7</kbd><span class="tab-name">Sign up</span></a></li>
-      </ol>
-    </nav>
+    <div class="list" id="list">
+      <nav class="space" data-space="home" aria-label="Home space">
+        <p class="space-name"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-loon"/></svg><span>Home</span></p>
+        <ul>
+          <li><a class="row" href="#home"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-loon"/></svg><span>Welcome</span></a></li>
+          <li><a class="row" href="#arc"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-import"/></svg><span>Move from Arc</span></a></li>
+          <li><a class="row" href="#customize"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-palette"/></svg><span>Make it yours</span></a></li>
+          <li><a class="row" href="#split"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-split"/></svg><span>Split view</span></a></li>
+          <li><a class="row" href="#launcher"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-search"/></svg><span>Launcher</span></a></li>
+          <li><a class="row" href="#download"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-download"/></svg><span>Download</span></a></li>
+          <li data-when="sign-up" hidden><a class="row" href="#join"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-mail"/></svg><span>Sign up</span></a></li>
+        </ul>
+      </nav>
+      <nav class="space" data-space="lake" aria-label="North Shore space">
+        <p class="space-name"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-leaf"/></svg><span id="lake-name">North Shore</span></p>
+        <div class="notice" id="notice" role="status" hidden><b>Arc is here.</b> 1 space, 1 folder, 2 tabs. <button type="button" class="link" id="undo">Undo</button></div>
+        <button type="button" class="row folder js-only" id="folder" aria-expanded="true" hidden><svg class="i chev" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-down"/></svg><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-folder"/></svg><span>Lake weekend</span></button>
+        <ul id="lake-tabs">
+          <li><a class="row" href="#notes"><svg class="art" viewBox="0 0 32 32" aria-hidden="true"><use href="#app-notes"/></svg><span>Trip notes</span></a></li>
+          <li><a class="row" href="#map"><svg class="art" viewBox="0 0 32 32" aria-hidden="true"><use href="#app-map"/></svg><span>Lake map</span></a></li>
+        </ul>
+      </nav>
+      <div class="today js-only">
+        <button type="button" class="row" id="new"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-plus"/></svg><span>New Tab</span><kbd>T</kbd></button>
+        <div id="today"></div>
+      </div>
+    </div>
 
-    <div class="foot">
-      <button class="theme" type="button" id="theme" aria-pressed="false" hidden>
-        <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><g class="sun"><circle cx="10" cy="10" r="3.6" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M10 1.5v2.5M10 16v2.5M1.5 10H4M16 10h2.5M4 4l1.8 1.8M14.2 14.2 16 16M16 4l-1.8 1.8M5.8 14.2 4 16" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></g><path class="moon" d="M15.5 12.6A6.5 6.5 0 0 1 7.4 4.5a6.5 6.5 0 1 0 8.1 8.1Z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>
-        <span class="theme-label">Dark mode</span>
-      </button>
-      <footer class="colophon">
-        <p><a href="https://github.com/picturesuo/loon/blob/main/docs/privacy.md">Privacy</a> · <a href="https://github.com/picturesuo/loon/issues">Report a bug</a> · <a href="https://github.com/picturesuo/loon/blob/main/LICENSE">MPL 2.0</a></p>
-        <p data-when="no-christmas">Not affiliated with Arc or The Browser Company</p>
-        <p data-when="christmas" hidden>Not affiliated with Arc, The Browser Company or Harvard University</p>
-      </footer>
+    <div class="foot js-only">
+      <a href="#download" aria-label="Download Loon" title="Download Loon"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-download"/></svg></a>
+      <span class="spaces">
+        <button type="button" data-to="home" aria-label="Home" title="Home"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-loon"/></svg></button>
+        <button type="button" data-to="lake" aria-label="North Shore" title="North Shore"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-leaf"/></svg></button>
+      </span>
+      <button type="button" id="add" aria-label="New tab or split" title="New tab or split" aria-expanded="false" aria-controls="menu"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-plus"/></svg></button>
+      <div class="menu" id="menu" hidden>
+        <button type="button" class="row" id="menu-tab"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-plus"/></svg><span>New Tab</span><kbd>T</kbd></button>
+        <a class="row" href="#split"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-split"/></svg><span>New Split</span></a>
+      </div>
     </div>
   </aside>
 
-  <main class="card" id="card">
-    <p class="sr-status" role="status" id="open-status"></p>
+  <main class="stage" id="stage">
+    <p class="sr" role="status" id="status"></p>
 
-  <section class="pane home" data-pane="" aria-labelledby="home-title">
-    <div class="hero">
-      <header class="brand">
-        <!-- Lazy, so a page built without the ad does not fetch its picture. -->
-        <img class="santa-loon" data-when="christmas" hidden loading="lazy" src="christmas.png" width="88" height="88" alt="Loon's icon for Christmas: a navy loon in a Santa hat on a cream square">
-        <h1 class="name" id="home-title"><img class="mark" data-when="no-christmas" src="icon.png" width="88" height="88" alt="Loon's icon: a navy loon in a red winter hat on a cream square">Loon</h1>
-        <p class="pitch" data-when="no-christmas">The Mac browser that keeps every tab in a sidebar.</p>
-        <p class="pitch" data-when="christmas" hidden>Arc left us a Christmas present: it shut down.</p>
-        <p class="line" data-when="no-christmas">Your tabs, on the side. Your Mac, a little calmer.</p>
-        <p class="line" data-when="christmas" hidden>Here&rsquo;s ours: your tabs in a sidebar again, free for good.</p>
-        <!-- site/build.sh shows the data-when="release" parts once picturesuo/loon has a published release, with its
-             version in the data-when="version" part,
-             the data-when="cask" part once the Homebrew tap has a loon cask, the data-when="sponsors"
-             parts once the repository has .github/FUNDING.yml, which is added when GitHub Sponsors opens, the
-             data-when="sign-up" parts once the service at join.loonbrowser.com answers, and the
-             data-when="christmas" parts for the season. -->
-        <div class="cta">
-          <a class="button" data-when="release" hidden href="https://github.com/picturesuo/loon/releases/latest">
-            <svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16"><path d="M8 1.5v9m0 0-3.5-3.5M8 10.5l3.5-3.5M2.5 14h11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            Download for Mac
-          </a>
-          <span class="button soon" data-when="no-release">Coming soon</span>
-          <a class="button ghost" href="https://github.com/picturesuo/loon">View the source</a>
+<section class="pane home" id="home" data-name="Welcome" data-icon="i-loon" data-space="home" data-words="home start about loon story maker" aria-labelledby="home-title">
+  <span class="was" id="tabs"></span><span class="was" id="tour"></span><span class="was" id="built-in"></span><span class="was" id="more"></span>
+  <div class="hero">
+<svg class="lake" viewBox="0 0 1200 520" preserveAspectRatio="xMaxYMax slice" aria-hidden="true">
+<defs>
+<linearGradient id="sky" x2="0" y2="1"><stop stop-color="#cfe0ea"/><stop offset=".55" stop-color="#f1ebe1"/><stop offset="1" stop-color="#fbd9b4"/></linearGradient>
+<linearGradient id="water" x2="0" y2="1"><stop stop-color="#e9d8c2"/><stop offset=".12" stop-color="#b9d2d9"/><stop offset="1" stop-color="#6f9db2"/></linearGradient>
+<radialGradient id="glow"><stop stop-color="#fff6da"/><stop offset=".22" stop-color="#fff1cd" stop-opacity=".9"/><stop offset="1" stop-color="#ffeec8" stop-opacity="0"/></radialGradient>
+<linearGradient id="mist"><stop offset=".12" stop-color="#f7f5ef"/><stop offset=".42" stop-color="#f7f5ef" stop-opacity=".86"/><stop offset=".64" stop-color="#f7f5ef" stop-opacity="0"/></linearGradient>
+<path id="pine" d="M0 0-3 12-1 11-6 22-3 20-8 32-4 30-11 45-5 42-14 58-7 54-16 72-2 69-2 78H2V68L15 72 8 55 13 58 6 42 11 45 4 29 8 32 3 20 6 22 1 11 3 12Z"/>
+<g id="swim"><path d="M-9 4.5Q14 7.5 41 4.5M-20 8H-4M34 8H50" fill="none" stroke="#f7fbf9" stroke-width="1.1" stroke-linecap="round" opacity=".8"/><path d="M-4-1C2-7 13-9 22-6 25-5.5 26-8 26-11 26-16 30-18 33.5-17.5 36-17 37-15.5 37.3-14.3L44-12.3 37-11.7C34.5-10.5 33.5-8.5 33.7-5 34 1 30 4 20 4H8C1 4-3 2-4-1Z" fill="#15303f"/><path d="M4-3.2C9-6 15-6.3 20-4.3 16-1.8 9-1.3 4-3.2Z" fill="#dfeaec"/><path d="M26.2-9.8 33.5-8.6 33.4-6.6 26.1-7.8Z" fill="#f2f6f4"/><circle cx="33.5" cy="-14.6" r=".8" fill="#e06b4c"/></g>
+</defs>
+<path fill="url(#sky)" d="M0 0h1200v305H0z"/><circle cx="742" cy="262" r="190" fill="url(#glow)"/><circle cx="742" cy="262" r="27" fill="#fffaf0"/>
+<path fill="#c3d1d4" d="M0 268 110 246 220 258 330 232 450 250 560 228 660 246 780 224 890 240 1010 206 1110 218 1200 196V306H0Z"/>
+<path fill="#9fb8bf" d="M0 290 140 272 300 282 440 264 580 280 700 272 820 260 930 266 1060 240 1200 228V306H0Z"/>
+<g fill="#86a5ae"><use href="#pine" transform="translate(331 279) scale(0.26)"/><use href="#pine" transform="translate(346 283) scale(0.22)"/><use href="#pine" transform="translate(361 289) scale(0.22)"/><use href="#pine" transform="translate(379 283) scale(0.28)"/><use href="#pine" transform="translate(396 285) scale(0.28)"/><use href="#pine" transform="translate(418 281) scale(0.25)"/><use href="#pine" transform="translate(435 276) scale(0.31)"/><use href="#pine" transform="translate(448 284) scale(0.21)"/><use href="#pine" transform="translate(465 287) scale(0.23)"/><use href="#pine" transform="translate(483 278) scale(0.35)"/><use href="#pine" transform="translate(500 275) scale(0.32)"/><use href="#pine" transform="translate(515 282) scale(0.22)"/><use href="#pine" transform="translate(533 274) scale(0.33)"/><use href="#pine" transform="translate(550 282) scale(0.31)"/><use href="#pine" transform="translate(566 279) scale(0.35)"/><use href="#pine" transform="translate(587 274) scale(0.31)"/><use href="#pine" transform="translate(605 270) scale(0.34)"/><use href="#pine" transform="translate(621 278) scale(0.23)"/><use href="#pine" transform="translate(633 283) scale(0.23)"/><use href="#pine" transform="translate(653 275) scale(0.33)"/><use href="#pine" transform="translate(671 264) scale(0.36)"/><use href="#pine" transform="translate(687 267) scale(0.31)"/><use href="#pine" transform="translate(704 263) scale(0.36)"/><use href="#pine" transform="translate(722 269) scale(0.32)"/><use href="#pine" transform="translate(740 270) scale(0.32)"/><use href="#pine" transform="translate(756 272) scale(0.26)"/><use href="#pine" transform="translate(770 269) scale(0.21)"/><use href="#pine" transform="translate(791 266) scale(0.23)"/><use href="#pine" transform="translate(805 265) scale(0.23)"/><use href="#pine" transform="translate(823 259) scale(0.36)"/><use href="#pine" transform="translate(842 264) scale(0.3)"/><use href="#pine" transform="translate(856 251) scale(0.36)"/><use href="#pine" transform="translate(877 258) scale(0.27)"/><use href="#pine" transform="translate(889 258) scale(0.23)"/><use href="#pine" transform="translate(909 263) scale(0.25)"/><use href="#pine" transform="translate(925 260) scale(0.25)"/><use href="#pine" transform="translate(945 253) scale(0.27)"/><use href="#pine" transform="translate(960 247) scale(0.33)"/><use href="#pine" transform="translate(978 245) scale(0.33)"/><use href="#pine" transform="translate(995 250) scale(0.35)"/><use href="#pine" transform="translate(1008 253) scale(0.28)"/><use href="#pine" transform="translate(1024 248) scale(0.32)"/><use href="#pine" transform="translate(1043 247) scale(0.24)"/><use href="#pine" transform="translate(1059 248) scale(0.21)"/><use href="#pine" transform="translate(1075 247) scale(0.22)"/><use href="#pine" transform="translate(1093 241) scale(0.36)"/><use href="#pine" transform="translate(1111 248) scale(0.25)"/><use href="#pine" transform="translate(1132 244) scale(0.23)"/><use href="#pine" transform="translate(1144 237) scale(0.29)"/><use href="#pine" transform="translate(1162 241) scale(0.22)"/><use href="#pine" transform="translate(1177 235) scale(0.35)"/></g>
+<path fill="url(#water)" d="M0 303h1200v217H0z"/>
+<g stroke="#fff2d6" stroke-linecap="round" stroke-width="2" opacity=".85"><path d="M716 311h54M700 318h40m14 0h46M722 326h44M690 335h28m16 0h52M726 346h30M704 358h64M738 372h36M694 388h40"/></g>
+<g stroke="#eaf3f3" stroke-linecap="round" stroke-width="1.5" opacity=".6"><path d="M560 324h50M598 340h70M520 362h84M640 410h72M560 440h96M800 430h60M610 482h84M836 388h54M470 396h56"/></g>
+<g fill="#d5e3e4" opacity=".35"><path d="M850 324h350v44q-160 6-350-44Z"/></g>
+<path fill="#3d6a74" d="M838 324Q900 306 960 304T1100 292L1200 284V326Z"/>
+<g fill="#3d6a74"><use href="#pine" transform="translate(878 249) scale(0.9)"/><use href="#pine" transform="translate(893 262) scale(0.7)"/><use href="#pine" transform="translate(907 247) scale(0.91)"/><use href="#pine" transform="translate(917 273) scale(0.56)"/><use href="#pine" transform="translate(934 253) scale(0.81)"/><use href="#pine" transform="translate(947 268) scale(0.6)"/><use href="#pine" transform="translate(960 244) scale(0.92)"/><use href="#pine" transform="translate(969 250) scale(0.83)"/><use href="#pine" transform="translate(981 260) scale(0.69)"/><use href="#pine" transform="translate(996 278) scale(0.45)"/><use href="#pine" transform="translate(1010 253) scale(0.77)"/><use href="#pine" transform="translate(1026 244) scale(0.89)"/><use href="#pine" transform="translate(1034 263) scale(0.61)"/><use href="#pine" transform="translate(1050 269) scale(0.53)"/><use href="#pine" transform="translate(1062 243) scale(0.87)"/><use href="#pine" transform="translate(1073 252) scale(0.75)"/><use href="#pine" transform="translate(1090 251) scale(0.76)"/><use href="#pine" transform="translate(1099 246) scale(0.8)"/><use href="#pine" transform="translate(1116 244) scale(0.82)"/><use href="#pine" transform="translate(1126 236) scale(0.91)"/><use href="#pine" transform="translate(1138 237) scale(0.9)"/><use href="#pine" transform="translate(1155 266) scale(0.5)"/><use href="#pine" transform="translate(1168 240) scale(0.83)"/><use href="#pine" transform="translate(1178 234) scale(0.91)"/><use href="#pine" transform="translate(1189 249) scale(0.7)"/></g>
+<g fill="#24505d"><use href="#pine" transform="translate(905 229) scale(1.24)"/><use href="#pine" transform="translate(926 230) scale(1.21)"/><use href="#pine" transform="translate(942 234) scale(1.14)"/><use href="#pine" transform="translate(963 261) scale(0.79)"/><use href="#pine" transform="translate(1055 259) scale(0.76)"/><use href="#pine" transform="translate(1076 224) scale(1.2)"/><use href="#pine" transform="translate(1095 241) scale(0.98)"/><use href="#pine" transform="translate(1114 222) scale(1.2)"/><use href="#pine" transform="translate(1133 241) scale(0.94)"/><use href="#pine" transform="translate(1154 257) scale(0.71)"/><use href="#pine" transform="translate(1172 258) scale(0.7)"/><use href="#pine" transform="translate(1190 237) scale(0.96)"/></g>
+<path fill="#24505d" d="M846 326Q920 316 1000 316T1200 304V330Z"/>
+<g transform="translate(978 278)"><path d="M0 40V18L22 0H52L70 18V40Z" fill="#a9482f"/><path d="M0 40V18L22 2 44 18V40Z" fill="#bd5638"/><path d="M-6 21 22-3H54L76 20 72 23 53 5H24L-2 25Z" fill="#6d3a2b"/><path d="M52-3V-14H60V4" fill="#6d3a2b"/><path d="M16 40V25H27V40Z" fill="#5d2f25"/><path d="M50 22h12v10H50z" fill="#ffd98a"/><path d="M56 22v10M50 27h12" stroke="#8a4a31" stroke-width="1.2"/></g>
+<path d="M1034 268q-6-9 2-17t-2-18q-4-8 4-15" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity=".45"/>
+<path d="M1012 326v34M1016 330v18" stroke="#ffe2a4" stroke-width="3" stroke-linecap="round" opacity=".6"/>
+<g class="swim s1"><use href="#swim" transform="translate(806 350) scale(0.62)"/><path data-when="christmas" hidden transform="translate(806 350) scale(0.62)" d="M29-17.2C30-22 34-23.5 37.5-20.5L36.6-16.4Z" fill="#c8443c" stroke="#fff" stroke-width=".9"/></g>
+<g class="swim s2"><use href="#swim" transform="translate(858 343) scale(0.48)"/><path data-when="christmas" hidden transform="translate(858 343) scale(0.48)" d="M29-17.2C30-22 34-23.5 37.5-20.5L36.6-16.4Z" fill="#c8443c" stroke="#fff" stroke-width=".9"/></g>
+<g class="swim s3"><use href="#swim" transform="translate(716 358) scale(0.5)"/><path data-when="christmas" hidden transform="translate(716 358) scale(0.5)" d="M29-17.2C30-22 34-23.5 37.5-20.5L36.6-16.4Z" fill="#c8443c" stroke="#fff" stroke-width=".9"/></g>
+<g class="swim s4"><use href="#swim" transform="translate(900 362) scale(0.7)"/><path data-when="christmas" hidden transform="translate(900 362) scale(0.7)" d="M29-17.2C30-22 34-23.5 37.5-20.5L36.6-16.4Z" fill="#c8443c" stroke="#fff" stroke-width=".9"/></g>
+<path fill="#1d4350" d="M760 520Q880 470 1000 462T1200 428V520Z"/>
+<g fill="#1a3d49"><use href="#pine" transform="translate(1010 372) scale(1.25)"/><use href="#pine" transform="translate(1172 240) scale(2.75)"/><use href="#pine" transform="translate(1052 350) scale(1.5)"/></g>
+<use href="#pine" transform="translate(1112 262) scale(2.5)" fill="#24584f"/>
+<g data-when="christmas" hidden>
+<path fill="#f4f8f8" d="M760 520Q880 474 1000 466T1200 432V520Z"/><path fill="#dbe7ea" d="M860 520Q960 488 1060 486T1200 462V520Z"/>
+<path fill="#f4f8f8" d="M846 326Q920 317 1000 317T1200 305V311Q1100 321 1010 322T846 328Z"/>
+<path fill="#fdfefe" d="M972 299 1000 274H1032L1055 298 1050 301 1030 282H1003L977 303Z"/><path fill="#fdfefe" d="M1029 264h10v4h-10z"/>
+<g fill="#fbfdfd" opacity=".95"><g transform="translate(1010 372) scale(1.25)"><path d="M0 0-3 12Q0 9 3 12ZM-6 22Q0 17 6 22L3 19-3 19ZM-8 32Q0 26 8 32L4 27-4 27ZM-11 45Q0 38 11 45L6 40-6 40ZM-14 58Q0 50 13 58L7 52-7 52Z"/></g><g transform="translate(1172 240) scale(2.75)"><path d="M0 0-3 12Q0 9 3 12ZM-6 22Q0 17 6 22L3 19-3 19ZM-8 32Q0 26 8 32L4 27-4 27ZM-11 45Q0 38 11 45L6 40-6 40ZM-14 58Q0 50 13 58L7 52-7 52Z"/></g><g transform="translate(1052 350) scale(1.5)"><path d="M0 0-3 12Q0 9 3 12ZM-6 22Q0 17 6 22L3 19-3 19ZM-8 32Q0 26 8 32L4 27-4 27ZM-11 45Q0 38 11 45L6 40-6 40ZM-14 58Q0 50 13 58L7 52-7 52Z"/></g></g>
+<g fill="none" stroke="#f3d48a" stroke-width="1.6" opacity=".9"><path d="M1101 306q12 8 24-2M1093 341q20 12 39-2M1086 374q28 16 53 0M1081 407q34 17 64 0M1076 438q38 16 72 0"/></g>
+<g class="bulbs"><circle cx="1104" cy="308" r="3.6" fill="#ffd36b"/><circle cx="1119" cy="308" r="3.6" fill="#e8574a"/><circle cx="1097" cy="343" r="3.6" fill="#e8574a"/><circle cx="1111" cy="347" r="3.6" fill="#ffd36b"/><circle cx="1127" cy="342" r="3.6" fill="#8fd0ee"/><circle cx="1091" cy="377" r="3.6" fill="#8fd0ee"/><circle cx="1106" cy="382" r="3.6" fill="#ffd36b"/><circle cx="1122" cy="381" r="3.6" fill="#e8574a"/><circle cx="1134" cy="376" r="3.6" fill="#ffd36b"/><circle cx="1086" cy="410" r="3.6" fill="#ffd36b"/><circle cx="1102" cy="415" r="3.6" fill="#e8574a"/><circle cx="1119" cy="415" r="3.6" fill="#8fd0ee"/><circle cx="1137" cy="410" r="3.6" fill="#ffd36b"/><circle cx="1082" cy="441" r="3.6" fill="#e8574a"/><circle cx="1100" cy="446" r="3.6" fill="#8fd0ee"/><circle cx="1118" cy="446" r="3.6" fill="#ffd36b"/><circle cx="1138" cy="442" r="3.6" fill="#e8574a"/></g>
+<path d="M1112 238l5.2 10.6 11.7 1.7-8.5 8.2 2 11.6-10.4-5.5-10.4 5.5 2-11.6-8.5-8.2 11.7-1.7Z" fill="#ffd76f" stroke="#fff6d8" stroke-width="1.5"/>
+<g class="flakes" fill="#fff"><circle cx="1128" cy="259" r="1.3"/><circle cx="1133" cy="41" r="1.7"/><circle cx="755" cy="153" r="1.3"/><circle cx="660" cy="271" r="2.7"/><circle cx="1135" cy="26" r="1.3"/><circle cx="1013" cy="178" r="1.7"/><circle cx="843" cy="243" r="2.7"/><circle cx="1079" cy="138" r="2.2"/><circle cx="1132" cy="115" r="2.7"/><circle cx="700" cy="225" r="1.3"/><circle cx="961" cy="238" r="2.2"/><circle cx="634" cy="355" r="1.7"/><circle cx="998" cy="49" r="1.7"/><circle cx="870" cy="413" r="1.3"/><circle cx="718" cy="378" r="2.2"/><circle cx="706" cy="141" r="1.7"/><circle cx="1038" cy="124" r="1.3"/><circle cx="967" cy="261" r="1.7"/><circle cx="789" cy="94" r="2.7"/><circle cx="1087" cy="218" r="2.2"/><circle cx="991" cy="112" r="2.2"/><circle cx="886" cy="59" r="2.2"/><circle cx="579" cy="185" r="2.7"/><circle cx="1011" cy="372" r="1.3"/><circle cx="953" cy="181" r="2.2"/><circle cx="1084" cy="44" r="1.3"/><circle cx="794" cy="65" r="1.3"/><circle cx="831" cy="151" r="1.3"/><circle cx="745" cy="150" r="1.7"/><circle cx="992" cy="358" r="2.2"/><circle cx="975" cy="88" r="2.7"/><circle cx="894" cy="57" r="2.2"/><circle cx="618" cy="421" r="1.7"/><circle cx="995" cy="49" r="2.2"/><circle cx="577" cy="336" r="1.3"/><circle cx="826" cy="54" r="1.7"/><circle cx="628" cy="147" r="1.3"/><circle cx="1024" cy="17" r="2.2"/><circle cx="1126" cy="225" r="2.2"/><circle cx="692" cy="34" r="1.7"/><circle cx="672" cy="94" r="2.2"/><circle cx="611" cy="104" r="1.7"/><circle cx="879" cy="333" r="2.2"/><circle cx="1103" cy="400" r="1.7"/><circle cx="856" cy="240" r="1.7"/><circle cx="837" cy="189" r="1.3"/><circle cx="816" cy="30" r="1.3"/><circle cx="578" cy="387" r="1.7"/><circle cx="1086" cy="255" r="1.7"/><circle cx="1017" cy="66" r="2.7"/><circle cx="1066" cy="291" r="2.7"/><circle cx="1078" cy="169" r="1.7"/><circle cx="795" cy="187" r="1.7"/><circle cx="703" cy="219" r="2.2"/><circle cx="615" cy="78" r="1.3"/><circle cx="632" cy="332" r="2.2"/><circle cx="1001" cy="95" r="1.3"/><circle cx="646" cy="352" r="2.7"/><circle cx="1078" cy="355" r="2.2"/><circle cx="1173" cy="136" r="2.2"/><circle cx="606" cy="247" r="1.7"/><circle cx="721" cy="149" r="2.7"/><circle cx="563" cy="146" r="2.2"/><circle cx="896" cy="292" r="2.2"/></g></g>
+<path fill="url(#mist)" d="M0 0h1200v520H0z"/>
+</svg>
+    <header class="top">
+      <!-- Lazy, so a page built without the season does not fetch its picture. -->
+      <span class="brand"><img data-when="christmas" hidden loading="lazy" src="christmas.png" width="56" height="56" alt="Loon’s icon for Christmas: a loon in a Santa hat"><img data-when="no-christmas" src="icon.png" width="56" height="56" alt="Loon’s icon: a loon in a red winter hat">Loon</span>
+      <a class="star" href="https://github.com/picturesuo/loon"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-star"/></svg>Star on GitHub</a>
+    </header>
+    <h1 id="home-title"><span data-when="no-christmas">Bring your Arc sidebar home.</span><span data-when="christmas" hidden>Arc left us a Christmas present: it shut down.</span></h1>
+    <p class="intro" data-when="no-christmas">Your spaces, folders and favorites, in a free, <span class="whole">open-source</span> browser for Mac.</p>
+    <p class="intro" data-when="christmas" hidden>Here’s ours: your tabs in a sidebar again, free for good.</p>
+    <div class="cta">
+      <a class="button" data-when="release" hidden href="#download"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-download"/></svg>Download for Mac</a>
+      <span class="button soon" data-when="no-release">Coming soon</span>
+      <a class="button ghost" href="#arc">Try the move<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-next"/></svg></a>
+    </div>
+    <p class="fine">Apple silicon · macOS <span class="macos">15.4</span> or later · No account, no tracking</p>
+  </div>
+
+  <div class="try js-only" id="try">
+    <h2>Try it. This page is a working Loon.</h2>
+    <p class="fine">Only a search leaves this page, to Wikipedia.</p>
+    <ol>
+      <li><button type="button" data-step="space"><i></i>Switch spaces</button></li>
+      <li><button type="button" data-step="launcher"><i></i>Open the launcher</button></li>
+      <li><button type="button" data-step="split"><i></i>Split two tabs</button></li>
+      <li><button type="button" data-step="peek"><i></i>Peek at a link</button></li>
+      <li><button type="button" data-step="search"><i></i>Search the web</button></li>
+    </ol>
+  </div>
+  <figure class="still"><img loading="lazy" src="clip-tabs.jpg" width="1280" height="820" alt="Loon’s window: two favorites, a folder of kept tabs and two open tabs in one space"></figure>
+
+  <div class="about">
+    <section>
+      <h2>The Arc features you love, and more</h2>
+      <p>Loon brings them over, improves them, and lets you customize more.</p>
+      <p data-when="no-christmas">Missing one? Ask. We aim to build requests fast.</p>
+      <p data-when="christmas" hidden>Missing one? Ask. The next month goes to building what you request.</p>
+      <p><a href="#email">Request a feature</a></p>
+      <p data-when="sign-up" hidden><a href="#join">Get an email when a new Loon is out</a></p>
+    </section>
+    <section>
+      <h2>Made in Minnesota, in the open</h2>
+      <p>A Harvard College student from Minnesota builds Loon and pays for it out of pocket.</p>
+      <p>Code, sponsors and donations are welcome.</p>
+      <p><a href="https://github.com/picturesuo/loon/blob/main/CONTRIBUTING.md">Contribute code</a><a href="#sponsor">Sponsor Loon</a></p>
+    </section>
+  </div>
+  <footer class="legal">
+    <p>Not affiliated with Arc, The Browser Company or Harvard University.</p>
+    <p><a href="https://github.com/picturesuo/loon/blob/main/docs/privacy.md">Privacy</a><a href="https://github.com/picturesuo/loon/blob/main/LICENSE">MPL 2.0</a></p>
+  </footer>
+</section>
+
+<section class="pane download" id="download" data-name="Download" data-icon="app-download" data-space="home" data-words="install get mac dmg homebrew brew app" aria-labelledby="download-title">
+  <span class="was" id="install"></span>
+  <div class="page wide">
+    <div class="lead">
+      <div>
+        <img class="app" data-when="christmas" hidden loading="lazy" src="christmas.png" width="88" height="88" alt=""><img class="app" data-when="no-christmas" src="icon.png" width="88" height="88" alt="">
+        <h2 id="download-title">Loon for Mac</h2>
+        <p class="sub" data-when="release" hidden><span data-when="version" hidden>Version <span class="version"></span> · </span>Free and open source</p>
+        <p class="sub" data-when="no-release">The first release is on its way.</p>
+        <p class="cta" data-when="release" hidden><a class="button big" id="get" href="https://github.com/picturesuo/loon/releases/latest"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-download"/></svg>Download Loon<small class="size"></small></a></p>
+        <p class="cta" data-when="no-release"><a class="button ghost" href="https://github.com/picturesuo/loon/blob/main/docs/macos.md">Build it from source</a></p>
+        <p class="fine">Apple silicon (M1 or later) · macOS <span class="macos">15.4</span> or later</p>
+      </div>
+      <div class="dmg" data-when="release" hidden aria-hidden="true">
+        <p><i></i><i></i><i></i><b>Loon</b></p>
+        <div>
+          <span><img data-when="christmas" hidden loading="lazy" src="christmas.png" width="84" height="84" alt=""><img data-when="no-christmas" src="icon.png" width="84" height="84" alt="">Loon</span>
+          <svg class="i arrow" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-next"/></svg>
+          <span><svg class="apps" viewBox="0 0 84 84"><path d="M4 20a8 8 0 0 1 8-8h18a8 8 0 0 1 6 2.7l4 4.6a8 8 0 0 0 6 2.7h26a8 8 0 0 1 8 8v36a8 8 0 0 1-8 8H12a8 8 0 0 1-8-8Z" fill="#4ba9e8"/><path d="M4 32a6 6 0 0 1 6-6h64a6 6 0 0 1 6 6v34a8 8 0 0 1-8 8H12a8 8 0 0 1-8-8Z" fill="#7cc8f7"/><path d="m34 60 9-19 9 19M31 53.5h24" fill="none" stroke="#3b97d6" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Applications</span>
         </div>
-        <p class="fine"><span data-when="version" hidden>Version <span class="version"></span> · </span>Apple silicon only · macOS 15.4 or later<br>Free, no account, no tracking</p>
-        <p class="home-note" data-when="christmas" hidden>Built by a Harvard College student, out of pocket. They&rsquo;re spending the next month building everything you request: <a href="https://github.com/picturesuo/loon/issues">tell them what</a>. Open source, and <a href="https://github.com/picturesuo/loon">code is welcome</a><span data-when="sponsors" hidden>, and <a href="https://github.com/sponsors/picturesuo">donations</a> too</span>.</p>
-        <p class="home-note" data-when="no-sign-up">Used Arc? <a href="arc-backup.html">You can still get your tabs out</a>: what still works, what&rsquo;s gone, and what to do first.</p>
-        <p class="home-note" data-when="sign-up" hidden><a href="#join" data-go="join">Get an email when a new Loon is out</a></p>
-      </header>
-      <figure class="shot">
-        <div class="pond">
-          <span class="ripples" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
-          <video class="clip" src="clip-tabs.mp4" poster="clip-tabs.jpg" width="1280" height="820" muted loop playsinline preload="metadata"
-                 aria-label="Loon's window moving from page to page: two favorites, a folder of kept tabs and two open tabs in one space"></video>
-        </div>
-        <figcaption>Loon itself: favorites, a folder and today&rsquo;s tabs in one space.</figcaption>
-      </figure>
+      </div>
     </div>
-  </section>
+    <ol class="steps" data-when="release" hidden>
+      <li><b>Drag Loon to Applications</b><span>Open the disk image first.</span></li>
+      <li><b>Open Loon<span data-when="first-open">, then click Done</span></b><span data-when="first-open">macOS stops it once, because Apple hasn’t notarized Loon.</span><span data-when="notarized" hidden>It’s in your Applications folder.</span></li>
+      <li data-when="first-open"><b>Click Open Anyway</b><span>In System Settings › Privacy &amp; Security. Only the first time.</span></li>
+    </ol>
+    <div class="box brew" data-when="cask" hidden>
+      <div><b>Prefer Homebrew?</b><span data-when="first-open">It skips steps 2 and 3.</span></div>
+      <code id="brew">brew install --cask picturesuo/tap/loon</code><button type="button" class="button ghost small js-only" data-copy="brew">Copy</button>
+    </div>
+    <p class="note" data-when="old-chromium">Keep the default WebKit profile. This version’s optional Chromium engine is missing recent security updates.</p>
+    <p class="links"><a href="#arc">Move from Arc</a><a href="https://github.com/picturesuo/loon/blob/main/docs/install.md">Installation guide</a><a data-when="release" hidden href="https://github.com/picturesuo/loon/releases/latest">What’s new</a></p>
+  </div>
+</section>
 
-  <!-- A section's old #address (from the page's first chapters) sits on the part it became, so links made before
-       still land there; site.js opens the tab that holds it. -->
-  <section class="pane tabs" id="tabs" data-pane="tabs" aria-labelledby="tabs-title">
-    <span class="was" id="tour"></span>
-    <figure class="hero repeat">
-      <video class="clip" src="clip-tabs.mp4" poster="clip-tabs.jpg" width="1280" height="820" muted loop playsinline preload="none"
-             aria-label="Loon's window moving from page to page: two favorites, a folder of kept tabs and two open tabs in one space"></video>
-      <figcaption>Favorites, a folder and today&rsquo;s tabs in one space.</figcaption>
-    </figure>
-    <div class="section-head">
-      <h2 id="tabs-title">Every tab in a sidebar.</h2>
-      <p class="lede">Loon keeps every tab in a sidebar you sort into spaces and folders, the way Arc did. It runs on the Mac&rsquo;s own WebKit, blocks ads and trackers from the start, and asks for no account.</p>
-      <p>The window clips are Loon itself, rendered on a Mac with sample pages, not mockups.</p>
+<section class="pane arc" id="arc" data-name="Move from Arc" data-icon="i-import" data-space="home" data-words="import bring over spaces" aria-labelledby="arc-title">
+  <div class="page wide">
+    <h2 id="arc-title">Move from Arc in one click.</h2>
+    <p class="sub">Arc shut down, but its folder is still on your Mac. In Loon, choose <b class="menu-path">File › Import from Arc</b>.</p>
+    <div class="move">
+      <div class="mini" aria-label="A sample Arc space">
+        <p><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-leaf"/></svg><b>North Shore</b><small>Sample space</small></p>
+        <p><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-folder"/></svg>Lake weekend</p>
+        <p class="in"><svg class="art" viewBox="0 0 32 32" aria-hidden="true"><use href="#app-notes"/></svg>Trip notes</p>
+        <p class="in"><svg class="art" viewBox="0 0 32 32" aria-hidden="true"><use href="#app-map"/></svg>Lake map</p>
+        <button type="button" class="button js-only" id="bring">Import this space<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-next"/></svg></button>
+      </div>
+      <div>
+        <h3>What comes with you</h3>
+        <ul class="ticks">
+          <li>Spaces, with their icons and colors</li>
+          <li>Favorites, pinned tabs and folders</li>
+          <li>Open tabs and each space’s last split</li>
+          <li>Website sign-ins, if you allow it</li>
+          <li>Extensions, off until you allow each one</li>
+        </ul>
+        <p class="note">Saved passwords and Google sign-ins stay behind. Changed your mind? Undo works for 30 seconds.</p>
+      </div>
     </div>
-    <figure>
-      <video class="clip" src="clip-icons.mp4" poster="clip-icons.jpg" width="960" height="616" muted loop playsinline preload="none"
-             aria-label="Loon's eight app icons, one after another: four seasons, then Classic, Beanie, Sailor and Stargazer"></video>
-      <figcaption><strong>Eight loons.</strong> The Dock icon changes with the seasons, or keep the one you like.</figcaption>
-    </figure>
-  </section>
+    <p class="links"><a href="#download">Download Loon</a><a href="arc-backup.html">Get everything else out of Arc</a><a href="https://github.com/picturesuo/loon/blob/main/docs/import.md">Every detail of the import</a></p>
+  </div>
+</section>
 
-  <section class="pane split" id="split" data-pane="split" aria-labelledby="split-title">
-    <div class="clips">
-      <figure>
-        <video class="clip" src="clip-split.mp4" poster="clip-split.jpg" width="960" height="616" muted loop playsinline preload="none"
-               aria-label="One page, then two, then three side by side in one Loon window"></video>
-        <figcaption><strong>Split view.</strong> Two, three or four pages of a space in one window, each still running.</figcaption>
-      </figure>
-      <figure>
-        <video class="clip" src="clip-launcher.mp4" poster="clip-launcher.jpg" width="960" height="616" muted loop playsinline preload="none"
-               aria-label="Loon's launcher finding the Trail map tab as trai is typed, then opening it"></video>
-        <figcaption><strong>The launcher.</strong> Press <kbd>⌘</kbd><kbd>T</kbd> and type to jump to any tab, folder or space, or search the web.</figcaption>
-      </figure>
+<section class="pane customize" id="customize" data-name="Make it yours" data-icon="i-palette" data-words="customize color icon theme tint settings space look" aria-labelledby="customize-title">
+  <div class="page wide">
+    <h2 id="customize-title">Make it yours.</h2>
+    <p class="sub">Give each space its own color and icon.<span class="js-only"> Pick one and watch the sidebar.</span></p>
+    <div class="picks js-only">
+      <fieldset id="tints"><legend>Color</legend></fieldset>
+      <fieldset id="icons"><legend>Icon</legend></fieldset>
+      <p class="links"><button type="button" class="link" id="reset">Start over</button></p>
     </div>
-    <div class="section-head">
-      <h2 id="split-title">Split view and the launcher.</h2>
-      <p>Put the pages you work across side by side without leaving the space they belong to, and reach any tab from the keyboard without hunting through the sidebar.</p>
+    <div class="dock">
+      <div class="frame"><video class="clip" src="clip-icons.mp4" poster="clip-icons.jpg" width="960" height="616" muted loop playsinline preload="none" aria-label="Loon’s eight app icons, one after another: four seasons, then Classic, Beanie, Sailor and Stargazer"></video></div>
+      <div><h3>Eight loons for your Dock</h3><p>One for each season, or keep a favorite all year.</p></div>
     </div>
-  </section>
+    <p class="note">In Loon: right-click a space’s button and choose Customize Space. Tinted Glass in Settings shows its color.</p>
+  </div>
+</section>
 
-  <section class="pane arc" id="arc" data-pane="arc" aria-labelledby="arc-title">
-    <div class="section-head">
-      <h2 id="arc-title">Coming from Arc?</h2>
-      <p>Arc stopped working on December&nbsp;22, 2026, but its folder stays on your Mac. Loon reads it and brings your sidebar over in one click, with Undo for 30 seconds. <a href="arc-backup.html">What else you can still get out of Arc</a>.</p>
-    </div>
-    <ul class="ticks">
-      <li>Spaces, favorites, pinned tabs and folders</li>
-      <li>Today tabs and split views</li>
-      <li>Archived tabs and the sites you visit most</li>
-      <li>Website sign-ins, after one macOS prompt (sign in to Google again yourself)</li>
-      <li>Your extensions, offered one profile at a time</li>
-    </ul>
-    <p class="note">No Arc folder on this Mac? File › Import Arc Export File reads the links Arc exports. Bookmarks from Chrome, Safari, Firefox and others come in too.</p>
-  </section>
+<!-- With JavaScript these two are the real thing: a split of the two sample tabs, and the launcher over the window. -->
+<section class="pane no-js" id="split" data-name="Split view" data-icon="i-split" data-space="lake" data-words="side by side two panes trip" aria-labelledby="split-title">
+  <div class="page">
+    <h2 id="split-title">Split view</h2>
+    <p class="sub">Two to four pages of a space side by side, each still running.</p>
+    <video class="clip" src="clip-split.mp4" poster="clip-split.jpg" width="960" height="616" muted playsinline controls preload="none" aria-label="One page, then two, then three side by side in one Loon window"></video>
+  </div>
+</section>
+<section class="pane no-js" id="launcher" data-name="Launcher" data-icon="i-search" aria-labelledby="launcher-title">
+  <div class="page">
+    <h2 id="launcher-title">The launcher</h2>
+    <p class="sub">Press <kbd>⌘T</kbd> and type to reach any tab, folder or space, or search the web.</p>
+    <video class="clip" src="clip-launcher.mp4" poster="clip-launcher.jpg" width="960" height="616" muted playsinline controls preload="none" aria-label="Loon’s launcher finding the Trail map tab as trai is typed, then opening it"></video>
+  </div>
+</section>
 
-  <section class="pane built-in" id="built-in" data-pane="built-in" aria-labelledby="built-in-title">
-    <span class="was" id="more"></span>
-    <div class="section-head">
-      <h2 id="built-in-title">Built in.</h2>
-    </div>
-    <dl class="list">
-      <div><dt>Ads and trackers blocked</dt><dd>EasyList and EasyPrivacy are built in and on from the start. One menu item turns them off for a site.</dd></div>
-      <div><dt>Web apps in their own windows</dt><dd>Mail, music or a calendar, kept in the sidebar and opened apart from your tabs.</dd></div>
-      <div><dt>Peek</dt><dd>A link from a favorite opens over the page. Keep it as a tab, or close it with Escape.</dd></div>
-      <div><dt>Profiles</dt><dd>Work and home keep separate sign-ins, extensions and site data. A profile can run on Chromium instead of WebKit.</dd></div>
-      <div><dt>Sleeping tabs</dt><dd>A page you haven&rsquo;t looked at for 30 minutes unloads and keeps its place in the sidebar.</dd></div>
-      <div><dt>Private windows</dt><dd>Nothing is kept once the window closes.</dd></div>
-    </dl>
-  </section>
+<section class="pane email" id="email" data-name="Email support" data-icon="app-email" data-space="home" data-words="mail contact help request bug feedback" aria-labelledby="email-title">
+  <div class="page">
+    <svg class="app" viewBox="0 0 32 32" aria-hidden="true"><use href="#app-email"/></svg>
+    <h2 id="email-title">Tell us what’s missing.</h2>
+    <p class="sub">One person reads every email and builds the fixes.</p>
+    <form class="mail" id="mail" action="mailto:support@loonbrowser.com" method="get">
+      <p class="line"><span>To</span><b id="address">support@loonbrowser.com</b><button type="button" class="link js-only" data-copy="address">Copy</button></p>
+      <fieldset class="line js-only"><legend>Subject</legend>
+        <label><input type="radio" name="topic" value="Feature request" checked>Feature request</label>
+        <label><input type="radio" name="topic" value="Moving from Arc">Moving from Arc</label>
+        <label><input type="radio" name="topic" value="Bug report">Bug report</label>
+      </fieldset>
+      <textarea class="js-only" id="words" rows="5" maxlength="1500" aria-label="Your message" placeholder="The Arc feature you miss, or what went wrong"></textarea>
+      <p class="send"><a class="button" id="write" href="mailto:support@loonbrowser.com?subject=Feature%20request"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-mail"/></svg>Open in your email app</a><span class="fine">You press Send there.</span></p>
+    </form>
+    <p class="links"><a href="https://github.com/picturesuo/loon/issues">Report it on GitHub instead</a></p>
+  </div>
+</section>
 
-  <section class="pane free" id="free" data-pane="free" aria-labelledby="free-title">
-    <span class="was" id="cost"></span>
-    <div class="section-head">
-      <h2 id="free-title">Free, and private.</h2>
-      <p>Loon costs nothing, and it stays that way: no paid tier, no ads and no account <span data-when="no-sign-up">to sign up for</span><span data-when="sign-up" hidden>needed</span>. What you browse stays on your Mac.</p>
-    </div>
-    <table>
-      <caption class="sr-only">What each part of Loon costs</caption>
-      <thead><tr><th scope="col">Part</th><th scope="col">Cost</th></tr></thead>
-      <tbody>
-        <tr><th scope="row">Loon</th><td><strong>$0</strong>, no subscription<span data-when="no-sign-up"> and no sign-up</span><span data-when="sign-up" hidden>, no account</span></td></tr>
-        <tr><th scope="row">Ad and tracker blocking</th><td><strong>$0</strong>, built into the app, with nothing fetched while it runs</td></tr>
-        <tr><th scope="row">Arc import</th><td><strong>$0</strong>, read from your own Mac</td></tr>
-        <tr><th scope="row">Your data</th><td>Stays on your Mac: no analytics, no sync, no crash uploads (<a href="https://github.com/picturesuo/loon/blob/main/docs/privacy.md">privacy</a>)</td></tr>
-      </tbody>
-    </table>
-    <div class="sponsor" id="support">
-      <h3>Keep it free.</h3>
-      <p>If Loon is your browser now, sponsoring it pays for signed releases, test Macs and the hours that go into fixing bugs.</p>
-      <div class="cta">
+<section class="pane sponsor" id="sponsor" data-name="Sponsor Loon" data-icon="app-sponsor" data-space="home" data-words="donate support money contribute help free cost" aria-labelledby="sponsor-title">
+  <span class="was" id="support"></span><span class="was" id="free"></span><span class="was" id="cost"></span>
+  <div class="page">
+    <svg class="app" viewBox="0 0 32 32" aria-hidden="true"><use href="#app-sponsor"/></svg>
+    <h2 id="sponsor-title">Keep Loon free.</h2>
+    <p class="sub">No paid tier and no ads. One student pays for it out of pocket.</p>
+    <div class="cards">
+      <div class="box">
+        <h3><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-heart"/></svg>Give</h3>
+        <p>Pays for signed releases, test Macs and the hours that go into fixing bugs.</p>
         <a class="button" data-when="sponsors" hidden href="https://github.com/sponsors/picturesuo">Sponsor on GitHub</a>
-        <a class="button ghost" href="https://github.com/picturesuo/loon">Star it on GitHub</a>
-        <a class="button ghost" href="https://github.com/picturesuo/loon/issues">Report a bug</a>
+        <a class="button" data-when="no-sponsors" href="mailto:support@loonbrowser.com?subject=Sponsoring%20Loon">Email about sponsoring</a>
       </div>
-      <p class="fine" data-when="no-sponsors">Sponsorships open soon.</p>
-      <p class="fine">Companies that sponsor a release get their name here.</p>
+      <div class="box">
+        <h3><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-code"/></svg>Build</h3>
+        <p>Loon is open source and looking for contributors.</p>
+        <a class="button ghost" href="https://github.com/picturesuo/loon/blob/main/CONTRIBUTING.md">Contribute code</a>
+      </div>
+      <div class="box">
+        <h3><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-star"/></svg>Share</h3>
+        <p>A star helps other people leaving Arc find Loon.</p>
+        <a class="button ghost" href="https://github.com/picturesuo/loon">Star on GitHub</a>
+      </div>
     </div>
-  </section>
+    <p class="note">Companies that sponsor a release get their name here.</p>
+  </div>
+</section>
 
-  <section class="pane download" id="download" data-pane="download" aria-labelledby="download-title">
-    <span class="was" id="install"></span>
-    <div class="section-head">
-      <h2 id="download-title">Install in a minute.</h2>
+<section class="pane notes" id="notes" data-name="Trip notes" data-icon="app-notes" data-host="notes.example" data-space="lake" data-words="packing list weekend sample" aria-labelledby="notes-title">
+  <div class="page">
+    <p class="kicker">North Shore · Sample tab</p>
+    <h2 id="notes-title">Lake weekend</h2>
+    <p class="sub">Meet at the dock before sunrise.</p>
+    <div class="checks">
+      <label><input type="checkbox">Pack binoculars</label>
+      <label><input type="checkbox">Pack warm gloves</label>
+      <label><input type="checkbox">Fill the thermos</label>
+      <label><input type="checkbox">Check the weather</label>
     </div>
-    <div class="cta" data-when="release" hidden>
-      <a class="button" href="https://github.com/picturesuo/loon/releases/latest">
-        <svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16"><path d="M8 1.5v9m0 0-3.5-3.5M8 10.5l3.5-3.5M2.5 14h11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        Download for Mac
-      </a>
-    </div>
-    <div class="ways">
-      <div class="way" data-when="cask" hidden>
-        <h3>With Homebrew</h3>
-        <div class="brew">
-          <code id="brew-cmd">brew install --cask picturesuo/tap/loon</code>
-          <button type="button" id="copy" aria-describedby="brew-cmd">Copy</button>
-        </div>
-        <p>Homebrew skips the Open Anyway step.</p>
-      </div>
-      <div class="way" data-when="release" hidden>
-        <h3>From the download</h3>
-        <p>Open the disk image and drag Loon to Applications. If macOS says it could not verify Loon, click Done, then open System Settings › Privacy &amp; Security and click Open Anyway.</p>
-      </div>
-      <div class="way" data-when="no-release">
-        <h3>The first release is on its way</h3>
-        <p>Until it&rsquo;s out you can build Loon from source; <a href="https://github.com/picturesuo/loon/blob/main/docs/macos.md">docs/macos.md</a> has the steps.</p>
-      </div>
-      <div class="way">
-        <h3>What you need</h3>
-        <p>A Mac with Apple silicon (M1 or later) running macOS 15.4 or later. Loon does not run on Intel Macs. Starting with 0.1.1, Loon checks daily and applies updates on restart. Turn this off in Settings › General.</p>
-      </div>
-    </div>
-    <p class="sr-status" role="status" id="copy-status"></p>
-  </section>
+    <p class="links"><a href="#calls" class="to-peek">Why loons call at night</a><button type="button" class="link js-only when-single" data-beside="map">Open the map beside this</button></p>
+  </div>
+</section>
 
-  <!-- Without JavaScript the form posts to the service itself, and Leave any time posts the same field to /leave.
-       The field named website is a trap: people never see it, so the service drops a post that fills it. -->
-  <section class="pane join" id="join" data-pane="join" aria-labelledby="join-title" data-when="sign-up" hidden>
-    <div class="join-mark"><img src="icon.png" width="92" height="92" alt="Loon's icon: a navy loon in a red winter hat on a cream square"></div>
+<section class="pane map" id="map" data-name="Lake map" data-icon="app-map" data-host="map.example" data-space="lake" data-words="trip north shore sample" aria-labelledby="map-title">
+  <div class="page">
+    <p class="kicker">North Shore · Sample tab</p>
+    <h2 id="map-title">Lake map</h2>
+    <div class="chart">
+      <svg viewBox="0 0 600 340" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+        <path fill="#dfeccf" d="M0 0h600v340H0z"/>
+        <path fill="#c5dcb4" d="M0 0h230Q170 74 92 66L60 118 0 128ZM0 262 78 250 118 300 240 276 300 340H0ZM392 0H600V74L540 92 470 78 420 40Z"/>
+        <path fill="#9fd2e2" stroke="#fdfbe9" stroke-width="7" d="M620 118C560 96 548 128 498 122S452 146 404 128 380 62 322 60 214 132 184 134 150 126 124 172 152 214 132 250 176 290 232 266 316 232 352 252 420 300 440 360L640 380Z"/>
+        <path fill="none" stroke="#b9e1ec" stroke-width="3" stroke-linecap="round" d="M250 170h44m-20 14h34m96 6h60m-34 16h46m-120 30h36m60 10h64m-20 18h40M196 220h34"/>
+        <path fill="#8fba86" stroke="#fdfbe9" stroke-width="5" d="M262 190c8-20 34-26 60-22s50 2 44 20-34 28-62 28-50-8-42-26Z"/>
+        <path fill="none" stroke="#fffdf0" stroke-width="9" d="M-8 306C46 268 66 226 48 190 30 120 120 90 190 66S300 6 392 40s110-8 220 50"/>
+        <path fill="none" stroke="#e8c56a" stroke-width="3" d="M-8 306C46 268 66 226 48 190 30 120 120 90 190 66S300 6 392 40s110-8 220 50"/>
+        <g fill="#4f8a6b"><use href="#pine" transform="translate(130 14) scale(.5)"/><use href="#pine" transform="translate(150 24) scale(.38)"/><use href="#pine" transform="translate(98 26) scale(.42)"/><use href="#pine" transform="translate(300 168) scale(.42)"/><use href="#pine" transform="translate(320 176) scale(.32)"/><use href="#pine" transform="translate(338 170) scale(.38)"/><use href="#pine" transform="translate(180 292) scale(.46)"/><use href="#pine" transform="translate(150 300) scale(.36)"/><use href="#pine" transform="translate(520 14) scale(.5)"/><use href="#pine" transform="translate(546 26) scale(.38)"/><use href="#pine" transform="translate(20 40) scale(.5)"/></g>
+        <path fill="none" stroke="#2c6a8a" stroke-width="3.5" stroke-dasharray="1 9" stroke-linecap="round" d="M150 214Q236 240 312 206T470 116"/>
+      </svg>
+      <label style="left:25%;top:63%"><input type="radio" name="stop" value="0" checked><i>1</i><span class="sr">Dawn at the dock</span></label>
+      <label style="left:52%;top:59%"><input type="radio" name="stop" value="1"><i>2</i><span class="sr">Pine island</span></label>
+      <label style="left:78.5%;top:33%"><input type="radio" name="stop" value="2"><i>3</i><span class="sr">The red cabin</span></label>
+    </div>
+    <div class="stops" aria-live="polite">
+      <p><b>Dawn at the dock</b>Start early for still water and loon calls.</p>
+      <p><b>Pine island</b>Look for the tallest pine across the bay.</p>
+      <p><b>The red cabin</b>Watch for the lights at dusk.</p>
+    </div>
+    <p class="links js-only when-single"><button type="button" class="link" data-beside="notes">Open the notes beside this</button></p>
+  </div>
+</section>
+
+<section class="pane calls" id="calls" data-name="Why loons call at night" data-icon="i-loon" data-host="birds.example" data-space="lake" data-words="birds wail tremolo yodel hoot sample" aria-labelledby="calls-title">
+  <div class="page">
+    <p class="kicker">Sample page</p>
+    <h2 id="calls-title">Why loons call at night</h2>
+    <p class="sub">Four calls, and what each one means.</p>
+    <dl class="calls-list">
+      <div><dt>Wail</dt><dd>Where are you?</dd></div>
+      <div><dt>Hoot</dt><dd>Here I am.</dd></div>
+      <div><dt>Tremolo</dt><dd>Something is wrong.</dd></div>
+      <div><dt>Yodel</dt><dd>This lake is taken.</dd></div>
+    </dl>
+  </div>
+</section>
+
+<!-- Without JavaScript the form posts to the service itself, and Leave any time posts the same field to /leave.
+     The field named website is a trap: people never see it, so the service drops a post that fills it. -->
+<section class="pane join" id="join" data-name="Sign up" data-icon="i-mail" data-space="home" data-words="email list newsletter release" aria-labelledby="join-title" data-when="sign-up" hidden>
+  <div class="page">
+    <img class="app" data-when="christmas" hidden loading="lazy" src="christmas.png" width="72" height="72" alt=""><img class="app" data-when="no-christmas" src="icon.png" width="72" height="72" alt="">
     <h2 id="join-title">Sign up for Loon</h2>
-    <p class="join-line" id="join-line">One email when a new Loon is out.</p>
+    <p class="sub" id="join-line">One email when a new Loon is out.</p>
     <form id="join-form" action="https://join.loonbrowser.com/join" method="post">
       <input type="email" id="join-email" name="email" required autocomplete="email" placeholder="you@example.com" aria-label="Your email" aria-describedby="join-error">
       <div class="join-trap" aria-hidden="true"><input type="text" name="website" tabindex="-1" autocomplete="off"></div>
       <button type="submit" class="button" id="join-send">Sign up</button>
     </form>
     <div class="join-done" id="join-done" hidden>
-      <a class="button" href="#download" data-go="download">Download Loon</a>
-      <button type="button" class="quiet" id="join-undo">Undo</button>
+      <a class="button" href="#download">Download Loon</a>
+      <button type="button" class="link" id="join-undo">Undo</button>
     </div>
     <p class="join-error" id="join-error" role="alert"></p>
     <p class="fine" id="join-keep">We keep only your email. <button type="submit" class="link" id="join-leave" form="join-form" formaction="https://join.loonbrowser.com/leave">Leave any time</button></p>
-    <a class="quiet" id="join-skip" href="#download" data-go="download">Just download Loon</a>
-    <button type="button" class="quiet" id="join-back" hidden>Back</button>
-    <div class="maker" id="join-maker">
-      <svg viewBox="0 0 30 30" width="30" height="30" aria-hidden="true"><circle cx="15" cy="15" r="15" fill="currentColor" opacity=".16"/><path d="M15 7.5l6 2.2v4.6c0 3.8-2.5 6.6-6 8.2-3.5-1.6-6-4.4-6-8.2V9.7z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M12.3 14.8l2 2 3.5-3.7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      <div>
-        <h3>Open source, safe and here for good</h3>
-        <p>Loon&rsquo;s code is open. Through December and January, the Harvard student who made Loon is focused on making everything as good as Arc, if not better.</p>
-      </div>
-    </div>
-  </section>
+    <a class="link" id="join-skip" href="#download">Just download Loon</a>
+    <button type="button" class="link" id="join-back" hidden>Back</button>
+  </div>
+</section>
   </main>
-</div>
 
+  <div class="scrim" id="scrim" hidden>
+    <div class="launch" role="dialog" aria-modal="true" aria-label="Launcher">
+      <div class="field"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-search"/></svg><input id="typed" type="text" role="combobox" aria-expanded="true" aria-controls="found" aria-autocomplete="list" aria-label="Search tabs or the web" placeholder="Search tabs or the web" maxlength="200" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+      <div class="found" id="found" role="listbox" aria-label="Results"></div>
+      <p class="tip"><span><kbd>⌘T</kbd> in Loon. If your browser keeps it, press <kbd>T</kbd> here.</span><span>Searches go to Wikipedia.</span></p>
+    </div>
+  </div>
+</div>
 <script src="site.js"></script>
 </body>
 </html>

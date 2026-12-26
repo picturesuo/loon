@@ -273,7 +273,7 @@ final class ReservedShortcutTests: ShortcutTestCase {
     func testWebAppWindowsLeaveAllFourKeysToThePage() async throws {
         let appID = NodeID()
         try browser.tryPerform([.addWebApp(id: appID, url: server.url("/app?\(server.port)"), title: "Fixture App",
-                                           at: Location(.kept(window.spaceID)))])
+                                           at: Location(.kept(window.profileID)))])
         let appWindow = try XCTUnwrap(browser.openAppWindow(appID))
         let app = try XCTUnwrap(appWindow.tab)
         try await waitForLoad(app, title: "Fixture App")
@@ -359,7 +359,7 @@ final class ReservedShortcutTests: ShortcutTestCase {
         // A web app window must leave the same keys to its page.
         let appID = NodeID()
         try browser.tryPerform([.addWebApp(id: appID, url: server.url("/app?\(server.port)"), title: "Fixture App",
-                                           at: Location(.kept(window.spaceID)))])
+                                           at: Location(.kept(window.profileID)))])
         let app = try XCTUnwrap(browser.openAppWindow(appID)?.tab)
         try await waitForLoad(app, title: "Fixture App")
         let appView = try XCTUnwrap(app.webView)

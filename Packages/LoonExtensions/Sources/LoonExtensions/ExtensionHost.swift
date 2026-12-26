@@ -80,6 +80,8 @@ public final class ExtensionHost: Sendable {
     /// Contexts the host has let go of that WebKit still holds until it has read their saved rules. WebKit takes
     /// one context per identifier, so an extension's next load waits for its entry here.
     private var departures: [ExtensionID: Task<Void, Never>] = [:]
+    /// The load of the empty extension that keeps WebKit from ever holding none; see ``loadPlaceholder()``.
+    private var placeholder: Task<Void, Never>?
     private var loadErrors: [ExtensionID: String] = [:]
     private var pendingLoads: [ExtensionID: Task<Void, Error>] = [:]
     /// Extensions whose uninstall has begun: their record stays until the data is gone, but nothing may
@@ -305,6 +307,7 @@ public final class ExtensionHost: Sendable {
         }
         await afterPackageRead?(id)
         await departures[id]?.value
+        await loadPlaceholder()
         await registrationQueue.waitToRegister(ticket)
         // Settings may have changed while the package was read; use the current ones.
         let record = try self.record(id)
@@ -328,6 +331,30 @@ public final class ExtensionHost: Sendable {
         try update(id) { $0.isEnabled = true }
         afterRegistration?(id)
         return context
+    }
+
+    /// Loads an empty extension beside the person's first one, and never unloads it.
+    ///
+    /// Pages report their loads to WebKit's extension controller while an extension is loaded. A report still on
+    /// its way when the last one is unloaded makes WebKit end that page's process, so the page being opened is lost
+    /// (https://bugs.webkit.org/show_bug.cgi?id=328608, in macOS 26.6.2). With this one loaded, none is the last.
+    /// It asks for nothing, and without an identifier of its own WebKit stores nothing for it.
+    private func loadPlaceholder() async {
+        let load = placeholder ?? Task { [weak self, controller, configuration] in
+            let folder = Self.stagingDirectory(configuration).appending(path: ExtensionID.generate().rawValue, directoryHint: .isDirectory)
+            defer { try? FileManager.default.removeItem(at: folder) }
+            do {
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                try Data(#"{"manifest_version": 3, "name": "Loon placeholder", "version": "1"}"#.utf8)
+                    .write(to: folder.appending(path: "manifest.json"))
+                try controller.load(WKWebExtensionContext(for: try await WKWebExtension(resourceBaseURL: folder)))
+            } catch {
+                // The person's extension still loads without it; the next load tries again.
+                self?.placeholder = nil
+            }
+        }
+        placeholder = load
+        await load.value
     }
 
     /// Waits until the background content started, failed, or the startup timeout passed, whichever
@@ -603,6 +630,22 @@ public final class ExtensionHost: Sendable {
 
     public func actionIcon(for id: ExtensionID, size: CGSize, in tab: ExtensionTab? = nil) -> NSImage? {
         contexts[id]?.action(for: tab)?.icon(for: size)
+    }
+
+    /// The extension's options page (`options_ui` or `options_page`) while it is loaded, which the browser shows when
+    /// the person asks for it or the extension calls `runtime.openOptionsPage()`.
+    public func optionsPageURL(for id: ExtensionID) -> URL? {
+        contexts[id]?.optionsPageURL
+    }
+
+    public func packageFolder(_ id: ExtensionID) -> URL? {
+        records.first { $0.id == id }.map { packageURL(directoryName: $0.directoryName) }
+    }
+
+    /// The configuration of a web view that shows the extension's own pages, such as its options page, while it is
+    /// loaded. WebKit refuses those pages to a web view made with any other configuration, a tab's included.
+    public func pageConfiguration(for id: ExtensionID) -> WKWebViewConfiguration? {
+        contexts[id]?.webViewConfiguration
     }
 
     /// Runs the extension's toolbar action for a tab, as when the user clicks its button. If the

@@ -213,11 +213,11 @@ import Testing
         return plan
     }
 
-    /// A space's kept tree, depth first, as "depth|title|address" (no address for a folder).
-    func outline(_ state: BrowserState, _ space: SpaceID) -> [String] {
+    /// A profile's kept tree, depth first, as "depth|title|address" (no address for a folder).
+    func outline(_ state: BrowserState, _ profile: ProfileID) -> [String] {
         var lines: [String] = []
         func walk(_ parent: NodeID?, _ depth: Int) {
-            for node in state.children(of: .kept(space), parent: parent) {
+            for node in state.children(of: .kept(profile), parent: parent) {
                 lines.append("\(depth)|\(node.title)" + (node.url.map { "|\($0.absoluteString)" } ?? ""))
                 if node.kind == .folder { walk(node.id, depth + 1) }
             }
@@ -239,7 +239,7 @@ import Testing
         }
     }
 
-    /// Imports `fixture` into a new library and checks the new space's tree and the skipped entries, typed out from
+    /// Imports `fixture` into a new library and checks the kept tree and the skipped entries, typed out from
     /// the fixture by hand.
     @discardableResult
     func expectImport(_ fixture: String, _ expected: [String], skipped expectedSkips: [String],
@@ -248,11 +248,8 @@ import Testing
         #expect(skipped(export) == expectedSkips, sourceLocation: sourceLocation)
         let store = try LoonStore(url: dir.database)
         let plan = try importFile(fixture, into: store)
-        #expect(plan.createsSpace, sourceLocation: sourceLocation)
-        let space = try #require(store.state.spaces[plan.spaceID], sourceLocation: sourceLocation)
-        #expect(space.name == "Bookmarks", sourceLocation: sourceLocation)
-        #expect(space.profileID == store.profile, sourceLocation: sourceLocation)
-        #expect(outline(store.state, plan.spaceID) == expected, sourceLocation: sourceLocation)
+        #expect(plan.profileID == store.profile, sourceLocation: sourceLocation)
+        #expect(outline(store.state, plan.profileID) == expected, sourceLocation: sourceLocation)
         #expect(plan.linksToAdd == expected.filter { $0.split(separator: "|", omittingEmptySubsequences: false).count == 3 }.count,
                 sourceLocation: sourceLocation)
         store.close()
@@ -363,8 +360,6 @@ import Testing
         let again = try ArcImport.plan(BookmarksHTML.parse(Data(Self.chrome.utf8)), into: store.profile, state: store.state,
                                        source: .bookmarks)
         #expect(again.isEmpty)
-        #expect(!again.createsSpace)
-        #expect(again.spaceID == first.spaceID)
         #expect(again.alreadyImported == 8, "5 bookmarks and 3 folders")
         #expect(store.state == after)
         // A later export holding the same folder adds only the bookmark that is new, inside the folder the first
@@ -377,9 +372,8 @@ import Testing
                 </DL><p>
 
             """), into: store)
-        #expect(!later.createsSpace)
         #expect(later.linksToAdd == 1 && later.foldersToAdd == 0 && later.alreadyImported == 2)
-        #expect(outline(store.state, first.spaceID).suffix(3) == [
+        #expect(outline(store.state, first.profileID).suffix(3) == [
             "0|Travel",
             "1|Paris map|https://maps.example.test/@48.85,2.35,12z",
             "1|Trains|https://trains.example.test/",
@@ -387,9 +381,9 @@ import Testing
         store.close()
     }
 
-    /// Arc's export and a bookmarks file holding the same outline import into two spaces, each under its own IDs, and
+    /// Arc's export and a bookmarks file holding the same outline each import a folder of their own, under their own IDs, and
     /// neither import sees the other's items as already there.
-    @Test func bookmarksAndArcImportsKeepTheirOwnSpacesAndIDs() throws {
+    @Test func bookmarksAndArcImportsKeepTheirOwnFoldersAndIDs() throws {
         let store = try LoonStore(url: dir.database)
         let arc = try ArcImport.plan(ArcImport.parse(Data("# Reading\n- [Post](https://blog.example.test/post)\n".utf8)),
                                      into: store.profile, state: store.state)
@@ -401,28 +395,22 @@ import Testing
                 </DL><p>
 
             """), into: store)
-        #expect(arc.spaceID != bookmarks.spaceID)
-        #expect(bookmarks.createsSpace && bookmarks.linksToAdd == 1 && bookmarks.foldersToAdd == 1 && bookmarks.alreadyImported == 0)
-        #expect(store.state.spaces[arc.spaceID]?.name == "Arc")
-        #expect(store.state.spaces[bookmarks.spaceID]?.name == "Bookmarks")
-        #expect(outline(store.state, arc.spaceID) == ["0|Reading", "1|Post|https://blog.example.test/post"])
-        #expect(outline(store.state, bookmarks.spaceID) == ["0|Reading", "1|Post|https://blog.example.test/post"])
-        let arcIDs = Set(store.state.nodes.values.filter { $0.container == .kept(arc.spaceID) }.map(\.id))
-        let bookmarkIDs = Set(store.state.nodes.values.filter { $0.container == .kept(bookmarks.spaceID) }.map(\.id))
-        #expect(arcIDs.isDisjoint(with: bookmarkIDs))
+        #expect(bookmarks.linksToAdd == 1 && bookmarks.foldersToAdd == 1 && bookmarks.alreadyImported == 0)
+        #expect(outline(store.state, store.profile) == ["0|Reading", "1|Post|https://blog.example.test/post",
+                                                        "0|Reading", "1|Post|https://blog.example.test/post"])
         store.close()
     }
 
     func chromium(_ body: String) -> String { Self.chromium(body) }
 
-    /// The IDs one import gives its space, folders and bookmarks, for a profile with a fixed ID. A re-import
+    /// The IDs one import gives its folders and bookmarks, for a profile with a fixed ID. A re-import
     /// recognizes what an earlier one added only through these, so they may not change between versions. Unlike the
     /// other expectations here they are not worked out by hand: they are the IDs the first version gave.
     @Test func theIDsABookmarksImportGivesArePinned() throws {
         let store = try LoonStore(url: dir.database)
         let profile = ProfileID(UUID(uuidString: "6A1E2C3D-0000-4000-8000-00000000B00C")!)
         try store.perform(.createProfile(id: profile, name: "Pinned"))
-        let plan = try importFile(chromium("""
+        try importFile(chromium("""
                 <DT><A HREF="https://example.test/top" ADD_DATE="1765300000">Top</A>
                 <DT><H3 ADD_DATE="1765300000" LAST_MODIFIED="1765300000">Folder</H3>
                 <DL><p>
@@ -439,17 +427,15 @@ import Testing
                 </DL><p>
 
             """), into: store, profile: profile)
-        let space = plan.spaceID
-        var ids: [String] = ["space|\(space.rawValue.uuidString)"]
+        var ids: [String] = []
         func walk(_ parent: NodeID?) {
-            for node in store.state.children(of: .kept(space), parent: parent) {
+            for node in store.state.children(of: .kept(profile), parent: parent) {
                 ids.append("\(node.url?.absoluteString ?? node.title)|\(node.id.rawValue.uuidString)")
                 if node.kind == .folder { walk(node.id) }
             }
         }
         walk(nil)
         #expect(ids == [
-            "space|2D504762-35D3-8EA4-87E5-571925AD1F22",
             "https://example.test/top|9006CFC3-5FEE-8AD2-ABC9-BEF1FF13A7C3",
             "Folder|4490373C-1CBB-8DAC-B9FC-C9ABB405742E",
             "https://example.test/a|69AA799B-4A16-85F7-B19E-082E4A567FED",

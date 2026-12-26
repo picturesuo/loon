@@ -597,38 +597,15 @@ final class ChromiumExtensionCoordinator {
     }
 
     private func manifest(_ chromiumID: String) -> [String: Any]? {
-        guard let id = extensionID(chromiumID), let folder = host.packageFolder(id),
-              let data = try? Data(contentsOf: folder.appending(path: "manifest.json")) else { return nil }
-        return try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        extensionID(chromiumID).flatMap(host.packageFolder).flatMap(ExtensionIcon.manifest(in:))
     }
 
     private func manifestAction(_ chromiumID: String) -> [String: Any]? {
         manifest(chromiumID)?["action"] as? [String: Any]
     }
 
-    /// The manifest's toolbar icon, or its extension icon, closest to 32 pixels.
     private func manifestIcon(_ id: ExtensionID) -> NSImage? {
-        guard let chromiumID = host.chromiumID(id), let folder = host.packageFolder(id), let manifest = manifest(chromiumID) else {
-            return nil
-        }
-        let action = manifest["action"] as? [String: Any]
-        let candidates = [action?["default_icon"], manifest["icons"]]
-        for candidate in candidates {
-            if let path = candidate as? String { return image(at: path, in: folder) }
-            if let sizes = candidate as? [String: String] {
-                let best = sizes.min { abs((Int($0.key) ?? 0) - 32) < abs((Int($1.key) ?? 0) - 32) }
-                if let best, let image = image(at: best.value, in: folder) { return image }
-            }
-        }
-        return nil
-    }
-
-    private func image(at path: String, in folder: URL) -> NSImage? {
-        let file = folder.appending(path: String(path.trimmingPrefix("/"))).standardizedFileURL
-        guard file.path.hasPrefix(folder.standardizedFileURL.path + "/") else { return nil }
-        let image = NSImage(contentsOf: file)
-        image?.size = NSSize(width: 16, height: 16)
-        return image
+        host.packageFolder(id).flatMap { ExtensionIcon.action(in: $0, pixels: 32, side: 16) }
     }
 
     private func icon(_ details: [String: Any], extension chromiumID: String) -> NSImage? {
@@ -644,13 +621,8 @@ final class ChromiumExtensionCoordinator {
             }
             return image.map { NSImage(cgImage: $0, size: NSSize(width: 16, height: 16)) }
         }
-        guard let id = extensionID(chromiumID), let folder = host.packageFolder(id) else { return nil }
-        if let path = details["path"] as? String { return image(at: path, in: folder) }
-        if let paths = details["path"] as? [String: String],
-           let best = paths.min(by: { abs((Int($0.key) ?? 0) - 32) < abs((Int($1.key) ?? 0) - 32) }) {
-            return image(at: best.value, in: folder)
-        }
-        return nil
+        return extensionID(chromiumID).flatMap(host.packageFolder)
+            .flatMap { ExtensionIcon.named(details["path"], in: $0, pixels: 32, side: 16) }
     }
 
     /// An address an extension gave: absolute, or relative to the extension's own pages.

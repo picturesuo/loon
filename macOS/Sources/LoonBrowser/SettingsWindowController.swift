@@ -48,7 +48,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSMe
     /// would otherwise read the library after it is gone.
     static func forget(_ application: BrowserApplication) {
         guard let controller = controllers.removeValue(forKey: ObjectIdentifier(application)) else { return }
-        controller.extensionsIfShown?.refreshTask?.cancel()
+        controller.extensionsIfShown?.close()
         controller.privacyIfShown?.stopWaitingForList()
         controller.close()
     }
@@ -64,6 +64,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSMe
         controllers[ObjectIdentifier(application)] = controller
         controller.show(profile: profile ?? application.state.selectedProfile.id)
         controller.select(pane ?? controller.pane)
+        // Asked for by name, the page opens on its list; ⌘, leaves the page as it was.
+        if pane == .extensions { controller.extensions.showList() }
         if existing == nil { controller.window?.center() }
         if !application.isHidden { controller.showWindow(nil) }
         return controller
@@ -96,7 +98,10 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSMe
 
     let root = SettingsRootView()
     private(set) var rows: [SettingsSidebarRow] = []
+    private let card = SettingsCardView()
     private let titleLabel = NSTextField(labelWithString: "")
+    /// Holds what the Extensions page shows on the title's line in place of the title.
+    private let headerHost = NSView()
     private let pageHost = NSView()
     private let buttonPlacement = WindowButtonPlacement()
 
@@ -136,12 +141,11 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSMe
         sidebar.setAccessibilityElement(true)
         sidebar.setAccessibilityRole(.radioGroup)
         sidebar.setAccessibilityLabel("Settings pages")
-        let card = SettingsCardView()
         titleLabel.font = .systemFont(ofSize: 15, weight: .semibold)
-        for view in [sidebar, card, titleLabel, pageHost] as [NSView] { view.translatesAutoresizingMaskIntoConstraints = false }
+        for view in [sidebar, card, titleLabel, headerHost, pageHost] as [NSView] { view.translatesAutoresizingMaskIntoConstraints = false }
         root.addSubview(sidebar)
         root.addSubview(card)
-        for view in [titleLabel, pageHost] { card.addSubview(view) }
+        for view in [titleLabel, headerHost, pageHost] { card.addSubview(view) }
         NSLayoutConstraint.activate(rows.map { $0.widthAnchor.constraint(equalTo: sidebar.widthAnchor) } + [
             sidebar.topAnchor.constraint(equalTo: root.topAnchor, constant: Self.contentTop),
             sidebar.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: Theme.sidebarInset),
@@ -153,6 +157,10 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSMe
             titleLabel.centerYAnchor.constraint(equalTo: root.topAnchor, constant: Self.titleLine),
             // A label draws its words 2 points in.
             titleLabel.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: SettingsForm.margin - 2),
+            headerHost.centerYAnchor.constraint(equalTo: titleLabel.centerYAnchor),
+            headerHost.leadingAnchor.constraint(equalTo: card.leadingAnchor),
+            headerHost.trailingAnchor.constraint(equalTo: card.trailingAnchor),
+            headerHost.heightAnchor.constraint(equalToConstant: BoostTile.pillHeight),
             pageHost.topAnchor.constraint(equalTo: root.topAnchor, constant: Self.contentTop - SettingsPage.topPadding),
             pageHost.leadingAnchor.constraint(equalTo: card.leadingAnchor),
             pageHost.trailingAnchor.constraint(equalTo: card.trailingAnchor),
@@ -167,10 +175,23 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSMe
         applyChrome()
     }
 
-    /// Paints the sidebar's glass with the look every window's sidebar has now.
+    /// The space Settings draws and edits the color of, as last shown.
+    private var followed: (id: SpaceID, name: String, accent: RGBAColor)?
+
+    /// Shows the selected space's color once another space is selected or its name or color changed. Called after every
+    /// command, so it does nothing for any other change.
+    func followSelectedSpace() {
+        let space = application.state.selectedSpace
+        if let followed, followed == (space.id, space.name, space.settings.accent) { return }
+        appearanceIfShown?.reload()
+        applyChrome()
+    }
+
+    /// Paints the sidebar's glass with the look the selected space's sidebar has now.
     private func applyChrome() {
-        let settings = application.state.spaces[application.state.selectedSpaceID]?.settings ?? SpaceSettings()
-        let chrome = root.show(tint: application.shownTint(for: settings))
+        let space = application.state.selectedSpace
+        followed = (space.id, space.name, space.settings.accent)
+        let chrome = root.show(tint: application.shownTint(for: space.settings))
         for row in rows { row.chrome = chrome }
     }
 
@@ -237,17 +258,47 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSMe
         reload(pane)
         guard view.superview !== pageHost else { return }
         let inSidebar = window.firstResponder is SettingsSidebarRow
-        for shown in pageHost.subviews { shown.removeFromSuperview() }
-        view.translatesAutoresizingMaskIntoConstraints = false
-        pageHost.addSubview(view)
-        NSLayoutConstraint.activate([
-            view.topAnchor.constraint(equalTo: pageHost.topAnchor), view.leadingAnchor.constraint(equalTo: pageHost.leadingAnchor),
-            view.trailingAnchor.constraint(equalTo: pageHost.trailingAnchor), view.bottomAnchor.constraint(equalTo: pageHost.bottomAnchor),
-        ])
+        let header = pane == .extensions ? extensions.header : nil
+        titleLabel.isHidden = header != nil
+        for (host, part) in [(headerHost, header), (pageHost, view)] as [(NSView, NSView?)] {
+            for shown in host.subviews { shown.removeFromSuperview() }
+            guard let part else { continue }
+            part.translatesAutoresizingMaskIntoConstraints = false
+            host.addSubview(part)
+            NSLayoutConstraint.activate([
+                part.topAnchor.constraint(equalTo: host.topAnchor), part.leadingAnchor.constraint(equalTo: host.leadingAnchor),
+                part.trailingAnchor.constraint(equalTo: host.trailingAnchor), part.bottomAnchor.constraint(equalTo: host.bottomAnchor),
+            ])
+        }
         SettingsForm.linkKeyViews(in: root)
-        // Nothing is ringed on a page just shown; Tab starts from its top, not from a control of the page before.
-        root.nextKeyView = SettingsForm.keyViews(in: view).first
-        window.makeFirstResponder(inSidebar ? rows.first { $0.pane == pane } : root)
+        restKeyboard(before: nil)
+        if inSidebar { window.makeFirstResponder(rows.first { $0.pane == pane }) }
+    }
+
+    /// Rings nothing on a page just shown: Tab goes on to `view`, or to the page's top, not from a control of the page
+    /// before.
+    private func restKeyboard(before view: NSView?) {
+        root.nextKeyView = view ?? SettingsForm.keyViews(in: card).first { $0.canBecomeKeyView }
+        window?.makeFirstResponder(root)
+    }
+
+    /// Puts the keyboard right after the page made of `parts` redrew, where `held` had it before. A control keeps it, or
+    /// the one that took its place under the same identifier. When the page `moved` on to another, or that control is
+    /// gone, nothing is ringed and Tab goes on to `next`, or to the page's top.
+    func restoreKeyboard(_ held: NSResponder?, in parts: [NSView], moved: Bool, next: NSView? = nil) {
+        guard let window, parts.contains(where: { $0.window === window }) else { return }
+        // Hiding or removing the control that has the keyboard makes AppKit hand it to some other one.
+        if held is SettingsSidebarRow {
+            window.makeFirstResponder(held)
+            return
+        }
+        if !moved, held === root, let waiting = root.nextKeyView, waiting.window === window, waiting.canBecomeKeyView { return }
+        let taker = moved ? nil : parts.flatMap(SettingsForm.keyViews(in:)).first { control in
+            guard control.canBecomeKeyView, let held = held as? NSView else { return false }
+            return control === held || (control.identifier != nil && control.identifier == held.identifier)
+        }
+        guard let taker else { return restKeyboard(before: next) }
+        if window.firstResponder !== taker { window.makeFirstResponder(taker) }
     }
 
     /// Redraws the pages shown so far from the stored preferences. The Extensions page redraws on its own, when its
@@ -311,7 +362,14 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSMe
     @objc func selectNextTab(_ sender: Any?) { select(neighbor(offset: 1)) }
     @objc func selectPreviousTab(_ sender: Any?) { select(neighbor(offset: -1)) }
 
-    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool { true }
+    /// ⌘[, Back in the menu bar, leaves an extension's page for the list.
+    @objc func goBack(_ sender: Any?) {
+        if pane == .extensions { extensionsIfShown?.showList() }
+    }
+
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        menuItem.action != #selector(goBack(_:)) || (pane == .extensions && extensionsIfShown?.selectedID != nil)
+    }
 }
 
 // MARK: - The window's parts
@@ -688,7 +746,7 @@ final class AppearanceSettingsPane: NSViewController {
         let colors = NSStackView(views: swatches.map(\.0))
         colors.distribution = .equalSpacing
         let sidebar = SettingsGroup("Sidebar", [look.view])
-        sidebar.heading.toolTip = "Applies to every space in every window."
+        sidebar.heading.toolTip = "Glass and strength apply to every space in every window."
         let highlight = SettingsGroup("Launcher highlight", trailing: highlightName, [BoostWell(content: colors, sideInset: 10), sample])
         highlight.heading.toolTip = "Marks the chosen row in the launcher and in the address field’s suggestions, in every space. "
             + "A light color is deepened until its white words read clearly."
@@ -797,7 +855,7 @@ final class PrivacySettingsPane: NSViewController {
     let suggestionsSwitch = SettingsSwitch(label: "Show search suggestions")
     /// Shown only while the library has more than one profile.
     let profileMenu = BoostMenuTile(label: "Profile", form: .plain)
-    let clearBrowsingDataButton = BoostTile(label: "Clear…", symbol: nil, form: .pill, isDestructive: true)
+    let clearBrowsingDataButton = BoostTile(label: "Clear…", symbol: nil, form: .pill, tone: .destructive)
     /// The Clear Browsing Data sheet waiting for an answer or still clearing.
     private(set) var clearBrowsingDataPrompt: ClearBrowsingDataPrompt?
     /// Says whose data was cleared, once it was.
@@ -971,6 +1029,7 @@ final class SettingsPage: NSView {
     /// Room above the first tile inside the scrolling part, so its focus ring is not cut off.
     static let topPadding: CGFloat = 6
     private let groups = NSStackView()
+    private let scroll = NSScrollView()
 
     init(_ identifier: String) {
         super.init(frame: NSRect(origin: .zero, size: SettingsWindowController.pageSize))
@@ -980,7 +1039,6 @@ final class SettingsPage: NSView {
         groups.spacing = SettingsForm.groupSpacing
         let content = FlippedView()
         content.addSubview(groups)
-        let scroll = NSScrollView()
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
@@ -1004,12 +1062,46 @@ final class SettingsPage: NSView {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
+    /// Shows `views` in place of the ones there.
     func show(_ views: [NSView]) {
+        for view in groups.arrangedSubviews { view.removeFromSuperview() }
         for view in views {
             view.translatesAutoresizingMaskIntoConstraints = false
             groups.addArrangedSubview(view)
             view.widthAnchor.constraint(equalTo: groups.widthAnchor).isActive = true
         }
+    }
+
+    func scrollToTop() {
+        scroll.contentView.scroll(to: .zero)
+        scroll.reflectScrolledClipView(scroll.contentView)
+    }
+}
+
+/// The choices at the foot of a page, under a hairline, which stay in place while the page scrolls.
+@MainActor
+final class SettingsFooter: NSView {
+    static let height: CGFloat = 50
+    private let buttons = NSStackView()
+
+    init() {
+        super.init(frame: .zero)
+        buttons.spacing = 8
+        buttons.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(buttons)
+        NSLayoutConstraint.activate([
+            buttons.centerYAnchor.constraint(equalTo: centerYAnchor),
+            buttons.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -SettingsForm.margin),
+        ])
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    func show(_ views: [NSView]) { views.forEach(buttons.addArrangedSubview) }
+
+    override func draw(_ dirtyRect: NSRect) {
+        NSColor.separatorColor.setFill()
+        NSRect(x: 0, y: bounds.maxY - 1, width: bounds.width, height: 1).fill()
     }
 }
 
@@ -1071,27 +1163,6 @@ final class SettingsSwitch: NSSwitch {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
-    override var acceptsFirstResponder: Bool { isEnabled }
-    override var canBecomeKeyView: Bool { isEnabled && !isHiddenOrHasHiddenAncestor }
-}
-
-/// A button or checkbox in Settings.
-@MainActor
-final class SettingsButton: NSButton {
-    override var acceptsFirstResponder: Bool { isEnabled }
-    override var canBecomeKeyView: Bool { isEnabled && !isHiddenOrHasHiddenAncestor }
-}
-
-/// A pop-up menu in Settings.
-@MainActor
-final class SettingsPopUpButton: NSPopUpButton {
-    override var acceptsFirstResponder: Bool { isEnabled }
-    override var canBecomeKeyView: Bool { isEnabled && !isHiddenOrHasHiddenAncestor }
-}
-
-/// A segmented control in Settings; the arrow keys move between its segments and Space chooses one.
-@MainActor
-final class SettingsSegmentedControl: NSSegmentedControl {
     override var acceptsFirstResponder: Bool { isEnabled }
     override var canBecomeKeyView: Bool { isEnabled && !isHiddenOrHasHiddenAncestor }
 }

@@ -10,7 +10,8 @@ import XCTest
 /// Characterization tests for the WebKit callback facts the page lifecycle model relies on
 /// (docs/state-machines.md, section 0). Each drives a bare `WKWebView`, never `BrowserTab`, records
 /// every navigation-delegate and UI-delegate callback and every KVO change in arrival order, runs its
-/// scenario five times and asserts the order it saw, so a WebKit change to that order fails loudly.
+/// scenario once (five times before a release) and asserts the order it saw, so a WebKit change to that
+/// order fails loudly.
 ///
 /// Each log line is one entry: the callback or KVO key, `#n` naming the `WKNavigation` (numbered by
 /// first sight, `#0` for nil), the web view's URL at that moment, `!domain code` for a failure, and
@@ -820,7 +821,7 @@ final class WebKitNavigationOrderTests: XCTestCase {
 
     /// Runs the scenario `runs` times, each with fresh web views and a fresh non-persistent store,
     /// and returns each run's log.
-    private func repeatScenario(runs: Int = 5, _ scenario: (NavigationLog) async throws -> Void) async throws -> [NavigationLog] {
+    private func repeatScenario(runs: Int = journeySeedCount(of: 5), _ scenario: (NavigationLog) async throws -> Void) async throws -> [NavigationLog] {
         var logs: [NavigationLog] = []
         for _ in 0..<runs {
             let log = NavigationLog()

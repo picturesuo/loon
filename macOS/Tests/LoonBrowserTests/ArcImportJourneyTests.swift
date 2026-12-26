@@ -50,21 +50,21 @@ final class ArcImportJourneyTests: ShellTestCase {
         try performMenu("File", "Import Arc Export File…", file: file, line: line)
     }
 
-    /// A space's kept tree, depth first, as "depth|kind|title|address".
-    func outline(of space: SpaceID, parent: NodeID? = nil) -> [String] {
+    /// The profile's kept tree, depth first, as "depth|kind|title|address".
+    func outline() -> [String] {
         var lines: [String] = []
         func walk(_ parent: NodeID?, _ depth: Int) {
-            for node in state.children(of: .kept(space), parent: parent) {
+            for node in state.children(of: .kept(window.profileID), parent: parent) {
                 lines.append("\(depth)|\(node.kind.rawValue)|\(node.title)|\(node.url?.absoluteString ?? "")")
                 if node.kind == .folder { walk(node.id, depth + 1) }
             }
         }
-        walk(parent, 0)
+        walk(nil, 0)
         return lines
     }
 
-    func node(titled title: String, in space: SpaceID? = nil) throws -> Node {
-        try XCTUnwrap(state.nodes.values.first { $0.title == title && (space == nil || $0.container.spaceID == space) }, title)
+    func node(titled title: String) throws -> Node {
+        try XCTUnwrap(state.nodes.values.first { $0.title == title }, title)
     }
 
     /// The nodes added since `before`, counted by kind.
@@ -107,12 +107,12 @@ final class ArcImportJourneyTests: ShellTestCase {
     /// "Reading" folder, a favorite and a second space. The export mixes scripts and emoji, a decomposed
     /// accent, repeated headings and addresses, deep nesting, an empty heading, a password in an address
     /// and one line of every kind Loon skips.
-    func testAMigrationIntoALibraryInUseAddsOnlyTheArcSpaceAndOpensNothing() async throws {
+    func testAMigrationIntoALibraryInUseAddsOnlyTheFilesRowsAndOpensNothing() async throws {
         let home = window.spaceID
         let (tab, token, webView) = try await liveFormTab()
         let mine = NodeID(), kept = NodeID(), favorite = NodeID()
-        browser.perform([.createFolder(id: mine, title: "Reading", at: Location(.kept(home))),
-                         .openTab(id: kept, url: server.url("/page/mine"), title: "Mine", at: Location(.kept(home), parent: mine)),
+        browser.perform([.createFolder(id: mine, title: "Reading", at: Location(.kept(window.profileID))),
+                         .openTab(id: kept, url: server.url("/page/mine"), title: "Mine", at: Location(.kept(window.profileID), parent: mine)),
                          .openTab(id: favorite, url: server.url("/page/fav"), title: "Fav", at: Location(.favorites(window.profileID)))],
                         in: window)
         let work = try XCTUnwrap(window.createSpace(in: window.profileID, name: "Work"))
@@ -157,10 +157,10 @@ final class ArcImportJourneyTests: ShellTestCase {
         XCTAssertTrue(preview.message.contains("Skipped 5 lines that aren’t web links: line 16 (text), line 17 (not a link), "
                                                + "line 18 (mailto: link), line 19 (incomplete address"), preview.message)
         XCTAssertTrue(preview.message.contains("line 22 (not a link)."), preview.message)
-        let arc = window.spaceID
-        XCTAssertNotEqual(arc, home)
-        XCTAssertEqual(state.spaces[arc]?.name, "Arc")
-        XCTAssertEqual(outline(of: arc), [
+        XCTAssertEqual(window.spaceID, home)
+        XCTAssertEqual(outline(), [
+            "0|folder|Reading|",
+            "1|tab|Mine|\(link("mine"))",
             "0|tab||\(link("loose"))",
             "0|folder|Reading|",
             "1|tab|Ünïcödé ☕ 日本語|\(link("unicode"))",
@@ -179,18 +179,18 @@ final class ArcImportJourneyTests: ShellTestCase {
             "1|tab|Accent|\(link("accent"))",
             "1|tab|Secret|\(link("secret"))",
         ])
-        XCTAssertEqual(Array(try node(titled: decomposed, in: arc).title.utf8), Array(decomposed.utf8), "the title is kept byte for byte")
+        XCTAssertEqual(Array(try node(titled: decomposed).title.utf8), Array(decomposed.utf8), "the title is kept byte for byte")
         let delta = added(since: before)
         XCTAssertEqual(ArcImportController.lastOutcome, .imported(links: delta.links, folders: delta.folders))
         XCTAssertEqual(window.sidebar.noticeView.text,
-                       "Imported \(delta.links) links and \(delta.folders) folders from Arc into “Arc”. Skipped 5 lines that aren’t web links.")
+                       "Imported \(delta.links) links and \(delta.folders) folders from Arc into your kept tabs, which every space shows. Skipped 5 lines that aren’t web links.")
         assertNothingLoaded(delta.ids)
         XCTAssertEqual(server.requests.count, requests, "the import requested nothing")
 
         // Everything that was there is as it was, the person's own "Reading" folder included.
         for (id, old) in before.nodes { XCTAssertEqual(state.nodes[id], old, old.title) }
         XCTAssertEqual(state.archive, before.archive)
-        for (id, old) in before.spaces { XCTAssertEqual(state.spaces[id], old) }
+        XCTAssertEqual(state.spaces, before.spaces)
         XCTAssertEqual(state.children(ofFolder: mine).map(\.id), [kept])
         XCTAssertNil(browser.liveTabs[kept])
 
@@ -204,23 +204,20 @@ final class ArcImportJourneyTests: ShellTestCase {
             XCTAssertNil(data.range(of: Data("hunter2".utf8)), "no password in \(file.lastPathComponent)")
         }
 
-        // Back home, the page with typed input is the same page.
-        window.show(space: home)
+        // The page with typed input is the same page.
         XCTAssertTrue(window.selectedTab === tab)
         try await assertSamePage(tab, token: token, webView: webView)
         XCTAssertEqual(server.requests.count, requests)
 
         // A relaunch restores the import as it was.
-        let saved = outline(of: arc)
+        let saved = outline()
         try relaunch()
-        XCTAssertEqual(outline(of: arc), saved)
-        XCTAssertEqual(state.spaces[arc]?.name, "Arc")
+        XCTAssertEqual(outline(), saved)
     }
 
-    /// After the first import the person settles in: renames the space and a folder, moves a folder to a
-    /// new space, deletes a tab and a folder, opens and closes a page, unkeeps and closes another. A newer
-    /// export adds only what is new, where those folders now are, and says so; one that adds only to the
-    /// moved folder shows the space it went to.
+    /// After the first import the person settles in: renames a folder, moves one into a folder of their own,
+    /// deletes a tab and a folder, opens and closes a page, unkeeps and closes another. A newer export adds
+    /// only what is new, where those folders now are, and says so.
     func testSettlingInThenImportingNewerExportsAddsWhatIsNewWhereItNowLives() async throws {
         let v1 = """
             # Personal
@@ -235,15 +232,14 @@ final class ArcImportJourneyTests: ShellTestCase {
             """
         try importExport(v1)
         XCTAssertEqual(ArcImportController.lastOutcome, .imported(links: 4, folders: 4))
-        let arc = window.spaceID
+        let home = window.spaceID
         let personal = try node(titled: "Personal"), reading = try node(titled: "Reading"), workFolder = try node(titled: "Work")
         let one = try node(titled: "One"), two = try node(titled: "Two"), four = try node(titled: "Four")
 
-        browser.perform([.renameSpace(arc, name: "From Arc"), .renameFolder(personal.id, title: "Me")], in: window)
-        let study = try XCTUnwrap(window.createSpace(in: window.profileID, name: "Study"))
-        window.show(space: arc)
-        XCTAssertTrue(window.moveNodes([reading.id], to: Location(.kept(study)), takeSelection: false))
-        XCTAssertEqual(window.sidebar.noticeView.text, "“Reading” moved to Study.")
+        let study = NodeID()
+        browser.perform([.renameFolder(personal.id, title: "Me"),
+                         .createFolder(id: study, title: "Study", at: Location(.kept(window.profileID)))], in: window)
+        XCTAssertTrue(window.moveNodes([reading.id], to: Location(.kept(window.profileID), parent: study), takeSelection: false))
         browser.perform([.deleteNode(two.id, discardKeptItems: true),
                          .deleteNode(try node(titled: "Empty").id, discardKeptItems: true)], in: window)
         window.select(node: one.id)
@@ -278,26 +274,24 @@ final class ArcImportJourneyTests: ShellTestCase {
         XCTAssertEqual(ArcImportController.lastOutcome, .imported(links: delta.links, folders: delta.folders))
         XCTAssertEqual(delta.links, 3)
         XCTAssertEqual(delta.folders, 1)
-        XCTAssertEqual(outline(of: arc), [
+        XCTAssertEqual(outline(), [
             "0|folder|Me|",
             "1|tab|Page one|\(link("one"))",
             "1|tab|Two|\(link("two"))",
             "1|tab|Five|\(link("five"))",
             "0|folder|Work|",
+            "0|folder|Study|",
+            "1|folder|Reading|",
+            "2|tab|Three|\(link("three"))",
+            "2|tab|Six|\(link("six"))",
             "0|folder|Empty|",
         ], "the deleted tab and folder come back at the end, One keeps the title Loon gave it")
-        XCTAssertEqual(outline(of: study), [
-            "0|folder|Reading|",
-            "1|tab|Three|\(link("three"))",
-            "1|tab|Six|\(link("six"))",
-        ])
         XCTAssertNil(state.nodes[four.id], "the closed tab stays in the archive")
         XCTAssertNotNil(state.archive[four.id])
         XCTAssertEqual(state.children(ofFolder: workFolder.id), [])
-        XCTAssertEqual(state.spaces[arc]?.name, "From Arc")
-        XCTAssertEqual(window.spaceID, arc, "most of what is new went to “From Arc”")
+        XCTAssertEqual(window.spaceID, home)
         XCTAssertEqual(window.sidebar.noticeView.text,
-                       "Imported 3 links and 1 folder from Arc into “From Arc” and “Study”. 6 links and folders were already in Loon.")
+                       "Imported 3 links and 1 folder from Arc into your kept tabs, which every space shows. 6 links and folders were already in Loon.")
         assertNothingLoaded(delta.ids)
         XCTAssertEqual(server.requests.count, requests)
 
@@ -306,10 +300,9 @@ final class ArcImportJourneyTests: ShellTestCase {
         try importExport(v2.replacingOccurrences(of: "## Reading\n", with: "## Reading\n- [Seven](\(link("seven")))\n"))
         delta = added(since: before)
         XCTAssertEqual(delta.links, 1)
-        XCTAssertEqual(outline(of: study).last, "1|tab|Seven|\(link("seven"))")
-        XCTAssertEqual(window.spaceID, study, "the window shows where the new link went")
+        XCTAssertEqual(state.children(ofFolder: reading.id).map(\.title), ["Three", "Six", "Seven"])
         XCTAssertEqual(window.sidebar.noticeView.text,
-                       "Imported 1 link from Arc into “Study”. 10 links and folders were already in Loon.")
+                       "Imported 1 link from Arc into your kept tabs, which every space shows. 10 links and folders were already in Loon.")
         assertNothingLoaded(delta.ids)
         XCTAssertEqual(server.requests.count, requests)
 
@@ -328,7 +321,7 @@ final class ArcImportJourneyTests: ShellTestCase {
         let other = ProfileID(), otherSpace = SpaceID()
         browser.perform([.createProfile(id: other, name: "Other", firstSpaceID: otherSpace)], in: window)
         profileIDs.insert(other.rawValue)
-        XCTAssertNotNil(browser.perform([.move([workFolder.id], to: Location(.kept(otherSpace)), crossProfile: .confirmed)], in: window))
+        XCTAssertNotNil(browser.perform([.move([workFolder.id], to: Location(.kept(other)), crossProfile: .confirmed)], in: window))
         let otherBefore = state.nodes.values.filter { state.profileID(ofNode: $0.id) == other }
 
         let before = state
@@ -348,7 +341,7 @@ final class ArcImportJourneyTests: ShellTestCase {
         XCTAssertEqual(delta.links, 1)
         XCTAssertEqual(ArcImportController.lastOutcome, .imported(links: 1, folders: 0))
         XCTAssertEqual(window.sidebar.noticeView.text,
-                       "Imported 1 link from Arc into “Arc”. 4 links and folders were already in Loon. "
+                       "Imported 1 link from Arc into your kept tabs, which every space shows. 4 links and folders were already in Loon. "
                        + "1 item was left out because its folder is now in another profile.")
         let otherAfter = state.nodes.values.filter { state.profileID(ofNode: $0.id) == other }
         XCTAssertEqual(Set(otherAfter), Set(otherBefore), "nothing was written to the other profile")
@@ -372,7 +365,7 @@ final class ArcImportJourneyTests: ShellTestCase {
         XCTAssertNotNil(state.nodes[reading.id], "the folder came back with its old ID")
         XCTAssertEqual(ArcImportController.lastOutcome, .imported(links: 2, folders: 1))
         XCTAssertEqual(window.sidebar.noticeView.text,
-                       "Imported 2 links and 1 folder from Arc into “Arc”. 2 links and folders were already in Loon.")
+                       "Imported 2 links and 1 folder from Arc into your kept tabs, which every space shows. 2 links and folders were already in Loon.")
     }
 
     /// Refused, unreadable and empty files between good imports leave nothing behind: the library ends
@@ -407,16 +400,15 @@ final class ArcImportJourneyTests: ShellTestCase {
         XCTAssertEqual(previews.count, 1, "only the good file asked")
     }
 
-    /// An import cannot be taken back as a whole: its folders may be moved to other spaces and its space may
-    /// hold the person's own items or an earlier import's. So no preview, first or later, promises that deleting
-    /// the Arc space undoes it; each says there is no automatic undo and what deleting a space does.
-    func testThePreviewPromisesNoUndoAndSaysWhatDeletingASpaceRemoves() throws {
-        let honest = "There’s no automatic undo: to remove what Loon adds, delete the imported folders and tabs where they are. "
-            + "Deleting a space deletes everything in it."
+    /// An import cannot be taken back as a whole: its folders may be moved among the person's own items and hold
+    /// some of them. So each preview, first or later, says there is no automatic undo and what to delete.
+    func testThePreviewPromisesNoUndoAndSaysWhatToDelete() throws {
+        let honest = "There’s no automatic undo: to remove what Loon adds, delete the imported folders and tabs."
         try importExport("# Personal\n- [One](\(link("one")))\n## Reading\n- [Three](\(link("three")))\n")
         let reading = try node(titled: "Reading")
-        let study = try XCTUnwrap(window.createSpace(in: window.profileID, name: "Study"))
-        XCTAssertTrue(window.moveNodes([reading.id], to: Location(.kept(study)), takeSelection: false))
+        let study = NodeID()
+        browser.perform([.createFolder(id: study, title: "Study", at: Location(.kept(window.profileID)))], in: window)
+        XCTAssertTrue(window.moveNodes([reading.id], to: Location(.kept(window.profileID), parent: study), takeSelection: false))
         try importExport("# Personal\n- [One](\(link("one")))\n- [Two](\(link("two")))\n## Reading\n- [Six](\(link("six")))\n")
         XCTAssertEqual(previews.count, 2)
         for preview in previews {
@@ -447,8 +439,8 @@ final class ArcImportJourneyTests: ShellTestCase {
         XCTAssertEqual(state, before, "cancelled, nothing written")
     }
 
-    /// The command bar finds an imported tab four folders deep and opens it in the Arc space, loading only
-    /// that page.
+    /// The command bar finds an imported tab four folders deep from any space and opens it there, loading
+    /// only that page.
     func testTheCommandBarFindsAndOpensAnImportedTabDeepInTheOutline() async throws {
         try importExport("""
             # Personal
@@ -459,24 +451,21 @@ final class ArcImportJourneyTests: ShellTestCase {
             - [Hay](\(link("hay")))
 
             """)
-        let arc = window.spaceID
         let needle = try node(titled: "Needle in the outline")
         for folder in ["Personal", "Deep", "Deeper", "Deepest"] {
             browser.perform([.setFolderExpanded(try node(titled: folder).id, false)], in: window)
         }
-        let home = try XCTUnwrap(state.spaces(in: window.profileID).first { $0.id != arc }).id
-        window.show(space: home)
+        let work = try XCTUnwrap(window.createSpace(in: window.profileID, name: "Work"))
+        window.show(space: work)
         let requests = server.requests.count
 
         try performMenu("File", "Search Tabs and Spaces…")
         let bar = try XCTUnwrap(window.commandBar)
         bar.setQuery("needle")
         XCTAssertEqual(bar.results.map(\.title), ["Needle in the outline"])
-        // A tab of another space never takes the top row, so Return would search the words: ↓ chooses the tab.
-        bar.moveSelection(by: 1)
         XCTAssertEqual(bar.selectedEntry?.title, "Needle in the outline")
         bar.activateSelection()
-        XCTAssertEqual(window.spaceID, arc)
+        XCTAssertEqual(window.spaceID, work)
         XCTAssertEqual(window.selectedNodeID, needle.id)
         let tab = try XCTUnwrap(browser.liveTabs[needle.id])
         try await waitForLoad(tab, title: "Page needle")

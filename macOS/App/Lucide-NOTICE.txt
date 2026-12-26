@@ -1,4 +1,4 @@
-Chrome glyphs: panel-left, chevron-left, chevron-right, arrow-left, arrow-right, rotate-cw, download, plus, x, presentation
+Chrome glyphs: panel-left, chevron-left, chevron-right, arrow-left, arrow-right, rotate-cw, download, plus, x, presentation, palette
 https://github.com/lucide-icons/lucide/tree/f12b0de177fbc2a6795e99be065887e72b237123/icons
 
 ISC License

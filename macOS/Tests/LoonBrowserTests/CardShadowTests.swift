@@ -31,16 +31,12 @@ final class CardShadowTests: ShellTestCase {
                 }
             }
         }
-        // The launcher and the File Library are never open together.
         window.showCommandBar(nil)
         let launcher = try XCTUnwrap(window.commandBar?.overlay.card)
         // The launcher, modal-like over its scrim, casts a deeper shadow than the small cards.
         check([("launcher", launcher, 22, 0.28, -8), ("prompt", window.content.promptBar, 12, 0.18, -3),
                ("find", window.content.findBar, 12, 0.18, -3)])
         window.commandBar?.close(restoringFocus: false)
-        window.showDownloads(nil)
-        // The Library's shadow falls evenly to the side where it covers the page.
-        check([("File Library", try XCTUnwrap(window.shelf?.overlay.panel), 24, 0.25, 0)])
     }
 
     /// The opaque cards cast their shadow from their outline, so Core Animation draws it without an offscreen pass

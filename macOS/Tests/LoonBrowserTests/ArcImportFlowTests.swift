@@ -36,11 +36,11 @@ final class ArcImportFlowTests: ShellTestCase {
 
     func writeExport(_ text: String) throws { try Data(text.utf8).write(to: exportFile) }
 
-    /// Every node in a space's kept tree, depth first, as "depth|kind|title|url".
-    func outline(of space: SpaceID) -> [String] {
+    /// Every node in the profile's kept tree, depth first, as "depth|kind|title|url".
+    func outline() -> [String] {
         var lines: [String] = []
         func walk(_ parent: NodeID?, _ depth: Int) {
-            for node in browser.state.children(of: .kept(space), parent: parent) {
+            for node in browser.state.children(of: .kept(window.profileID), parent: parent) {
                 lines.append("\(depth)|\(node.kind.rawValue)|\(node.title)|\(node.url?.absoluteString ?? "")")
                 if node.kind == .folder { walk(node.id, depth + 1) }
             }
@@ -63,7 +63,7 @@ final class ArcImportFlowTests: ShellTestCase {
 
             """)
         let digest = SHA256.hash(data: try Data(contentsOf: exportFile))
-        let before = browser.state
+        let before = browser.state, space = window.spaceID, selected = window.selectedNodeID
         let requestsBefore = server.requests.count
 
         try performMenu("File", "Import Arc Export File…")
@@ -73,23 +73,21 @@ final class ArcImportFlowTests: ShellTestCase {
         XCTAssertEqual(preview.title, "Import 3 links and 3 folders from Arc?")
         let profileName = try XCTUnwrap(before.profiles[window.profileID]?.name)
         XCTAssertTrue(preview.message.hasPrefix(
-            "Loon will add 3 links and 3 folders to a new space named “Arc” in the “\(profileName)” profile."), preview.message)
+            "Loon will add 3 links and 3 folders to the kept tabs of the “\(profileName)” profile, which every space of it shows."), preview.message)
         XCTAssertTrue(preview.message.contains("a Favorites section stays a folder rather than becoming Loon favorites"))
         XCTAssertTrue(preview.message.contains("No page opens until you click it."))
         XCTAssertTrue(preview.message.contains("passwords, history, cookies, sign-ins, Easels and Boosts aren’t in it"))
         XCTAssertTrue(preview.message.contains("Skipped 2 lines that aren’t web links: line 5 (mailto: link) and line 7 (text)."),
                       preview.message)
         XCTAssertTrue(preview.message.contains("Arc doesn’t publish this file’s exact layout"))
-        XCTAssertTrue(preview.message.contains("There’s no automatic undo: to remove what Loon adds, delete the imported folders and tabs where they are."))
+        XCTAssertTrue(preview.message.contains("There’s no automatic undo: to remove what Loon adds, delete the imported folders and tabs."))
         XCTAssertFalse(preview.message.lowercased().contains("one click"))
         XCTAssertEqual(ArcImportController.lastOutcome, .imported(links: 3, folders: 3))
 
-        // The window shows the new space, last in its profile, with the outline in file order.
-        let space = try XCTUnwrap(browser.state.spaces[window.spaceID])
-        XCTAssertEqual(space.name, "Arc")
-        XCTAssertNil(before.spaces[space.id])
-        XCTAssertEqual(space.position, before.spaces(in: window.profileID).count)
-        XCTAssertEqual(outline(of: space.id), [
+        // The kept tabs show the outline in file order, in the space the window was showing.
+        XCTAssertEqual(window.spaceID, space)
+        XCTAssertEqual(browser.state.spaces, before.spaces)
+        XCTAssertEqual(outline(), [
             "0|folder|Personal|",
             "1|folder|Favorites|",
             "2|tab||\(a.absoluteString)",
@@ -97,19 +95,17 @@ final class ArcImportFlowTests: ShellTestCase {
             "1|folder|Projects|",
             "2|tab||\(c.absoluteString)",
         ])
-        let imported = browser.state.nodes.values.filter { $0.container == .kept(space.id) }
+        let imported = browser.state.nodes.values.filter { $0.container == .kept(window.profileID) }
         for node in imported {
             XCTAssertGreaterThanOrEqual(window.sidebar.row(of: node.id), 0, "\(node.title) has a sidebar row")
             XCTAssertNil(browser.liveTabs[node.id], "\(node.title) was not loaded")
         }
-        XCTAssertNil(window.selectedNodeID)
+        XCTAssertEqual(window.selectedNodeID, selected)
         XCTAssertEqual(window.sidebar.noticeView.text,
-                       "Imported 3 links and 3 folders from Arc into “Arc”. Skipped 2 lines that aren’t web links.")
-        // Nothing outside the new space changed, no page was requested and the file is as it was.
-        // (Showing another space drops the window's untouched blank tab, as any space switch does.)
-        for (id, node) in before.nodes where !BrowserTab.isBlankURL(node.url) { XCTAssertEqual(browser.state.nodes[id], node) }
+                       "Imported 3 links and 3 folders from Arc into your kept tabs, which every space shows. Skipped 2 lines that aren’t web links.")
+        // Nothing that was there changed, no page was requested and the file is as it was.
+        for (id, node) in before.nodes { XCTAssertEqual(browser.state.nodes[id], node) }
         XCTAssertEqual(browser.state.archive, before.archive)
-        for (id, other) in before.spaces { XCTAssertEqual(browser.state.spaces[id]?.name, other.name) }
         XCTAssertEqual(server.requests.count, requestsBefore, "the import requested no page")
         XCTAssertEqual(SHA256.hash(data: try Data(contentsOf: exportFile)), digest)
         let alert = ArcImportController.alert(for: preview)
@@ -119,10 +115,9 @@ final class ArcImportFlowTests: ShellTestCase {
         try await saveScreenshot("arc-import-sidebar-dark", appearance: .darkAqua)
 
         // A relaunch restores the same organization.
-        let saved = outline(of: space.id)
+        let saved = outline()
         try relaunch()
-        XCTAssertEqual(outline(of: space.id), saved)
-        XCTAssertEqual(browser.state.spaces[space.id]?.name, "Arc")
+        XCTAssertEqual(outline(), saved)
 
         // Importing the same file again adds nothing and says so.
         let afterRelaunch = browser.state
@@ -211,6 +206,6 @@ final class ArcImportFlowTests: ShellTestCase {
         XCTAssertEqual(window.profileID, otherProfile)
         XCTAssertEqual(browser.state.spaces[window.spaceID]?.profileID, otherProfile)
         XCTAssertEqual(browser.state.spaces(in: firstProfile), firstSpaces)
-        XCTAssertTrue(previews.first?.message.contains("in the “Work” profile") == true)
+        XCTAssertTrue(previews.first?.message.contains("to the kept tabs of the “Work” profile") == true)
     }
 }

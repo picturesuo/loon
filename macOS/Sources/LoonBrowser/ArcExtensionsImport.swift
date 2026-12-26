@@ -269,6 +269,8 @@ final class ArcExtensionsReviewController: NSWindowController, NSWindowDelegate 
         for profile in profiles { application.extensionsDidChange(in: profile) }
         Self.lastOutcome = outcome
         if let browserWindow { Self.announce(outcome, profile: profiles.first, in: browserWindow) }
+        // The welcome's button would list again what just came over.
+        application.welcome?.reviewButton.isHidden = true
         close()
         return outcome
     }
@@ -379,18 +381,18 @@ final class ArcExtensionsReviewController: NSWindowController, NSWindowDelegate 
             box.identifier = NSUserInterfaceItemIdentifier("arcExtensions.\(found.id)")
             boxes[index] = box
             stack.addArrangedSubview(box)
-            for line in Self.details(row) { stack.addArrangedSubview(Self.indented(ExtensionsSettingsController.secondary(line))) }
+            for line in Self.details(row) { stack.addArrangedSubview(Self.indented(Self.secondary(line))) }
         }
-        if !findings.unreadable.isEmpty { stack.addArrangedSubview(ExtensionsSettingsController.heading("Not readable")) }
+        if !findings.unreadable.isEmpty { stack.addArrangedSubview(Self.heading("Not readable")) }
         for item in findings.unreadable {
-            stack.addArrangedSubview(ExtensionsSettingsController.secondary("Couldn’t read the extension \(item.id) in Arc profile folder “\(item.profile.directory)”: none of its versions has a manifest Loon can use."))
+            stack.addArrangedSubview(Self.secondary("Couldn’t read the extension \(item.id) in Arc profile folder “\(item.profile.directory)”: none of its versions has a manifest Loon can use."))
         }
         bringOverButton.isEnabled = !isBringingOver
     }
 
     private func addProfileHeading(_ profile: ArcSidebarImport.ArcProfile, name: String, loon: ProfileID) {
         let loonName = application.state.profiles[loon]?.name ?? "?"
-        stack.addArrangedSubview(ExtensionsSettingsController.heading("Arc profile “\(name)”, into Loon profile “\(loonName)”"))
+        stack.addArrangedSubview(Self.heading("Arc profile “\(name)”, into Loon profile “\(loonName)”"))
     }
 
     static func title(_ row: Row) -> String {
@@ -426,6 +428,20 @@ final class ArcExtensionsReviewController: NSWindowController, NSWindowDelegate 
         }
     }
 
+    private static func heading(_ text: String) -> NSTextField {
+        let field = NSTextField(labelWithString: text)
+        field.font = .systemFont(ofSize: 12, weight: .semibold)
+        return field
+    }
+
+    private static func secondary(_ text: String) -> NSTextField {
+        let field = NSTextField(wrappingLabelWithString: text)
+        field.font = .systemFont(ofSize: 11)
+        field.textColor = .secondaryLabelColor
+        field.preferredMaxLayoutWidth = 440
+        return field
+    }
+
     private static func indented(_ view: NSView) -> NSView {
         let row = NSStackView(views: [view])
         row.edgeInsets = NSEdgeInsets(top: 0, left: 20, bottom: 0, right: 0)
@@ -441,4 +457,34 @@ final class ArcExtensionsReviewController: NSWindowController, NSWindowDelegate 
 
     @objc private func bringOverClicked() { Task { await bringOver() } }
     @objc private func cancelClicked() { close() }
+}
+
+/// The container of the extensions Arc has: a rounded well with a hairline edge, so the list stands apart from the
+/// window background, which on current macOS is the same color as the list's.
+@MainActor
+private final class ListContainerScrollView: NSScrollView {
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        borderType = .noBorder
+        drawsBackground = true
+        backgroundColor = .controlBackgroundColor
+        wantsLayer = true
+        layer?.cornerRadius = 6
+        layer?.masksToBounds = true
+        layer?.borderWidth = 1
+        applyBorderColor()
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        applyBorderColor()
+    }
+
+    private func applyBorderColor() {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            layer?.borderColor = NSColor.separatorColor.cgColor
+        }
+    }
 }

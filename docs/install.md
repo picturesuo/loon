@@ -16,7 +16,7 @@ certificate, not an Apple Developer ID, and are not notarized by Apple, so macOS
 - macOS 15.4 or later. WebKit's extension API starts at 15.4, so `macOS/Package.swift` and the app's
   `LSMinimumSystemVersion` both require it.
 - To build: Xcode with the macOS 15.4 SDK or later, not only the Command Line Tools, `git` and CMake. The first
-  build downloads the Chromium Embedded Framework, which Chromium profiles run on (about 140 MB), checks it
+  build downloads the Chromium Embedded Framework, which Chromium profiles run on (about 115 MB), checks it
   against the SHA-1 pinned in `scripts/fetch-cef.sh`, and keeps it in `~/Library/Caches/loon-build/cef` for
   later builds ([macos.md](macos.md#requirements)). It downloads nothing else.
 
@@ -123,7 +123,7 @@ signed ad hoc, so macOS may ask again whether it may use the camera, the microph
 Going back to an older build is not always possible: once a newer build has upgraded the library, an older
 build refuses to open it as made by a newer Loon ([core.md](core.md) lists each library version). Before
 that upgrade, Loon copies the library as it was into the `Backups` folder beside it, and the older build opens
-that copy; [macos.md](macos.md#using-loon) (Copies of the library) says how to put one back.
+that copy; [macos.md](macos.md#using-loon) (Copies of the library) says how to go back to one.
 
 ## Remove Loon
 

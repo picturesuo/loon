@@ -3,7 +3,6 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-import LoonCore
 import Foundation
 
 /// Turns what a person types into the address field into a destination, and turns a
@@ -45,11 +44,26 @@ public struct AddressInput: Sendable {
 
     /// Schemes a person may type directly. Anything else (javascript:, file:, data:,
     /// custom app schemes) is treated as a search query, never executed or opened.
-    static let typeableSchemes: Set<String> = ["http", "https"]
+    public static let typeableSchemes: Set<String> = ["http", "https"]
 
     /// True for an http(s) URL that names a host, the only kind of URL a tab is given.
     public static func isWebAddress(_ url: URL) -> Bool {
         typeableSchemes.contains(url.scheme?.lowercased() ?? "") && !(url.host() ?? "").isEmpty
+    }
+
+    /// Ports the Fetch standard forbids (https://fetch.spec.whatwg.org/#bad-port). WebKit
+    /// silently replaces such loads with a blank page, so the shell says why instead.
+    public static let badPorts: Set<Int> = [
+        0, 1, 7, 9, 11, 13, 15, 17, 19, 20, 21, 22, 23, 25, 37, 42, 43, 53, 69, 77, 79, 87, 95, 101, 102, 103,
+        104, 109, 110, 111, 113, 115, 117, 119, 123, 135, 137, 139, 143, 161, 179, 389, 427, 465, 512, 513, 514,
+        515, 526, 530, 531, 532, 540, 548, 554, 556, 563, 587, 601, 636, 989, 990, 993, 995, 1719, 1720, 1723,
+        2049, 3659, 4045, 4190, 5060, 5061, 6000, 6566, 6665, 6666, 6667, 6668, 6669, 6679, 6697, 10080,
+    ]
+
+    /// Why `url` cannot load, when its port is one web pages may not use.
+    public static func blockedPortMessage(for url: URL) -> String? {
+        guard let port = url.port, badPorts.contains(port) else { return nil }
+        return "Port \(port) is blocked for web pages for security reasons."
     }
 
     public func resolve(_ raw: String) -> Destination? {
@@ -85,6 +99,15 @@ public struct AddressInput: Sendable {
         return search(text)
     }
 
+    /// The address `text` spells as an edit of `page`'s, whose `https://` the field hides, while it stays on that page's
+    /// host. Nil for any other text, and for an email address at that host.
+    public static func editedAddress(_ text: String, of page: URL) -> URL? {
+        guard page.scheme?.lowercased() == "https",
+              case .url(let url)? = AddressInput().resolve("https://" + text.trimmingCharacters(in: .whitespacesAndNewlines)),
+              url.host()?.lowercased() == page.host()?.lowercased(), url.user() == nil else { return nil }
+        return url
+    }
+
     /// `text` with the whitespace from `hostEnd` on percent-encoded; nil when there is some before it.
     private static func encodingSpaces(in text: String, after hostEnd: String.Index) -> String? {
         guard !text[..<hostEnd].contains(where: \.isWhitespace) else { return nil }
@@ -92,7 +115,7 @@ public struct AddressInput: Sendable {
             .map { String(text[..<hostEnd]) + $0 }
     }
 
-    func search(_ query: String) -> Destination {
+    public func search(_ query: String) -> Destination {
         let encoded = Self.encodedQuery(query)
         let url = URL(string: searchTemplate.replacingOccurrences(of: "%s", with: encoded))
             ?? URL(string: Self.defaultSearchTemplate.replacingOccurrences(of: "%s", with: encoded))!
@@ -101,7 +124,7 @@ public struct AddressInput: Sendable {
 
     /// The address that asks the engine for searches to suggest for `query`; nil without a suggestion address, or
     /// when it would not be https.
-    func suggestionURL(for query: String) -> URL? {
+    public func suggestionURL(for query: String) -> URL? {
         guard let suggestionTemplate,
               let url = URL(string: suggestionTemplate.replacingOccurrences(of: "%s", with: Self.encodedQuery(query))),
               url.scheme?.lowercased() == "https" else { return nil }
@@ -114,11 +137,11 @@ public struct AddressInput: Sendable {
         return query.addingPercentEncoding(withAllowedCharacters: allowed) ?? ""
     }
 
-    enum HostKind { case local, publicDomain }
+    public enum HostKind { case local, publicDomain }
 
     /// Decides whether schemeless text such as `example.com/path`, `localhost:8080` or
     /// `192.168.1.2` names a host. Single words like `swift` are searches.
-    static func hostKind(ofSchemelessInput text: String) -> HostKind? {
+    public static func hostKind(ofSchemelessInput text: String) -> HostKind? {
         let authorityEnd = text.firstIndex(where: { "/?#".contains($0) }) ?? text.endIndex
         var authority = String(text[..<authorityEnd])
         if authority.contains("@") { return nil }
@@ -149,7 +172,7 @@ public struct AddressInput: Sendable {
         return tld == "local" ? .local : .publicDomain
     }
 
-    static func isPortSuffix(_ suffix: Substring) -> Bool {
+    public static func isPortSuffix(_ suffix: Substring) -> Bool {
         guard suffix.first == ":" else { return false }
         let digits = suffix.dropFirst()
         guard !digits.isEmpty, digits.count <= 5, digits.allSatisfy(\.isASCII), digits.allSatisfy(\.isNumber),
@@ -157,7 +180,7 @@ public struct AddressInput: Sendable {
         return port <= 65_535
     }
 
-    static func isIPv4(_ host: String) -> Bool {
+    public static func isIPv4(_ host: String) -> Bool {
         let parts = host.split(separator: ".", omittingEmptySubsequences: false)
         return parts.count == 4 && parts.allSatisfy { part in
             !part.isEmpty && part.count <= 3 && part.allSatisfy(\.isASCII) && part.allSatisfy(\.isNumber)
@@ -235,7 +258,7 @@ public struct AddressDisplay: Equatable, Sendable {
     /// named host drops its port, as the lock or warning beside it already says how the page arrived;
     /// an IP address or a loopback name keeps it, since there the port is what tells two sites apart.
     /// `url` must already be without user info.
-    static func site(of url: URL) -> String? {
+    public static func site(of url: URL) -> String? {
         let scheme = url.scheme?.lowercased() ?? ""
         if scheme == "file" {
             let name = url.lastPathComponent
@@ -266,7 +289,7 @@ public struct AddressDisplay: Equatable, Sendable {
     }
 
     /// Whether `host` names this Mac: localhost, `*.localhost`, 127.0.0.0/8 or ::1.
-    static func isLoopback(_ host: String?) -> Bool {
+    public static func isLoopback(_ host: String?) -> Bool {
         guard let host = host?.lowercased(), !host.isEmpty else { return false }
         if host == "localhost" || host.hasSuffix(".localhost") { return true }
         var v4 = in_addr()

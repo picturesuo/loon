@@ -115,32 +115,16 @@ else
 fi
 printf 'APPL????' > "$app/Contents/PkgInfo"
 
-# The bundle's icon is App/Icons/beanie.png (square), scaled to every iconset size and packed into
-# the AppIcon.icns that Info.plist names: the icon Finder and the Dock show while Loon is not running.
-# The icons the running app can show in its Dock tile (docs/macos.md, "App icon") are App/Icons/*.png,
-# copied as they are to Contents/Resources/Icons. A source copy without the artwork builds an app that
-# names no icon, so macOS shows its generic app icon and the empty page shows no mark.
-artwork="$package/App/Icons/beanie.png"
-if [ -f "$artwork" ]; then
+# The bundle's icon is App/Icons/AppIcon.icns, the Beanie icon Finder and the Dock show while Loon is not
+# running. The icons the running app can show (docs/macos.md, "App icon") are App/Icons/*.png, copied to
+# Contents/Resources/Icons. scripts/icons/draw-app-icons.py draws both. A source copy without the artwork
+# builds an app that names no icon, so macOS shows its generic app icon and the empty page shows no mark.
+if [ -f "$package/App/Icons/AppIcon.icns" ]; then
   mkdir "$app/Contents/Resources/Icons"
   cp "$package"/App/Icons/*.png "$app/Contents/Resources/Icons/"
-  iconwork="$(mktemp -d)"
-  trap 'rm -rf "$iconwork"' EXIT
-  iconset="$iconwork/AppIcon.iconset"
-  mkdir -p "$iconset"
-  # No 1x 16 or 32 pt image: iconutil packs those two as ARGB elements (ic04, ic05), and macOS 26 draws every
-  # size it takes from them shrunk inside a light gray frame. Without them macOS draws 16 and 32 pt from the
-  # 32 px and larger images, at full size.
-  for size in 16 32 128 256 512; do
-    if [ "$size" -ge 128 ]; then
-      sips -z "$size" "$size" "$artwork" --out "$iconset/icon_${size}x${size}.png" >/dev/null
-    fi
-    double=$((size * 2))
-    sips -z "$double" "$double" "$artwork" --out "$iconset/icon_${size}x${size}@2x.png" >/dev/null
-  done
-  iconutil -c icns "$iconset" -o "$app/Contents/Resources/AppIcon.icns"
+  cp "$package/App/Icons/AppIcon.icns" "$app/Contents/Resources/AppIcon.icns"
 else
-  echo "build-macos.sh: no App/Icons/beanie.png; the app uses the generic icon" >&2
+  echo "build-macos.sh: no App/Icons/AppIcon.icns; the app uses the generic icon" >&2
   plutil -remove CFBundleIconFile "$app/Contents/Info.plist"
 fi
 
