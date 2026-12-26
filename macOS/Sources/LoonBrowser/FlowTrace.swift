@@ -135,7 +135,7 @@ public enum FlowTrace {
 
     /// Stalls longer than one 60 Hz frame are reported.
     nonisolated static let stallThresholdNanos: UInt64 = 16_700_000
-    private static var watchdog: FlowWatchdog?
+    private(set) static var watchdog: FlowWatchdog?
 
     /// Starts a background thread that, every 4 ms while no ping is waiting, sends a ping to the main
     /// queue and reports a "MainThreadStall" event, with the ping's latency as its duration, whenever
@@ -168,6 +168,9 @@ final class FlowWatchdog: Sendable {
     }
 
     private let state = Mutex(State())
+
+    /// While true, the main thread has yet to answer a ping: a stall is reported from when that ping was sent.
+    var isPingWaiting: Bool { state.withLock { $0.pingOutstanding } }
 
     func start() {
         let thread = Thread { [self] in run() }
