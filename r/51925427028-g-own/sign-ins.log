@@ -1,0 +1,112 @@
+fetch-cef.sh: ready: macOS/.cef -> /Users/runner/Library/Caches/loon-build/cef/cef_binary_160.1.0+g2ac1e63+chromium-160.0.8195.19_macosarm64_beta_minimal
+Building for debugging...
+[1 / 1]
+Build complete! (0.41 sec)
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework/Versions/A/Libraries/libcef_sandbox.dylib: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework/Versions/A/Libraries/libvk_swiftshader.dylib: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework/Versions/A/Libraries/libvulkan.dylib: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper.app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (GPU).app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (Renderer).app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (Plugin).app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (Alerts).app: replacing existing signature
+loon test run: /var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T//loon-test.pDqKMe
+Test Suite 'Selected tests' started at 2026-12-26 09:34:25.297.
+Test Suite 'LoonBrowserTests.xctest' started at 2026-12-26 09:34:25.298.
+Test Suite 'DownloadCenterTests' started at 2026-12-26 09:34:25.298.
+Test Case '-[LoonBrowserTests.DownloadCenterTests testQuittingAnywayCancelsEveryDownloadAndLeavesNoPartFile]' started.
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+Test Case '-[LoonBrowserTests.DownloadCenterTests testQuittingAnywayCancelsEveryDownloadAndLeavesNoPartFile]' passed (2.444 seconds).
+Test Case '-[LoonBrowserTests.DownloadCenterTests testQuittingWhileADownloadRunsAsksFirstAndCancelLetsItFinish]' started.
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+Test Case '-[LoonBrowserTests.DownloadCenterTests testQuittingWhileADownloadRunsAsksFirstAndCancelLetsItFinish]' passed (1.729 seconds).
+Test Suite 'DownloadCenterTests' passed at 2026-12-26 09:34:29.472.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 4.172 (4.173) seconds
+Test Suite 'EaselShellTests' started at 2026-12-26 09:34:29.472.
+Test Case '-[LoonBrowserTests.EaselShellTests testACancelledQuitKeepsUnsavedNoteTextInEveryWindow]' started.
+Test Case '-[LoonBrowserTests.EaselShellTests testACancelledQuitKeepsUnsavedNoteTextInEveryWindow]' passed (9.390 seconds).
+Test Case '-[LoonBrowserTests.EaselShellTests testClosingOrQuittingWithNoteTextThatCannotBeSavedAsksFirst]' started.
+Test Case '-[LoonBrowserTests.EaselShellTests testClosingOrQuittingWithNoteTextThatCannotBeSavedAsksFirst]' passed (7.432 seconds).
+Test Suite 'EaselShellTests' passed at 2026-12-26 09:34:46.294.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 16.822 (16.822) seconds
+Test Suite 'KeptSignInTests' started at 2026-12-26 09:34:46.294.
+Test Case '-[LoonBrowserTests.KeptSignInTests testAQuitGoesOnWhenWebKitDoesNotAnswer]' started.
+Test Case '-[LoonBrowserTests.KeptSignInTests testAQuitGoesOnWhenWebKitDoesNotAnswer]' passed (2.711 seconds).
+Test Case '-[LoonBrowserTests.KeptSignInTests testASignInWithNoEndDateIsStillThereAfterAQuitAndAPrivateWindowKeepsNothing]' started.
+Test Case '-[LoonBrowserTests.KeptSignInTests testASignInWithNoEndDateIsStillThereAfterAQuitAndAPrivateWindowKeepsNothing]' passed (2.453 seconds).
+Test Case '-[LoonBrowserTests.KeptSignInTests testOnlyACookiesEndDateChanges]' started.
+Test Case '-[LoonBrowserTests.KeptSignInTests testOnlyACookiesEndDateChanges]' passed (0.165 seconds).
+Test Suite 'KeptSignInTests' passed at 2026-12-26 09:34:51.623.
+	 Executed 3 tests, with 0 failures (0 unexpected) in 5.328 (5.329) seconds
+Test Suite 'MultiWindowRestoreTests' started at 2026-12-26 09:34:51.623.
+Test Case '-[LoonBrowserTests.MultiWindowRestoreTests testAFrameNoScreenShowsAnyMoreMovesOntoTheMainScreen]' started.
+Test Case '-[LoonBrowserTests.MultiWindowRestoreTests testAFrameNoScreenShowsAnyMoreMovesOntoTheMainScreen]' passed (0.303 seconds).
+Test Case '-[LoonBrowserTests.MultiWindowRestoreTests testAMovedWindowIsRecordedWithoutWaitingForTheQuit]' started.
+Test Case '-[LoonBrowserTests.MultiWindowRestoreTests testAMovedWindowIsRecordedWithoutWaitingForTheQuit]' passed (2.367 seconds).
+Test Case '-[LoonBrowserTests.MultiWindowRestoreTests testAWindowWhoseSpaceWasDeletedIsLeftOut]' started.
+Test Case '-[LoonBrowserTests.MultiWindowRestoreTests testAWindowWhoseSpaceWasDeletedIsLeftOut]' passed (1.956 seconds).
+Test Case '-[LoonBrowserTests.MultiWindowRestoreTests testInSafeModeEveryReopenedWindowWaitsThenContinueNormallyCreatesTheFrontPageFirst]' started.
+Test Case '-[LoonBrowserTests.MultiWindowRestoreTests testInSafeModeEveryReopenedWindowWaitsThenContinueNormallyCreatesTheFrontPageFirst]' passed (3.037 seconds).
+Test Case '-[LoonBrowserTests.MultiWindowRestoreTests testLittleAndPrivateWindowsAreNeverRecorded]' started.
+Test Case '-[LoonBrowserTests.MultiWindowRestoreTests testLittleAndPrivateWindowsAreNeverRecorded]' passed (1.863 seconds).
+Test Case '-[LoonBrowserTests.MultiWindowRestoreTests testTheFrontWindowsSelectedPageIsCreatedFirstThenTheOneBehindIt]' started.
+Test Case '-[LoonBrowserTests.MultiWindowRestoreTests testTheFrontWindowsSelectedPageIsCreatedFirstThenTheOneBehindIt]' passed (2.129 seconds).
+Test Case '-[LoonBrowserTests.MultiWindowRestoreTests testTwoWindowsOnTwoSpacesReopenOnTheirSpacesAtTheirFramesWithTheFrontOneInFront]' started.
+Test Case '-[LoonBrowserTests.MultiWindowRestoreTests testTwoWindowsOnTwoSpacesReopenOnTheirSpacesAtTheirFramesWithTheFrontOneInFront]' passed (2.818 seconds).
+Test Suite 'MultiWindowRestoreTests' passed at 2026-12-26 09:35:06.099.
+	 Executed 7 tests, with 0 failures (0 unexpected) in 14.474 (14.475) seconds
+Test Suite 'PrivateWindowTests' started at 2026-12-26 09:35:06.099.
+Test Case '-[LoonBrowserTests.PrivateWindowTests testAPrivateWindowsLinksStayInItAndItsLinkSettingsAreTheLibrarys]' started.
+Test Case '-[LoonBrowserTests.PrivateWindowTests testAPrivateWindowsLinksStayInItAndItsLinkSettingsAreTheLibrarys]' passed (1.663 seconds).
+Test Case '-[LoonBrowserTests.PrivateWindowTests testAPrivateWindowsWebAudioPageShowsItsSpeaker]' started.
+Test Case '-[LoonBrowserTests.PrivateWindowTests testAPrivateWindowsWebAudioPageShowsItsSpeaker]' passed (1.899 seconds).
+Test Case '-[LoonBrowserTests.PrivateWindowTests testNewPrivateWindowNewTabFindAndCloseTabWorkThere]' started.
+Test Case '-[LoonBrowserTests.PrivateWindowTests testNewPrivateWindowNewTabFindAndCloseTabWorkThere]' passed (1.761 seconds).
+Test Case '-[LoonBrowserTests.PrivateWindowTests testPrivateBrowsingLeavesTheLibraryAndDataFolderUnchangedButSavesItsDownload]' started.
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+Test Case '-[LoonBrowserTests.PrivateWindowTests testPrivateBrowsingLeavesTheLibraryAndDataFolderUnchangedButSavesItsDownload]' passed (2.625 seconds).
+Test Case '-[LoonBrowserTests.PrivateWindowTests testPrivateWindowsShareNoCookiesWithEachOtherOrTheProfile]' started.
+Test Case '-[LoonBrowserTests.PrivateWindowTests testPrivateWindowsShareNoCookiesWithEachOtherOrTheProfile]' passed (3.718 seconds).
+Test Case '-[LoonBrowserTests.PrivateWindowTests testQuittingDiscardsPrivateWindowsAndTheNextLaunchShowsNoneOfThem]' started.
+Test Case '-[LoonBrowserTests.PrivateWindowTests testQuittingDiscardsPrivateWindowsAndTheNextLaunchShowsNoneOfThem]' passed (1.620 seconds).
+Test Case '-[LoonBrowserTests.PrivateWindowTests testThePrivateSidebarShowsItsTabsUnderAPrivateHeadingAndOffersNothingThatKeeps]' started.
+Test Case '-[LoonBrowserTests.PrivateWindowTests testThePrivateSidebarShowsItsTabsUnderAPrivateHeadingAndOffersNothingThatKeeps]' passed (1.696 seconds).
+Test Suite 'PrivateWindowTests' passed at 2026-12-26 09:35:21.083.
+	 Executed 7 tests, with 0 failures (0 unexpected) in 14.982 (14.984) seconds
+Test Suite 'ProfileDeletionTests' started at 2026-12-26 09:35:21.083.
+Test Case '-[LoonBrowserTests.ProfileDeletionTests testAFailedRemovalKeepsOnlyItsRecordUntilALaterLaunchSucceeds]' started.
+Test Case '-[LoonBrowserTests.ProfileDeletionTests testAFailedRemovalKeepsOnlyItsRecordUntilALaterLaunchSucceeds]' passed (1.975 seconds).
+Test Case '-[LoonBrowserTests.ProfileDeletionTests testDeletedProfileDataIsRemovedWhileAServiceWorkerHoldsTheStore]' started.
+Test Case '-[LoonBrowserTests.ProfileDeletionTests testDeletedProfileDataIsRemovedWhileAServiceWorkerHoldsTheStore]' passed (18.195 seconds).
+Test Case '-[LoonBrowserTests.ProfileDeletionTests testDeletedProfileErasesPendingCookiesBeforeRemovingItsStore]' started.
+Test Case '-[LoonBrowserTests.ProfileDeletionTests testDeletedProfileErasesPendingCookiesBeforeRemovingItsStore]' passed (2.869 seconds).
+Test Case '-[LoonBrowserTests.ProfileDeletionTests testDeletedProfilesExtensionStorageIsRemoved]' started.
+Test Case '-[LoonBrowserTests.ProfileDeletionTests testDeletedProfilesExtensionStorageIsRemoved]' passed (3.096 seconds).
+Test Case '-[LoonBrowserTests.ProfileDeletionTests testDeleteProfileConfirmationSaysWhatStaysBehind]' started.
+Test Case '-[LoonBrowserTests.ProfileDeletionTests testDeleteProfileConfirmationSaysWhatStaysBehind]' passed (0.158 seconds).
+Test Suite 'ProfileDeletionTests' passed at 2026-12-26 09:35:47.379.
+	 Executed 5 tests, with 0 failures (0 unexpected) in 26.294 (26.295) seconds
+Test Suite 'ProfileRuntimeTests' started at 2026-12-26 09:35:47.379.
+Test Case '-[LoonBrowserTests.ProfileRuntimeTests test_D06_extensionsSettingsOfADeletedProfileDoNotResurrectItsRuntime]' started.
+Test Case '-[LoonBrowserTests.ProfileRuntimeTests test_D06_extensionsSettingsOfADeletedProfileDoNotResurrectItsRuntime]' passed (1.024 seconds).
+Test Case '-[LoonBrowserTests.ProfileRuntimeTests testAFailedAttemptIsTriedAgain]' started.
+Test Case '-[LoonBrowserTests.ProfileRuntimeTests testAFailedAttemptIsTriedAgain]' passed (0.426 seconds).
+Test Case '-[LoonBrowserTests.ProfileRuntimeTests testARuntimeRequestedWhileTheRemovalIsPendingIsRefused]' started.
+Test Case '-[LoonBrowserTests.ProfileRuntimeTests testARuntimeRequestedWhileTheRemovalIsPendingIsRefused]' passed (0.575 seconds).
+Test Case '-[LoonBrowserTests.ProfileRuntimeTests testDeletingAProfileClosesItsExtensionsOptionsWindows]' started.
+Test Case '-[LoonBrowserTests.ProfileRuntimeTests testDeletingAProfileClosesItsExtensionsOptionsWindows]' passed (2.542 seconds).
+Test Case '-[LoonBrowserTests.ProfileRuntimeTests testDeletingAProfileUnloadsItsPagesAndStartsOneRemoval]' started.
+Test Case '-[LoonBrowserTests.ProfileRuntimeTests testDeletingAProfileUnloadsItsPagesAndStartsOneRemoval]' passed (1.715 seconds).
+Test Case '-[LoonBrowserTests.ProfileRuntimeTests testFirstUseCreatesTheRuntimeOnce]' started.
+Test Case '-[LoonBrowserTests.ProfileRuntimeTests testFirstUseCreatesTheRuntimeOnce]' passed (0.207 seconds).
+Test Case '-[LoonBrowserTests.ProfileRuntimeTests testQuittingCancelsTheRemovalAndTheNextLaunchFinishesIt]' started.
+Test Case '-[LoonBrowserTests.ProfileRuntimeTests testQuittingCancelsTheRemovalAndTheNextLaunchFinishesIt]' passed (0.731 seconds).
+Test Suite 'ProfileRuntimeTests' passed at 2026-12-26 09:35:54.600.
+	 Executed 7 tests, with 0 failures (0 unexpected) in 7.220 (7.222) seconds
+Test Suite 'LoonBrowserTests.xctest' passed at 2026-12-26 09:35:54.600.
+	 Executed 33 tests, with 0 failures (0 unexpected) in 89.293 (89.302) seconds
+Test Suite 'Selected tests' passed at 2026-12-26 09:35:54.600.
+	 Executed 33 tests, with 0 failures (0 unexpected) in 89.293 (89.303) seconds
+loon test receipts: /var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T//loon-test.pDqKMe (exit 0, 33 test cases)

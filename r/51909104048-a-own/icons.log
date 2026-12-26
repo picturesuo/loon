@@ -1,0 +1,160 @@
+fetch-cef.sh: ready: macOS/.cef -> /Users/runner/Library/Caches/loon-build/cef/cef_binary_160.1.0+g2ac1e63+chromium-160.0.8195.19_macosarm64_beta_minimal
+Building for debugging...
+Build complete! (0.33 sec)
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework/Versions/A/Libraries/libcef_sandbox.dylib: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework/Versions/A/Libraries/libvk_swiftshader.dylib: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework/Versions/A/Libraries/libvulkan.dylib: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper.app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (GPU).app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (Renderer).app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (Plugin).app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (Alerts).app: replacing existing signature
+loon test run: /var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T//loon-test.YGWHOp
+Test Suite 'Selected tests' started at 2026-12-26 07:00:23.810.
+Test Suite 'LoonBrowserTests.xctest' started at 2026-12-26 07:00:23.811.
+Test Suite 'AppIconShellTests' started at 2026-12-26 07:00:23.811.
+Test Case '-[LoonBrowserTests.AppIconShellTests testAHiddenRunsChoiceStaysOutOfThePreferences]' started.
+Test Case '-[LoonBrowserTests.AppIconShellTests testAHiddenRunsChoiceStaysOutOfThePreferences]' passed (0.052 seconds).
+Test Case '-[LoonBrowserTests.AppIconShellTests testAnOpenAboutPanelsIconFollowsAChange]' started.
+Test Case '-[LoonBrowserTests.AppIconShellTests testAnOpenAboutPanelsIconFollowsAChange]' passed (0.038 seconds).
+Test Case '-[LoonBrowserTests.AppIconShellTests testAPinnedIconIgnoresTheDate]' started.
+Test Case '-[LoonBrowserTests.AppIconShellTests testAPinnedIconIgnoresTheDate]' passed (0.024 seconds).
+Test Case '-[LoonBrowserTests.AppIconShellTests testAppIconSubmenuSitsDirectlyUnderAboutAndAboutGoesThroughTheIconsOwner]' started.
+Test Case '-[LoonBrowserTests.AppIconShellTests testAppIconSubmenuSitsDirectlyUnderAboutAndAboutGoesThroughTheIconsOwner]' passed (0.018 seconds).
+Test Case '-[LoonBrowserTests.AppIconShellTests testEachPlaceDrawsTheNearestDrawingAndOnlyTheDockTileHasAnEdge]' started.
+Test Case '-[LoonBrowserTests.AppIconShellTests testEachPlaceDrawsTheNearestDrawingAndOnlyTheDockTileHasAnEdge]' passed (0.024 seconds).
+Test Case '-[LoonBrowserTests.AppIconShellTests testEmptyPageMarkShowsTheAppsIconAndFollowsAChange]' started.
+Test Case '-[LoonBrowserTests.AppIconShellTests testEmptyPageMarkShowsTheAppsIconAndFollowsAChange]' passed (0.040 seconds).
+Test Case '-[LoonBrowserTests.AppIconShellTests testHelpAcknowledgementsOpensTheAboutPanelAsAboutLoonDoes]' started.
+Test Case '-[LoonBrowserTests.AppIconShellTests testHelpAcknowledgementsOpensTheAboutPanelAsAboutLoonDoes]' passed (0.002 seconds).
+Test Case '-[LoonBrowserTests.AppIconShellTests testHiddenRunOptionsFixTheChoiceDateAndRegion]' started.
+Test Case '-[LoonBrowserTests.AppIconShellTests testHiddenRunOptionsFixTheChoiceDateAndRegion]' passed (0.010 seconds).
+Test Case '-[LoonBrowserTests.AppIconShellTests testHiddenRunsControllerUsesTheGivenDateRegionAndChoiceAndReportsWhatItShowed]' started.
+Test Case '-[LoonBrowserTests.AppIconShellTests testHiddenRunsControllerUsesTheGivenDateRegionAndChoiceAndReportsWhatItShowed]' passed (0.024 seconds).
+Test Case '-[LoonBrowserTests.AppIconShellTests testLaunchAppliesTheResolvedIconAndADayZoneClockOrRegionChangeResolvesItAgain]' started.
+Test Case '-[LoonBrowserTests.AppIconShellTests testLaunchAppliesTheResolvedIconAndADayZoneClockOrRegionChangeResolvesItAgain]' passed (0.027 seconds).
+Test Case '-[LoonBrowserTests.AppIconShellTests testMenuListsFollowTheSeasonsThenTheEightIconsWithTheirPictures]' started.
+Test Case '-[LoonBrowserTests.AppIconShellTests testMenuListsFollowTheSeasonsThenTheEightIconsWithTheirPictures]' passed (0.005 seconds).
+Test Case '-[LoonBrowserTests.AppIconShellTests testMissingOrUndecodableArtworkLeavesTheBundleIcon]' started.
+Test Case '-[LoonBrowserTests.AppIconShellTests testMissingOrUndecodableArtworkLeavesTheBundleIcon]' passed (0.008 seconds).
+Test Case '-[LoonBrowserTests.AppIconShellTests testNowLineNamesTodaysIconAndShowsOnlyWhileFollowingTheSeasons]' started.
+Test Case '-[LoonBrowserTests.AppIconShellTests testNowLineNamesTodaysIconAndShowsOnlyWhileFollowingTheSeasons]' passed (0.005 seconds).
+Test Case '-[LoonBrowserTests.AppIconShellTests testOneCheckmarkAtATimeAndChoosingStoresTheChoiceAndAppliesIt]' started.
+Test Case '-[LoonBrowserTests.AppIconShellTests testOneCheckmarkAtATimeAndChoosingStoresTheChoiceAndAppliesIt]' passed (0.011 seconds).
+Test Case '-[LoonBrowserTests.AppIconShellTests testOnlyTheLastOfSeveralQuickChoicesIsShown]' started.
+Test Case '-[LoonBrowserTests.AppIconShellTests testOnlyTheLastOfSeveralQuickChoicesIsShown]' passed (0.030 seconds).
+Test Case '-[LoonBrowserTests.AppIconShellTests testStoredChoiceIsReadAtLaunchAndAnUnknownOneShowsBeanie]' started.
+Test Case '-[LoonBrowserTests.AppIconShellTests testStoredChoiceIsReadAtLaunchAndAnUnknownOneShowsBeanie]' passed (0.006 seconds).
+Test Suite 'AppIconShellTests' passed at 2026-12-26 07:00:24.137.
+	 Executed 16 tests, with 0 failures (0 unexpected) in 0.323 (0.326) seconds
+Test Suite 'DownloadOnlyTabTests' started at 2026-12-26 07:00:24.137.
+Test Case '-[LoonBrowserTests.DownloadOnlyTabTests testDownloadFromAPageLeavesThePageAndItsHistoryAlone]' started.
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+Test Case '-[LoonBrowserTests.DownloadOnlyTabTests testDownloadFromAPageLeavesThePageAndItsHistoryAlone]' passed (2.489 seconds).
+Test Case '-[LoonBrowserTests.DownloadOnlyTabTests testDownloadOnlyWebAppBelongsToItsOwnProfile]' started.
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+Test Case '-[LoonBrowserTests.DownloadOnlyTabTests testDownloadOnlyWebAppBelongsToItsOwnProfile]' passed (1.420 seconds).
+Test Case '-[LoonBrowserTests.DownloadOnlyTabTests testDownloadTypedIntoANewTabLeavesNothingToReplay]' started.
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+Test Case '-[LoonBrowserTests.DownloadOnlyTabTests testDownloadTypedIntoANewTabLeavesNothingToReplay]' passed (4.640 seconds).
+Test Case '-[LoonBrowserTests.DownloadOnlyTabTests testGoToHomePageOnASettledWebAppFetchesOnPurpose]' started.
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+Test Case '-[LoonBrowserTests.DownloadOnlyTabTests testGoToHomePageOnASettledWebAppFetchesOnPurpose]' passed (2.782 seconds).
+Test Case '-[LoonBrowserTests.DownloadOnlyTabTests testKeptTabKeepsItsRowButForgetsTheDownloadAddress]' started.
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+Test Case '-[LoonBrowserTests.DownloadOnlyTabTests testKeptTabKeepsItsRowButForgetsTheDownloadAddress]' passed (4.536 seconds).
+Test Case '-[LoonBrowserTests.DownloadOnlyTabTests testTemporaryTabOpenedOnADownloadClosesAndIsNotReplayedAtLaunch]' started.
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+Test Case '-[LoonBrowserTests.DownloadOnlyTabTests testTemporaryTabOpenedOnADownloadClosesAndIsNotReplayedAtLaunch]' passed (6.244 seconds).
+Test Case '-[LoonBrowserTests.DownloadOnlyTabTests testWebAppInItsOwnWindowStaysOpenOnANeutralPageAndIsNotReplayed]' started.
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+Test Case '-[LoonBrowserTests.DownloadOnlyTabTests testWebAppInItsOwnWindowStaysOpenOnANeutralPageAndIsNotReplayed]' passed (6.452 seconds).
+Test Case '-[LoonBrowserTests.DownloadOnlyTabTests testWebAppPageThatStartsADownloadKeepsItsPageInTabAndWindow]' started.
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+Test Case '-[LoonBrowserTests.DownloadOnlyTabTests testWebAppPageThatStartsADownloadKeepsItsPageInTabAndWindow]' passed (2.957 seconds).
+Test Case '-[LoonBrowserTests.DownloadOnlyTabTests testWebAppShownAsATabDoesNotDownloadAgainAtLaunch]' started.
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+Test Case '-[LoonBrowserTests.DownloadOnlyTabTests testWebAppShownAsATabDoesNotDownloadAgainAtLaunch]' passed (6.634 seconds).
+Test Suite 'DownloadOnlyTabTests' passed at 2026-12-26 07:01:02.294.
+	 Executed 9 tests, with 0 failures (0 unexpected) in 38.155 (38.157) seconds
+Test Suite 'PageUserAgentTests' started at 2026-12-26 07:01:02.294.
+Test Case '-[LoonBrowserTests.PageUserAgentTests testAPageAndItsServerSeeTheInstalledSafariVersion]' started.
+Test Case '-[LoonBrowserTests.PageUserAgentTests testAPageAndItsServerSeeTheInstalledSafariVersion]' passed (1.717 seconds).
+Test Suite 'PageUserAgentTests' passed at 2026-12-26 07:01:04.011.
+	 Executed 1 test, with 0 failures (0 unexpected) in 1.717 (1.718) seconds
+Test Suite 'StorageNamesTests' started at 2026-12-26 07:01:04.011.
+Test Case '-[LoonBrowserTests.StorageNamesTests testALaunchCopiesTheLibraryBesideItOnceADay]' started.
+Test Case '-[LoonBrowserTests.StorageNamesTests testALaunchCopiesTheLibraryBesideItOnceADay]' passed (0.054 seconds).
+Test Case '-[LoonBrowserTests.StorageNamesTests testALaunchMovesTheAppsOwnIdentifierOnlyInTheAccountsHome]' started.
+Test Case '-[LoonBrowserTests.StorageNamesTests testALaunchMovesTheAppsOwnIdentifierOnlyInTheAccountsHome]' passed (0.002 seconds).
+Test Case '-[LoonBrowserTests.StorageNamesTests testDefaultLaunchMovesTheEarlierFoldersAndAChosenFolderOnlyItsFiles]' started.
+Test Case '-[LoonBrowserTests.StorageNamesTests testDefaultLaunchMovesTheEarlierFoldersAndAChosenFolderOnlyItsFiles]' passed (0.002 seconds).
+Test Case '-[LoonBrowserTests.StorageNamesTests testEarlierNamesAreLoomThenCrestThenCRS]' started.
+Test Case '-[LoonBrowserTests.StorageNamesTests testEarlierNamesAreLoomThenCrestThenCRS]' passed (0.002 seconds).
+Test Case '-[LoonBrowserTests.StorageNamesTests testLaunchMovesTheEarlierDefaultLibraries]' started.
+Test Case '-[LoonBrowserTests.StorageNamesTests testLaunchMovesTheEarlierDefaultLibraries]' passed (0.100 seconds).
+Test Case '-[LoonBrowserTests.StorageNamesTests testLaunchRefusesLibrariesUnderMoreThanOneName]' started.
+Test Case '-[LoonBrowserTests.StorageNamesTests testLaunchRefusesLibrariesUnderMoreThanOneName]' passed (0.146 seconds).
+Test Case '-[LoonBrowserTests.StorageNamesTests testStorageNamesAreLoon]' started.
+Test Case '-[LoonBrowserTests.StorageNamesTests testStorageNamesAreLoon]' passed (0.004 seconds).
+Test Case '-[LoonBrowserTests.StorageNamesTests testTheEarlierIdentifierIsTheAppsOwnBeforeTheRename]' started.
+Test Case '-[LoonBrowserTests.StorageNamesTests testTheEarlierIdentifierIsTheAppsOwnBeforeTheRename]' passed (0.004 seconds).
+Test Case '-[LoonBrowserTests.StorageNamesTests testTheLoomLibraryOpensUnderLoonWithoutAnotherFolder]' started.
+Test Case '-[LoonBrowserTests.StorageNamesTests testTheLoomLibraryOpensUnderLoonWithoutAnotherFolder]' passed (0.030 seconds).
+Test Case '-[LoonBrowserTests.StorageNamesTests testWindowTakesOverItsEarlierSavedFrame]' started.
+Test Case '-[LoonBrowserTests.StorageNamesTests testWindowTakesOverItsEarlierSavedFrame]' passed (0.066 seconds).
+Test Suite 'StorageNamesTests' passed at 2026-12-26 07:01:04.424.
+	 Executed 10 tests, with 0 failures (0 unexpected) in 0.410 (0.412) seconds
+Test Suite 'TabTests' started at 2026-12-26 07:01:04.424.
+Test Case '-[LoonBrowserTests.TabTests testATabsConfigurationIsACopyOfItsProfilesOne]' started.
+Test Case '-[LoonBrowserTests.TabTests testATabsConfigurationIsACopyOfItsProfilesOne]' passed (1.687 seconds).
+Test Case '-[LoonBrowserTests.TabTests testCommandClickOpensBackgroundTab]' started.
+Test Case '-[LoonBrowserTests.TabTests testCommandClickOpensBackgroundTab]' passed (1.906 seconds).
+Test Case '-[LoonBrowserTests.TabTests testContentProcessCrashIsContainedAndRecoverable]' started.
+Test Case '-[LoonBrowserTests.TabTests testContentProcessCrashIsContainedAndRecoverable]' passed (2.231 seconds).
+Test Case '-[LoonBrowserTests.TabTests testDraggingATabToAnotherWindowMovesTheLivePage]' started.
+Test Case '-[LoonBrowserTests.TabTests testDraggingATabToAnotherWindowMovesTheLivePage]' passed (2.122 seconds).
+Test Case '-[LoonBrowserTests.TabTests testHiddenRunsKeepTheirPagesRunningAndShownProfilesKeepTheDefault]' started.
+Test Case '-[LoonBrowserTests.TabTests testHiddenRunsKeepTheirPagesRunningAndShownProfilesKeepTheDefault]' passed (1.749 seconds).
+Test Case '-[LoonBrowserTests.TabTests testKeyboardTabSelection]' started.
+Test Case '-[LoonBrowserTests.TabTests testKeyboardTabSelection]' passed (1.909 seconds).
+Test Case '-[LoonBrowserTests.TabTests testLeavingAFocusedNewTabShowsTheSelectedTabsAddress]' started.
+Test Case '-[LoonBrowserTests.TabTests testLeavingAFocusedNewTabShowsTheSelectedTabsAddress]' passed (1.470 seconds).
+Test Case '-[LoonBrowserTests.TabTests testMiddleClickOpensBackgroundTab]' started.
+Test Case '-[LoonBrowserTests.TabTests testMiddleClickOpensBackgroundTab]' passed (1.932 seconds).
+Test Case '-[LoonBrowserTests.TabTests testOpenedURLsWithoutAHostAreIgnored]' started.
+Test Case '-[LoonBrowserTests.TabTests testOpenedURLsWithoutAHostAreIgnored]' passed (1.542 seconds).
+Test Case '-[LoonBrowserTests.TabTests testReorderByDragAndByKeyboardAndCloseByButton]' started.
+Test Case '-[LoonBrowserTests.TabTests testReorderByDragAndByKeyboardAndCloseByButton]' passed (2.277 seconds).
+Test Case '-[LoonBrowserTests.TabTests testSwitchingTabsKeepsLivePageStateWithoutReload]' started.
+Test Case '-[LoonBrowserTests.TabTests testSwitchingTabsKeepsLivePageStateWithoutReload]' passed (2.001 seconds).
+Test Case '-[LoonBrowserTests.TabTests testUserGesturePopupOpensInSameProfileAndScriptPopupIsBlocked]' started.
+Test Case '-[LoonBrowserTests.TabTests testUserGesturePopupOpensInSameProfileAndScriptPopupIsBlocked]' passed (2.152 seconds).
+Test Suite 'TabTests' passed at 2026-12-26 07:01:27.407.
+	 Executed 12 tests, with 0 failures (0 unexpected) in 22.979 (22.983) seconds
+Test Suite 'UndoClosedTabTests' started at 2026-12-26 07:01:27.407.
+Test Case '-[LoonBrowserTests.UndoClosedTabTests testCommandZAfterAClickInTheSidebarBringsBackTheTabClosedWithItsXOrCommandW]' started.
+Test Case '-[LoonBrowserTests.UndoClosedTabTests testCommandZAfterAClickInTheSidebarBringsBackTheTabClosedWithItsXOrCommandW]' passed (4.242 seconds).
+Test Case '-[LoonBrowserTests.UndoClosedTabTests testCommandZUndoesTypingWhereverTextHasTheKeyboard]' started.
+Test Case '-[LoonBrowserTests.UndoClosedTabTests testCommandZUndoesTypingWhereverTextHasTheKeyboard]' passed (2.489 seconds).
+Test Suite 'UndoClosedTabTests' passed at 2026-12-26 07:01:34.138.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 6.731 (6.731) seconds
+Test Suite 'UserAgentTests' started at 2026-12-26 07:01:34.139.
+Test Case '-[LoonBrowserTests.UserAgentTests testTheInstalledSafarisVersionIsSent]' started.
+Test Case '-[LoonBrowserTests.UserAgentTests testTheInstalledSafarisVersionIsSent]' passed (0.010 seconds).
+Test Case '-[LoonBrowserTests.UserAgentTests testTheVersionSentIsMajorAndMinor]' started.
+Test Case '-[LoonBrowserTests.UserAgentTests testTheVersionSentIsMajorAndMinor]' passed (0.003 seconds).
+Test Case '-[LoonBrowserTests.UserAgentTests testWithoutAReadableSafariMacOS15SendsTheSafari18ItCameWith]' started.
+Test Case '-[LoonBrowserTests.UserAgentTests testWithoutAReadableSafariMacOS15SendsTheSafari18ItCameWith]' passed (0.004 seconds).
+Test Case '-[LoonBrowserTests.UserAgentTests testWithoutAReadableSafariMacOS26OnSendsTheMacOSVersion]' started.
+Test Case '-[LoonBrowserTests.UserAgentTests testWithoutAReadableSafariMacOS26OnSendsTheMacOSVersion]' passed (0.002 seconds).
+Test Suite 'UserAgentTests' passed at 2026-12-26 07:01:34.159.
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.019 (0.020) seconds
+Test Suite 'LoonBrowserTests.xctest' passed at 2026-12-26 07:01:34.159.
+	 Executed 54 tests, with 0 failures (0 unexpected) in 70.334 (70.348) seconds
+Test Suite 'Selected tests' passed at 2026-12-26 07:01:34.159.
+	 Executed 54 tests, with 0 failures (0 unexpected) in 70.334 (70.349) seconds
+loon test receipts: /var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T//loon-test.YGWHOp (exit 0, 54 test cases)

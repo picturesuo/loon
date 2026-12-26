@@ -1,0 +1,71 @@
+fetch-cef.sh: ready: macOS/.cef -> /Users/runner/Library/Caches/loon-build/cef/cef_binary_160.1.0+g2ac1e63+chromium-160.0.8195.19_macosarm64_beta_minimal
+Building for debugging...
+[1 / 1]
+Build complete! (0.36 sec)
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework/Versions/A/Libraries/libcef_sandbox.dylib: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework/Versions/A/Libraries/libvk_swiftshader.dylib: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework/Versions/A/Libraries/libvulkan.dylib: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper.app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (GPU).app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (Renderer).app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (Plugin).app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (Alerts).app: replacing existing signature
+loon test run: /var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T//loon-test.cE5sDV
+Test Suite 'Selected tests' started at 2026-12-26 06:50:02.019.
+Test Suite 'LoonBrowserTests.xctest' started at 2026-12-26 06:50:02.020.
+Test Suite 'ArcExtensionsImportTests' started at 2026-12-26 06:50:02.020.
+Test Case '-[LoonBrowserTests.ArcExtensionsImportTests testTheWelcomesArcResultReviewsTheExtensionsItFoundUntilTheyComeOver]' started.
+Test Case '-[LoonBrowserTests.ArcExtensionsImportTests testTheWelcomesArcResultReviewsTheExtensionsItFoundUntilTheyComeOver]' passed (0.755 seconds).
+Test Suite 'ArcExtensionsImportTests' passed at 2026-12-26 06:50:02.776.
+	 Executed 1 test, with 0 failures (0 unexpected) in 0.755 (0.756) seconds
+Test Suite 'BoostPointerTests' started at 2026-12-26 06:50:02.776.
+Test Case '-[LoonBrowserTests.BoostPointerTests testTheBoostPanelShowsTheNormalPointerOverAPage]' started.
+Test Case '-[LoonBrowserTests.BoostPointerTests testTheBoostPanelShowsTheNormalPointerOverAPage]' passed (1.796 seconds).
+Test Suite 'BoostPointerTests' passed at 2026-12-26 06:50:04.573.
+	 Executed 1 test, with 0 failures (0 unexpected) in 1.796 (1.797) seconds
+Test Suite 'DownloadStopsTests' started at 2026-12-26 06:50:04.573.
+Test Case '-[LoonBrowserTests.DownloadStopsTests testTheQuitGoesOnOnceAndOnlyWhenNothingIsStillStopping]' started.
+Test Case '-[LoonBrowserTests.DownloadStopsTests testTheQuitGoesOnOnceAndOnlyWhenNothingIsStillStopping]' passed (0.073 seconds).
+Test Suite 'DownloadStopsTests' passed at 2026-12-26 06:50:04.647.
+	 Executed 1 test, with 0 failures (0 unexpected) in 0.073 (0.073) seconds
+Test Suite 'FirstLaunchTests' started at 2026-12-26 06:50:04.647.
+Test Case '-[LoonBrowserTests.FirstLaunchTests testAnotherBrowsersBookmarksComeOverFromTheFirstStep]' started.
+Test Case '-[LoonBrowserTests.FirstLaunchTests testAnotherBrowsersBookmarksComeOverFromTheFirstStep]' passed (0.308 seconds).
+Test Case '-[LoonBrowserTests.FirstLaunchTests testNotNowOnTheLastStepIsTheAnswerToTheSidebarsOfferToo]' started.
+Test Case '-[LoonBrowserTests.FirstLaunchTests testNotNowOnTheLastStepIsTheAnswerToTheSidebarsOfferToo]' passed (0.344 seconds).
+Test Suite 'FirstLaunchTests' passed at 2026-12-26 06:50:05.300.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 0.653 (0.653) seconds
+Test Suite 'MultiSelectTests' started at 2026-12-26 06:50:05.300.
+Test Case '-[LoonBrowserTests.MultiSelectTests testSplitAndCopyLinksOfChosenRows]' started.
+Test Case '-[LoonBrowserTests.MultiSelectTests testSplitAndCopyLinksOfChosenRows]' passed (1.615 seconds).
+Test Suite 'MultiSelectTests' passed at 2026-12-26 06:50:06.915.
+	 Executed 1 test, with 0 failures (0 unexpected) in 1.615 (1.615) seconds
+Test Suite 'PageContextMenuTests' started at 2026-12-26 06:50:06.915.
+Test Case '-[LoonBrowserTests.PageContextMenuTests testARightClickedLinkOffersTabsSplitViewAndPeekInPlaceOfANewWindow]' started.
+Test Case '-[LoonBrowserTests.PageContextMenuTests testARightClickedLinkOffersTabsSplitViewAndPeekInPlaceOfANewWindow]' passed (1.516 seconds).
+Test Case '-[LoonBrowserTests.PageContextMenuTests testNewTabComesFirstOnALinkedPicture]' started.
+Test Case '-[LoonBrowserTests.PageContextMenuTests testNewTabComesFirstOnALinkedPicture]' passed (1.539 seconds).
+Test Suite 'PageContextMenuTests' passed at 2026-12-26 06:50:09.970.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 3.055 (3.055) seconds
+Test Suite 'SidebarComesOutTests' started at 2026-12-26 06:50:09.970.
+Test Case '-[LoonBrowserTests.SidebarComesOutTests testTheSidebarGoesWhenAppKitMissesThePointerLeaving]' started.
+Test Case '-[LoonBrowserTests.SidebarComesOutTests testTheSidebarGoesWhenAppKitMissesThePointerLeaving]' passed (3.516 seconds).
+Test Case '-[LoonBrowserTests.SidebarComesOutTests testTheSidebarGoesWhenThePointerLeavesItInFullScreen]' started.
+Test Case '-[LoonBrowserTests.SidebarComesOutTests testTheSidebarGoesWhenThePointerLeavesItInFullScreen]' passed (3.848 seconds).
+Test Suite 'SidebarComesOutTests' passed at 2026-12-26 06:50:17.335.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 7.364 (7.364) seconds
+Test Suite 'SidebarPeekTests' started at 2026-12-26 06:50:17.335.
+Test Case '-[LoonBrowserTests.SidebarPeekTests testTheAddressFieldStaysClearOfFullScreensBar]' started.
+Test Case '-[LoonBrowserTests.SidebarPeekTests testTheAddressFieldStaysClearOfFullScreensBar]' passed (0.149 seconds).
+Test Case '-[LoonBrowserTests.SidebarPeekTests testThePeekGoesOnceThePointerIsOffItAndNothingHoldsIt]' started.
+Test Case '-[LoonBrowserTests.SidebarPeekTests testThePeekGoesOnceThePointerIsOffItAndNothingHoldsIt]' passed (16.365 seconds).
+Test Case '-[LoonBrowserTests.SidebarPeekTests testTheSidebarGoesDownOnlyForABarInSight]' started.
+Test Case '-[LoonBrowserTests.SidebarPeekTests testTheSidebarGoesDownOnlyForABarInSight]' passed (0.213 seconds).
+Test Suite 'SidebarPeekTests' passed at 2026-12-26 06:50:34.062.
+	 Executed 3 tests, with 0 failures (0 unexpected) in 16.727 (16.728) seconds
+Test Suite 'LoonBrowserTests.xctest' passed at 2026-12-26 06:50:34.062.
+	 Executed 13 tests, with 0 failures (0 unexpected) in 32.038 (32.042) seconds
+Test Suite 'Selected tests' passed at 2026-12-26 06:50:34.062.
+	 Executed 13 tests, with 0 failures (0 unexpected) in 32.038 (32.043) seconds
+loon test receipts: /var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T//loon-test.cE5sDV (exit 0, 13 test cases)

@@ -1,0 +1,83 @@
+fetch-cef.sh: ready: macOS/.cef -> /Users/runner/Library/Caches/loon-build/cef/cef_binary_160.1.0+g2ac1e63+chromium-160.0.8195.19_macosarm64_beta_minimal
+Building for debugging...
+[1 / 1]
+Build complete! (0.37 sec)
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework/Versions/A/Libraries/libcef_sandbox.dylib: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework/Versions/A/Libraries/libvk_swiftshader.dylib: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework/Versions/A/Libraries/libvulkan.dylib: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper.app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (GPU).app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (Renderer).app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (Plugin).app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (Alerts).app: replacing existing signature
+loon test run: /var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T//loon-test.fk81sC
+Test Suite 'Selected tests' started at 2026-12-26 06:58:33.896.
+Test Suite 'LoonBrowserTests.xctest' started at 2026-12-26 06:58:33.897.
+Test Suite 'BoostButtonTests' started at 2026-12-26 06:58:33.897.
+Test Case '-[LoonBrowserTests.BoostButtonTests testTheButtonIsQuietWhenOffAndBlueWhileABoostChangesThePageOverAStrongTint]' started.
+Test Case '-[LoonBrowserTests.BoostButtonTests testTheButtonIsQuietWhenOffAndBlueWhileABoostChangesThePageOverAStrongTint]' passed (2.506 seconds).
+Test Case '-[LoonBrowserTests.BoostButtonTests testTheEmptyBoostsPageShowsTheBoostButtonAndNamesItForVoiceOver]' started.
+Test Case '-[LoonBrowserTests.BoostButtonTests testTheEmptyBoostsPageShowsTheBoostButtonAndNamesItForVoiceOver]' passed (0.346 seconds).
+Test Suite 'BoostButtonTests' passed at 2026-12-26 06:58:36.750.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 2.852 (2.853) seconds
+Test Suite 'BoostPointerTests' started at 2026-12-26 06:58:36.751.
+Test Case '-[LoonBrowserTests.BoostPointerTests testTheBoostPanelShowsTheNormalPointerOverAPage]' started.
+Test Case '-[LoonBrowserTests.BoostPointerTests testTheBoostPanelShowsTheNormalPointerOverAPage]' passed (1.608 seconds).
+Test Suite 'BoostPointerTests' passed at 2026-12-26 06:58:38.359.
+	 Executed 1 test, with 0 failures (0 unexpected) in 1.608 (1.608) seconds
+Test Suite 'BoostSharingTests' started at 2026-12-26 06:58:38.359.
+Test Case '-[LoonBrowserTests.BoostSharingTests testABoostFileIsReadOnlyWhenPlainAndWithinTheLimit]' started.
+Test Case '-[LoonBrowserTests.BoostSharingTests testABoostFileIsReadOnlyWhenPlainAndWithinTheLimit]' passed (0.162 seconds).
+Test Case '-[LoonBrowserTests.BoostSharingTests testABoostLinkOnAPageAsksFirst]' started.
+Test Case '-[LoonBrowserTests.BoostSharingTests testABoostLinkOnAPageAsksFirst]' passed (2.258 seconds).
+Test Case '-[LoonBrowserTests.BoostSharingTests testABoostPastItsLooksIsRefusedWithTheReason]' started.
+Test Case '-[LoonBrowserTests.BoostSharingTests testABoostPastItsLooksIsRefusedWithTheReason]' passed (1.621 seconds).
+Test Case '-[LoonBrowserTests.BoostSharingTests testSettingsSharesEveryReadyMadeBoost]' started.
+Test Case '-[LoonBrowserTests.BoostSharingTests testSettingsSharesEveryReadyMadeBoost]' passed (0.328 seconds).
+Test Case '-[LoonBrowserTests.BoostSharingTests testShareALinkAndAFileThatAddOnlyAfterAdd]' started.
+Test Case '-[LoonBrowserTests.BoostSharingTests testShareALinkAndAFileThatAddOnlyAfterAdd]' passed (2.141 seconds).
+Test Case '-[LoonBrowserTests.BoostSharingTests testTheQuestionShowsAllOfAnyBoost]' started.
+Test Case '-[LoonBrowserTests.BoostSharingTests testTheQuestionShowsAllOfAnyBoost]' passed (0.272 seconds).
+Test Suite 'BoostSharingTests' passed at 2026-12-26 06:58:45.142.
+	 Executed 6 tests, with 0 failures (0 unexpected) in 6.782 (6.783) seconds
+Test Suite 'ChromiumPageFitTests' started at 2026-12-26 06:58:45.142.
+Test Case '-[LoonBrowserTests.ChromiumPageFitTests testZapPicksWhatIsUnderThePointerOnAFittedPage]' started.
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PageFitTests.swift:162: -[LoonBrowserTests.ChromiumPageFitTests testZapPicksWhatIsUnderThePointerOnAFittedPage] : Test skipped - Boosts work on WebKit pages
+Test Case '-[LoonBrowserTests.ChromiumPageFitTests testZapPicksWhatIsUnderThePointerOnAFittedPage]' skipped (0.205 seconds).
+Test Suite 'ChromiumPageFitTests' passed at 2026-12-26 06:58:45.348.
+	 Executed 1 test, with 1 test skipped and 0 failures (0 unexpected) in 0.205 (0.205) seconds
+Test Suite 'PageFitTests' started at 2026-12-26 06:58:45.348.
+Test Case '-[LoonBrowserTests.PageFitTests testZapPicksWhatIsUnderThePointerOnAFittedPage]' started.
+Test Case '-[LoonBrowserTests.PageFitTests testZapPicksWhatIsUnderThePointerOnAFittedPage]' passed (1.768 seconds).
+Test Suite 'PageFitTests' passed at 2026-12-26 06:58:47.116.
+	 Executed 1 test, with 0 failures (0 unexpected) in 1.768 (1.768) seconds
+Test Suite 'SitePanelTests' started at 2026-12-26 06:58:47.116.
+Test Case '-[LoonBrowserTests.SitePanelTests testBoostAtDocumentStartAndAfterSafeMode]' started.
+Test Case '-[LoonBrowserTests.SitePanelTests testBoostAtDocumentStartAndAfterSafeMode]' passed (1.843 seconds).
+Test Case '-[LoonBrowserTests.SitePanelTests testBoostInPeekWebAppLittleWindowAndAnotherProfile]' started.
+Test Case '-[LoonBrowserTests.SitePanelTests testBoostInPeekWebAppLittleWindowAndAnotherProfile]' passed (2.105 seconds).
+Test Case '-[LoonBrowserTests.SitePanelTests testBoostsEditTheSameDocumentAndSwitchOffTogether]' started.
+Test Case '-[LoonBrowserTests.SitePanelTests testBoostsEditTheSameDocumentAndSwitchOffTogether]' passed (2.122 seconds).
+Test Case '-[LoonBrowserTests.SitePanelTests testBoostZapAndLooks]' started.
+Test Case '-[LoonBrowserTests.SitePanelTests testBoostZapAndLooks]' passed (2.094 seconds).
+Test Suite 'SitePanelTests' passed at 2026-12-26 06:58:55.281.
+	 Executed 4 tests, with 0 failures (0 unexpected) in 8.164 (8.165) seconds
+Test Suite 'TempPointerJourneyTests' started at 2026-12-26 06:58:55.281.
+Test Case '-[LoonBrowserTests.TempPointerJourneyTests testJourney]' started.
+JOURNEY page text: iBeam (page heard 203,200)
+JOURNEY panel edge: arrow (page heard 203,200)
+JOURNEY Zap button: arrow (page heard 203,200)
+JOURNEY font tile: arrow (page heard 203,200)
+JOURNEY color field: crosshair (page heard 203,200)
+JOURNEY Boost name: iBeam (page heard 203,200)
+JOURNEY CSS box: iBeam (page heard 203,200)
+JOURNEY page text again: iBeam (page heard 203,200)
+Test Case '-[LoonBrowserTests.TempPointerJourneyTests testJourney]' passed (9.364 seconds).
+Test Suite 'TempPointerJourneyTests' passed at 2026-12-26 06:59:04.645.
+	 Executed 1 test, with 0 failures (0 unexpected) in 9.364 (9.364) seconds
+Test Suite 'LoonBrowserTests.xctest' passed at 2026-12-26 06:59:04.645.
+	 Executed 16 tests, with 1 test skipped and 0 failures (0 unexpected) in 30.742 (30.748) seconds
+Test Suite 'Selected tests' passed at 2026-12-26 06:59:04.646.
+	 Executed 16 tests, with 1 test skipped and 0 failures (0 unexpected) in 30.742 (30.750) seconds
+loon test receipts: /var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T//loon-test.fk81sC (exit 0, 16 test cases)

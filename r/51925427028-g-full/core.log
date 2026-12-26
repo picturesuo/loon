@@ -1,0 +1,1238 @@
+loon test run: /var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T//loon-test.72TZRf
+Building for debugging...
+[Computing dependencies]
+[Pre-planning 19 / 218]
+[Planning deferred tasks]
+[25 / 94] LoonCoreTests-product
+[46 / 94]
+[47 / 95] LoonCore
+[51 / 139]
+[56 / 139]
+[60 / 139]
+[63 / 139]
+[68 / 139]
+[69 / 139]
+[73 / 139]
+[75 / 139]
+[77 / 139]
+[80 / 139]
+[83 / 139]
+[85 / 139]
+[86 / 139]
+[91 / 139] LoonCore
+[92 / 139] LoonCore
+[98 / 140] LoonCore
+[100 / 140] LoonCore
+[101 / 140] LoonCoreTestSupport
+[104 / 143] LoonCoreTestSupport
+[113 / 144]
+[117 / 146]
+[120 / 147] LoonCoreTestSupport-product
+[120 / 147] loon-core-stress-product
+[124 / 149] loon-core-stress
+[134 / 149] loon-core-stress-product
+[136 / 149] loon-core-stress-product
+[139 / 150] LoonCoreTests-product
+[140 / 156]
+[141 / 156]
+[145 / 156] LoonCoreTests-product
+[146 / 156] LoonCoreTests-product
+[150 / 156] LoonCoreTests-product
+[152 / 156] LoonCoreTests-product
+[154 / 156] LoonCoreTests-product
+Build complete! (46.97 sec)
+Test Suite 'All tests' started at 2026-12-26 09:23:19.945.
+Test Suite 'All tests' passed at 2026-12-26 09:23:19.946.
+	 Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.001) seconds
+◇ Test run started.
+↳ Testing Library Version: 2503
+↳ Target Platform: arm64e-apple-macos14.0
+◇ Suite PersistenceTests started.
+◇ Suite PendingProfileRemovalTests started.
+◇ Suite ArcSignInsTests started.
+◇ Suite SidebarGlassTests started.
+◇ Suite SitePermissionStoreTests started.
+◇ Suite StoreRevisionTests started.
+◇ Suite HistoryTests started.
+◇ Suite CrashDurabilityTests started.
+◇ Suite BoostShareTests started.
+◇ Suite SearchEngineStoreTests started.
+◇ Suite InMemoryStoreTests started.
+◇ Suite PageZoomTests started.
+◇ Suite OpenWindowsTests started.
+◇ Suite ArcImportTests started.
+◇ Suite KeptCollapseTests started.
+◇ Suite DisplayNameTests started.
+◇ Suite LibraryPutBackTests started.
+◇ Suite AdBlockingSettingsTests started.
+◇ Suite ArcImportJourneyTests started.
+◇ Suite LibraryRenameTests started.
+◇ Suite BrowsingDataClearTests started.
+◇ Suite LibraryBackupTests started.
+◇ Suite UserInfoTests started.
+◇ Suite SharedKeptTests started.
+◇ Suite IdleArchivingTests started.
+◇ Suite SplitViewTests started.
+◇ Suite RandomizedTests started.
+◇ Suite LegacyUserInfoTests started.
+◇ Suite CommandTests started.
+◇ Suite SavedPageHistoryTests started.
+◇ Suite ArcSidebarImportTests started.
+◇ Suite EaselTests started.
+◇ Suite ProfileEngineTests started.
+◇ Suite BookmarksHTMLTests started.
+◇ Suite PreferenceSwitchTests started.
+◇ Suite ArcExtensionsImportTests started.
+◇ Suite LauncherHighlightTests started.
+◇ Suite SiteMemoryTests started.
+◇ Suite CommitCheckTests started.
+◇ Test aFailedMigrationRollsBackCompletely() started.
+◇ Test everyColumnOfAnExistingRowIsSaved() started.
+◇ Test sessionStateIsStoredDiscardedWithItsTabAndOpaque() started.
+◇ Test aRefusedLibraryWithAHotWriteAheadLogKeepsItsContents() started.
+◇ Test newerSchemaIsRefusedAndLeftUntouched() started.
+◇ Test databasesBreakingInvariantsAreRefusedNotRepaired() started.
+◇ Test foreignDatabasesAreRefusedAndLeftUntouched() started.
+◇ Test aWriteBlockedByAnotherConnectionFailsCleanly() started.
+◇ Test aSecondStoreOnTheSameFileIsRefused() started.
+◇ Test stateSurvivesAFreshStoreInstance() started.
+◇ Test nonDatabaseFilesAreRefusedAndLeftUntouched() started.
+◇ Test aWriteFailingMidTransactionChangesNothing() started.
+◇ Test deletingAProfileRecordsItsRemovalInTheSameCommit() started.
+◇ Test completingRetiresExactlyThatRecord() started.
+◇ Test aDeletedProfilesIdCannotBeReusedWhileItsDataIsPending() started.
+◇ Test aFailedDeletionRecordsNothing() started.
+◇ Test theWrongKeyBringsNothing() started.
+◇ Test expiredBrokenAndPartitionedRowsAreLeftOutAndCounted() started.
+◇ Test googleSignInsStayInArcUnread() started.
+◇ Test aDatabaseWithoutThePartitionColumnIsRead() started.
+◇ Test theCopyIsReadWithItsLogAndDeleted() started.
+◇ Test aProfileWithoutCookiesIsLeftOutAndABrokenFileIsNamed() started.
+◇ Test bothValueFormsDecryptWithTheirAttributes() started.
+◇ Test everySameSiteValueMapsAsChromiumMeansIt() started.
+◇ Test onlyWellFormedSitesOfPresentProfilesAreAccepted() started.
+◇ Test aTintedLibraryWithoutASharedLookKeepsItsGlassAndSpaces() started.
+◇ Test aRecordNamingAPresentProfileIsRefusedAndLeftUntouched() started.
+◇ Test deletingAProfileForgetsItsAnswers() started.
+◇ Test oneSettingDrawsEverySpaceAndKeepsEachSpacesStrength() started.
+◇ Test aReadOnlyEarlierLibraryOpensAsStoredAndIsAdoptedOnceWritable() started.
+◇ Test anEarlierLibraryOpensNeutralWithOnlyTheOldDefaultStrengthRetired() started.
+◇ Test theOldDefaultIsRetiredOnlyOnce() started.
+◇ Test answersAreKeptPerProfileSiteAndCapabilityAcrossReopening() started.
+◇ Test aRefusedFirstLookLeavesTheGlassAsItWas() started.
+◇ Test aWashIsHeldToOneSaturationAndABrightestLuminance() started.
+◇ Test rowsThisBuildCannotReadAreIgnoredAndLeftUntouched() started.
+◇ Test eachSpaceDrawsItsAccentAtTheOneSavedStrength() started.
+◇ Test aSidebarHueIsDrawnAsThatHue() started.
+◇ Test aGrayAccentWashesTheSidebarGray() started.
+◇ Test anUnreadableSavedStrengthFallsBackToEachSpacesOwn() started.
+◇ Test neutralGlassDrawsEveryAccentTheSame() started.
+◇ Test theStructureRevisionMovesExactlyWhenTheRowsDiffer(seed:) started.
+◇ Test anEditorHueSavesAnAccentThatReadsOnAWhitePage(hue:) started.
+◇ Test aNewLibraryStartsNeutralWithTheAcceptedStrength() started.
+◇ Test aSpacesRevisionMovesWheneverAWindowOnItWouldDrawSomethingElse(seed:) started.
+◇ Test aNewLibrarySavesItsLookWithItsFirstSpace() started.
+◇ Test theStructureRevisionMovesOnlyWithTheRows() started.
+◇ Test eachProfileListsClearsAndDeletesOnlyItsOwnVisits() started.
+◇ Test fiftyThousandVisitsSearchAndPruneOnTheTimeIndex() started.
+◇ Test aCommitTellsNoObserverOfTheState() started.
+◇ Test aSpacesRevisionMovesOnlyWithWhatAWindowOnItDraws() started.
+◇ Test aCommittedPageIsRecordedWithoutUserNameOrPasswordAndItsTitleFollows() started.
+◇ Test visitsOlderThanNinetyDaysArePrunedAtLaunch() started.
+◇ Test clearHistoryRemovesItsRangeOnly(range:left:) started.
+◇ Test aSchemaThreeLibraryUpgradesAndSchemaThreeBuildsRefuseIt() started.
+◇ Test killedWriterLeavesTheLastCommittedState() started.
+◇ Test searchMatchesEveryWordOfTitleOrAddressIgnoringCaseAndAccents() started.
+◇ Test refusesSelectorsPastWhereAPartIs(selector:what:) started.
+◇ Test loadsOfOneAddressWithinThirtyMinutesAreOneVisit() started.
+◇ Test refusesWhatIsNotAVersionOneBoost() started.
+◇ Test fileAndLinkCarryTheSameBoost() started.
+◇ Test refusesCSSItCannotRead(css:) started.
+◇ Test readsALinkAnotherProgramWrote() started.
+◇ Test aLoonFontSharesAsItsGenericFamily(font:generic:) started.
+◇ Test namesBoostAddresses() started.
+◇ Test theEightNamedEnginesAndWhereEachSearches() started.
+◇ Test plainStylesPass(css:) started.
+◇ Test aProfileSearchesWithGoogleUntilItsEngineIsChosen() started.
+◇ Test refusesOtherAtRules(css:what:) started.
+◇ Test anInMemoryLibraryStartsNewTakesCommandsAndSharesNothingWithAnother() started.
+◇ Test refusesWhatIsNotOnTheList(declaration:what:) started.
+◇ Test readyMadeBoostsMayNameLoonsFonts() started.
+◇ Test eachProfileKeepsItsOwnEngineAcrossReopening() started.
+◇ Test rowsThisBuildCannotReadAreIgnoredAndLeftUntouched() started.
+◇ Test readsAVersionOneFile() started.
+◇ Test deletingAProfileRemovesItsEngine() started.
+◇ Test aLibraryBoostSharesWithoutItsScript() started.
+◇ Test refusesAHiddenPartWithAnAddress() started.
+◇ Test aCustomAddressMustBeHTTPSWithThePlaceholderAfterTheSite() started.
+◇ Test refusesALinkThatUnpacksPastTheLimitOrIsCutShort() started.
+◇ Test refusesFontsAPageCouldLoad(family:name:) started.
+◇ Test refusesLooksAndSitesLoonDoesNotOffer() started.
+◇ Test refusesHiddenPartsThatAreNotSelectors(part:) started.
+◇ Test whereEachNamedEngineSuggestsSearchesFrom() started.
+◇ Test aLongNameIsShortenedInTheRefusal() started.
+◇ Test onlyAPresentProfileOfAnOpenLibraryTakesAnEngine() started.
+◇ Test refusesWhatIsOverItsLimits() started.
+◇ Test stepsStayOnAGridThatReturnsToActualSize() started.
+◇ Test readsBetweenStringsThatLookLikeComments() started.
+◇ Test aLibraryWithoutZoomsOpensUnchanged() started.
+◇ Test aZoomIsRememberedPerProfileAndSiteAcrossReopening() started.
+◇ Test aSiteIsTheSchemeHostAndNonDefaultPortOnly() started.
+◇ Test malformedRowsAreIgnoredAndLeftUntouched() started.
+◇ Test theOpenWindowsAreKeptAcrossLaunchesInOrder() started.
+◇ Test deletingAProfileForgetsItsZoomsWithTheDeletion() started.
+◇ Test onlyWellFormedSitesAndZoomsAreAccepted() started.
+◇ Test aRecordInAnotherFormReadsAsNoWindowsAndIsLeftAsItIs() started.
+◇ Test longSkippedLinesAreShortenedInTheirExcerpt() started.
+◇ Test linesThatAreNotWebLinksAreSkippedWithTheirLineAndReason() started.
+◇ Test aHeadingThatSkipsLevelsNestsUnderTheNearestShallowerOne() started.
+◇ Test importingTheSameFileAgainAddsNothing() started.
+◇ Test aWriteFailingMidImportLeavesNoTrace() started.
+◇ Test hiddenKeptItemsStayHiddenAcrossReopeningAndDeletingTheSpaceTheyWereHiddenIn() started.
+◇ Test lineEndingsByteOrderMarkAndAMissingFinalNewlineReadTheSame() started.
+◇ Test stableIDsDependOnEveryPart() started.
+◇ Test appendNodesMatchesCreatingEachNodeAtTheEnd() started.
+◇ Test whatEntersHiddenKeptItemsShowsThem() started.
+◇ Test headingsWithoutTextBecomeUntitledFolders() started.
+◇ Test eachImportsIDsStayTheSame() started.
+◇ Test aNewerExportAddsOnlyWhatIsNewAndRespectsTheLibrarysChanges() started.
+◇ Test aFileWithoutLinksImportsNothing() started.
+◇ Test aQueryOnAnArticleIsNotASearch() started.
+◇ Test titlesWithoutASiteStayAsTheyAre() started.
+◇ Test aGenericFileTakesATitleOrDateReadFromIt() started.
+◇ Test eachProfileGetsItsOwnImport() started.
+◇ Test aCutNeverLeavesAStub() started.
+◇ Test appendNodesRefusesWhatCreatingEachNodeWouldAndChangesNothing() started.
+◇ Test otherPagesDropTheSiteNameAndTheCount() started.
+◇ Test theSourceFileIsOnlyRead() started.
+◇ Test aLongNameOffersCutsAtItsColonAndDash() started.
+◇ Test aFileLosesItsCopyMarkerExtensionAndUnderscores() started.
+◇ Test everythingTheImportDidNotAddIsUnchanged() started.
+◇ Test aSearchPageShowsItsQuery() started.
+◇ Test aSiteNameLoonHasNotReadStaysInTheName() started.
+◇ Test aGenericNameStaysTheOriginalUntilTheFileNamesIt() started.
+◇ Test aHomePageShowsTheSiteName() started.
+◇ Test filesThatAreNotAListOfLinksAreRefusedWhole() started.
+◇ Test theOutlineBecomesNestedFoldersAndKeptTabsInFileOrder() started.
+◇ Test aCrashWhileACopyIsPutBackLosesNoLibrary(after:) started.
+◇ Test aFolderMovedToAnotherProfileReceivesNothing() started.
+◇ Test aFileAtTheLinkLimitImports() started.
+◇ Test aCopyThatCannotBeReadLeavesTheLibraryAsItWas() started.
+◇ Test aNewLibrarysDailyCopiesNeverPushTheOldOnesOut() started.
+◇ Test theImportSurvivesReopeningTheLibrary() started.
+◇ Test aSetAsideLibraryIsListedAndComesBackWithItsLog() started.
+◇ Test copiesWithoutAnIDCountForTheLibraryWhoseProfilesTheyName() started.
+◇ Test aCopyIsTestedByOpeningAndUpgradingADuplicate() started.
+◇ Test deletingAProfileForgetsItsAllowedSites() started.
+◇ Test aLibraryWhoseProfilesWereAllReplacedStillReplacesItsOldCopies() started.
+◇ Test anAllowedSiteIsRememberedInItsProfileOnlyAcrossReopening() started.
+◇ Test aMissingOrEmptyLibraryIsNotCreatedUnasked() started.
+◇ Test malformedRowsAreIgnoredAndLeftUntouched() started.
+◇ Test aPasswordInAnAddressNeverReachesTheLibraryFiles() started.
+◇ Test onlyWellFormedSitesOfPresentProfilesAreAccepted() started.
+◇ Test aFileCutShortIsRefusedSkippedOrReadAsWhatIsLeft() started.
+◇ Test blockingStartsOnAndTurningItOffIsKeptForTheLibrary() started.
+◇ Test aFailedImportTriedAgainAfterARelaunchImportsEverything() started.
+◇ Test theIDsAnImportGivesArePinned() started.
+◇ Test aRetitledLinkKeepsItsTitleInLoon() started.
+◇ Test theSizeLimitIsExactInBytes() started.
+◇ Test waitsForACrestBuildFinishingItsOwnMove() started.
+◇ Test leavesAForeignFileUnderAnEarlierNameUntouched(era:) started.
+◇ Test knownLimitationAHeadingInAnotherUnicodeNormalizationIsNew() started.
+◇ Test knownLimitationSameNamedSectionsAreMatchedByOrder() started.
+◇ Test doesNothingWithoutAnEarlierLibrary() started.
+◇ Test refusesAnEarlierFileBesideTheCurrentOne(era:) started.
+◇ Test runsTheLockedStepUnderTheCurrentLock() started.
+◇ Test runsTheLockedStepBeforeMovingAndUnderTheEarlierLock(era:) started.
+◇ Test waitsForAnotherCopyUsingTheEarlierLibrary(era:) started.
+◇ Test refusesBothEarlierFileNamesInAnEarlierFolder() started.
+◇ Test aFailedLockedStepMovesNothing(era:) started.
+◇ Test refusesAnEarlierFolderBesideTheCurrentOne(era:) started.
+◇ Test refusesABackupCopyUnderBothNames() started.
+◇ Test finishesACrestMoveThatStoppedBeforeTheDatabase() started.
+◇ Test renamesTheDatabaseInAFolderThePersonChose(era:) started.
+◇ Test movesTheDefaultFolderAndDatabaseKeepingLoggedChanges(era:) started.
+◇ Test removesTheLockFileAnEarlierStoreLeft() started.
+◇ Test movesAnEarlierFolderThatHasNoDatabaseYet(era:) started.
+◇ Test aRunningCopyOfTheCurrentLibraryKeepsTheLockedStepFromStarting() started.
+◇ Test refusesLibrariesUnderTwoEarlierFolderNames() started.
+◇ Test renamesTheBackupCopiesOfAMovedLibrary(era:) started.
+◇ Test refusesLibrariesUnderEveryFolderName() started.
+◇ Test refusesAnEarlierFileBesideTheCurrentLog() started.
+◇ Test refusesBothEarlierFileNamesInOneFolder() started.
+◇ Test aStopAfterAnyStepIsFinishedNextTime(era:step:) started.
+◇ Test siteSuggestionsGoByWhenTheirSiteWasLastVisited() started.
+◇ Test todayTakesTheTickedPartsOfOneProfileFromMidnightAndKeepsTheRest() started.
+◇ Test allTimeHistoryLeavesSiteSuggestionsToTheirOwnTick() started.
+◇ Test anUpgradeThatFailsTheChecksKeepsNoCopyAndRemovesNoEarlierOne() started.
+◇ Test theCopiesListedAreTheOnesWrittenNewestFirst() started.
+◇ Test anInMemoryLibraryGetsNoDailyCopy() started.
+◇ Test aDailyCopyIsMadeOnceAUTCDayAndTheThreeNewestAreKept() started.
+◇ Test aDamagedLibraryIsReportedAsUnreadableNotAsAFailedCopy() started.
+◇ Test copiesLeaveOutHistoryAndSiteSuggestions() started.
+◇ Test boostsInTheDailyCopy() started.
+◇ Test aCopyThatFailsStopsTheUpgradeWithNothingChanged() started.
+◇ Test anUpgradeFirstCopiesTheLibraryAsItWas() started.
+◇ Test copiesStayBesideALibraryMovedFromAnEarlierName(defaultFolder:) started.
+◇ Test aLibraryInAFolderThatCannotBeWrittenOpensAsStoredWithoutAnUpgrade() started.
+◇ Test onlyTheThreeNewestCopiesBeforeAnUpgradeAreKept() started.
+◇ Test aNewLibraryAndAReadOnlyOneGetNoDailyCopy() started.
+◇ Test aTabTheSweepKeepsCountsAsActiveFromThatSweep() started.
+◇ Test neverReachesTheDatabaseOrAReloadedState() started.
+◇ Test removesOnlyTheCredentials() started.
+◇ Test aLibraryThatCannotBeWrittenShowsTheJoinedListAndIsLeftAsItWas() started.
+◇ Test keepingSparesExactlyTheKeptNodes() started.
+◇ Test aLibraryInALockedFolderShowsTheJoinedListAndTakesNoChange() started.
+◇ Test pinsThatOnlyLookAlikeAllStay() started.
+◇ Test aSplitThatWouldShowOneTabTwiceLosesTheSecondPane() started.
+◇ Test everySpacesPinsBecomeOneListInTheOrderOfTheSpaceButtons() started.
+◇ Test aSelectionOrSplitOfARepeatShowsTheTabThatStays() started.
+◇ Test aFormat6CopyIsTestedAndPutBackThroughTheJoin() started.
+◇ Test theSweepArchivesIdleTemporaryTabsExceptTheSelectedOneAndTheSplit() started.
+◇ Test "No pin is lost or doubled" started.
+◇ Test theSidebarKeepsTheLayoutOfTheSpaceOnScreen() started.
+◇ Test idleArchivingSparesBothPagesOfASplit() started.
+◇ Test randomCommandSequencesKeepInvariants(seed:) started.
+◇ Test threeAndFourPagesComeBackAndTwoStayInTheFormEarlierBuildsRead() started.
+◇ Test aSplitChangeAndItsSelectionInOneCommitEqualTwoCommits() started.
+◇ Test onlyTwoDifferentPagesTheSpaceShowsCanBeASplit() started.
+◇ Test aRefusedLibraryKeepsItsSplitRows() started.
+◇ Test pagesLeavingALargerSplitShrinkItWhileTheRestStay() started.
+◇ Test aSplitViewSurvivesReopeningInAMetaRowWithoutASchemaChange() started.
+◇ Test nothingButTheUserinfoChanges() started.
+◇ Test randomSequencesKeepSplitViewsConsistent(seed:) started.
+◇ Test aScrubbedLibraryIsNotWrittenAgain() started.
+◇ Test aFailedRewriteRollsBackEveryValueAndTheLibraryStillOpens() started.
+◇ Test aLibraryThatFailsToLoadIsNotScrubbed() started.
+◇ Test aReadOnlyLegacyLibraryStillOpensAndIsScrubbedOnceWritable() started.
+◇ Test openingRemovesLegacyUserinfoFromEveryStoredURLColumn() started.
+◇ Test aReadOnlyLibraryOpensAndIsCleanedOnceWritable() started.
+◇ Test largerSplitsMustFitTheirSpaceAndShareTheirRows() started.
+◇ Test deletingTheSpaceOrProfileEndsItsSplit() started.
+◇ Test addingRemovingAndMovingPagesKeepReadingOrder() started.
+◇ Test malformedOrStaleRowsAreIgnoredAndRemovedAfterACleanOpen() started.
+◇ Test replacingAPagePutsAnotherInItsPlaceAtItsSize() started.
+◇ Test batchesAreAllOrNothing() started.
+◇ Test anUpgradeClearsFormTextFromTheLibraryAndItsCopiesAndNothingElse() started.
+◇ Test movesInsideTheSpaceKeepTheSplitAndMovesOutEndIt() started.
+◇ Test closingArchivingOrDeletingAPageEndsItsSplitInTheSameTransaction() started.
+◇ Test aHistoryThatCannotBeReadWholeIsNotSaved() started.
+◇ Test aRecordedHistoryKeepsItsPagesAndLosesItsFormText() started.
+◇ Test closingAndDeletingNeverSilentlyDestroysKeptItems() started.
+◇ Test movesAcrossSpacesInOneProfileNeedNoConfirmation() started.
+◇ Test newStoreHasOneProfileWithOneSelectedSpace() started.
+◇ Test keepingAndUnkeepingPreservesIdentity() started.
+◇ Test perSpaceCustomizationRoundTripsExactly() started.
+◇ Test temporaryTabsArchiveAndRestoreWithTheirIdentity() started.
+◇ Test cyclesAreRejectedWithoutChangingState() started.
+◇ Test profilesAndSpacesCreateRenameReorderAndSelect() started.
+◇ Test aDamagedLibraryFromTheFirstSchemaIsRefusedAndLeftAtThatSchema() started.
+◇ Test crossProfileMovesRequireConsentAndNeverCarrySessionState() started.
+◇ Test locationRulesRejectInvalidPlacements() started.
+◇ Test theImportBringsEveryProfileSpaceAndItemOverItemByItemInOneCommit() started.
+◇ Test nestedFoldersReorderAndMoveAcrossParents() started.
+◇ Test tenThousandItemsImportWholeAndASecondPlanAddsNothing() started.
+◇ Test anEaselLivesOnlyInAKeptTree() started.
+◇ Test removingItemsAndEaselsNamesTheirFiles() started.
+◇ Test itemsAreAddedArrangedAndKeptAcrossReopening() started.
+◇ Test anEaselMovesBetweenFoldersButNotProfiles() started.
+◇ Test aLibraryFromTheFirstSchemaOpensWithEveryRowAndTakesEasels() started.
+◇ Test decliningTheOfferIsRememberedAcrossOpens() started.
+◇ Test theMoveReminderIsKeptAcrossOpensUntilForgotten() started.
+◇ Test spacesAnEarlierImportLeftWithoutAnIconGetArcsOnceAndNoOtherIconChanges() started.
+◇ Test undoRestoresTheLibraryExactlyAndKeepsVisitedSites() started.
+◇ Test importingAgainAddsNothingAndANewerFolderAddsOnlyWhatIsNewUnderMovedAndRenamedParents() started.
+◇ Test refusedFoldersSayWhyAndReadNothingMore() started.
+◇ Test aLibraryThatNeverBroughtArcOverNeverWaitsForItsIcons() started.
+◇ Test aPagePinnedInTwoArcSpacesIsPinnedOnceAndItsSplitFollows() started.
+◇ Test aFailedWriteLeavesTheLibraryAndItsFileAsTheyWere() started.
+◇ Test theWelcomeIsRememberedAcrossOpens() started.
+◇ Test aChromiumProfileKeepsItsEngineAcrossReopeningAndANewProfileIsWebKit() started.
+◇ Test missingOptionalKeysAndFilesAreToleratedAndArcsOwnFolderIsNeverReached() started.
+◇ Test aReadOnlyLibraryFromBeforeEnginesOpensUnchangedOnWebKit() started.
+◇ Test addArchiveEntriesRefusesWhatTheArchiveCouldNotHold() started.
+◇ Test theDatabaseRefusesAnEngineItDoesNotKnow() started.
+◇ Test aLibraryFromBeforeEnginesOpensWithEveryProfileOnWebKitAndOlderBuildsRefuseItAfter() started.
+◇ Test decodingReadsAlternatingListsBothContainerFormsAndBothProfileForms() started.
+◇ Test aProfileStillBeingRemovedIsLeftOutAndCounted() started.
+◇ Test anUnreadableValueReadsAsTheDefault() started.
+◇ Test aSwitchNeverSetIsOn() started.
+◇ Test aChoiceIsKeptAcrossLaunches() started.
+◇ Test safarisFileWithoutAnOuterListKeepsItsFoldersAndReadingList() started.
+◇ Test edgesFileKeepsItsFavoritesBarAndBareAmpersands() started.
+◇ Test importingTheSameFileAgainAddsNothing() started.
+◇ Test vivaldisFileKeepsAFolderBeforeTheLinksAfterIt() started.
+◇ Test firefoxsFileSkipsSeparatorsPlaceAndJavascriptEntries() started.
+◇ Test chromesFileKeepsFoldersTitlesAndAddressesInOrder() started.
+◇ Test bookmarksWithoutACompleteWebAddressAreSkippedAndListed() started.
+◇ Test bravesFileKeepsDeepFoldersEmptyOnesAndUnicode() started.
+◇ Test bookmarksAndArcImportsKeepTheirOwnFoldersAndIDs() started.
+◇ Test eachProfilesExtensionsAreFoundWithTheirNewestVersionAndName() started.
+◇ Test aLinkInsideAnExtensionRefusesItsCopyAndIsNotFollowed() started.
+◇ Test aLinkedManifestOrLocaleIsNeverReadThrough() started.
+◇ Test aRepeatOffersOnlyNewerVersionsAsUpdates() started.
+◇ Test aProfileWithoutExtensionsOrOutsideTheImportIsNotRead() started.
+◇ Test aFileAtTheBookmarkLimitImports() started.
+◇ Test theIDsABookmarksImportGivesArePinned() started.
+◇ Test copyingTakesTheNewestVersionWithoutChromesSigningData() started.
+◇ Test safarisBrowsingDataFileKeepsItsFoldersAndReadingList() started.
+◇ Test filesThatAreNotWholeBookmarksFilesAreRefusedWhole() started.
+◇ Test aColorTheRowCannotBeFilledWithIsRefused() started.
+◇ Test aChosenHighlightHoldsAcrossLaunchesAndCanBeCleared() started.
+◇ Test anUnreadableSavedHighlightFallsBackToTheSpacesAccent() started.
+◇ Test onlyTheSiteIsRecordedWithItsCountsAndItSurvivesReopening() started.
+◇ Test eachProfileRemembersAndClearsOnlyItsOwnSites() started.
+◇ Test textThatIsNoVisitedSiteStartCompletesNothing() started.
+◇ Test aReadOnlySchemaTwoLibraryOpensUnchangedAndUpgradesOnceWritable() started.
+◇ Test the501stSiteForgetsTheLeastRecentlyVisited() started.
+◇ Test theMostVisitedSiteWinsThenTheMostRecent() started.
+◇ Test aLibraryFromBeforeSiteMemoryUpgradesAndOlderBuildsRefuseIt() started.
+◇ Test aWholeAddressOrExactNameBeatsAMoreVisitedLongerSite() started.
+◇ Test deletingAProfileForgetsItsSitesWithTheDeletion() started.
+◇ Test countsAsLargeAsTheLibraryHoldsNeitherOverflowRankingNorRecording() started.
+◇ Test aCommitIsRefusedWhenItBreaksAnInvariant(_:) started.
+◇ Test rowsWithoutAPlainSiteAreIgnoredAndLeftAlone() started.
+◇ Test theStartOfAVisitedSiteCompletesToItsAddressWithoutWWW() started.
+◇ Test aWholeAddressCompletesNothingAndTheShownTextAlwaysStartsTheSite() started.
+◇ Test aSchemaTwoLibraryRefusedWhileLoadingKeepsItsVersionAndContents() started.
+◇ Test case passing 1 argument hue → 232.0 to anEditorHueSavesAnAccentThatReadsOnAWhitePage(hue:) started.
+◇ Test case passing 1 argument hue → 175.0 to anEditorHueSavesAnAccentThatReadsOnAWhitePage(hue:) started.
+◇ Test case passing 1 argument hue → 24.0 to anEditorHueSavesAnAccentThatReadsOnAWhitePage(hue:) started.
+◇ Test case passing 1 argument hue → 268.0 to anEditorHueSavesAnAccentThatReadsOnAWhitePage(hue:) started.
+◇ Test case passing 1 argument seed → 1 to theStructureRevisionMovesExactlyWhenTheRowsDiffer(seed:) started.
+◇ Test case passing 1 argument hue → 110.0 to anEditorHueSavesAnAccentThatReadsOnAWhitePage(hue:) started.
+◇ Test case passing 1 argument hue → 330.0 to anEditorHueSavesAnAccentThatReadsOnAWhitePage(hue:) started.
+◇ Test case passing 1 argument hue → 205.0 to anEditorHueSavesAnAccentThatReadsOnAWhitePage(hue:) started.
+◇ Test case passing 1 argument seed → 2 to theStructureRevisionMovesExactlyWhenTheRowsDiffer(seed:) started.
+◇ Test case passing 1 argument hue → 38.0 to anEditorHueSavesAnAccentThatReadsOnAWhitePage(hue:) started.
+◇ Test case passing 1 argument seed → 3 to theStructureRevisionMovesExactlyWhenTheRowsDiffer(seed:) started.
+◇ Test case passing 1 argument seed → 1 to aSpacesRevisionMovesWheneverAWindowOnItWouldDrawSomethingElse(seed:) started.
+◇ Test case passing 1 argument seed → 4 to theStructureRevisionMovesExactlyWhenTheRowsDiffer(seed:) started.
+◇ Test case passing 1 argument seed → 2 to aSpacesRevisionMovesWheneverAWindowOnItWouldDrawSomethingElse(seed:) started.
+◇ Test case passing 1 argument seed → 3 to aSpacesRevisionMovesWheneverAWindowOnItWouldDrawSomethingElse(seed:) started.
+◇ Test case passing 1 argument seed → 4 to aSpacesRevisionMovesWheneverAWindowOnItWouldDrawSomethingElse(seed:) started.
+◇ Test case passing 2 arguments range → .today, left → ["yesterday", "two-days-ago"] to clearHistoryRemovesItsRangeOnly(range:left:) started.
+◇ Test case passing 2 arguments range → .todayAndYesterday, left → ["two-days-ago"] to clearHistoryRemovesItsRangeOnly(range:left:) started.
+◇ Test case passing 2 arguments range → .all, left → [] to clearHistoryRemovesItsRangeOnly(range:left:) started.
+◇ Test case passing 2 arguments range → .lastHour, left → ["yesterday", "this-morning", "two-days-ago"] to clearHistoryRemovesItsRangeOnly(range:left:) started.
+◇ Test case passing 2 arguments selector → "input[value^='a']", what → "[value]" to refusesSelectorsPastWhereAPartIs(selector:what:) started.
+◇ Test case passing 1 argument css → "a { color: red } }" to refusesCSSItCannotRead(css:) started.
+◇ Test case passing 1 argument css → "a { width: calc(1px } b { color: red }" to refusesCSSItCannotRead(css:) started.
+◇ Test case passing 2 arguments selector → "input[ *|VALUE
+*= a ]", what → "[value]" to refusesSelectorsPastWhereAPartIs(selector:what:) started.
+◇ Test case passing 1 argument css → "a) { color: red }" to refusesCSSItCannotRead(css:) started.
+◇ Test case passing 1 argument css → "a[title='x
+'] { color: red }" to refusesCSSItCannotRead(css:) started.
+◇ Test case passing 1 argument css → "a { color: red; red }" to refusesCSSItCannotRead(css:) started.
+◇ Test case passing 2 arguments selector → "input[v\61 lue]", what → "[value]" to refusesSelectorsPastWhereAPartIs(selector:what:) started.
+◇ Test case passing 2 arguments font → "Charter", generic → "serif" to aLoonFontSharesAsItsGenericFamily(font:generic:) started.
+◇ Test case passing 2 arguments font → "Georgia", generic → "serif" to aLoonFontSharesAsItsGenericFamily(font:generic:) started.
+◇ Test case passing 2 arguments selector → "input:checked", what → ":checked" to refusesSelectorsPastWhereAPartIs(selector:what:) started.
+◇ Test case passing 2 arguments font → "Helvetica Neue", generic → "sans-serif" to aLoonFontSharesAsItsGenericFamily(font:generic:) started.
+◇ Test case passing 2 arguments font → "Futura", generic → "sans-serif" to aLoonFontSharesAsItsGenericFamily(font:generic:) started.
+◇ Test case passing 2 arguments font → "Menlo", generic → "monospace" to aLoonFontSharesAsItsGenericFamily(font:generic:) started.
+◇ Test case passing 2 arguments selector → "p:not(input:valid ~ p)", what → ":valid" to refusesSelectorsPastWhereAPartIs(selector:what:) started.
+◇ Test case passing 2 arguments selector → "p::before", what → "::before" to refusesSelectorsPastWhereAPartIs(selector:what:) started.
+◇ Test case passing 2 arguments selector → "p:first-letter", what → ":first-letter" to refusesSelectorsPastWhereAPartIs(selector:what:) started.
+◇ Test case passing 2 arguments selector → "p:\61 fter", what → ":\61" to refusesSelectorsPastWhereAPartIs(selector:what:) started.
+◇ Test case passing 1 argument css → "a[href*='curl'] { color: #c33 } /* not { called */ .md\:flex:not([hidden]), .image\{set { display: none }" to plainStylesPass(css:) started.
+◇ Test case passing 1 argument css → "p { font-family: ui-serif, serif } h1 { font-family:	ui-sans-serif ,
+sans-serif !important }" to plainStylesPass(css:) started.
+◇ Test case passing 1 argument css → "@media (max-width: 600px) { @supports (display: grid) { #main { width: calc((100% - 2em) * 0.5) } } } a:hover { color: rgb(0 0 0 / 50%) }" to plainStylesPass(css:) started.
+◇ Test case passing 1 argument css → "#wide { max-width: none !important; background: linear-gradient(#fff, #1ec); }
+#end { color: red" to plainStylesPass(css:) started.
+◇ Test case passing 1 argument css → "input[data-value='value'], a[title=':checked [value]'], li:nth-child(2n + 1):not(:has(img)) { margin: -.5em 1E1px; white-space: nowrap }" to plainStylesPass(css:) started.
+◇ Test case passing 1 argument css → "" to plainStylesPass(css:) started.
+◇ Test case passing 2 arguments css → "@import 'https://example.com/a.css';", what → "@import" to refusesOtherAtRules(css:what:) started.
+◇ Test case passing 2 arguments css → "a { color: red } @import 'https://example.com/a.css'", what → "@import" to refusesOtherAtRules(css:what:) started.
+◇ Test case passing 2 arguments declaration → "background: url(https://example.com/a)", what → "url()" to refusesWhatIsNotOnTheList(declaration:what:) started.
+◇ Test case passing 2 arguments declaration → "background: URL( 'https://example.com/a' )", what → "url()" to refusesWhatIsNotOnTheList(declaration:what:) started.
+◇ Test case passing 2 arguments css → "@\69mport 'https://example.com/a.css';", what → "@\69mport" to refusesOtherAtRules(css:what:) started.
+◇ Test case passing 2 arguments declaration → "background: \75 rl(https://example.com/a)", what → "url()" to refusesWhatIsNotOnTheList(declaration:what:) started.
+◇ Test case passing 2 arguments css → "@font-face { font-family: X; src: local(Georgia) }", what → "@font-face" to refusesOtherAtRules(css:what:) started.
+◇ Test case passing 2 arguments css → "@media print { @font-face { font-family: X } }", what → "@font-face" to refusesOtherAtRules(css:what:) started.
+◇ Test case passing 2 arguments declaration → "background: \000075\72\6c(https://example.com/a)", what → "url()" to refusesWhatIsNotOnTheList(declaration:what:) started.
+◇ Test case passing 2 arguments css → "@counter-style page { symbols: Z }", what → "@counter-style" to refusesOtherAtRules(css:what:) started.
+◇ Test case passing 2 arguments declaration → "background: u\rl(https://example.com/a)", what → "url()" to refusesWhatIsNotOnTheList(declaration:what:) started.
+◇ Test case passing 2 arguments declaration → "background: url(́a)", what → "url()" to refusesWhatIsNotOnTheList(declaration:what:) started.
+◇ Test case passing 2 arguments css → "@property --page { syntax: '*' }", what → "@property" to refusesOtherAtRules(css:what:) started.
+◇ Test case passing 2 arguments family → "PageFont", name → "PageFont" to refusesFontsAPageCouldLoad(family:name:) started.
+◇ Test case passing 2 arguments family → "serif, 'Page Font', serif", name → "'Page Font'" to refusesFontsAPageCouldLoad(family:name:) started.
+◇ Test case passing 2 arguments family → ""serif"", name → ""serif"" to refusesFontsAPageCouldLoad(family:name:) started.
+◇ Test case passing 2 arguments css → "--> @import 'https://example.com/a.css';", what → "-->" to refusesOtherAtRules(css:what:) started.
+◇ Test case passing 2 arguments declaration → "background: image-set('https://example.com/a.png' 1x)", what → "image-set()" to refusesWhatIsNotOnTheList(declaration:what:) started.
+◇ Test case passing 2 arguments family → "Georgia, serif", name → "Georgia" to refusesFontsAPageCouldLoad(family:name:) started.
+◇ Test case passing 2 arguments family → "Page serif !important", name → "Page serif" to refusesFontsAPageCouldLoad(family:name:) started.
+◇ Test case passing 2 arguments family → "serif ", name → "serif " to refusesFontsAPageCouldLoad(family:name:) started.
+◇ Test case passing 2 arguments declaration → "background: -webkit-image-set('https://example.com/a.png' 1x)", what → "-webkit-image-set()" to refusesWhatIsNotOnTheList(declaration:what:) started.
+◇ Test case passing 2 arguments family → "serif, INHERIT", name → "INHERIT" to refusesFontsAPageCouldLoad(family:name:) started.
+◇ Test case passing 2 arguments family → "revert-layer", name → "revert-layer" to refusesFontsAPageCouldLoad(family:name:) started.
+◇ Test case passing 2 arguments declaration → "background: src('https://example.com/a.png')", what → "src()" to refusesWhatIsNotOnTheList(declaration:what:) started.
+◇ Test case passing 1 argument part → "a { background: red } b" to refusesHiddenPartsThatAreNotSelectors(part:) started.
+◇ Test case passing 1 argument part → "a {́x: y }́, b" to refusesHiddenPartsThatAreNotSelectors(part:) started.
+◇ Test case passing 1 argument part → "a; b" to refusesHiddenPartsThatAreNotSelectors(part:) started.
+◇ Test case passing 2 arguments declaration → "background: s\72 c('https://example.com/a.png')", what → "\" to refusesWhatIsNotOnTheList(declaration:what:) started.
+◇ Test case passing 1 argument part → "a /*" to refusesHiddenPartsThatAreNotSelectors(part:) started.
+◇ Test case passing 1 argument part → "@media print" to refusesHiddenPartsThatAreNotSelectors(part:) started.
+◇ Test case passing 1 argument part → "" to refusesHiddenPartsThatAreNotSelectors(part:) started.
+◇ Test case passing 2 arguments declaration → "background/* x */: VAR(--page-image)", what → "var()" to refusesWhatIsNotOnTheList(declaration:what:) started.
+◇ Test case passing 2 arguments declaration → "width: env(--page-width)", what → "env()" to refusesWhatIsNotOnTheList(declaration:what:) started.
+◇ Test case passing 2 arguments declaration → "width: attr(data-width px)", what → "attr()" to refusesWhatIsNotOnTheList(declaration:what:) started.
+◇ Test case passing 2 arguments declaration → "--page-font: PageFont", what → "--page-font" to refusesWhatIsNotOnTheList(declaration:what:) started.
+◇ Test case passing 2 arguments declaration → "-webkit-mask-box-image: none", what → "-webkit-mask-box-image" to refusesWhatIsNotOnTheList(declaration:what:) started.
+◇ Test case passing 2 arguments declaration → "animation: page-animation 1s", what → "animation" to refusesWhatIsNotOnTheList(declaration:what:) started.
+◇ Test case passing 2 arguments declaration → "font: 600 14px/1.4 serif", what → "font" to refusesWhatIsNotOnTheList(declaration:what:) started.
+◇ Test case passing 2 arguments declaration → "FONT-WEIGHT: 900", what → "font-weight" to refusesWhatIsNotOnTheList(declaration:what:) started.
+◇ Test case passing 2 arguments declaration → "font-style: italic", what → "font-style" to refusesWhatIsNotOnTheList(declaration:what:) started.
+◇ Test case passing 2 arguments declaration → "all: revert", what → "all" to refusesWhatIsNotOnTheList(declaration:what:) started.
+◇ Test case passing 2 arguments declaration → "text-transform: uppercase", what → "text-transform" to refusesWhatIsNotOnTheList(declaration:what:) started.
+◇ Test case passing 2 arguments declaration → "t\65xt-transform: uppercase", what → "t\65xt-transform" to refusesWhatIsNotOnTheList(declaration:what:) started.
+◇ Test case passing 2 arguments declaration → "font-variant: small-caps", what → "font-variant" to refusesWhatIsNotOnTheList(declaration:what:) started.
+◇ Test case passing 2 arguments declaration → "content: 'Z'", what → "content" to refusesWhatIsNotOnTheList(declaration:what:) started.
+◇ Test case passing 2 arguments declaration → "list-style: decimal", what → "list-style" to refusesWhatIsNotOnTheList(declaration:what:) started.
+◇ Test case passing 2 arguments declaration → "display: block", what → "display: block" to refusesWhatIsNotOnTheList(declaration:what:) started.
+◇ Test case passing 2 arguments declaration → "display: revert !important", what → "display: revert" to refusesWhatIsNotOnTheList(declaration:what:) started.
+◇ Test case passing 2 arguments declaration → "visibility: visible", what → "visibility: visible" to refusesWhatIsNotOnTheList(declaration:what:) started.
+◇ Test case passing 2 arguments declaration → "text-decoration: underline", what → "text-decoration: underline" to refusesWhatIsNotOnTheList(declaration:what:) started.
+◇ Test case passing 2 arguments declaration → "text-decoration-line: underline", what → "text-decoration-line" to refusesWhatIsNotOnTheList(declaration:what:) started.
+◇ Test case passing 2 arguments declaration → "width: 2ch", what → "the unit ch" to refusesWhatIsNotOnTheList(declaration:what:) started.
+◇ Test case passing 2 arguments declaration → "width: calc(1px + .5EX)", what → "the unit ex" to refusesWhatIsNotOnTheList(declaration:what:) started.
+◇ Test case passing 2 arguments declaration → "margin: 0 -1.5e1lh", what → "the unit lh" to refusesWhatIsNotOnTheList(declaration:what:) started.
+◇ Test case passing 2 arguments declaration → "background: inherit", what → "inherit" to refusesWhatIsNotOnTheList(declaration:what:) started.
+◇ Test case passing 2 arguments declaration → "color: red; } p { text-transform: uppercase", what → "text-transform" to refusesWhatIsNotOnTheList(declaration:what:) started.
+◇ Test case passing 2 arguments declaration → "color: red; p { color: blue }", what → "nested rules" to refusesWhatIsNotOnTheList(declaration:what:) started.
+◇ Test case passing 1 argument step → .duplicated to aCrashWhileACopyIsPutBackLosesNoLibrary(after:) started.
+◇ Test case passing 1 argument step → .kept to aCrashWhileACopyIsPutBackLosesNoLibrary(after:) started.
+◇ Test case passing 1 argument step → .removedCompanions to aCrashWhileACopyIsPutBackLosesNoLibrary(after:) started.
+◇ Test case passing 1 argument step → .replaced to aCrashWhileACopyIsPutBackLosesNoLibrary(after:) started.
+◇ Test case passing 1 argument era → Loom to leavesAForeignFileUnderAnEarlierNameUntouched(era:) started.
+◇ Test case passing 1 argument era → Crest to leavesAForeignFileUnderAnEarlierNameUntouched(era:) started.
+◇ Test case passing 1 argument era → CRS to leavesAForeignFileUnderAnEarlierNameUntouched(era:) started.
+◇ Test case passing 1 argument era → Loom to refusesAnEarlierFileBesideTheCurrentOne(era:) started.
+◇ Test case passing 1 argument era → Crest to refusesAnEarlierFileBesideTheCurrentOne(era:) started.
+◇ Test case passing 1 argument era → CRS to refusesAnEarlierFileBesideTheCurrentOne(era:) started.
+◇ Test case passing 1 argument era → Loom to runsTheLockedStepBeforeMovingAndUnderTheEarlierLock(era:) started.
+◇ Test case passing 1 argument era → Crest to runsTheLockedStepBeforeMovingAndUnderTheEarlierLock(era:) started.
+◇ Test case passing 1 argument era → Loom to waitsForAnotherCopyUsingTheEarlierLibrary(era:) started.
+◇ Test case passing 1 argument era → Crest to waitsForAnotherCopyUsingTheEarlierLibrary(era:) started.
+◇ Test case passing 1 argument era → CRS to waitsForAnotherCopyUsingTheEarlierLibrary(era:) started.
+◇ Test case passing 1 argument era → CRS to runsTheLockedStepBeforeMovingAndUnderTheEarlierLock(era:) started.
+◇ Test case passing 1 argument era → Loom to aFailedLockedStepMovesNothing(era:) started.
+◇ Test case passing 1 argument era → Crest to aFailedLockedStepMovesNothing(era:) started.
+◇ Test case passing 1 argument era → CRS to aFailedLockedStepMovesNothing(era:) started.
+◇ Test case passing 1 argument era → Loom to refusesAnEarlierFolderBesideTheCurrentOne(era:) started.
+◇ Test case passing 1 argument era → Crest to refusesAnEarlierFolderBesideTheCurrentOne(era:) started.
+◇ Test case passing 1 argument era → CRS to refusesAnEarlierFolderBesideTheCurrentOne(era:) started.
+◇ Test case passing 1 argument era → Loom to renamesTheDatabaseInAFolderThePersonChose(era:) started.
+◇ Test case passing 1 argument era → Crest to renamesTheDatabaseInAFolderThePersonChose(era:) started.
+◇ Test case passing 1 argument era → CRS to renamesTheDatabaseInAFolderThePersonChose(era:) started.
+◇ Test case passing 1 argument era → Loom to movesTheDefaultFolderAndDatabaseKeepingLoggedChanges(era:) started.
+◇ Test case passing 1 argument era → Loom to movesAnEarlierFolderThatHasNoDatabaseYet(era:) started.
+◇ Test case passing 1 argument era → Crest to movesTheDefaultFolderAndDatabaseKeepingLoggedChanges(era:) started.
+◇ Test case passing 1 argument era → Crest to movesAnEarlierFolderThatHasNoDatabaseYet(era:) started.
+◇ Test case passing 1 argument era → CRS to movesAnEarlierFolderThatHasNoDatabaseYet(era:) started.
+◇ Test case passing 1 argument era → CRS to movesTheDefaultFolderAndDatabaseKeepingLoggedChanges(era:) started.
+◇ Test case passing 1 argument era → Loom to renamesTheBackupCopiesOfAMovedLibrary(era:) started.
+◇ Test case passing 1 argument era → Crest to renamesTheBackupCopiesOfAMovedLibrary(era:) started.
+◇ Test case passing 1 argument era → CRS to renamesTheBackupCopiesOfAMovedLibrary(era:) started.
+◇ Test case passing 2 arguments era → Loom, step → .movedFolder to aStopAfterAnyStepIsFinishedNextTime(era:step:) started.
+◇ Test case passing 2 arguments era → Loom, step → .leftWAL to aStopAfterAnyStepIsFinishedNextTime(era:step:) started.
+◇ Test case passing 2 arguments era → Loom, step → .movedDatabase to aStopAfterAnyStepIsFinishedNextTime(era:step:) started.
+◇ Test case passing 2 arguments era → Loom, step → .movedBackup to aStopAfterAnyStepIsFinishedNextTime(era:step:) started.
+◇ Test case passing 2 arguments era → Loom, step → .removedLegacyLock to aStopAfterAnyStepIsFinishedNextTime(era:step:) started.
+◇ Test case passing 2 arguments era → Crest, step → .movedFolder to aStopAfterAnyStepIsFinishedNextTime(era:step:) started.
+◇ Test case passing 2 arguments era → Crest, step → .leftWAL to aStopAfterAnyStepIsFinishedNextTime(era:step:) started.
+◇ Test case passing 2 arguments era → Crest, step → .movedDatabase to aStopAfterAnyStepIsFinishedNextTime(era:step:) started.
+◇ Test case passing 2 arguments era → Crest, step → .movedBackup to aStopAfterAnyStepIsFinishedNextTime(era:step:) started.
+◇ Test case passing 2 arguments era → Crest, step → .removedLegacyLock to aStopAfterAnyStepIsFinishedNextTime(era:step:) started.
+◇ Test case passing 2 arguments era → CRS, step → .movedFolder to aStopAfterAnyStepIsFinishedNextTime(era:step:) started.
+◇ Test case passing 2 arguments era → CRS, step → .leftWAL to aStopAfterAnyStepIsFinishedNextTime(era:step:) started.
+◇ Test case passing 2 arguments era → CRS, step → .movedDatabase to aStopAfterAnyStepIsFinishedNextTime(era:step:) started.
+◇ Test case passing 2 arguments era → CRS, step → .movedBackup to aStopAfterAnyStepIsFinishedNextTime(era:step:) started.
+◇ Test case passing 2 arguments era → CRS, step → .removedLegacyLock to aStopAfterAnyStepIsFinishedNextTime(era:step:) started.
+◇ Test case passing 1 argument defaultFolder → true to copiesStayBesideALibraryMovedFromAnEarlierName(defaultFolder:) started.
+◇ Test case passing 1 argument defaultFolder → false to copiesStayBesideALibraryMovedFromAnEarlierName(defaultFolder:) started.
+◇ Test case passing 1 argument seed → 1 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 2 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 3 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 4 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 5 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 6 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 7 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 8 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 9 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 10 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 1 to randomCommandSequencesKeepInvariants(seed:) started.
+◇ Test case passing 1 argument seed → 11 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 2 to randomCommandSequencesKeepInvariants(seed:) started.
+◇ Test case passing 1 argument seed → 12 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 3 to randomCommandSequencesKeepInvariants(seed:) started.
+◇ Test case passing 1 argument seed → 13 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 4 to randomCommandSequencesKeepInvariants(seed:) started.
+◇ Test case passing 1 argument seed → 14 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 15 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 16 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 17 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 18 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 19 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 20 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 21 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 22 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 23 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 24 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 25 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 26 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 27 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 28 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 29 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 30 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 31 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 32 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 33 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 34 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 35 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 36 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 37 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 38 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 39 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 40 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 41 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 42 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 43 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 11 to randomSequencesKeepSplitViewsConsistent(seed:) started.
+◇ Test case passing 1 argument seed → 44 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 12 to randomSequencesKeepSplitViewsConsistent(seed:) started.
+◇ Test case passing 1 argument seed → 45 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 13 to randomSequencesKeepSplitViewsConsistent(seed:) started.
+◇ Test case passing 1 argument seed → 46 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 47 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 48 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 49 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 50 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 51 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 52 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 53 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 54 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 55 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 56 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 57 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 58 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 59 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 60 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 61 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 62 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 63 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 64 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 65 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 66 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 67 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 68 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 69 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 70 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 71 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 72 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 73 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 74 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 75 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 76 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 77 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 78 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 79 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 80 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 81 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 82 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 83 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 84 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 85 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 86 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 87 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 88 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 89 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 90 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 91 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 92 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 93 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 94 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 95 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 96 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 97 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 98 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 99 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 100 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 101 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 102 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 103 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 104 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 105 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 106 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 107 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 108 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 109 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 110 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 111 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 112 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 113 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 114 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 115 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 116 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 117 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 118 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 119 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 120 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 121 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 122 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 123 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 124 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 125 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 126 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 127 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 128 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 129 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 130 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 131 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 132 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 133 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 134 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 135 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 136 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 137 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 138 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 139 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 140 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 141 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 142 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 143 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 144 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 145 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 146 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 147 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 148 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 149 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 150 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 151 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 152 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 153 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 154 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 155 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 156 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 157 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 158 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 159 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 160 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 161 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 162 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 163 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 164 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 165 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 166 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 167 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 168 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 169 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 170 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 171 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 172 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 173 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 174 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 175 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 176 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 177 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 178 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 179 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 180 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 181 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 182 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 183 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 184 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 185 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 186 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 187 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 188 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 189 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 190 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 191 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 192 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 193 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 194 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 195 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 196 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 197 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 198 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 199 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 200 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 201 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 202 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 203 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 204 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 205 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 206 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 207 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 208 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 209 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 210 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 211 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 212 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 213 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 214 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 215 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 216 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 217 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 218 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 219 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 220 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 221 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 222 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 223 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 224 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 225 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 226 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 227 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 228 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 229 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 230 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 231 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 232 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 233 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 234 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 235 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 236 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 237 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 238 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 239 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 240 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 241 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 242 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 243 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 244 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 245 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 246 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 247 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 248 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 249 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 250 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 251 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 252 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 253 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 254 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 255 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 256 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 257 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 258 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 259 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 260 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 261 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 262 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 263 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 264 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 265 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 266 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 267 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 268 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 269 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 270 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 271 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 272 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 273 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 274 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 275 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 276 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 277 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 278 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 279 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 280 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 281 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 282 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 283 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 284 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 285 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 286 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 287 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 288 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 289 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 290 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 291 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 292 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 293 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 294 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 295 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 296 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 297 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 298 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 299 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument seed → 300 to "No pin is lost or doubled" started.
+◇ Test case passing 1 argument breaking → .temporaryFolder to aCommitIsRefusedWhenItBreaksAnInvariant(_:) started.
+◇ Test case passing 1 argument breaking → .favoriteFolder to aCommitIsRefusedWhenItBreaksAnInvariant(_:) started.
+◇ Test case passing 1 argument breaking → .folderWithAddress to aCommitIsRefusedWhenItBreaksAnInvariant(_:) started.
+◇ Test case passing 1 argument breaking → .tabWithDisplayMode to aCommitIsRefusedWhenItBreaksAnInvariant(_:) started.
+◇ Test case passing 1 argument breaking → .webAppWithoutHome to aCommitIsRefusedWhenItBreaksAnInvariant(_:) started.
+◇ Test case passing 1 argument breaking → .nodeInAMissingSpace to aCommitIsRefusedWhenItBreaksAnInvariant(_:) started.
+◇ Test case passing 1 argument breaking → .parentIsATab to aCommitIsRefusedWhenItBreaksAnInvariant(_:) started.
+◇ Test case passing 1 argument breaking → .folderInsideItsOwnChild to aCommitIsRefusedWhenItBreaksAnInvariant(_:) started.
+◇ Test case passing 1 argument breaking → .restoredTabStillArchived to aCommitIsRefusedWhenItBreaksAnInvariant(_:) started.
+◇ Test case passing 1 argument breaking → .openTabArchived to aCommitIsRefusedWhenItBreaksAnInvariant(_:) started.
+◇ Test case passing 1 argument breaking → .archiveEntryWithoutProfile to aCommitIsRefusedWhenItBreaksAnInvariant(_:) started.
+◇ Test case passing 1 argument breaking → .archiveEntryInAnotherProfilesSpace to aCommitIsRefusedWhenItBreaksAnInvariant(_:) started.
+◇ Test case passing 1 argument breaking → .movedPastTheEnd to aCommitIsRefusedWhenItBreaksAnInvariant(_:) started.
+◇ Test case passing 1 argument breaking → .removedFromTheMiddle to aCommitIsRefusedWhenItBreaksAnInvariant(_:) started.
+◇ Test case passing 1 argument breaking → .addedOnAnotherTabsPosition to aCommitIsRefusedWhenItBreaksAnInvariant(_:) started.
+◇ Test case passing 1 argument breaking → .folderSelected to aCommitIsRefusedWhenItBreaksAnInvariant(_:) started.
+◇ Test case passing 1 argument breaking → .folderInASplitView to aCommitIsRefusedWhenItBreaksAnInvariant(_:) started.
+◇ Test case passing 1 argument breaking → .spaceDeletedWithItsTabs to aCommitIsRefusedWhenItBreaksAnInvariant(_:) started.
+◇ Test case passing 1 argument breaking → .spaceMovedToAnotherProfile to aCommitIsRefusedWhenItBreaksAnInvariant(_:) started.
+◇ Test case passing 1 argument breaking → .profileDeletedWithItsFavorites to aCommitIsRefusedWhenItBreaksAnInvariant(_:) started.
+◇ Test case passing 1 argument breaking → .folderDeletedWithItsChildren to aCommitIsRefusedWhenItBreaksAnInvariant(_:) started.
+◇ Test case passing 1 argument breaking → .folderMovedToAnotherProfile to aCommitIsRefusedWhenItBreaksAnInvariant(_:) started.
+◇ Test case passing 1 argument breaking → .folderTurnedIntoATab to aCommitIsRefusedWhenItBreaksAnInvariant(_:) started.
+✔ Test refusesWhatIsNotAVersionOneBoost() passed after 0.166 seconds.
+✔ Test refusesCSSItCannotRead(css:) with 5 test cases passed after 0.166 seconds.
+✔ Test refusesSelectorsPastWhereAPartIs(selector:what:) with 8 test cases passed after 0.166 seconds.
+✔ Test fileAndLinkCarryTheSameBoost() passed after 0.166 seconds.
+✔ Test readsALinkAnotherProgramWrote() passed after 0.166 seconds.
+✔ Test aLoonFontSharesAsItsGenericFamily(font:generic:) with 5 test cases passed after 0.166 seconds.
+✔ Test namesBoostAddresses() passed after 0.166 seconds.
+✔ Test readyMadeBoostsMayNameLoonsFonts() passed after 0.166 seconds.
+✔ Test refusesOtherAtRules(css:what:) with 8 test cases passed after 0.166 seconds.
+✔ Test plainStylesPass(css:) with 6 test cases passed after 0.166 seconds.
+✔ Test readsAVersionOneFile() passed after 0.166 seconds.
+✔ Test aLibraryBoostSharesWithoutItsScript() passed after 0.166 seconds.
+✔ Test refusesWhatIsNotOnTheList(declaration:what:) with 36 test cases passed after 0.166 seconds.
+✔ Test refusesAHiddenPartWithAnAddress() passed after 0.166 seconds.
+✔ Test refusesALinkThatUnpacksPastTheLimitOrIsCutShort() passed after 0.166 seconds.
+✔ Test refusesLooksAndSitesLoonDoesNotOffer() passed after 0.166 seconds.
+✔ Test refusesFontsAPageCouldLoad(family:name:) with 8 test cases passed after 0.166 seconds.
+✔ Test aLongNameIsShortenedInTheRefusal() passed after 0.165 seconds.
+✔ Test refusesHiddenPartsThatAreNotSelectors(part:) with 6 test cases passed after 0.166 seconds.
+✔ Test readsBetweenStringsThatLookLikeComments() passed after 0.165 seconds.
+✔ Test aQueryOnAnArticleIsNotASearch() passed after 0.165 seconds.
+✔ Test titlesWithoutASiteStayAsTheyAre() passed after 0.165 seconds.
+✔ Test aCutNeverLeavesAStub() passed after 0.165 seconds.
+✔ Test otherPagesDropTheSiteNameAndTheCount() passed after 0.165 seconds.
+✔ Test aLongNameOffersCutsAtItsColonAndDash() passed after 0.164 seconds.
+✔ Test aFileLosesItsCopyMarkerExtensionAndUnderscores() passed after 0.164 seconds.
+✔ Test aSearchPageShowsItsQuery() passed after 0.164 seconds.
+✔ Test aSiteNameLoonHasNotReadStaysInTheName() passed after 0.164 seconds.
+✔ Test aGenericNameStaysTheOriginalUntilTheFileNamesIt() passed after 0.164 seconds.
+✔ Test aHomePageShowsTheSiteName() passed after 0.164 seconds.
+✔ Test aGenericFileTakesATitleOrDateReadFromIt() passed after 0.165 seconds.
+✔ Test eachProfilesExtensionsAreFoundWithTheirNewestVersionAndName() passed after 0.161 seconds.
+✔ Test aLinkInsideAnExtensionRefusesItsCopyAndIsNotFollowed() passed after 0.161 seconds.
+✔ Test aRepeatOffersOnlyNewerVersionsAsUpdates() passed after 0.161 seconds.
+✔ Test aLinkedManifestOrLocaleIsNeverReadThrough() passed after 0.161 seconds.
+✔ Test aProfileWithoutExtensionsOrOutsideTheImportIsNotRead() passed after 0.161 seconds.
+✔ Test copyingTakesTheNewestVersionWithoutChromesSigningData() passed after 0.161 seconds.
+✔ Suite ArcExtensionsImportTests passed after 0.170 seconds.
+✔ Suite DisplayNameTests passed after 0.170 seconds.
+✔ Test refusesWhatIsOverItsLimits() passed after 0.940 seconds.
+✔ Suite BoostShareTests passed after 0.944 seconds.
+✔ Test aDailyCopyIsMadeOnceAUTCDayAndTheThreeNewestAreKept() passed after 73.789 seconds.
+✔ Test aSpacesRevisionMovesWheneverAWindowOnItWouldDrawSomethingElse(seed:) with 4 test cases passed after 73.814 seconds.
+✔ Test theStructureRevisionMovesExactlyWhenTheRowsDiffer(seed:) with 4 test cases passed after 73.814 seconds.
+✔ Test theStructureRevisionMovesOnlyWithTheRows() passed after 73.814 seconds.
+✔ Test aCommitTellsNoObserverOfTheState() passed after 73.838 seconds.
+✔ Test aSpacesRevisionMovesOnlyWithWhatAWindowOnItDraws() passed after 73.984 seconds.
+✔ Suite StoreRevisionTests passed after 73.987 seconds.
+✔ Test killedWriterLeavesTheLastCommittedState() passed after 74.044 seconds.
+✔ Suite CrashDurabilityTests passed after 74.048 seconds.
+✔ Test anInMemoryLibraryStartsNewTakesCommandsAndSharesNothingWithAnother() passed after 74.088 seconds.
+✔ Suite InMemoryStoreTests passed after 74.092 seconds.
+ARC-IMPORT-TIMING bytes=398190 links=10000 folders=100 parse=0.142497875 seconds plan=0.149278208 seconds reduce=0.234099541 seconds perform=3.446128375 seconds replan=0.121711834 seconds
+✔ Test searchMatchesEveryWordOfTitleOrAddressIgnoringCaseAndAccents() passed after 81.589 seconds.
+History at 50000 visits: open with pruning of 555 0.018601916 seconds, search 48.708708375 seconds, list of 44500 35.515965791 seconds
+✔ Test fiftyThousandVisitsSearchAndPruneOnTheTimeIndex() passed after 84.816 seconds.
+✔ Test randomCommandSequencesKeepInvariants(seed:) with 4 test cases passed after 84.860 seconds.
+✔ Suite RandomizedTests passed after 84.867 seconds.
+ARC-SIDEBAR-TIMING items=10000 read=0.086049417 seconds plan=0.249663208 seconds commit=2.770250042 seconds replan=0.279432916 seconds
+BOOKMARKS-IMPORT-TIMING bytes=18747670 links=10000 folders=100 parse=1.351937208 seconds plan=0.108008834 seconds perform=3.389186542 seconds
+✔ Test everyColumnOfAnExistingRowIsSaved() passed after 101.244 seconds.
+✔ Test aFailedMigrationRollsBackCompletely() passed after 101.244 seconds.
+✔ Test sessionStateIsStoredDiscardedWithItsTabAndOpaque() passed after 101.357 seconds.
+✔ Test aRefusedLibraryWithAHotWriteAheadLogKeepsItsContents() passed after 101.433 seconds.
+✔ Test databasesBreakingInvariantsAreRefusedNotRepaired() passed after 101.433 seconds.
+✔ Test newerSchemaIsRefusedAndLeftUntouched() passed after 101.433 seconds.
+✔ Test aCommitIsRefusedWhenItBreaksAnInvariant(_:) with 23 test cases passed after 101.491 seconds.
+✔ Test foreignDatabasesAreRefusedAndLeftUntouched() passed after 101.500 seconds.
+✔ Test aWriteBlockedByAnotherConnectionFailsCleanly() passed after 101.500 seconds.
+✔ Test aSecondStoreOnTheSameFileIsRefused() passed after 101.500 seconds.
+✔ Test stateSurvivesAFreshStoreInstance() passed after 101.500 seconds.
+✔ Test nonDatabaseFilesAreRefusedAndLeftUntouched() passed after 101.500 seconds.
+✔ Test aWriteFailingMidTransactionChangesNothing() passed after 101.500 seconds.
+✔ Test aDeletedProfilesIdCannotBeReusedWhileItsDataIsPending() passed after 101.500 seconds.
+✔ Test deletingAProfileRecordsItsRemovalInTheSameCommit() passed after 101.500 seconds.
+✔ Test aFailedDeletionRecordsNothing() passed after 101.500 seconds.
+✔ Test theWrongKeyBringsNothing() passed after 101.500 seconds.
+✔ Test expiredBrokenAndPartitionedRowsAreLeftOutAndCounted() passed after 101.500 seconds.
+✔ Test googleSignInsStayInArcUnread() passed after 101.501 seconds.
+✔ Test aDatabaseWithoutThePartitionColumnIsRead() passed after 101.501 seconds.
+✔ Test bothValueFormsDecryptWithTheirAttributes() passed after 101.501 seconds.
+✔ Test aProfileWithoutCookiesIsLeftOutAndABrokenFileIsNamed() passed after 101.501 seconds.
+✔ Test completingRetiresExactlyThatRecord() passed after 101.501 seconds.
+✔ Test everySameSiteValueMapsAsChromiumMeansIt() passed after 101.501 seconds.
+✔ Test theCopyIsReadWithItsLogAndDeleted() passed after 101.501 seconds.
+✔ Test onlyWellFormedSitesOfPresentProfilesAreAccepted() passed after 101.501 seconds.
+✔ Test aRecordNamingAPresentProfileIsRefusedAndLeftUntouched() passed after 101.501 seconds.
+✔ Test aTintedLibraryWithoutASharedLookKeepsItsGlassAndSpaces() passed after 101.501 seconds.
+✔ Test deletingAProfileForgetsItsAnswers() passed after 101.501 seconds.
+✔ Test aReadOnlyEarlierLibraryOpensAsStoredAndIsAdoptedOnceWritable() passed after 101.501 seconds.
+✔ Test oneSettingDrawsEverySpaceAndKeepsEachSpacesStrength() passed after 101.501 seconds.
+✔ Test anEarlierLibraryOpensNeutralWithOnlyTheOldDefaultStrengthRetired() passed after 101.501 seconds.
+✔ Test theOldDefaultIsRetiredOnlyOnce() passed after 101.501 seconds.
+✔ Test answersAreKeptPerProfileSiteAndCapabilityAcrossReopening() passed after 101.501 seconds.
+✔ Test rowsThisBuildCannotReadAreIgnoredAndLeftUntouched() passed after 101.501 seconds.
+✔ Test eachSpaceDrawsItsAccentAtTheOneSavedStrength() passed after 101.501 seconds.
+✔ Test aRefusedFirstLookLeavesTheGlassAsItWas() passed after 101.501 seconds.
+✔ Test aWashIsHeldToOneSaturationAndABrightestLuminance() passed after 101.501 seconds.
+✔ Test aGrayAccentWashesTheSidebarGray() passed after 101.501 seconds.
+✔ Test neutralGlassDrawsEveryAccentTheSame() passed after 101.501 seconds.
+✔ Test aSidebarHueIsDrawnAsThatHue() passed after 101.501 seconds.
+✔ Test anEditorHueSavesAnAccentThatReadsOnAWhitePage(hue:) with 8 test cases passed after 101.501 seconds.
+✔ Test anUnreadableSavedStrengthFallsBackToEachSpacesOwn() passed after 101.502 seconds.
+✔ Test aNewLibraryStartsNeutralWithTheAcceptedStrength() passed after 101.501 seconds.
+✔ Test eachProfileListsClearsAndDeletesOnlyItsOwnVisits() passed after 101.501 seconds.
+✔ Test aNewLibrarySavesItsLookWithItsFirstSpace() passed after 101.502 seconds.
+✔ Test aCommittedPageIsRecordedWithoutUserNameOrPasswordAndItsTitleFollows() passed after 101.501 seconds.
+✔ Test visitsOlderThanNinetyDaysArePrunedAtLaunch() passed after 101.501 seconds.
+✔ Test aSchemaThreeLibraryUpgradesAndSchemaThreeBuildsRefuseIt() passed after 101.502 seconds.
+✔ Test clearHistoryRemovesItsRangeOnly(range:left:) with 4 test cases passed after 101.502 seconds.
+✔ Test loadsOfOneAddressWithinThirtyMinutesAreOneVisit() passed after 101.502 seconds.
+✔ Test theEightNamedEnginesAndWhereEachSearches() passed after 101.502 seconds.
+✔ Test aProfileSearchesWithGoogleUntilItsEngineIsChosen() passed after 101.502 seconds.
+✔ Test eachProfileKeepsItsOwnEngineAcrossReopening() passed after 101.507 seconds.
+✔ Test rowsThisBuildCannotReadAreIgnoredAndLeftUntouched() passed after 101.509 seconds.
+✔ Test aCustomAddressMustBeHTTPSWithThePlaceholderAfterTheSite() passed after 101.510 seconds.
+✔ Test deletingAProfileRemovesItsEngine() passed after 101.510 seconds.
+✔ Test stepsStayOnAGridThatReturnsToActualSize() passed after 101.509 seconds.
+✔ Test onlyAPresentProfileOfAnOpenLibraryTakesAnEngine() passed after 101.509 seconds.
+✔ Test aLibraryWithoutZoomsOpensUnchanged() passed after 101.509 seconds.
+✔ Test aSiteIsTheSchemeHostAndNonDefaultPortOnly() passed after 101.509 seconds.
+✔ Test aZoomIsRememberedPerProfileAndSiteAcrossReopening() passed after 101.509 seconds.
+✔ Test malformedRowsAreIgnoredAndLeftUntouched() passed after 101.509 seconds.
+✔ Test theOpenWindowsAreKeptAcrossLaunchesInOrder() passed after 101.509 seconds.
+✔ Test aRecordInAnotherFormReadsAsNoWindowsAndIsLeftAsItIs() passed after 101.509 seconds.
+✔ Test onlyWellFormedSitesAndZoomsAreAccepted() passed after 101.509 seconds.
+✔ Test deletingAProfileForgetsItsZoomsWithTheDeletion() passed after 101.510 seconds.
+✔ Test longSkippedLinesAreShortenedInTheirExcerpt() passed after 101.509 seconds.
+✔ Test linesThatAreNotWebLinksAreSkippedWithTheirLineAndReason() passed after 101.510 seconds.
+✔ Test aHeadingThatSkipsLevelsNestsUnderTheNearestShallowerOne() passed after 101.510 seconds.
+✔ Test importingTheSameFileAgainAddsNothing() passed after 101.510 seconds.
+✔ Test aWriteFailingMidImportLeavesNoTrace() passed after 101.510 seconds.
+✔ Test stableIDsDependOnEveryPart() passed after 101.510 seconds.
+✔ Test lineEndingsByteOrderMarkAndAMissingFinalNewlineReadTheSame() passed after 101.510 seconds.
+✔ Test hiddenKeptItemsStayHiddenAcrossReopeningAndDeletingTheSpaceTheyWereHiddenIn() passed after 101.510 seconds.
+✔ Test appendNodesMatchesCreatingEachNodeAtTheEnd() passed after 101.510 seconds.
+✔ Test eachImportsIDsStayTheSame() passed after 101.510 seconds.
+✔ Test headingsWithoutTextBecomeUntitledFolders() passed after 101.510 seconds.
+✔ Test whatEntersHiddenKeptItemsShowsThem() passed after 101.510 seconds.
+✔ Test aNewerExportAddsOnlyWhatIsNewAndRespectsTheLibrarysChanges() passed after 101.510 seconds.
+✔ Test aFileWithoutLinksImportsNothing() passed after 101.510 seconds.
+✔ Test whereEachNamedEngineSuggestsSearchesFrom() passed after 101.511 seconds.
+✔ Test appendNodesRefusesWhatCreatingEachNodeWouldAndChangesNothing() passed after 101.510 seconds.
+✔ Test theSourceFileIsOnlyRead() passed after 101.510 seconds.
+✔ Test filesThatAreNotAListOfLinksAreRefusedWhole() passed after 101.510 seconds.
+✔ Test everythingTheImportDidNotAddIsUnchanged() passed after 101.510 seconds.
+✔ Test theOutlineBecomesNestedFoldersAndKeptTabsInFileOrder() passed after 101.509 seconds.
+✔ Test aCrashWhileACopyIsPutBackLosesNoLibrary(after:) with 4 test cases passed after 101.509 seconds.
+✔ Test aFolderMovedToAnotherProfileReceivesNothing() passed after 101.510 seconds.
+✔ Test aFileAtTheLinkLimitImports() passed after 101.510 seconds.
+✔ Test aCopyThatCannotBeReadLeavesTheLibraryAsItWas() passed after 101.510 seconds.
+✔ Test theImportSurvivesReopeningTheLibrary() passed after 101.510 seconds.
+✔ Test aSetAsideLibraryIsListedAndComesBackWithItsLog() passed after 101.510 seconds.
+✔ Test aNewLibrarysDailyCopiesNeverPushTheOldOnesOut() passed after 101.510 seconds.
+✔ Test deletingAProfileForgetsItsAllowedSites() passed after 101.509 seconds.
+✔ Test copiesWithoutAnIDCountForTheLibraryWhoseProfilesTheyName() passed after 101.510 seconds.
+✔ Test aLibraryWhoseProfilesWereAllReplacedStillReplacesItsOldCopies() passed after 101.510 seconds.
+✔ Test anAllowedSiteIsRememberedInItsProfileOnlyAcrossReopening() passed after 101.509 seconds.
+✔ Test aMissingOrEmptyLibraryIsNotCreatedUnasked() passed after 101.509 seconds.
+✔ Test malformedRowsAreIgnoredAndLeftUntouched() passed after 101.509 seconds.
+✔ Test aCopyIsTestedByOpeningAndUpgradingADuplicate() passed after 101.510 seconds.
+✔ Test aPasswordInAnAddressNeverReachesTheLibraryFiles() passed after 101.509 seconds.
+✔ Test onlyWellFormedSitesOfPresentProfilesAreAccepted() passed after 101.509 seconds.
+✔ Test aFileCutShortIsRefusedSkippedOrReadAsWhatIsLeft() passed after 101.509 seconds.
+✔ Test aFailedImportTriedAgainAfterARelaunchImportsEverything() passed after 101.509 seconds.
+✔ Test theIDsAnImportGivesArePinned() passed after 101.509 seconds.
+✔ Test aRetitledLinkKeepsItsTitleInLoon() passed after 101.509 seconds.
+✔ Test theSizeLimitIsExactInBytes() passed after 101.509 seconds.
+✔ Test waitsForACrestBuildFinishingItsOwnMove() passed after 101.509 seconds.
+✔ Test blockingStartsOnAndTurningItOffIsKeptForTheLibrary() passed after 101.510 seconds.
+✔ Test leavesAForeignFileUnderAnEarlierNameUntouched(era:) with 3 test cases passed after 101.509 seconds.
+✔ Test knownLimitationAHeadingInAnotherUnicodeNormalizationIsNew() passed after 101.509 seconds.
+✔ Test knownLimitationSameNamedSectionsAreMatchedByOrder() passed after 101.509 seconds.
+✔ Test doesNothingWithoutAnEarlierLibrary() passed after 101.509 seconds.
+✔ Test runsTheLockedStepUnderTheCurrentLock() passed after 101.509 seconds.
+✔ Test refusesAnEarlierFileBesideTheCurrentOne(era:) with 3 test cases passed after 101.509 seconds.
+✔ Test waitsForAnotherCopyUsingTheEarlierLibrary(era:) with 3 test cases passed after 101.509 seconds.
+✔ Test runsTheLockedStepBeforeMovingAndUnderTheEarlierLock(era:) with 3 test cases passed after 101.509 seconds.
+✔ Test refusesBothEarlierFileNamesInAnEarlierFolder() passed after 101.509 seconds.
+✔ Test aFailedLockedStepMovesNothing(era:) with 3 test cases passed after 101.509 seconds.
+✔ Test refusesABackupCopyUnderBothNames() passed after 101.509 seconds.
+✔ Test finishesACrestMoveThatStoppedBeforeTheDatabase() passed after 101.509 seconds.
+✔ Test renamesTheDatabaseInAFolderThePersonChose(era:) with 3 test cases passed after 101.509 seconds.
+✔ Test removesTheLockFileAnEarlierStoreLeft() passed after 101.509 seconds.
+✔ Test movesTheDefaultFolderAndDatabaseKeepingLoggedChanges(era:) with 3 test cases passed after 101.509 seconds.
+✔ Test aRunningCopyOfTheCurrentLibraryKeepsTheLockedStepFromStarting() passed after 101.509 seconds.
+✔ Test movesAnEarlierFolderThatHasNoDatabaseYet(era:) with 3 test cases passed after 101.509 seconds.
+✔ Test refusesLibrariesUnderTwoEarlierFolderNames() passed after 101.509 seconds.
+✔ Test eachProfileGetsItsOwnImport() passed after 101.511 seconds.
+✔ Test renamesTheBackupCopiesOfAMovedLibrary(era:) with 3 test cases passed after 101.509 seconds.
+✔ Test refusesAnEarlierFolderBesideTheCurrentOne(era:) with 3 test cases passed after 101.509 seconds.
+✔ Test refusesLibrariesUnderEveryFolderName() passed after 101.509 seconds.
+✔ Test refusesBothEarlierFileNamesInOneFolder() passed after 101.509 seconds.
+✔ Test refusesAnEarlierFileBesideTheCurrentLog() passed after 101.509 seconds.
+✔ Test siteSuggestionsGoByWhenTheirSiteWasLastVisited() passed after 101.509 seconds.
+✔ Test aStopAfterAnyStepIsFinishedNextTime(era:step:) with 15 test cases passed after 101.509 seconds.
+✔ Test todayTakesTheTickedPartsOfOneProfileFromMidnightAndKeepsTheRest() passed after 101.509 seconds.
+✔ Test anUpgradeThatFailsTheChecksKeepsNoCopyAndRemovesNoEarlierOne() passed after 101.509 seconds.
+✔ Test theCopiesListedAreTheOnesWrittenNewestFirst() passed after 101.509 seconds.
+✔ Test anInMemoryLibraryGetsNoDailyCopy() passed after 101.509 seconds.
+✔ Test aDamagedLibraryIsReportedAsUnreadableNotAsAFailedCopy() passed after 101.509 seconds.
+✔ Test boostsInTheDailyCopy() passed after 101.509 seconds.
+✔ Test copiesLeaveOutHistoryAndSiteSuggestions() passed after 101.509 seconds.
+✔ Test aCopyThatFailsStopsTheUpgradeWithNothingChanged() passed after 101.509 seconds.
+✔ Test aLibraryInAFolderThatCannotBeWrittenOpensAsStoredWithoutAnUpgrade() passed after 101.509 seconds.
+✔ Test anUpgradeFirstCopiesTheLibraryAsItWas() passed after 101.509 seconds.
+✔ Test copiesStayBesideALibraryMovedFromAnEarlierName(defaultFolder:) with 2 test cases passed after 101.509 seconds.
+✔ Test onlyTheThreeNewestCopiesBeforeAnUpgradeAreKept() passed after 101.509 seconds.
+✔ Test aNewLibraryAndAReadOnlyOneGetNoDailyCopy() passed after 101.509 seconds.
+✔ Test aTabTheSweepKeepsCountsAsActiveFromThatSweep() passed after 101.509 seconds.
+✔ Test neverReachesTheDatabaseOrAReloadedState() passed after 101.509 seconds.
+✔ Test removesOnlyTheCredentials() passed after 101.509 seconds.
+✔ Test aLibraryThatCannotBeWrittenShowsTheJoinedListAndIsLeftAsItWas() passed after 101.509 seconds.
+✔ Test aLibraryInALockedFolderShowsTheJoinedListAndTakesNoChange() passed after 101.509 seconds.
+✔ Test keepingSparesExactlyTheKeptNodes() passed after 101.509 seconds.
+✔ Test aSplitThatWouldShowOneTabTwiceLosesTheSecondPane() passed after 101.509 seconds.
+✔ Test pinsThatOnlyLookAlikeAllStay() passed after 101.509 seconds.
+✔ Test everySpacesPinsBecomeOneListInTheOrderOfTheSpaceButtons() passed after 101.509 seconds.
+✔ Test aFormat6CopyIsTestedAndPutBackThroughTheJoin() passed after 101.509 seconds.
+✔ Test aSelectionOrSplitOfARepeatShowsTheTabThatStays() passed after 101.509 seconds.
+✔ Test theSidebarKeepsTheLayoutOfTheSpaceOnScreen() passed after 101.509 seconds.
+✔ Test theSweepArchivesIdleTemporaryTabsExceptTheSelectedOneAndTheSplit() passed after 101.509 seconds.
+✔ Test idleArchivingSparesBothPagesOfASplit() passed after 101.509 seconds.
+✔ Test threeAndFourPagesComeBackAndTwoStayInTheFormEarlierBuildsRead() passed after 101.509 seconds.
+✔ Test aSplitChangeAndItsSelectionInOneCommitEqualTwoCommits() passed after 101.509 seconds.
+✔ Test onlyTwoDifferentPagesTheSpaceShowsCanBeASplit() passed after 101.509 seconds.
+✔ Test aRefusedLibraryKeepsItsSplitRows() passed after 101.509 seconds.
+✔ Test pagesLeavingALargerSplitShrinkItWhileTheRestStay() passed after 101.509 seconds.
+✔ Test aSplitViewSurvivesReopeningInAMetaRowWithoutASchemaChange() passed after 101.509 seconds.
+✔ Test nothingButTheUserinfoChanges() passed after 101.509 seconds.
+✔ Test randomSequencesKeepSplitViewsConsistent(seed:) with 3 test cases passed after 101.509 seconds.
+✔ Test aScrubbedLibraryIsNotWrittenAgain() passed after 101.509 seconds.
+✔ Test aFailedRewriteRollsBackEveryValueAndTheLibraryStillOpens() passed after 101.509 seconds.
+✔ Test aLibraryThatFailsToLoadIsNotScrubbed() passed after 101.509 seconds.
+✔ Test aReadOnlyLegacyLibraryStillOpensAndIsScrubbedOnceWritable() passed after 101.509 seconds.
+✔ Test openingRemovesLegacyUserinfoFromEveryStoredURLColumn() passed after 101.509 seconds.
+✔ Test aReadOnlyLibraryOpensAndIsCleanedOnceWritable() passed after 101.509 seconds.
+✔ Test largerSplitsMustFitTheirSpaceAndShareTheirRows() passed after 101.510 seconds.
+✔ Test deletingTheSpaceOrProfileEndsItsSplit() passed after 101.509 seconds.
+✔ Test addingRemovingAndMovingPagesKeepReadingOrder() passed after 101.509 seconds.
+✔ Test "No pin is lost or doubled" with 300 test cases passed after 101.510 seconds.
+✔ Test malformedOrStaleRowsAreIgnoredAndRemovedAfterACleanOpen() passed after 101.509 seconds.
+✔ Test replacingAPagePutsAnotherInItsPlaceAtItsSize() passed after 101.509 seconds.
+✔ Test batchesAreAllOrNothing() passed after 101.509 seconds.
+✔ Test closingArchivingOrDeletingAPageEndsItsSplitInTheSameTransaction() passed after 101.509 seconds.
+✔ Test anUpgradeClearsFormTextFromTheLibraryAndItsCopiesAndNothingElse() passed after 101.509 seconds.
+✔ Test movesInsideTheSpaceKeepTheSplitAndMovesOutEndIt() passed after 101.509 seconds.
+✔ Test aHistoryThatCannotBeReadWholeIsNotSaved() passed after 101.509 seconds.
+✔ Test movesAcrossSpacesInOneProfileNeedNoConfirmation() passed after 101.509 seconds.
+✔ Test closingAndDeletingNeverSilentlyDestroysKeptItems() passed after 101.509 seconds.
+✔ Test allTimeHistoryLeavesSiteSuggestionsToTheirOwnTick() passed after 101.509 seconds.
+✔ Test newStoreHasOneProfileWithOneSelectedSpace() passed after 101.509 seconds.
+✔ Test keepingAndUnkeepingPreservesIdentity() passed after 101.509 seconds.
+✔ Test perSpaceCustomizationRoundTripsExactly() passed after 101.509 seconds.
+✔ Test temporaryTabsArchiveAndRestoreWithTheirIdentity() passed after 101.509 seconds.
+✔ Test profilesAndSpacesCreateRenameReorderAndSelect() passed after 101.509 seconds.
+✔ Test cyclesAreRejectedWithoutChangingState() passed after 101.509 seconds.
+✔ Test crossProfileMovesRequireConsentAndNeverCarrySessionState() passed after 101.509 seconds.
+✔ Test aRecordedHistoryKeepsItsPagesAndLosesItsFormText() passed after 101.509 seconds.
+✔ Test locationRulesRejectInvalidPlacements() passed after 101.509 seconds.
+✔ Suite CommitCheckTests passed after 101.517 seconds.
+✔ Test theImportBringsEveryProfileSpaceAndItemOverItemByItemInOneCommit() passed after 101.509 seconds.
+✔ Test nestedFoldersReorderAndMoveAcrossParents() passed after 101.509 seconds.
+✔ Test tenThousandItemsImportWholeAndASecondPlanAddsNothing() passed after 101.509 seconds.
+✔ Test anEaselLivesOnlyInAKeptTree() passed after 101.509 seconds.
+✔ Test removingItemsAndEaselsNamesTheirFiles() passed after 101.509 seconds.
+✔ Test aLibraryFromTheFirstSchemaOpensWithEveryRowAndTakesEasels() passed after 101.509 seconds.
+✔ Test anEaselMovesBetweenFoldersButNotProfiles() passed after 101.509 seconds.
+✔ Test aDamagedLibraryFromTheFirstSchemaIsRefusedAndLeftAtThatSchema() passed after 101.509 seconds.
+✔ Test theMoveReminderIsKeptAcrossOpensUntilForgotten() passed after 101.509 seconds.
+✔ Test decliningTheOfferIsRememberedAcrossOpens() passed after 101.509 seconds.
+✔ Test undoRestoresTheLibraryExactlyAndKeepsVisitedSites() passed after 101.509 seconds.
+✔ Test importingAgainAddsNothingAndANewerFolderAddsOnlyWhatIsNewUnderMovedAndRenamedParents() passed after 101.509 seconds.
+✔ Test refusedFoldersSayWhyAndReadNothingMore() passed after 101.509 seconds.
+✔ Test aLibraryThatNeverBroughtArcOverNeverWaitsForItsIcons() passed after 101.509 seconds.
+✔ Test aPagePinnedInTwoArcSpacesIsPinnedOnceAndItsSplitFollows() passed after 101.509 seconds.
+✔ Test aFailedWriteLeavesTheLibraryAndItsFileAsTheyWere() passed after 101.509 seconds.
+✔ Test theWelcomeIsRememberedAcrossOpens() passed after 101.509 seconds.
+✔ Test aChromiumProfileKeepsItsEngineAcrossReopeningAndANewProfileIsWebKit() passed after 101.509 seconds.
+✔ Test missingOptionalKeysAndFilesAreToleratedAndArcsOwnFolderIsNeverReached() passed after 101.509 seconds.
+✔ Test aReadOnlyLibraryFromBeforeEnginesOpensUnchangedOnWebKit() passed after 101.509 seconds.
+✔ Test addArchiveEntriesRefusesWhatTheArchiveCouldNotHold() passed after 101.509 seconds.
+✔ Test theDatabaseRefusesAnEngineItDoesNotKnow() passed after 101.509 seconds.
+✔ Test aLibraryFromBeforeEnginesOpensWithEveryProfileOnWebKitAndOlderBuildsRefuseItAfter() passed after 101.509 seconds.
+✔ Test aProfileStillBeingRemovedIsLeftOutAndCounted() passed after 101.509 seconds.
+✔ Test decodingReadsAlternatingListsBothContainerFormsAndBothProfileForms() passed after 101.509 seconds.
+✔ Test anUnreadableValueReadsAsTheDefault() passed after 101.509 seconds.
+✔ Test aSwitchNeverSetIsOn() passed after 101.509 seconds.
+✔ Test itemsAreAddedArrangedAndKeptAcrossReopening() passed after 101.509 seconds.
+✔ Test safarisFileWithoutAnOuterListKeepsItsFoldersAndReadingList() passed after 101.509 seconds.
+✔ Test edgesFileKeepsItsFavoritesBarAndBareAmpersands() passed after 101.509 seconds.
+✔ Test importingTheSameFileAgainAddsNothing() passed after 101.509 seconds.
+✔ Test vivaldisFileKeepsAFolderBeforeTheLinksAfterIt() passed after 101.509 seconds.
+✔ Test aChoiceIsKeptAcrossLaunches() passed after 101.509 seconds.
+✔ Test chromesFileKeepsFoldersTitlesAndAddressesInOrder() passed after 101.509 seconds.
+✔ Test firefoxsFileSkipsSeparatorsPlaceAndJavascriptEntries() passed after 101.509 seconds.
+✔ Test bravesFileKeepsDeepFoldersEmptyOnesAndUnicode() passed after 101.509 seconds.
+✔ Test bookmarksWithoutACompleteWebAddressAreSkippedAndListed() passed after 101.509 seconds.
+✔ Test bookmarksAndArcImportsKeepTheirOwnFoldersAndIDs() passed after 101.509 seconds.
+✔ Test theIDsABookmarksImportGivesArePinned() passed after 101.509 seconds.
+✔ Test aFileAtTheBookmarkLimitImports() passed after 101.509 seconds.
+✔ Test filesThatAreNotWholeBookmarksFilesAreRefusedWhole() passed after 101.509 seconds.
+✔ Test aColorTheRowCannotBeFilledWithIsRefused() passed after 101.509 seconds.
+✔ Test safarisBrowsingDataFileKeepsItsFoldersAndReadingList() passed after 101.509 seconds.
+✔ Test aChosenHighlightHoldsAcrossLaunchesAndCanBeCleared() passed after 101.509 seconds.
+✔ Test anUnreadableSavedHighlightFallsBackToTheSpacesAccent() passed after 101.509 seconds.
+✔ Test spacesAnEarlierImportLeftWithoutAnIconGetArcsOnceAndNoOtherIconChanges() passed after 101.509 seconds.
+✔ Test onlyTheSiteIsRecordedWithItsCountsAndItSurvivesReopening() passed after 101.509 seconds.
+✔ Test eachProfileRemembersAndClearsOnlyItsOwnSites() passed after 101.509 seconds.
+✔ Test textThatIsNoVisitedSiteStartCompletesNothing() passed after 101.509 seconds.
+✔ Test aReadOnlySchemaTwoLibraryOpensUnchangedAndUpgradesOnceWritable() passed after 101.509 seconds.
+✔ Test the501stSiteForgetsTheLeastRecentlyVisited() passed after 101.509 seconds.
+✔ Test theMostVisitedSiteWinsThenTheMostRecent() passed after 101.509 seconds.
+✔ Test aLibraryFromBeforeSiteMemoryUpgradesAndOlderBuildsRefuseIt() passed after 101.509 seconds.
+✔ Test aWholeAddressOrExactNameBeatsAMoreVisitedLongerSite() passed after 101.509 seconds.
+✔ Test deletingAProfileForgetsItsSitesWithTheDeletion() passed after 101.509 seconds.
+✔ Test countsAsLargeAsTheLibraryHoldsNeitherOverflowRankingNorRecording() passed after 101.509 seconds.
+✔ Test rowsWithoutAPlainSiteAreIgnoredAndLeftAlone() passed after 101.509 seconds.
+✔ Test theStartOfAVisitedSiteCompletesToItsAddressWithoutWWW() passed after 101.509 seconds.
+✔ Test aWholeAddressCompletesNothingAndTheShownTextAlwaysStartsTheSite() passed after 101.509 seconds.
+✔ Test aSchemaTwoLibraryRefusedWhileLoadingKeepsItsVersionAndContents() passed after 101.509 seconds.
+✔ Suite PersistenceTests passed after 101.519 seconds.
+✔ Suite PendingProfileRemovalTests passed after 101.519 seconds.
+✔ Suite ArcSignInsTests passed after 101.519 seconds.
+✔ Suite SitePermissionStoreTests passed after 101.519 seconds.
+✔ Suite SidebarGlassTests passed after 101.519 seconds.
+✔ Suite HistoryTests passed after 101.519 seconds.
+✔ Suite SearchEngineStoreTests passed after 101.519 seconds.
+✔ Suite PageZoomTests passed after 101.520 seconds.
+✔ Suite OpenWindowsTests passed after 101.520 seconds.
+✔ Suite ArcImportTests passed after 101.520 seconds.
+✔ Suite KeptCollapseTests passed after 101.520 seconds.
+✔ Suite LibraryPutBackTests passed after 101.520 seconds.
+✔ Suite AdBlockingSettingsTests passed after 101.520 seconds.
+✔ Suite ArcImportJourneyTests passed after 101.520 seconds.
+✔ Suite LibraryRenameTests passed after 101.520 seconds.
+✔ Suite BrowsingDataClearTests passed after 101.520 seconds.
+✔ Suite LibraryBackupTests passed after 101.520 seconds.
+✔ Suite IdleArchivingTests passed after 101.520 seconds.
+✔ Suite UserInfoTests passed after 101.520 seconds.
+✔ Suite SharedKeptTests passed after 101.520 seconds.
+✔ Suite SplitViewTests passed after 101.520 seconds.
+✔ Suite LegacyUserInfoTests passed after 101.520 seconds.
+✔ Suite CommandTests passed after 101.520 seconds.
+✔ Suite SavedPageHistoryTests passed after 101.520 seconds.
+✔ Suite ArcSidebarImportTests passed after 101.520 seconds.
+✔ Suite EaselTests passed after 101.520 seconds.
+✔ Suite ProfileEngineTests passed after 101.520 seconds.
+✔ Suite PreferenceSwitchTests passed after 101.520 seconds.
+✔ Suite LauncherHighlightTests passed after 101.520 seconds.
+✔ Suite BookmarksHTMLTests passed after 101.520 seconds.
+✔ Suite SiteMemoryTests passed after 101.520 seconds.
+✔ Test run with 309 tests in 39 suites passed after 101.522 seconds.
+loon test receipts: /var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T//loon-test.72TZRf (exit 0, 309 test cases)

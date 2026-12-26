@@ -1,0 +1,61 @@
+fetch-cef.sh: ready: macOS/.cef -> /Users/runner/Library/Caches/loon-build/cef/cef_binary_160.1.0+g2ac1e63+chromium-160.0.8195.19_macosarm64_beta_minimal
+Building for debugging...
+[1 / 1]
+Build complete! (0.41 sec)
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework/Versions/A/Libraries/libcef_sandbox.dylib: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework/Versions/A/Libraries/libvk_swiftshader.dylib: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework/Versions/A/Libraries/libvulkan.dylib: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper.app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (GPU).app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (Renderer).app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (Plugin).app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (Alerts).app: replacing existing signature
+loon test run: /var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T//loon-test.0xts4E
+Test Suite 'Selected tests' started at 2026-12-26 09:06:38.825.
+Test Suite 'LoonBrowserTests.xctest' started at 2026-12-26 09:06:38.827.
+Test Suite 'AddressSiteTests' started at 2026-12-26 09:06:38.827.
+Test Case '-[LoonBrowserTests.AddressSiteTests testTheHoverButtonAndShiftCommandCCopyTheFullAddress]' started.
+Test Case '-[LoonBrowserTests.AddressSiteTests testTheHoverButtonAndShiftCommandCCopyTheFullAddress]' passed (4.578 seconds).
+Test Case '-[LoonBrowserTests.AddressSiteTests testTheHoverButtonsFollowThePointerWithoutAnEnteredEvent]' started.
+Test Case '-[LoonBrowserTests.AddressSiteTests testTheHoverButtonsFollowThePointerWithoutAnEnteredEvent]' passed (1.986 seconds).
+Test Suite 'AddressSiteTests' passed at 2026-12-26 09:06:45.392.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 6.564 (6.565) seconds
+Test Suite 'FavoriteIconTests' started at 2026-12-26 09:06:45.392.
+Test Case '-[LoonBrowserTests.FavoriteIconTests testASquareIconsCornersAreRoundedInItsTile]' started.
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/FavoriteIconTests.swift:1019: error: -[LoonBrowserTests.FavoriteIconTests testASquareIconsCornersAreRoundedInItsTile] : XCTAssertTrue failed - the edge at 36.0, 31.0
+Test Case '-[LoonBrowserTests.FavoriteIconTests testASquareIconsCornersAreRoundedInItsTile]' failed (2.124 seconds).
+Test Suite 'FavoriteIconTests' failed at 2026-12-26 09:06:47.516.
+	 Executed 1 test, with 1 failure (0 unexpected) in 2.124 (2.124) seconds
+Test Suite 'PageLifecycleShellTests' started at 2026-12-26 09:06:47.516.
+Test Case '-[LoonBrowserTests.PageLifecycleShellTests test_D03_crashViewReloadReloadsTheCrashedPageNotAnEarlierFailedAddress]' started.
+Test Case '-[LoonBrowserTests.PageLifecycleShellTests test_D03_crashViewReloadReloadsTheCrashedPageNotAnEarlierFailedAddress]' passed (3.400 seconds).
+Test Suite 'PageLifecycleShellTests' passed at 2026-12-26 09:06:50.917.
+	 Executed 1 test, with 0 failures (0 unexpected) in 3.400 (3.400) seconds
+Test Suite 'SettingsWindowTests' started at 2026-12-26 09:06:50.918.
+Test Case '-[LoonBrowserTests.SettingsWindowTests testAppearanceEditsTheOneLookSidebarSettingsEdits]' started.
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:363: error: -[LoonBrowserTests.SettingsWindowTests testAppearanceEditsTheOneLookSidebarSettingsEdits] : XCTAssertEqualWithAccuracy failed: ("22.915953019442952") is not equal to ("24.0") +/- ("1.0") - Settings' own sidebar takes the tint, as the browser's does
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:371: error: -[LoonBrowserTests.SettingsWindowTests testAppearanceEditsTheOneLookSidebarSettingsEdits] : XCTAssertEqualWithAccuracy failed: ("177.06054968065507") is not equal to ("175.0") +/- ("1.0")
+Test Case '-[LoonBrowserTests.SettingsWindowTests testAppearanceEditsTheOneLookSidebarSettingsEdits]' failed (0.485 seconds).
+Test Case '-[LoonBrowserTests.SettingsWindowTests testTheExtensionsArrowsAreLightInDark]' started.
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:213: error: -[LoonBrowserTests.SettingsWindowTests testTheExtensionsArrowsAreLightInDark] : XCTAssertGreaterThan failed: ("0.0") is not greater than ("0.6") - back
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:217: error: -[LoonBrowserTests.SettingsWindowTests testTheExtensionsArrowsAreLightInDark] : XCTAssertGreaterThan failed: ("0.0") is not greater than ("0.6") - open
+Test Case '-[LoonBrowserTests.SettingsWindowTests testTheExtensionsArrowsAreLightInDark]' failed (0.400 seconds).
+Test Suite 'SettingsWindowTests' failed at 2026-12-26 09:06:51.804.
+	 Executed 2 tests, with 4 failures (0 unexpected) in 0.885 (0.886) seconds
+Test Suite 'SidebarComesOutTests' started at 2026-12-26 09:06:51.804.
+Test Case '-[LoonBrowserTests.SidebarComesOutTests testHidingStaysHiddenThroughAHandsDrift]' started.
+Test Case '-[LoonBrowserTests.SidebarComesOutTests testHidingStaysHiddenThroughAHandsDrift]' passed (10.075 seconds).
+Test Case '-[LoonBrowserTests.SidebarComesOutTests testHidingStaysHiddenThroughAHandsDriftInFullScreen]' started.
+Test Case '-[LoonBrowserTests.SidebarComesOutTests testHidingStaysHiddenThroughAHandsDriftInFullScreen]' passed (10.444 seconds).
+Test Case '-[LoonBrowserTests.SidebarComesOutTests testHidingUnderAPointerAtTheEdgeStaysHiddenUntilItComesBack]' started.
+Test Case '-[LoonBrowserTests.SidebarComesOutTests testHidingUnderAPointerAtTheEdgeStaysHiddenUntilItComesBack]' passed (2.788 seconds).
+Test Suite 'SidebarComesOutTests' passed at 2026-12-26 09:07:15.111.
+	 Executed 3 tests, with 0 failures (0 unexpected) in 23.307 (23.308) seconds
+Test Suite 'LoonBrowserTests.xctest' failed at 2026-12-26 09:07:15.111.
+	 Executed 9 tests, with 5 failures (0 unexpected) in 36.279 (36.285) seconds
+Test Suite 'Selected tests' failed at 2026-12-26 09:07:15.111.
+	 Executed 9 tests, with 5 failures (0 unexpected) in 36.279 (36.286) seconds
+Note: Some test targets reported failures:
+  - LoonBrowserTests (XCTest)
+loon test receipts: /var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T//loon-test.0xts4E (exit 1, 9 test cases)

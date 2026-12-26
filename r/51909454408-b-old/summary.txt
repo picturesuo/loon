@@ -1,0 +1,51 @@
+RESULT 07:39:10 tree 929589a03ec3682dbf5338e8d6608430d010aefb on 27.0.1, Apple Swift version 6.4.4 (swiftlang-6.4.4.3.6 clang-2100.5.3.3)
+RESULT 07:44:56 old-code-must-fail: exit 1 after 346 s, 5 passed, 12 failed, 0 skipped; Executed 17 tests, with 29 failures (6 unexpected) in 144.367 (144.376) seconds
+RESULT     Test Case '-[LoonBrowserTests.AddressSiteTests testARightClickOnTheAddressSelectsItAndOffersTheTextMenu]' failed (7.319 seconds).
+RESULT     Test Case '-[LoonBrowserTests.AddressSiteTests testWithoutASitePanelCopyLinkIsTheOnlyButtonAndTakesTheFieldsEnd]' failed (1.941 seconds).
+RESULT     Test Case '-[LoonBrowserTests.ChromiumPageContractTests testAChromiumPagesWebAudioShowsTheSpeakerAndMutingSilencesIt]' failed (9.086 seconds).
+RESULT     Test Case '-[LoonBrowserTests.ChromiumPageContractTests testAChromiumTabShowsTheSpeakerOnlyWhileItSounds]' failed (4.977 seconds).
+RESULT     Test Case '-[LoonBrowserTests.ChromiumPageContractTests testTheSitePanelLeavesAllowAdsOutOnAChromiumPage]' failed (1.554 seconds).
+RESULT     Test Case '-[LoonBrowserTests.ContentBlockingTests testAllowingASiteLoadsItsAdsInItsProfileOnlyAndSurvivesARelaunch]' failed (18.914 seconds).
+RESULT     Test Case '-[LoonBrowserTests.ContentBlockingTests testAPrivateWindowAllowsAdsForItselfOnlyAndFollowsTheSwitch]' failed (17.749 seconds).
+RESULT     Test Case '-[LoonBrowserTests.ContentBlockingTests testTheTestListBlocksTheSecondHostUntilBlockingIsTurnedOff]' failed (2.056 seconds).
+RESULT     Test Case '-[LoonBrowserTests.MediaControlsTests testATabShowsTheSpeakerOnlyWhileItSounds]' failed (18.947 seconds).
+RESULT     Test Case '-[LoonBrowserTests.MediaControlsTests testWithoutWebKitsAnswerTheSpeakerMutesAPagesMediaThroughItsSiteUntilUnmuted]' failed (17.537 seconds).
+RESULT     Test Case '-[LoonBrowserTests.ScreenshotLibraryTests testWithTheSidebarHiddenNothingComesOut]' failed (0.320 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SitePanelTests testAllowAdsTurnsOnAndOffAndIsUnavailableWithBlockingOff]' failed (15.707 seconds).
+RESULT        1 AddressSiteTests testARightClickOnTheAddressSelectsItAndOffersTheTextMenu failed
+RESULT        1 AddressSiteTests testWithoutASitePanelCopyLinkIsTheOnlyButtonAndTakesTheFieldsEnd failed
+RESULT        1 ChromiumPageContractTests testAChromiumPagesWebAudioShowsTheSpeakerAndMutingSilencesIt failed
+RESULT        1 ChromiumPageContractTests testAChromiumTabShowsTheSpeakerOnlyWhileItSounds failed
+RESULT        1 ChromiumPageContractTests testTheSitePanelLeavesAllowAdsOutOnAChromiumPage failed
+RESULT        1 ClearTabsTests testClearAndTheIdleSweepLeaveATabPlayingSoundOrUsingTheCamera passed
+RESULT        1 ContentBlockingTests testAllowingASiteLoadsItsAdsInItsProfileOnlyAndSurvivesARelaunch failed
+RESULT        1 ContentBlockingTests testAPrivateWindowAllowsAdsForItselfOnlyAndFollowsTheSwitch failed
+RESULT        1 ContentBlockingTests testTheTestListBlocksTheSecondHostUntilBlockingIsTurnedOff failed
+RESULT        1 MediaControlsTests testATabShowsTheSpeakerOnlyWhileItSounds failed
+RESULT        1 MediaControlsTests testWithoutWebKitsAnswerAWebAudioPageSaysMutingCannotSilenceIt passed
+RESULT        1 MediaControlsTests testWithoutWebKitsAnswerTheSpeakerMutesAPagesMediaThroughItsSiteUntilUnmuted failed
+RESULT        1 PrivateWindowTests testAPrivateWindowsWebAudioPageShowsItsSpeaker passed
+RESULT        1 ScratchSpeakerPicturesTests testPictures passed
+RESULT        1 ScreenshotLibraryTests testEachScreenshotMacOSSavesJoinsTheFileLibraryOnce passed
+RESULT        1 ScreenshotLibraryTests testWithTheSidebarHiddenNothingComesOut failed
+RESULT        1 SitePanelTests testAllowAdsTurnsOnAndOffAndIsUnavailableWithBlockingOff failed
+RESULT     SPEAKER nothing plays | film: marks ["Unmute Tab"], spoken "Film, muted and paused, muted", cleared true
+RESULT     SPEAKER nothing plays | results: marks ["Unmute Tab"], spoken "Search results, muted, muted", cleared false
+RESULT     SPEAKER nothing plays | profile: marks ["Mute Tab"], spoken "Profile page, playing sound", cleared false
+RESULT     SPEAKER nothing plays | strip: Profile page +1
+RESULT     SPEAKER results (muted) and profile play | film: marks ["Unmute Tab"], spoken "Film, muted and paused, muted", cleared true
+RESULT     SPEAKER results (muted) and profile play | results: marks ["Unmute Tab"], spoken "Search results, muted, muted", cleared false
+RESULT     SPEAKER results (muted) and profile play | profile: marks ["Mute Tab"], spoken "Profile page, playing sound", cleared false
+RESULT     SPEAKER results (muted) and profile play | strip: Profile page +1
+RESULT 07:46:56 quit-broken-must-fail: exit 1 after 119 s, 0 passed, 5 failed, 0 skipped; Executed 5 tests, with 8 failures (1 unexpected) in 28.082 (28.086) seconds
+RESULT     Test Case '-[LoonBrowserTests.EaselShellTests testACancelledQuitKeepsUnsavedNoteTextInEveryWindow]' failed (10.904 seconds).
+RESULT     Test Case '-[LoonBrowserTests.EaselShellTests testClosingOrQuittingWithNoteTextThatCannotBeSavedAsksFirst]' failed (8.825 seconds).
+RESULT     Test Case '-[LoonBrowserTests.KeptSignInTests testAQuitGoesOnWhenWebKitDoesNotAnswer]' failed (5.049 seconds).
+RESULT     Test Case '-[LoonBrowserTests.KeptSignInTests testASignInWithNoEndDateIsStillThereAfterAQuitAndAPrivateWindowKeepsNothing]' failed (3.083 seconds).
+RESULT     Test Case '-[LoonBrowserTests.KeptSignInTests testOnlyACookiesEndDateChanges]' failed (0.221 seconds).
+RESULT        1 EaselShellTests testACancelledQuitKeepsUnsavedNoteTextInEveryWindow failed
+RESULT        1 EaselShellTests testClosingOrQuittingWithNoteTextThatCannotBeSavedAsksFirst failed
+RESULT        1 KeptSignInTests testAQuitGoesOnWhenWebKitDoesNotAnswer failed
+RESULT        1 KeptSignInTests testASignInWithNoEndDateIsStillThereAfterAQuitAndAPrivateWindowKeepsNothing failed
+RESULT        1 KeptSignInTests testOnlyACookiesEndDateChanges failed
+RESULT 07:46:56 job old ended

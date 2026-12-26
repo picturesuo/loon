@@ -1,0 +1,29 @@
+RESULT 07:30:34 tree 81ad78c18a5fad36f99363da070704a4d66edb31 on 27.0.1, Apple Swift version 6.4.4 (swiftlang-6.4.4.3.6 clang-2100.5.3.3)
+RESULT 08:25:43 full: exit 1 after 3309 s, 1346 passed, 7 failed, 64 skipped; Executed 1417 tests, with 64 tests skipped and 23 failures (0 unexpected) in 2927.932 (2928.473) seconds
+RESULT     Test Case '-[LoonBrowserTests.ChromiumFullScreenTests testAVideoThatEndsOnTheWayInStillPutsTheWindowBack]' failed (1.849 seconds).
+RESULT     Test Case '-[LoonBrowserTests.FavoriteIconTests testASquareIconsCornersAreRoundedInItsTile]' failed (1.734 seconds).
+RESULT     Test Case '-[LoonBrowserTests.PageLifecycleShellTests test_D03_crashViewReloadReloadsTheCrashedPageNotAnEarlierFailedAddress]' failed (2.649 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SettingsWindowTests testAnExtensionsPageGoesBackAndTabReachesItsControls]' failed (1.644 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SettingsWindowTests testAppearanceEditsTheOneLookSidebarSettingsEdits]' failed (0.530 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SettingsWindowTests testTheExtensionsArrowsAreLightInDark]' failed (0.402 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SidebarPresentationTests testARowAtRestHoldsNoCloseButton]' failed (1.550 seconds).
+RESULT 08:26:17 full-failed-alone: exit 1 after 34 s, 1 passed, 6 failed, 0 skipped; Executed 7 tests, with 22 failures (0 unexpected) in 14.946 (14.952) seconds
+RESULT     Test Case '-[LoonBrowserTests.FavoriteIconTests testASquareIconsCornersAreRoundedInItsTile]' failed (2.374 seconds).
+RESULT     Test Case '-[LoonBrowserTests.PageLifecycleShellTests test_D03_crashViewReloadReloadsTheCrashedPageNotAnEarlierFailedAddress]' failed (3.676 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SettingsWindowTests testAnExtensionsPageGoesBackAndTabReachesItsControls]' failed (1.824 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SettingsWindowTests testAppearanceEditsTheOneLookSidebarSettingsEdits]' failed (0.733 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SettingsWindowTests testTheExtensionsArrowsAreLightInDark]' failed (0.531 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SidebarPresentationTests testARowAtRestHoldsNoCloseButton]' failed (1.973 seconds).
+RESULT 08:27:52 display-only: exit 1 after 95 s, 2 passed, 11 failed, 0 skipped; Executed 13 tests, with 67 failures (0 unexpected) in 80.986 (80.993) seconds
+RESULT     Test Case '-[LoonBrowserTests.MultiWindowRestoreTests testGrowthForAWaitingPaneIsNotRecorded]' failed (2.867 seconds).
+RESULT     Test Case '-[LoonBrowserTests.PaneControlsTests testImpossibleFitIsRefusedAndCancellationRestoresTheWindow]' failed (1.886 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SidebarLightSelectTests testATabAtTheListsEndDrawsWhatAFullReloadDrawsWithTheFirstRowJustOutOfSight]' failed (1.528 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SplitFirstPaneTests testANarrowThirdPaneKeepsItsLauncherInside]' failed (2.012 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SplitFirstPaneTests testAWindowOpenedWhileThePaneWaitsDoesNotTakeTheWaitingWindowsFrameName]' failed (2.099 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SplitFirstPaneTests testGrowthAPaneMadeBeforeAZoomIsTakenBackWithGrowthTheZoomsReturnGaveIt]' failed (2.042 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SplitFirstPaneTests testGrowthForTheEmptyPaneIsTakenBackAfterARefitAndWhenTheWindowCloses]' failed (3.643 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SplitFirstPaneTests testLostRoomLeavesTheKeyboardWithAControlFocusedWhileThePaneWaited]' failed (1.861 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SplitFirstPaneTests testLostRoomTakesBackTheWindowsGrowthAndGivesThePageTheLaunchersKeyboard]' failed (2.201 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SplitFirstPaneTests testTheEmptyPanesCloseButtonRestoresTheWindowItGrewAndTheSplitsShares]' failed (2.090 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SplitViewTests testANarrowWindowShowsTheFocusedPageAloneAndSaysWhy]' failed (2.383 seconds).
+RESULT 08:27:52 job repaired-full ended

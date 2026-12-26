@@ -1,0 +1,111 @@
+RESULT 06:36:07 tree 929589a03ec3682dbf5338e8d6608430d010aefb on 27.0.1, Apple Swift version 6.4.4 (swiftlang-6.4.4.3.6 clang-2100.5.3.3)
+RESULT 06:42:24 address: exit 1 after 377 s, 51 passed, 1 failed, 0 skipped; Executed 52 tests, with 2 failures (0 unexpected) in 133.274 (133.301) seconds
+RESULT     Test Case '-[LoonBrowserTests.SitePanelTests testEveryControlIsReachedByTabAndNamedForVoiceOver]' failed (4.967 seconds).
+RESULT 06:45:24 repeat-1: exit 1 after 180 s, 41 passed, 2 failed, 0 skipped; Executed 43 tests, with 3 failures (1 unexpected) in 166.121 (166.141) seconds
+RESULT     Test Case '-[LoonBrowserTests.FullScreenVideoTests testDraggingTheSidebarsEdgeOverAFullScreenVideoMovesOnlyTheSidebar]' failed (17.446 seconds).
+RESULT     Test Case '-[LoonBrowserTests.MediaControlsTests testWithoutWebKitsAnswerTheSpeakerMutesAPagesMediaThroughItsSiteUntilUnmuted]' failed (2.152 seconds).
+RESULT 06:48:19 repeat-2: exit 1 after 175 s, 42 passed, 1 failed, 0 skipped; Executed 43 tests, with 2 failures (1 unexpected) in 160.766 (160.782) seconds
+RESULT     Test Case '-[LoonBrowserTests.FullScreenVideoTests testDraggingTheSidebarsEdgeOverAFullScreenVideoMovesOnlyTheSidebar]' failed (17.266 seconds).
+RESULT 06:51:10 repeat-3: exit 1 after 171 s, 41 passed, 2 failed, 0 skipped; Executed 43 tests, with 3 failures (1 unexpected) in 158.421 (158.438) seconds
+RESULT     Test Case '-[LoonBrowserTests.FullScreenVideoTests testDraggingTheSidebarsEdgeOverAFullScreenVideoMovesOnlyTheSidebar]' failed (17.071 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SidebarComesOutTests testDraggingTheFloatingSidebarsEdgeMovesItsSize]' failed (3.766 seconds).
+RESULT 06:54:02 repeat-4: exit 1 after 172 s, 42 passed, 1 failed, 0 skipped; Executed 43 tests, with 2 failures (1 unexpected) in 157.292 (157.309) seconds
+RESULT     Test Case '-[LoonBrowserTests.FullScreenVideoTests testDraggingTheSidebarsEdgeOverAFullScreenVideoMovesOnlyTheSidebar]' failed (17.101 seconds).
+RESULT 06:56:50 repeat-5: exit 1 after 168 s, 40 passed, 3 failed, 0 skipped; Executed 43 tests, with 4 failures (1 unexpected) in 157.667 (157.683) seconds
+RESULT     Test Case '-[LoonBrowserTests.FullScreenVideoTests testDraggingTheSidebarsEdgeOverAFullScreenVideoMovesOnlyTheSidebar]' failed (17.097 seconds).
+RESULT     Test Case '-[LoonBrowserTests.MediaControlsTests testWithoutWebKitsAnswerTheSpeakerMutesAPagesMediaThroughItsSiteUntilUnmuted]' failed (2.107 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SidebarComesOutTests testHidingStaysHiddenThroughAHandsDriftInFullScreen]' failed (10.475 seconds).
+RESULT 06:59:38 repeat-6: exit 1 after 168 s, 41 passed, 2 failed, 0 skipped; Executed 43 tests, with 3 failures (1 unexpected) in 157.382 (157.399) seconds
+RESULT     Test Case '-[LoonBrowserTests.FullScreenVideoTests testDraggingTheSidebarsEdgeOverAFullScreenVideoMovesOnlyTheSidebar]' failed (17.023 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SidebarComesOutTests testDraggingTheFloatingSidebarsEdgeMovesItsSize]' failed (4.009 seconds).
+RESULT 07:02:32 repeat-7: exit 1 after 174 s, 42 passed, 1 failed, 0 skipped; Executed 43 tests, with 2 failures (1 unexpected) in 161.135 (161.154) seconds
+RESULT     Test Case '-[LoonBrowserTests.FullScreenVideoTests testDraggingTheSidebarsEdgeOverAFullScreenVideoMovesOnlyTheSidebar]' failed (17.219 seconds).
+RESULT 07:05:31 repeat-8: exit 1 after 179 s, 42 passed, 1 failed, 0 skipped; Executed 43 tests, with 2 failures (1 unexpected) in 164.717 (164.737) seconds
+RESULT     Test Case '-[LoonBrowserTests.FullScreenVideoTests testDraggingTheSidebarsEdgeOverAFullScreenVideoMovesOnlyTheSidebar]' failed (17.240 seconds).
+RESULT 07:08:28 repeat-9: exit 1 after 177 s, 42 passed, 1 failed, 0 skipped; Executed 43 tests, with 2 failures (1 unexpected) in 164.118 (164.139) seconds
+RESULT     Test Case '-[LoonBrowserTests.FullScreenVideoTests testDraggingTheSidebarsEdgeOverAFullScreenVideoMovesOnlyTheSidebar]' failed (17.031 seconds).
+RESULT 07:11:36 repeat-10: exit 1 after 188 s, 41 passed, 2 failed, 0 skipped; Executed 43 tests, with 3 failures (1 unexpected) in 175.479 (175.499) seconds
+RESULT     Test Case '-[LoonBrowserTests.FullScreenVideoTests testDraggingTheSidebarsEdgeOverAFullScreenVideoMovesOnlyTheSidebar]' failed (17.468 seconds).
+RESULT     Test Case '-[LoonBrowserTests.MediaControlsTests testWithoutWebKitsAnswerTheSpeakerMutesAPagesMediaThroughItsSiteUntilUnmuted]' failed (2.553 seconds).
+RESULT 07:11:36 repeat, all 10 rounds by test:
+RESULT       10 AddressSiteTests testARightClickOnTheAddressSelectsItAndOffersTheTextMenu passed
+RESULT       10 AddressSiteTests testWithoutASitePanelCopyLinkIsTheOnlyButtonAndTakesTheFieldsEnd passed
+RESULT       10 ChromiumPageContractTests testAChromiumPagesWebAudioShowsTheSpeakerAndMutingSilencesIt passed
+RESULT       10 ChromiumPageContractTests testAChromiumTabShowsTheSpeakerOnlyWhileItSounds passed
+RESULT       10 ChromiumPageContractTests testTheSitePanelLeavesAllowAdsOutOnAChromiumPage passed
+RESULT       10 ClearTabsTests testClearAndTheIdleSweepLeaveATabPlayingSoundOrUsingTheCamera passed
+RESULT       10 ContentBlockingTests testAllowingASiteLoadsItsAdsInItsProfileOnlyAndSurvivesARelaunch passed
+RESULT       10 ContentBlockingTests testAPrivateWindowAllowsAdsForItselfOnlyAndFollowsTheSwitch passed
+RESULT       10 ContentBlockingTests testTheTestListBlocksTheSecondHostUntilBlockingIsTurnedOff passed
+RESULT       10 DownloadCenterTests testQuittingAnywayCancelsEveryDownloadAndLeavesNoPartFile passed
+RESULT       10 DownloadCenterTests testQuittingWhileADownloadRunsAsksFirstAndCancelLetsItFinish passed
+RESULT       10 DownloadsPanelRowTests testTheListRisesIntoPlaceUnlessReduceMotionIsOn passed
+RESULT       10 EaselShellTests testACancelledQuitKeepsUnsavedNoteTextInEveryWindow passed
+RESULT       10 EaselShellTests testClosingOrQuittingWithNoteTextThatCannotBeSavedAsksFirst passed
+RESULT       10 FullScreenVideoTests testDraggingTheSidebarsEdgeOverAFullScreenVideoMovesOnlyTheSidebar failed
+RESULT       10 KeptSignInTests testAQuitGoesOnWhenWebKitDoesNotAnswer passed
+RESULT       10 KeptSignInTests testASignInWithNoEndDateIsStillThereAfterAQuitAndAPrivateWindowKeepsNothing passed
+RESULT       10 KeptSignInTests testOnlyACookiesEndDateChanges passed
+RESULT       10 MediaControlsTests testATabShowsTheSpeakerOnlyWhileItSounds passed
+RESULT       10 MediaControlsTests testWithoutWebKitsAnswerAWebAudioPageSaysMutingCannotSilenceIt passed
+RESULT        3 MediaControlsTests testWithoutWebKitsAnswerTheSpeakerMutesAPagesMediaThroughItsSiteUntilUnmuted failed
+RESULT        7 MediaControlsTests testWithoutWebKitsAnswerTheSpeakerMutesAPagesMediaThroughItsSiteUntilUnmuted passed
+RESULT       10 PrivateWindowTests testAPrivateWindowsWebAudioPageShowsItsSpeaker passed
+RESULT       10 ScreenshotLibraryTests testEachScreenshotMacOSSavesJoinsTheFileLibraryOnce passed
+RESULT       10 ScreenshotLibraryTests testTheOpenRecentFilesTakeThePicturesPlace passed
+RESULT       10 ScreenshotLibraryTests testTwoScreenshotsHoverOverTheButtonForASecondAndBothGoIn passed
+RESULT       10 ScreenshotLibraryTests testWithReduceMotionThePictureShowsAndGoesWithoutMoving passed
+RESULT       10 ScreenshotLibraryTests testWithTheSidebarHiddenNothingComesOut passed
+RESULT       10 SidebarComesOutTests testANewScreenshotShowsNoPictureAsTheFloatingSidebarGoes passed
+RESULT       10 SidebarComesOutTests testANewScreenshotsPictureGoesWithTheFloatingSidebar passed
+RESULT        2 SidebarComesOutTests testDraggingTheFloatingSidebarsEdgeMovesItsSize failed
+RESULT        8 SidebarComesOutTests testDraggingTheFloatingSidebarsEdgeMovesItsSize passed
+RESULT       10 SidebarComesOutTests testDraggingTheFloatingSidebarsEdgeMovesItsSizeInFullScreen passed
+RESULT       10 SidebarComesOutTests testHidingSlidesOnceFromTheClick passed
+RESULT        1 SidebarComesOutTests testHidingStaysHiddenThroughAHandsDriftInFullScreen failed
+RESULT        9 SidebarComesOutTests testHidingStaysHiddenThroughAHandsDriftInFullScreen passed
+RESULT       10 SidebarComesOutTests testHidingUnderAPointerAtTheEdgeStaysHiddenUntilItComesBack passed
+RESULT       10 SidebarComesOutTests testLettingGoPastTheWidestLetsTheSidebarSlideBack passed
+RESULT       10 SidebarComesOutTests testTheBoostPanelShowsTheNormalPointerAfterTheFloatingSidebar passed
+RESULT       10 SidebarComesOutTests testTheSidebarGoesWhenAppKitMissesThePointerLeaving passed
+RESULT       10 SidebarComesOutTests testTheSidebarGoesWhenThePointerLeavesItInFullScreen passed
+RESULT       10 SidebarGapTests testTheFloatingSidebarsEdgeShowsTheResizePointerAndTakesThePress passed
+RESULT       10 SidebarPeekTests testTheAddressFieldStaysClearOfFullScreensBar passed
+RESULT       10 SidebarPeekTests testThePeekGoesOnceThePointerIsOffItAndNothingHoldsIt passed
+RESULT       10 SidebarPeekTests testTheSidebarGoesDownOnlyForABarInSight passed
+RESULT       10 SitePanelTests testAllowAdsTurnsOnAndOffAndIsUnavailableWithBlockingOff passed
+RESULT 07:13:24 sign-ins: exit 0 after 108 s, 31 passed, 0 failed, 0 skipped; Executed 31 tests, with 0 failures (0 unexpected) in 93.473 (93.485) seconds
+RESULT 07:16:50 speaker: exit 1 after 206 s, 65 passed, 1 failed, 8 skipped; Executed 74 tests, with 8 tests skipped and 1 failure (0 unexpected) in 195.093 (195.120) seconds
+RESULT     Test Case '-[LoonBrowserTests.MediaControlsTests testWithoutWebKitsAnswerTheSpeakerMutesAPagesMediaThroughItsSiteUntilUnmuted]' failed (2.300 seconds).
+RESULT     SPEAKER nothing plays | film: marks [], spoken "Film, muted and paused", cleared true
+RESULT     SPEAKER nothing plays | results: marks [], spoken "Search results, muted", cleared true
+RESULT     SPEAKER nothing plays | profile: marks [], spoken "Profile page", cleared true
+RESULT     SPEAKER nothing plays | strip: none
+RESULT     SPEAKER results (muted) and profile play | film: marks [], spoken "Film, muted and paused", cleared true
+RESULT     SPEAKER results (muted) and profile play | results: marks ["Unmute Tab"], spoken "Search results, muted, muted", cleared false
+RESULT     SPEAKER results (muted) and profile play | profile: marks ["Mute Tab"], spoken "Profile page, playing sound", cleared false
+RESULT     SPEAKER results (muted) and profile play | strip: Profile page +1
+RESULT 07:17:25 screenshots: exit 0 after 35 s, 9 passed, 0 failed, 0 skipped; Executed 9 tests, with 0 failures (0 unexpected) in 24.598 (24.602) seconds
+RESULT 07:26:58 floating-edge: exit 1 after 573 s, 143 passed, 20 failed, 0 skipped; Executed 163 tests, with 99 failures (10 unexpected) in 563.062 (563.119) seconds
+RESULT     Test Case '-[LoonBrowserTests.DownloadsPanelTests testTheKeyboardReachesEveryPartOfTheLibrary]' failed (0.352 seconds).
+RESULT     Test Case '-[LoonBrowserTests.FullScreenVideoTests testADockedSidebarComesOutOverAFullScreenVideoAndIsThereAfterIt]' failed (16.792 seconds).
+RESULT     Test Case '-[LoonBrowserTests.FullScreenVideoTests testARedrawLeavesTheVideoInFullScreen]' failed (16.595 seconds).
+RESULT     Test Case '-[LoonBrowserTests.FullScreenVideoTests testAVideoFillsTheScreenOnEveryPress]' failed (16.640 seconds).
+RESULT     Test Case '-[LoonBrowserTests.FullScreenVideoTests testAVideoInALinkPeekFillsTheScreenOnEveryPress]' failed (16.912 seconds).
+RESULT     Test Case '-[LoonBrowserTests.FullScreenVideoTests testChoosingAnotherPageLeavesFullScreenAndShowsIt]' failed (16.800 seconds).
+RESULT     Test Case '-[LoonBrowserTests.FullScreenVideoTests testClosingTheVideosTabEndsFullScreen]' failed (17.065 seconds).
+RESULT     Test Case '-[LoonBrowserTests.FullScreenVideoTests testDraggingTheSidebarsEdgeOverAFullScreenVideoMovesOnlyTheSidebar]' failed (16.591 seconds).
+RESULT     Test Case '-[LoonBrowserTests.FullScreenVideoTests testNewTabLeavesFullScreenAndOpensTheLauncher]' failed (16.936 seconds).
+RESULT     Test Case '-[LoonBrowserTests.FullScreenVideoTests testShowingTheSidebarAfterTouchingTheVideosEdgeDocksItWhole]' failed (17.418 seconds).
+RESULT     Test Case '-[LoonBrowserTests.FullScreenVideoTests testTheSidebarComesOutOverAFullScreenVideoAndAfterIt]' failed (17.011 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SettingsWindowTests testAnExtensionsPageGoesBackAndTabReachesItsControls]' failed (2.055 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SettingsWindowTests testAppearanceEditsTheOneLookSidebarSettingsEdits]' failed (0.407 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SettingsWindowTests testProfilesAreNamedOnlyOnceThereIsASecondProfile]' failed (0.542 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SettingsWindowTests testTabReachesEveryControlOfEveryPaneAndEachHasAName]' failed (0.656 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SettingsWindowTests testTheExtensionsArrowsAreLightInDark]' failed (0.304 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SidebarComesOutTests testDraggingTheFloatingSidebarsEdgeMovesItsSize]' failed (3.672 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SidebarPeekTests testThePeekSlidesInEasingOutAndFadesUnderReduceMotion]' failed (0.331 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SidebarPeekTests testTheWindowButtonsAlwaysShowWithTheSidebar]' failed (0.863 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SidebarPresentationTests testARowAtRestHoldsNoCloseButton]' failed (1.908 seconds).
+RESULT 07:27:12 real-quit: the driver did not link
+RESULT 07:27:12 job own ended

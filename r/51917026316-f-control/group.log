@@ -1,0 +1,497 @@
+fetch-cef.sh: ready: macOS/.cef -> /Users/runner/Library/Caches/loon-build/cef/cef_binary_160.1.0+g2ac1e63+chromium-160.0.8195.19_macosarm64_beta_minimal
+Building for debugging...
+[Planning deferred tasks]
+[2 / 4] LoonHelper-product
+[3 / 4] LoonHelper-product
+Build complete! (1.97 sec)
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework/Versions/A/Libraries/libcef_sandbox.dylib: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework/Versions/A/Libraries/libvk_swiftshader.dylib: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework/Versions/A/Libraries/libvulkan.dylib: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper.app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (GPU).app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (Renderer).app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (Plugin).app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (Alerts).app: replacing existing signature
+loon test run: /var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T//loon-test.PmEPsI
+Building for debugging...
+[Computing dependencies]
+[Pre-planning 1 / 377]
+[Planning 308 / 377]
+[Planning deferred tasks]
+[9 / 44] LoonCore
+[13 / 48] LoonCore
+[14 / 48] LoonCore
+[20 / 50] LoonCore
+[22 / 56] LoonRuntime
+[23 / 56] LoonCoreTestSupport
+[24 / 60] LoonRuntime
+[25 / 63] LoonCoreTestSupport
+[27 / 63] LoonRuntime
+[28 / 63] LoonRuntime
+[31 / 63] LoonCoreTestSupport
+[34 / 66] LoonWebKit
+[34 / 66] LoonCoreTestSupport
+[38 / 65] LoonWebKit
+[41 / 66] LoonWebKit
+[44 / 69] LoonWebKit
+[45 / 68] LoonBrowser
+[49 / 74] LoonBrowser
+[50 / 74] LoonBrowser
+[51 / 74] LoonBrowser
+[52 / 74] LoonBrowser
+[53 / 74] LoonBrowser
+[54 / 77] LoonBrowser
+[56 / 77] LoonBrowser
+[57 / 78] LoonBrowserTests-product
+[58 / 78] LoonBrowserTests-product
+[59 / 78] Loon-product
+[60 / 78] LoonBrowser
+[61 / 78] LoonBrowser
+[62 / 78] LoonBrowser
+[67 / 78] LoonBrowser-product
+[67 / 78] Loon-product
+[68 / 79] LoonBrowserTests-product
+[72 / 86] LoonBrowserTests-product
+[73 / 86] LoonBrowserTests-product
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ClearTabsTests.swift:101:25: [1;33mwarning: [1;39mno calls to throwing functions occur within 'try' expression[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/unnecessary-effect-marker\UnnecessaryEffectMarker]8;;\]
+ [0;36m99 |[0;0m         XCTAssertEqual(window.clearableTabs.map(\.id), [tabs[3], tabs[4]])
+[0;36m100 |[0;0m 
+[0;36m101 |[0;0m         let committed = try commits { XCTAssertEqual(window.clearTabs(), 2) }
+    [0;36m|[0;0m                         `- [1;33mwarning: [1;39mno calls to throwing functions occur within 'try' expression[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/unnecessary-effect-marker\UnnecessaryEffectMarker]8;;\]
+[0;36m102 |[0;0m         XCTAssertEqual(committed, 1, "archiving both is one store commit")
+[0;36m103 |[0;0m         XCTAssertEqual(temporaryIDs, [tabs[0], tabs[1], tabs[2]], "the pages on screen stay, in their order")
+
+[#UnnecessaryEffectMarker]: <https://docs.swift.org/compiler/documentation/diagnostics/unnecessary-effect-marker>
+[74 / 86] LoonBrowserTests-product
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/FlowBenchmarkTests.swift:334:27: [1;33mwarning: [1;39mresult of call to 'assumeIsolated(_:file:line:)' is unused[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/no-usage\NoUsage]8;;\]
+[0;36m332 |[0;0m             let center = browser.downloads, profile = window.profileID
+[0;36m333 |[0;0m             webView.startDownload(using: request) { download in
+[0;36m334 |[0;0m                 MainActor.assumeIsolated [4;39m{ center.adopt(download, profileID: profile, pageURL: nil) }[0;0m
+    [0;36m|[0;0m                           `- [1;33mwarning: [1;39mresult of call to 'assumeIsolated(_:file:line:)' is unused[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/no-usage\NoUsage]8;;\]
+[0;36m335 |[0;0m             }
+[0;36m336 |[0;0m             if index % 20 == 19 {
+
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/LinkPeekTests.swift:218:18: [1;33mwarning: [1;39mweak variable 'webView' was never mutated; consider changing to 'let' constant[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/variable-never-mutated\VariableNeverMutated]8;;\::]8;;https://docs.swift.org/compiler/documentation/diagnostics/weak-mutability\WeakMutability]8;;\]
+[0;36m216 |[0;0m         try await click(elementID: "out", in: kept)
+[0;36m217 |[0;0m         let peek = try await waitForPeek(title: "Page outside")
+[0;36m218 |[0;0m         weak var webView = peek.webView
+    [0;36m|[0;0m                  `- [1;33mwarning: [1;39mweak variable 'webView' was never mutated; consider changing to 'let' constant[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/variable-never-mutated\VariableNeverMutated]8;;\::]8;;https://docs.swift.org/compiler/documentation/diagnostics/weak-mutability\WeakMutability]8;;\]
+[0;36m219 |[0;0m         let overlay = try XCTUnwrap(window.linkPeek?.view)
+[0;36m220 |[0;0m         overlay.layoutSubtreeIfNeeded()
+
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/LinkPeekTests.swift:411:18: [1;33mwarning: [1;39mweak variable 'webView' was never mutated; consider changing to 'let' constant[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/variable-never-mutated\VariableNeverMutated]8;;\::]8;;https://docs.swift.org/compiler/documentation/diagnostics/weak-mutability\WeakMutability]8;;\]
+[0;36m409 |[0;0m     /// Presses Escape in the Peek's page and waits for its web view to go.
+[0;36m410 |[0;0m     private func closeWithEscape(_ peek: BrowserTab, file: StaticString = #filePath, line: UInt = #line) async throws {
+[0;36m411 |[0;0m         weak var webView = peek.webView
+    [0;36m|[0;0m                  `- [1;33mwarning: [1;39mweak variable 'webView' was never mutated; consider changing to 'let' constant[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/variable-never-mutated\VariableNeverMutated]8;;\::]8;;https://docs.swift.org/compiler/documentation/diagnostics/weak-mutability\WeakMutability]8;;\]
+[0;36m412 |[0;0m         let escape = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+[0;36m413 |[0;0m                                                     windowNumber: window.window?.windowNumber ?? 0, context: nil,
+
+[#NoUsage]: <https://docs.swift.org/compiler/documentation/diagnostics/no-usage>
+[#VariableNeverMutated]: <https://docs.swift.org/compiler/documentation/diagnostics/variable-never-mutated>
+[#WeakMutability]: <https://docs.swift.org/compiler/documentation/diagnostics/weak-mutability>
+[75 / 86] LoonBrowserTests-product
+[79 / 86] LoonBrowserTests-product
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/DownloadsPanelRowTests.swift:58:27: [1;33mwarning: [1;39mresult of call to 'assumeIsolated(_:file:line:)' is unused[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/no-usage\NoUsage]8;;\]
+ [0;36m56 |[0;0m             let request = URLRequest(url: server.url("/file?name=row-\(index).bin"))
+ [0;36m57 |[0;0m             webView.startDownload(using: request) { download in
+ [0;36m58 |[0;0m                 MainActor.assumeIsolated [4;39m{ center.adopt(download, profileID: profile, pageURL: nil) }[0;0m
+    [0;36m|[0;0m                           `- [1;33mwarning: [1;39mresult of call to 'assumeIsolated(_:file:line:)' is unused[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/no-usage\NoUsage]8;;\]
+ [0;36m59 |[0;0m             }
+ [0;36m60 |[0;0m         }
+
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/DownloadsPanelRowTests.swift:499:23: [1;33mwarning: [1;39mresult of call to 'assumeIsolated(_:file:line:)' is unused[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/no-usage\NoUsage]8;;\]
+[0;36m497 |[0;0m         let center = self.center, profile = window.profileID, page = server.url("/page/downloads-host")
+[0;36m498 |[0;0m         webView.startDownload(using: URLRequest(url: server.url("/file?name=site-row.bin"))) { download in
+[0;36m499 |[0;0m             MainActor.assumeIsolated [4;39m{ center.adopt(download, profileID: profile, pageURL: page) }[0;0m
+    [0;36m|[0;0m                       `- [1;33mwarning: [1;39mresult of call to 'assumeIsolated(_:file:line:)' is unused[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/no-usage\NoUsage]8;;\]
+[0;36m500 |[0;0m         }
+[0;36m501 |[0;0m         try await wait("the download to finish", timeout: 60) { center.items.first?.state == .finished }
+
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ExtensionIntegrationTests.swift:741:18: [1;33mwarning: [1;39mweak variable 'closed' was never mutated; consider changing to 'let' constant[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/variable-never-mutated\VariableNeverMutated]8;;\::]8;;https://docs.swift.org/compiler/documentation/diagnostics/weak-mutability\WeakMutability]8;;\]
+[0;36m739 |[0;0m         try await wait("the extension starts") { host.installedExtension(id)?.isEnabled == true }
+[0;36m740 |[0;0m         browser.shutDown()
+[0;36m741 |[0;0m         weak var closed = browser
+    [0;36m|[0;0m                  `- [1;33mwarning: [1;39mweak variable 'closed' was never mutated; consider changing to 'let' constant[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/variable-never-mutated\VariableNeverMutated]8;;\::]8;;https://docs.swift.org/compiler/documentation/diagnostics/weak-mutability\WeakMutability]8;;\]
+[0;36m742 |[0;0m         browser = nil
+[0;36m743 |[0;0m         window = nil
+
+[#NoUsage]: <https://docs.swift.org/compiler/documentation/diagnostics/no-usage>
+[#VariableNeverMutated]: <https://docs.swift.org/compiler/documentation/diagnostics/variable-never-mutated>
+[#WeakMutability]: <https://docs.swift.org/compiler/documentation/diagnostics/weak-mutability>
+[80 / 86] Loon-product
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SiteCompletionTests.swift:782:42: [1;33mwarning: [1;39mmain actor-isolated property 'tab' can not be referenced from a nonisolated autoclosure[0;0m
+[0;36m773 |[0;0m @MainActor
+[0;36m774 |[0;0m private final class CommitOrderDelegate: NSObject, WKNavigationDelegate {
+[0;36m775 |[0;0m     private weak var tab: BrowserTab?
+    [0;36m|[0;0m                      `- [1;39mnote: [1;39mproperty declared here[0;0m
+[0;36m776 |[0;0m     var beforeCommit: (() -> Void)?
+[0;36m777 |[0;0m     private(set) var reorderedCommits = 0
+    [0;36m:[0;0m
+[0;36m780 |[0;0m 
+[0;36m781 |[0;0m     override func responds(to selector: Selector!) -> Bool {
+[0;36m782 |[0;0m         super.responds(to: selector) || (tab?.responds(to: selector) ?? false)
+    [0;36m|[0;0m                                          `- [1;33mwarning: [1;39mmain actor-isolated property 'tab' can not be referenced from a nonisolated autoclosure[0;0m
+[0;36m783 |[0;0m     }
+[0;36m784 |[0;0m 
+
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SiteCompletionTests.swift:785:71: [1;33mwarning: [1;39mmain actor-isolated property 'tab' can not be referenced from a nonisolated context[0;0m
+[0;36m773 |[0;0m @MainActor
+[0;36m774 |[0;0m private final class CommitOrderDelegate: NSObject, WKNavigationDelegate {
+[0;36m775 |[0;0m     private weak var tab: BrowserTab?
+    [0;36m|[0;0m                      `- [1;39mnote: [1;39mproperty declared here[0;0m
+[0;36m776 |[0;0m     var beforeCommit: (() -> Void)?
+[0;36m777 |[0;0m     private(set) var reorderedCommits = 0
+    [0;36m:[0;0m
+[0;36m783 |[0;0m     }
+[0;36m784 |[0;0m 
+[0;36m785 |[0;0m     override func forwardingTarget(for selector: Selector!) -> Any? { tab }
+    [0;36m|[0;0m                                                                       `- [1;33mwarning: [1;39mmain actor-isolated property 'tab' can not be referenced from a nonisolated context[0;0m
+[0;36m786 |[0;0m 
+[0;36m787 |[0;0m     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/UndoClosedTabTests.swift:58:22: [1;33mwarning: [1;39muse '#selector' instead of explicitly constructing a 'Selector'[0;0m
+ [0;36m56 |[0;0m     private func pressCommandZ() throws -> [String] {
+ [0;36m57 |[0;0m         let nsWindow = try XCTUnwrap(window.window)
+ [0;36m58 |[0;0m         let action = Selector(("undo:"))
+    [0;36m|[0;0m                      `- [1;33mwarning: [1;39muse '#selector' instead of explicitly constructing a 'Selector'[0;0m
+ [0;36m59 |[0;0m         let undo = try XCTUnwrap(NSApp.mainMenu?.item(withTitle: "Edit")?.submenu?.items.first { $0.action == action })
+ [0;36m60 |[0;0m         finishRunLoopTurn()
+[80 / 86] LoonBrowserTests-product
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PackagedAppRenameTests.swift:305:118: [1;33mwarning: [1;39mstring interpolation produces a debug description for an optional value; did you mean to make this explicit?[0;0m
+[0;36m303 |[0;0m         let stops: [(String, IdentifierMove.Step?, LibraryRename.Step?)] =
+[0;36m304 |[0;0m             IdentifierMove.Step.allCases.map { ("\($0)", $0, nil) }
+[0;36m305 |[0;0m             + [LibraryRename.Step.movedFolder, .leftWAL, .movedDatabase, .movedBackup, .removedLegacyLock].map { ("\([4;39m$0[0;0m)", nil, $0) }
+    [0;36m|[0;0m                                                                                                                      |- [1;33mwarning: [1;39mstring interpolation produces a debug description for an optional value; did you mean to make this explicit?[0;0m
+    [0;36m|[0;0m                                                                                                                      |- [1;39mnote: [1;39muse a default value parameter to avoid this warning[0;0m
+    [0;36m|[0;0m                                                                                                                      |- [1;39mnote: [1;39mprovide a default value to avoid this warning[0;0m
+    [0;36m|[0;0m                                                                                                                      `- [1;39mnote: [1;39muse 'String(describing:)' to silence this warning[0;0m
+[0;36m306 |[0;0m         for (name, identifierStep, libraryStep) in stops {
+[0;36m307 |[0;0m             try restoreEarlierBuild(build)
+
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PageMemoryTests.swift:249:93: [1;33mwarning: [1;39m'processPool' was deprecated in macOS 12.0: Creating and using multiple instances of WKProcessPool no longer has any effect.[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration\DeprecatedDeclaration]8;;\]
+[0;36m247 |[0;0m             if let pid = Self.privateNumber(tab.webView, "_webProcessIdentifier"), pid > 0 { seenContent.insert(pid_t(pid)) }
+[0;36m248 |[0;0m         }
+[0;36m249 |[0;0m         if let current = browser.liveTabs.values.compactMap(\.webView).first?.configuration.processPool { pool = current }
+    [0;36m|[0;0m                                                                                             `- [1;33mwarning: [1;39m'processPool' was deprecated in macOS 12.0: Creating and using multiple instances of WKProcessPool no longer has any effect.[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration\DeprecatedDeclaration]8;;\]
+[0;36m250 |[0;0m         let pages = seenContent.filter { Self.name($0).contains("WebContent") }
+[0;36m251 |[0;0m         let pageBytes = pages.compactMap(Self.footprint).reduce(0, +)
+
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PageMemoryTests.swift:312:16: [1;33mwarning: [1;39m'init(cString:)' is deprecated: Use String(decoding: array, as: UTF8.self) instead, after truncating the null termination.[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration\DeprecatedDeclaration]8;;\]
+[0;36m310 |[0;0m         var buffer = [CChar](repeating: 0, count: 256)
+[0;36m311 |[0;0m         proc_name(pid, &buffer, 256)
+[0;36m312 |[0;0m         return String(cString: buffer)
+    [0;36m|[0;0m                `- [1;33mwarning: [1;39m'init(cString:)' is deprecated: Use String(decoding: array, as: UTF8.self) instead, after truncating the null termination.[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration\DeprecatedDeclaration]8;;\]
+[0;36m313 |[0;0m     }
+[0;36m314 |[0;0m 
+
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PageSleepTests.swift:304:18: [1;33mwarning: [1;39mweak variable 'firstView' was never mutated; consider changing to 'let' constant[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/variable-never-mutated\VariableNeverMutated]8;;\::]8;;https://docs.swift.org/compiler/documentation/diagnostics/weak-mutability\WeakMutability]8;;\]
+[0;36m302 |[0;0m         for name in ["pasted", "q1", "q2"] { try await waitSuspended(name) }
+[0;36m303 |[0;0m 
+[0;36m304 |[0;0m         weak var firstView = quiet[0].webView, secondView = quiet[1].webView
+    [0;36m|[0;0m                  `- [1;33mwarning: [1;39mweak variable 'firstView' was never mutated; consider changing to 'let' constant[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/variable-never-mutated\VariableNeverMutated]8;;\::]8;;https://docs.swift.org/compiler/documentation/diagnostics/weak-mutability\WeakMutability]8;;\]
+[0;36m305 |[0;0m         advance(minutes: 3)
+[0;36m306 |[0;0m         browser.pageSleep.pressurePace = 0.2
+
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PageSleepTests.swift:304:48: [1;33mwarning: [1;39mweak variable 'secondView' was never mutated; consider changing to 'let' constant[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/variable-never-mutated\VariableNeverMutated]8;;\::]8;;https://docs.swift.org/compiler/documentation/diagnostics/weak-mutability\WeakMutability]8;;\]
+[0;36m302 |[0;0m         for name in ["pasted", "q1", "q2"] { try await waitSuspended(name) }
+[0;36m303 |[0;0m 
+[0;36m304 |[0;0m         weak var firstView = quiet[0].webView, secondView = quiet[1].webView
+    [0;36m|[0;0m                                                `- [1;33mwarning: [1;39mweak variable 'secondView' was never mutated; consider changing to 'let' constant[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/variable-never-mutated\VariableNeverMutated]8;;\::]8;;https://docs.swift.org/compiler/documentation/diagnostics/weak-mutability\WeakMutability]8;;\]
+[0;36m305 |[0;0m         advance(minutes: 3)
+[0;36m306 |[0;0m         browser.pageSleep.pressurePace = 0.2
+
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PageSleepTests.swift:318:18: [1;33mwarning: [1;39mweak variable 'laterView' was never mutated; consider changing to 'let' constant[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/variable-never-mutated\VariableNeverMutated]8;;\::]8;;https://docs.swift.org/compiler/documentation/diagnostics/weak-mutability\WeakMutability]8;;\]
+[0;36m316 |[0;0m         window.select(node: front.nodeID)
+[0;36m317 |[0;0m         try await waitSuspended("later")
+[0;36m318 |[0;0m         weak var laterView = later.webView
+    [0;36m|[0;0m                  `- [1;33mwarning: [1;39mweak variable 'laterView' was never mutated; consider changing to 'let' constant[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/variable-never-mutated\VariableNeverMutated]8;;\::]8;;https://docs.swift.org/compiler/documentation/diagnostics/weak-mutability\WeakMutability]8;;\]
+[0;36m319 |[0;0m         advance(minutes: 31)
+[0;36m320 |[0;0m         browser.pageSleep.sleepUnseenPages()
+
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PrivateWindowTests.swift:43:18: [1;33mwarning: [1;39mweak variable 'controller' was never mutated; consider changing to 'let' constant[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/variable-never-mutated\VariableNeverMutated]8;;\::]8;;https://docs.swift.org/compiler/documentation/diagnostics/weak-mutability\WeakMutability]8;;\]
+ [0;36m41 |[0;0m         -> (() -> BrowserWindowController?, () -> BrowserApplication?, NSHashTable<WKWebView>) {
+ [0;36m42 |[0;0m         let pages = NSHashTable<WKWebView>.weakObjects()
+ [0;36m43 |[0;0m         weak var controller = try XCTUnwrap(privateWindow)
+    [0;36m|[0;0m                  `- [1;33mwarning: [1;39mweak variable 'controller' was never mutated; consider changing to 'let' constant[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/variable-never-mutated\VariableNeverMutated]8;;\::]8;;https://docs.swift.org/compiler/documentation/diagnostics/weak-mutability\WeakMutability]8;;\]
+ [0;36m44 |[0;0m         weak var privateBrowser = controller?.application
+ [0;36m45 |[0;0m         privateBrowser?.liveTabs.values.compactMap(\.webView).forEach { pages.add($0) }
+
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PrivateWindowTests.swift:44:18: [1;33mwarning: [1;39mweak variable 'privateBrowser' was never mutated; consider changing to 'let' constant[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/variable-never-mutated\VariableNeverMutated]8;;\::]8;;https://docs.swift.org/compiler/documentation/diagnostics/weak-mutability\WeakMutability]8;;\]
+ [0;36m42 |[0;0m         let pages = NSHashTable<WKWebView>.weakObjects()
+ [0;36m43 |[0;0m         weak var controller = try XCTUnwrap(privateWindow)
+ [0;36m44 |[0;0m         weak var privateBrowser = controller?.application
+    [0;36m|[0;0m                  `- [1;33mwarning: [1;39mweak variable 'privateBrowser' was never mutated; consider changing to 'let' constant[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/variable-never-mutated\VariableNeverMutated]8;;\::]8;;https://docs.swift.org/compiler/documentation/diagnostics/weak-mutability\WeakMutability]8;;\]
+ [0;36m45 |[0;0m         privateBrowser?.liveTabs.values.compactMap(\.webView).forEach { pages.add($0) }
+ [0;36m46 |[0;0m         if closing { controller?.window?.performClose(nil) }
+
+[#DeprecatedDeclaration]: <https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration>
+[#VariableNeverMutated]: <https://docs.swift.org/compiler/documentation/diagnostics/variable-never-mutated>
+[#WeakMutability]: <https://docs.swift.org/compiler/documentation/diagnostics/weak-mutability>
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SidebarGapTests.swift:122:13: [1;33mwarning: [1;39m'nonisolated(unsafe)' is unnecessary for a constant with 'Sendable' type 'NSView', consider removing it[0;0m
+[0;36m120 |[0;0m         Self.cursorRects = []
+[0;36m121 |[0;0m         let record: @convention(block) (NSView, NSRect, NSCursor) -> Void = { view, rect, cursor in
+[0;36m122 |[0;0m             nonisolated(unsafe) let view = view, cursor = cursor
+    [0;36m|[0;0m             `- [1;33mwarning: [1;39m'nonisolated(unsafe)' is unnecessary for a constant with 'Sendable' type 'NSView', consider removing it[0;0m
+[0;36m123 |[0;0m             MainActor.assumeIsolated { Self.cursorRects.append((view.convert(rect, to: nil), cursor)) }
+[0;36m124 |[0;0m         }
+[81 / 86] LoonBrowserTests-product
+[82 / 86] LoonBrowserTests-product
+[83 / 86] LoonBrowserTests-product
+[84 / 86] LoonBrowserTests-product
+[85 / 85] Loon-product
+Build complete! (70.77 sec)
+Test Suite 'Selected tests' started at 2026-12-26 09:00:14.537.
+Test Suite 'LoonBrowserTests.xctest' started at 2026-12-26 09:00:14.538.
+Test Suite 'AddressSiteTests' started at 2026-12-26 09:00:14.538.
+Test Case '-[LoonBrowserTests.AddressSiteTests testTheHoverButtonAndShiftCommandCCopyTheFullAddress]' started.
+Test Case '-[LoonBrowserTests.AddressSiteTests testTheHoverButtonAndShiftCommandCCopyTheFullAddress]' passed (4.577 seconds).
+Test Suite 'AddressSiteTests' passed at 2026-12-26 09:00:19.116.
+	 Executed 1 test, with 0 failures (0 unexpected) in 4.577 (4.578) seconds
+Test Suite 'ArcFolderImportTests' started at 2026-12-26 09:00:19.116.
+Test Case '-[LoonBrowserTests.ArcFolderImportTests testSignInsComeOverAfterOneKeychainRequestAndUndoRemovesExactlyThem]' started.
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ArcFolderImportTests.swift:473: error: -[LoonBrowserTests.ArcFolderImportTests testSignInsComeOverAfterOneKeychainRequestAndUndoRemovesExactlyThem] : XCTAssertNil failed: "NSHTTPCookieStringPolicy(_rawValue: none)" - SameSite=None goes without the attribute
+Test Case '-[LoonBrowserTests.ArcFolderImportTests testSignInsComeOverAfterOneKeychainRequestAndUndoRemovesExactlyThem]' failed (4.329 seconds).
+Test Suite 'ArcFolderImportTests' failed at 2026-12-26 09:00:23.446.
+	 Executed 1 test, with 1 failure (0 unexpected) in 4.329 (4.330) seconds
+Test Suite 'ArchivedTabsTests' started at 2026-12-26 09:00:23.446.
+Test Case '-[LoonBrowserTests.ArchivedTabsTests testKeyboardPathsMoveRestoreAndGoRoundTheLibrary]' started.
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ArchivedTabsTests.swift:430: error: -[LoonBrowserTests.ArchivedTabsTests testKeyboardPathsMoveRestoreAndGoRoundTheLibrary] : XCTAssertTrue failed - Tab reaches shelf.back, not Optional(<LoonBrowser.ArchivedTabsTableView: 0x7617488c00>)
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ArchivedTabsTests.swift:430: error: -[LoonBrowserTests.ArchivedTabsTests testKeyboardPathsMoveRestoreAndGoRoundTheLibrary] : XCTAssertTrue failed - Tab reaches shelf.rail.archived, not Optional(<LoonBrowser.ArchivedTabsTableView: 0x7617488c00>)
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ArchivedTabsTests.swift:430: error: -[LoonBrowserTests.ArchivedTabsTests testKeyboardPathsMoveRestoreAndGoRoundTheLibrary] : XCTAssertTrue failed - Tab reaches shelf.archive.search, not Optional(<LoonBrowser.ArchivedTabsTableView: 0x7617488c00>)
+Test Case '-[LoonBrowserTests.ArchivedTabsTests testKeyboardPathsMoveRestoreAndGoRoundTheLibrary]' failed (1.799 seconds).
+Test Suite 'ArchivedTabsTests' failed at 2026-12-26 09:00:25.245.
+	 Executed 1 test, with 3 failures (0 unexpected) in 1.799 (1.800) seconds
+Test Suite 'DownloadsPanelTests' started at 2026-12-26 09:00:25.246.
+Test Case '-[LoonBrowserTests.DownloadsPanelTests testTheKeyboardReachesEveryPartOfTheLibrary]' started.
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/DownloadsPanelTests.swift:284: error: -[LoonBrowserTests.DownloadsPanelTests testTheKeyboardReachesEveryPartOfTheLibrary] : XCTAssertTrue failed - Tab reaches <LoonBrowser.ShelfSearchField: 0x7614bf4e00>, not Optional(<LoonBrowser.LibraryRailButton: 0x7614448e00>)
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/DownloadsPanelTests.swift:284: error: -[LoonBrowserTests.DownloadsPanelTests testTheKeyboardReachesEveryPartOfTheLibrary] : XCTAssertTrue failed - Tab reaches <LoonBrowser.ShelfDateFilterButton: 0x7618baa100>, not Optional(<LoonBrowser.LibraryRailButton: 0x7614448e00>)
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/DownloadsPanelTests.swift:284: error: -[LoonBrowserTests.DownloadsPanelTests testTheKeyboardReachesEveryPartOfTheLibrary] : XCTAssertTrue failed - Tab reaches shelf.list, not Optional(<LoonBrowser.LibraryRailButton: 0x7614448e00>)
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/DownloadsPanelTests.swift:284: error: -[LoonBrowserTests.DownloadsPanelTests testTheKeyboardReachesEveryPartOfTheLibrary] : XCTAssertTrue failed - Tab reaches shelf.capture, not Optional(<LoonBrowser.LibraryRailButton: 0x7614448e00>)
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/DownloadsPanelTests.swift:284: error: -[LoonBrowserTests.DownloadsPanelTests testTheKeyboardReachesEveryPartOfTheLibrary] : XCTAssertTrue failed - Tab reaches shelf.back, not Optional(<LoonBrowser.LibraryRailButton: 0x7614448e00>)
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/DownloadsPanelTests.swift:284: error: -[LoonBrowserTests.DownloadsPanelTests testTheKeyboardReachesEveryPartOfTheLibrary] : XCTAssertTrue failed - Tab reaches <LoonBrowser.ShelfSearchField: 0x7614bf4e00>, not Optional(<LoonBrowser.LibraryRailButton: 0x7614449180>)
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/DownloadsPanelTests.swift:284: error: -[LoonBrowserTests.DownloadsPanelTests testTheKeyboardReachesEveryPartOfTheLibrary] : XCTAssertTrue failed - Tab reaches <LoonBrowser.ShelfDateFilterButton: 0x7618baa100>, not Optional(<LoonBrowser.LibraryRailButton: 0x7614449180>)
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/DownloadsPanelTests.swift:284: error: -[LoonBrowserTests.DownloadsPanelTests testTheKeyboardReachesEveryPartOfTheLibrary] : XCTAssertTrue failed - Tab reaches shelf.downloads, not Optional(<LoonBrowser.LibraryRailButton: 0x7614449180>)
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/DownloadsPanelTests.swift:284: error: -[LoonBrowserTests.DownloadsPanelTests testTheKeyboardReachesEveryPartOfTheLibrary] : XCTAssertTrue failed - Tab reaches shelf.back, not Optional(<LoonBrowser.LibraryRailButton: 0x7614449180>)
+Test Case '-[LoonBrowserTests.DownloadsPanelTests testTheKeyboardReachesEveryPartOfTheLibrary]' failed (0.589 seconds).
+Test Suite 'DownloadsPanelTests' failed at 2026-12-26 09:00:25.835.
+	 Executed 1 test, with 9 failures (0 unexpected) in 0.589 (0.590) seconds
+Test Suite 'FavoriteIconTests' started at 2026-12-26 09:00:25.835.
+Test Case '-[LoonBrowserTests.FavoriteIconTests testASquareIconsCornersAreRoundedInItsTile]' started.
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/FavoriteIconTests.swift:1019: error: -[LoonBrowserTests.FavoriteIconTests testASquareIconsCornersAreRoundedInItsTile] : XCTAssertTrue failed - the edge at 36.0, 31.0
+Test Case '-[LoonBrowserTests.FavoriteIconTests testASquareIconsCornersAreRoundedInItsTile]' failed (1.887 seconds).
+Test Suite 'FavoriteIconTests' failed at 2026-12-26 09:00:27.723.
+	 Executed 1 test, with 1 failure (0 unexpected) in 1.887 (1.888) seconds
+Test Suite 'FullScreenVideoTests' started at 2026-12-26 09:00:27.723.
+Test Case '-[LoonBrowserTests.FullScreenVideoTests testADockedSidebarComesOutOverAFullScreenVideoAndIsThereAfterIt]' started.
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/FullScreenVideoTests.swift:249: error: -[LoonBrowserTests.FullScreenVideoTests testADockedSidebarComesOutOverAFullScreenVideoAndIsThereAfterIt] : failed - timed out waiting for the video to play
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ShellTestCase.swift:210: error: -[LoonBrowserTests.FullScreenVideoTests testADockedSidebarComesOutOverAFullScreenVideoAndIsThereAfterIt] : failed: caught error: "CancellationError()"
+Test Case '-[LoonBrowserTests.FullScreenVideoTests testADockedSidebarComesOutOverAFullScreenVideoAndIsThereAfterIt]' failed (17.407 seconds).
+Test Case '-[LoonBrowserTests.FullScreenVideoTests testARedrawLeavesTheVideoInFullScreen]' started.
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/FullScreenVideoTests.swift:249: error: -[LoonBrowserTests.FullScreenVideoTests testARedrawLeavesTheVideoInFullScreen] : failed - timed out waiting for the video to play
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ShellTestCase.swift:210: error: -[LoonBrowserTests.FullScreenVideoTests testARedrawLeavesTheVideoInFullScreen] : failed: caught error: "CancellationError()"
+Test Case '-[LoonBrowserTests.FullScreenVideoTests testARedrawLeavesTheVideoInFullScreen]' failed (16.984 seconds).
+Test Case '-[LoonBrowserTests.FullScreenVideoTests testAVideoFillsTheScreenOnEveryPress]' started.
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/FullScreenVideoTests.swift:249: error: -[LoonBrowserTests.FullScreenVideoTests testAVideoFillsTheScreenOnEveryPress] : failed - timed out waiting for the video to play
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ShellTestCase.swift:210: error: -[LoonBrowserTests.FullScreenVideoTests testAVideoFillsTheScreenOnEveryPress] : failed: caught error: "CancellationError()"
+Test Case '-[LoonBrowserTests.FullScreenVideoTests testAVideoFillsTheScreenOnEveryPress]' failed (17.058 seconds).
+Test Case '-[LoonBrowserTests.FullScreenVideoTests testAVideoInALinkPeekFillsTheScreenOnEveryPress]' started.
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/FullScreenVideoTests.swift:249: error: -[LoonBrowserTests.FullScreenVideoTests testAVideoInALinkPeekFillsTheScreenOnEveryPress] : failed - timed out waiting for the video to play
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ShellTestCase.swift:210: error: -[LoonBrowserTests.FullScreenVideoTests testAVideoInALinkPeekFillsTheScreenOnEveryPress] : failed: caught error: "CancellationError()"
+Test Case '-[LoonBrowserTests.FullScreenVideoTests testAVideoInALinkPeekFillsTheScreenOnEveryPress]' failed (16.937 seconds).
+Test Case '-[LoonBrowserTests.FullScreenVideoTests testChoosingAnotherPageLeavesFullScreenAndShowsIt]' started.
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/FullScreenVideoTests.swift:249: error: -[LoonBrowserTests.FullScreenVideoTests testChoosingAnotherPageLeavesFullScreenAndShowsIt] : failed - timed out waiting for the video to play
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ShellTestCase.swift:210: error: -[LoonBrowserTests.FullScreenVideoTests testChoosingAnotherPageLeavesFullScreenAndShowsIt] : failed: caught error: "CancellationError()"
+Test Case '-[LoonBrowserTests.FullScreenVideoTests testChoosingAnotherPageLeavesFullScreenAndShowsIt]' failed (17.009 seconds).
+Test Case '-[LoonBrowserTests.FullScreenVideoTests testClosingTheVideosTabEndsFullScreen]' started.
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/FullScreenVideoTests.swift:249: error: -[LoonBrowserTests.FullScreenVideoTests testClosingTheVideosTabEndsFullScreen] : failed - timed out waiting for the video to play
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ShellTestCase.swift:210: error: -[LoonBrowserTests.FullScreenVideoTests testClosingTheVideosTabEndsFullScreen] : failed: caught error: "CancellationError()"
+Test Case '-[LoonBrowserTests.FullScreenVideoTests testClosingTheVideosTabEndsFullScreen]' failed (16.832 seconds).
+Test Case '-[LoonBrowserTests.FullScreenVideoTests testNewTabLeavesFullScreenAndOpensTheLauncher]' started.
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/FullScreenVideoTests.swift:249: error: -[LoonBrowserTests.FullScreenVideoTests testNewTabLeavesFullScreenAndOpensTheLauncher] : failed - timed out waiting for the video to play
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ShellTestCase.swift:210: error: -[LoonBrowserTests.FullScreenVideoTests testNewTabLeavesFullScreenAndOpensTheLauncher] : failed: caught error: "CancellationError()"
+Test Case '-[LoonBrowserTests.FullScreenVideoTests testNewTabLeavesFullScreenAndOpensTheLauncher]' failed (16.850 seconds).
+Test Case '-[LoonBrowserTests.FullScreenVideoTests testShowingTheSidebarAfterTouchingTheVideosEdgeDocksItWhole]' started.
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/FullScreenVideoTests.swift:249: error: -[LoonBrowserTests.FullScreenVideoTests testShowingTheSidebarAfterTouchingTheVideosEdgeDocksItWhole] : failed - timed out waiting for the video to play
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ShellTestCase.swift:210: error: -[LoonBrowserTests.FullScreenVideoTests testShowingTheSidebarAfterTouchingTheVideosEdgeDocksItWhole] : failed: caught error: "CancellationError()"
+Test Case '-[LoonBrowserTests.FullScreenVideoTests testShowingTheSidebarAfterTouchingTheVideosEdgeDocksItWhole]' failed (17.052 seconds).
+Test Case '-[LoonBrowserTests.FullScreenVideoTests testTheSidebarComesOutOverAFullScreenVideoAndAfterIt]' started.
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/FullScreenVideoTests.swift:249: error: -[LoonBrowserTests.FullScreenVideoTests testTheSidebarComesOutOverAFullScreenVideoAndAfterIt] : failed - timed out waiting for the video to play
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ShellTestCase.swift:210: error: -[LoonBrowserTests.FullScreenVideoTests testTheSidebarComesOutOverAFullScreenVideoAndAfterIt] : failed: caught error: "CancellationError()"
+Test Case '-[LoonBrowserTests.FullScreenVideoTests testTheSidebarComesOutOverAFullScreenVideoAndAfterIt]' failed (16.795 seconds).
+Test Suite 'FullScreenVideoTests' failed at 2026-12-26 09:03:00.651.
+	 Executed 9 tests, with 18 failures (9 unexpected) in 152.925 (152.928) seconds
+Test Suite 'IdentifierMoveTests' started at 2026-12-26 09:03:00.651.
+Test Case '-[LoonBrowserTests.IdentifierMoveTests testAStopAfterAnyStepIsFinishedNextTime]' started.
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/IdentifierMoveTests.swift:116: error: -[LoonBrowserTests.IdentifierMoveTests testAStopAfterAnyStepIsFinishedNextTime] : XCTAssertNil failed: "[:]" - the earlier preferences are removed
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/IdentifierMoveTests.swift:116: error: -[LoonBrowserTests.IdentifierMoveTests testAStopAfterAnyStepIsFinishedNextTime] : XCTAssertNil failed: "[:]" - the earlier preferences are removed
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/IdentifierMoveTests.swift:116: error: -[LoonBrowserTests.IdentifierMoveTests testAStopAfterAnyStepIsFinishedNextTime] : XCTAssertNil failed: "[:]" - the earlier preferences are removed
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/IdentifierMoveTests.swift:116: error: -[LoonBrowserTests.IdentifierMoveTests testAStopAfterAnyStepIsFinishedNextTime] : XCTAssertNil failed: "[:]" - the earlier preferences are removed
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/IdentifierMoveTests.swift:116: error: -[LoonBrowserTests.IdentifierMoveTests testAStopAfterAnyStepIsFinishedNextTime] : XCTAssertNil failed: "[:]" - the earlier preferences are removed
+Test Case '-[LoonBrowserTests.IdentifierMoveTests testAStopAfterAnyStepIsFinishedNextTime]' failed (0.089 seconds).
+Test Case '-[LoonBrowserTests.IdentifierMoveTests testMovesWebsiteDataHTTPStorageAndPreferences]' started.
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/IdentifierMoveTests.swift:90: error: -[LoonBrowserTests.IdentifierMoveTests testMovesWebsiteDataHTTPStorageAndPreferences] : XCTAssertNil failed: "[:]" - the earlier preferences are removed
+Test Case '-[LoonBrowserTests.IdentifierMoveTests testMovesWebsiteDataHTTPStorageAndPreferences]' failed (0.017 seconds).
+Test Case '-[LoonBrowserTests.IdentifierMoveTests testTakesTheEarlierFolderOverAnEmptyCurrentOne]' started.
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/IdentifierMoveTests.swift:149: error: -[LoonBrowserTests.IdentifierMoveTests testTakesTheEarlierFolderOverAnEmptyCurrentOne] : XCTAssertNil failed: "[:]" - the earlier preferences are removed
+Test Case '-[LoonBrowserTests.IdentifierMoveTests testTakesTheEarlierFolderOverAnEmptyCurrentOne]' failed (0.015 seconds).
+Test Case '-[LoonBrowserTests.IdentifierMoveTests testWaitsForTheEarlierAppAndMovesNothingWhileItRuns]' started.
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/IdentifierMoveTests.swift:164: error: -[LoonBrowserTests.IdentifierMoveTests testWaitsForTheEarlierAppAndMovesNothingWhileItRuns] : XCTAssertNil failed: "[:]" - the earlier preferences are removed
+Test Case '-[LoonBrowserTests.IdentifierMoveTests testWaitsForTheEarlierAppAndMovesNothingWhileItRuns]' failed (0.767 seconds).
+Test Suite 'IdentifierMoveTests' failed at 2026-12-26 09:03:01.539.
+	 Executed 4 tests, with 8 failures (0 unexpected) in 0.887 (0.888) seconds
+Test Suite 'LauncherPlacementTests' started at 2026-12-26 09:03:01.539.
+Test Case '-[LoonBrowserTests.LauncherPlacementTests testTheTopStaysPutWhileTheListGrowsAndShrinks]' started.
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/LauncherPlacementTests.swift:165: error: -[LoonBrowserTests.LauncherPlacementTests testTheTopStaysPutWhileTheListGrowsAndShrinks] : XCTAssertEqualWithAccuracy failed: ("327.0") is not equal to ("327.5") +/- ("0.01") - nothing typed: five recent tabs
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/LauncherPlacementTests.swift:166: error: -[LoonBrowserTests.LauncherPlacementTests testTheTopStaysPutWhileTheListGrowsAndShrinks] : XCTAssertEqualWithAccuracy failed: ("177.0") is not equal to ("177.5") +/- ("0.01") - “page three”: the tab and the search row
+Test Case '-[LoonBrowserTests.LauncherPlacementTests testTheTopStaysPutWhileTheListGrowsAndShrinks]' failed (2.736 seconds).
+Test Suite 'LauncherPlacementTests' failed at 2026-12-26 09:03:04.276.
+	 Executed 1 test, with 2 failures (0 unexpected) in 2.736 (2.736) seconds
+Test Suite 'PageLifecycleShellTests' started at 2026-12-26 09:03:04.276.
+Test Case '-[LoonBrowserTests.PageLifecycleShellTests test_D03_crashViewReloadReloadsTheCrashedPageNotAnEarlierFailedAddress]' started.
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PageLifecycleShellTests.swift:82: error: -[LoonBrowserTests.PageLifecycleShellTests test_D03_crashViewReloadReloadsTheCrashedPageNotAnEarlierFailedAddress] : XCTAssertEqual failed: ("") is not equal to ("Page one") - D03: the crashed page is back
+Test Case '-[LoonBrowserTests.PageLifecycleShellTests test_D03_crashViewReloadReloadsTheCrashedPageNotAnEarlierFailedAddress]' failed (2.605 seconds).
+Test Suite 'PageLifecycleShellTests' failed at 2026-12-26 09:03:06.881.
+	 Executed 1 test, with 1 failure (0 unexpected) in 2.605 (2.605) seconds
+Test Suite 'SettingsWindowTests' started at 2026-12-26 09:03:06.881.
+Test Case '-[LoonBrowserTests.SettingsWindowTests testAnExtensionsPageGoesBackAndTabReachesItsControls]' started.
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:623: error: -[LoonBrowserTests.SettingsWindowTests testAnExtensionsPageGoesBackAndTabReachesItsControls] : XCTAssertTrue failed - review: Tab reaches extensions.back
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:623: error: -[LoonBrowserTests.SettingsWindowTests testAnExtensionsPageGoesBackAndTabReachesItsControls] : XCTAssertTrue failed - review: Tab reaches review.storage
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:623: error: -[LoonBrowserTests.SettingsWindowTests testAnExtensionsPageGoesBackAndTabReachesItsControls] : XCTAssertTrue failed - review: Tab reaches review.http://127.0.0.1/*
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:623: error: -[LoonBrowserTests.SettingsWindowTests testAnExtensionsPageGoesBackAndTabReachesItsControls] : XCTAssertTrue failed - review: Tab reaches extensions.keepOff
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:623: error: -[LoonBrowserTests.SettingsWindowTests testAnExtensionsPageGoesBackAndTabReachesItsControls] : XCTAssertTrue failed - review: Tab reaches extensions.approve
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:623: error: -[LoonBrowserTests.SettingsWindowTests testAnExtensionsPageGoesBackAndTabReachesItsControls] : XCTAssertTrue failed - detail: Tab reaches extensions.back
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:623: error: -[LoonBrowserTests.SettingsWindowTests testAnExtensionsPageGoesBackAndTabReachesItsControls] : XCTAssertTrue failed - detail: Tab reaches extensions.enabled
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:623: error: -[LoonBrowserTests.SettingsWindowTests testAnExtensionsPageGoesBackAndTabReachesItsControls] : XCTAssertTrue failed - detail: Tab reaches perm.storage
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:623: error: -[LoonBrowserTests.SettingsWindowTests testAnExtensionsPageGoesBackAndTabReachesItsControls] : XCTAssertTrue failed - detail: Tab reaches perm.http://127.0.0.1/*
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:623: error: -[LoonBrowserTests.SettingsWindowTests testAnExtensionsPageGoesBackAndTabReachesItsControls] : XCTAssertTrue failed - detail: Tab reaches extensions.private
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:623: error: -[LoonBrowserTests.SettingsWindowTests testAnExtensionsPageGoesBackAndTabReachesItsControls] : XCTAssertTrue failed - detail: Tab reaches extensions.uninstall
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:623: error: -[LoonBrowserTests.SettingsWindowTests testAnExtensionsPageGoesBackAndTabReachesItsControls] : XCTAssertTrue failed - list: Tab reaches extensions.add
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:623: error: -[LoonBrowserTests.SettingsWindowTests testAnExtensionsPageGoesBackAndTabReachesItsControls] : XCTAssertTrue failed - list: Tab reaches extensions.enabled.14c67770-cbc1-4708-af1f-813fff01b22d
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:623: error: -[LoonBrowserTests.SettingsWindowTests testAnExtensionsPageGoesBackAndTabReachesItsControls] : XCTAssertTrue failed - list: Tab reaches extensions.open.14c67770-cbc1-4708-af1f-813fff01b22d
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:647: error: -[LoonBrowserTests.SettingsWindowTests testAnExtensionsPageGoesBackAndTabReachesItsControls] : XCTAssertTrue failed - Tab goes on from the extension just left
+Test Case '-[LoonBrowserTests.SettingsWindowTests testAnExtensionsPageGoesBackAndTabReachesItsControls]' failed (1.473 seconds).
+Test Case '-[LoonBrowserTests.SettingsWindowTests testAppearanceEditsTheOneLookSidebarSettingsEdits]' started.
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:363: error: -[LoonBrowserTests.SettingsWindowTests testAppearanceEditsTheOneLookSidebarSettingsEdits] : XCTAssertEqualWithAccuracy failed: ("22.915953019442952") is not equal to ("24.0") +/- ("1.0") - Settings' own sidebar takes the tint, as the browser's does
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:371: error: -[LoonBrowserTests.SettingsWindowTests testAppearanceEditsTheOneLookSidebarSettingsEdits] : XCTAssertEqualWithAccuracy failed: ("177.06054968065507") is not equal to ("175.0") +/- ("1.0")
+Test Case '-[LoonBrowserTests.SettingsWindowTests testAppearanceEditsTheOneLookSidebarSettingsEdits]' failed (0.350 seconds).
+Test Case '-[LoonBrowserTests.SettingsWindowTests testProfilesAreNamedOnlyOnceThereIsASecondProfile]' started.
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:455: error: -[LoonBrowserTests.SettingsWindowTests testProfilesAreNamedOnlyOnceThereIsASecondProfile] : XCTAssertTrue failed - General: Tab reaches Search engine for Personal
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:455: error: -[LoonBrowserTests.SettingsWindowTests testProfilesAreNamedOnlyOnceThereIsASecondProfile] : XCTAssertTrue failed - General: Tab reaches Search engine for Work
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:455: error: -[LoonBrowserTests.SettingsWindowTests testProfilesAreNamedOnlyOnceThereIsASecondProfile] : XCTAssertTrue failed - Privacy: Tab reaches Profile
+Test Case '-[LoonBrowserTests.SettingsWindowTests testProfilesAreNamedOnlyOnceThereIsASecondProfile]' failed (0.577 seconds).
+Test Case '-[LoonBrowserTests.SettingsWindowTests testTabReachesEveryControlOfEveryPaneAndEachHasAName]' started.
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:596: error: -[LoonBrowserTests.SettingsWindowTests testTabReachesEveryControlOfEveryPaneAndEachHasAName] : XCTAssertTrue failed - General: Tab reaches settings.defaultBrowser
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:596: error: -[LoonBrowserTests.SettingsWindowTests testTabReachesEveryControlOfEveryPaneAndEachHasAName] : XCTAssertTrue failed - General: Tab reaches settings.littleWindowLinks
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:596: error: -[LoonBrowserTests.SettingsWindowTests testTabReachesEveryControlOfEveryPaneAndEachHasAName] : XCTAssertTrue failed - General: Tab reaches settings.peekOtherSites
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:596: error: -[LoonBrowserTests.SettingsWindowTests testTabReachesEveryControlOfEveryPaneAndEachHasAName] : XCTAssertTrue failed - General: Tab reaches settings.shiftClickPeek
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:596: error: -[LoonBrowserTests.SettingsWindowTests testTabReachesEveryControlOfEveryPaneAndEachHasAName] : XCTAssertTrue failed - General: Tab reaches settings.searchEngine
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:596: error: -[LoonBrowserTests.SettingsWindowTests testTabReachesEveryControlOfEveryPaneAndEachHasAName] : XCTAssertTrue failed - Appearance: Tab reaches sidebarLook.neutral
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:596: error: -[LoonBrowserTests.SettingsWindowTests testTabReachesEveryControlOfEveryPaneAndEachHasAName] : XCTAssertTrue failed - Appearance: Tab reaches sidebarLook.tinted
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:596: error: -[LoonBrowserTests.SettingsWindowTests testTabReachesEveryControlOfEveryPaneAndEachHasAName] : XCTAssertTrue failed - Appearance: Tab reaches sidebarLook.hue.232
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:596: error: -[LoonBrowserTests.SettingsWindowTests testTabReachesEveryControlOfEveryPaneAndEachHasAName] : XCTAssertTrue failed - Appearance: Tab reaches sidebarLook.hue.175
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:596: error: -[LoonBrowserTests.SettingsWindowTests testTabReachesEveryControlOfEveryPaneAndEachHasAName] : XCTAssertTrue failed - Appearance: Tab reaches sidebarLook.hue.24
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:596: error: -[LoonBrowserTests.SettingsWindowTests testTabReachesEveryControlOfEveryPaneAndEachHasAName] : XCTAssertTrue failed - Appearance: Tab reaches sidebarLook.hue.330
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:596: error: -[LoonBrowserTests.SettingsWindowTests testTabReachesEveryControlOfEveryPaneAndEachHasAName] : XCTAssertTrue failed - Appearance: Tab reaches sidebarLook.hue.268
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:596: error: -[LoonBrowserTests.SettingsWindowTests testTabReachesEveryControlOfEveryPaneAndEachHasAName] : XCTAssertTrue failed - Appearance: Tab reaches sidebarLook.hue.110
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:596: error: -[LoonBrowserTests.SettingsWindowTests testTabReachesEveryControlOfEveryPaneAndEachHasAName] : XCTAssertTrue failed - Appearance: Tab reaches sidebarLook.hue.205
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:596: error: -[LoonBrowserTests.SettingsWindowTests testTabReachesEveryControlOfEveryPaneAndEachHasAName] : XCTAssertTrue failed - Appearance: Tab reaches sidebarLook.hue.38
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:596: error: -[LoonBrowserTests.SettingsWindowTests testTabReachesEveryControlOfEveryPaneAndEachHasAName] : XCTAssertTrue failed - Appearance: Tab reaches sidebarLook.strength
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:596: error: -[LoonBrowserTests.SettingsWindowTests testTabReachesEveryControlOfEveryPaneAndEachHasAName] : XCTAssertTrue failed - Appearance: Tab reaches settings.launcherHighlight.spaceAccent
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:596: error: -[LoonBrowserTests.SettingsWindowTests testTabReachesEveryControlOfEveryPaneAndEachHasAName] : XCTAssertTrue failed - Appearance: Tab reaches settings.launcherHighlight.violet
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:596: error: -[LoonBrowserTests.SettingsWindowTests testTabReachesEveryControlOfEveryPaneAndEachHasAName] : XCTAssertTrue failed - Appearance: Tab reaches settings.launcherHighlight.blue
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:596: error: -[LoonBrowserTests.SettingsWindowTests testTabReachesEveryControlOfEveryPaneAndEachHasAName] : XCTAssertTrue failed - Appearance: Tab reaches settings.launcherHighlight.teal
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:596: error: -[LoonBrowserTests.SettingsWindowTests testTabReachesEveryControlOfEveryPaneAndEachHasAName] : XCTAssertTrue failed - Appearance: Tab reaches settings.launcherHighlight.green
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:596: error: -[LoonBrowserTests.SettingsWindowTests testTabReachesEveryControlOfEveryPaneAndEachHasAName] : XCTAssertTrue failed - Appearance: Tab reaches settings.launcherHighlight.orange
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:596: error: -[LoonBrowserTests.SettingsWindowTests testTabReachesEveryControlOfEveryPaneAndEachHasAName] : XCTAssertTrue failed - Appearance: Tab reaches settings.launcherHighlight.red
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:596: error: -[LoonBrowserTests.SettingsWindowTests testTabReachesEveryControlOfEveryPaneAndEachHasAName] : XCTAssertTrue failed - Appearance: Tab reaches settings.launcherHighlight.pink
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:596: error: -[LoonBrowserTests.SettingsWindowTests testTabReachesEveryControlOfEveryPaneAndEachHasAName] : XCTAssertTrue failed - Appearance: Tab reaches settings.launcherHighlight.purple
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:596: error: -[LoonBrowserTests.SettingsWindowTests testTabReachesEveryControlOfEveryPaneAndEachHasAName] : XCTAssertTrue failed - Appearance: Tab reaches settings.launcherHighlight.otherColor
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:596: error: -[LoonBrowserTests.SettingsWindowTests testTabReachesEveryControlOfEveryPaneAndEachHasAName] : XCTAssertTrue failed - Privacy: Tab reaches settings.blockAdsAndTrackers
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:596: error: -[LoonBrowserTests.SettingsWindowTests testTabReachesEveryControlOfEveryPaneAndEachHasAName] : XCTAssertTrue failed - Privacy: Tab reaches settings.searchSuggestions
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:596: error: -[LoonBrowserTests.SettingsWindowTests testTabReachesEveryControlOfEveryPaneAndEachHasAName] : XCTAssertTrue failed - Privacy: Tab reaches settings.clearBrowsingData
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:596: error: -[LoonBrowserTests.SettingsWindowTests testTabReachesEveryControlOfEveryPaneAndEachHasAName] : XCTAssertTrue failed - Extensions: Tab reaches extensions.addFirst
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:604: error: -[LoonBrowserTests.SettingsWindowTests testTabReachesEveryControlOfEveryPaneAndEachHasAName] : XCTAssertTrue failed
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:606: error: -[LoonBrowserTests.SettingsWindowTests testTabReachesEveryControlOfEveryPaneAndEachHasAName] : XCTAssertFalse failed - Space flips the switch Tab reached
+Test Case '-[LoonBrowserTests.SettingsWindowTests testTabReachesEveryControlOfEveryPaneAndEachHasAName]' failed (0.718 seconds).
+Test Case '-[LoonBrowserTests.SettingsWindowTests testTheExtensionsArrowsAreLightInDark]' started.
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:213: error: -[LoonBrowserTests.SettingsWindowTests testTheExtensionsArrowsAreLightInDark] : XCTAssertGreaterThan failed: ("0.0") is not greater than ("0.6") - back
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:217: error: -[LoonBrowserTests.SettingsWindowTests testTheExtensionsArrowsAreLightInDark] : XCTAssertGreaterThan failed: ("0.0") is not greater than ("0.6") - open
+Test Case '-[LoonBrowserTests.SettingsWindowTests testTheExtensionsArrowsAreLightInDark]' failed (0.249 seconds).
+Test Suite 'SettingsWindowTests' failed at 2026-12-26 09:03:10.250.
+	 Executed 5 tests, with 54 failures (0 unexpected) in 3.368 (3.369) seconds
+Test Suite 'SidebarAlignmentTests' started at 2026-12-26 09:03:10.250.
+Test Case '-[LoonBrowserTests.SidebarAlignmentTests testTheToolbarAddressFieldTilesHeadingAndLineSitWhereArcsDo]' started.
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SidebarAlignmentTests.swift:111: error: -[LoonBrowserTests.SidebarAlignmentTests testTheToolbarAddressFieldTilesHeadingAndLineSitWhereArcsDo] : XCTAssertEqualWithAccuracy failed: ("40.5") is not equal to ("41.0") +/- ("0.01") - the first row's icon one row below the heading's
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SidebarAlignmentTests.swift:120: error: -[LoonBrowserTests.SidebarAlignmentTests testTheToolbarAddressFieldTilesHeadingAndLineSitWhereArcsDo] : XCTAssertEqualWithAccuracy failed: ("29.0") is not equal to ("28.5") +/- ("0.01") - the line 28.5 pt below the last kept row's center
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SidebarAlignmentTests.swift:121: error: -[LoonBrowserTests.SidebarAlignmentTests testTheToolbarAddressFieldTilesHeadingAndLineSitWhereArcsDo] : XCTAssertEqualWithAccuracy failed: ("58.5") is not equal to ("58.0") +/- ("0.01") - New Tab's plus 58 pt below it
+Test Case '-[LoonBrowserTests.SidebarAlignmentTests testTheToolbarAddressFieldTilesHeadingAndLineSitWhereArcsDo]' failed (0.183 seconds).
+Test Suite 'SidebarAlignmentTests' failed at 2026-12-26 09:03:10.434.
+	 Executed 1 test, with 3 failures (0 unexpected) in 0.183 (0.184) seconds
+Test Suite 'SidebarPeekTests' started at 2026-12-26 09:03:10.434.
+Test Case '-[LoonBrowserTests.SidebarPeekTests testThePeekSlidesInEasingOutAndFadesUnderReduceMotion]' started.
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SidebarPeekTests.swift:175: error: -[LoonBrowserTests.SidebarPeekTests testThePeekSlidesInEasingOutAndFadesUnderReduceMotion] : XCTAssertEqual failed: ("Optional("opacity")") is not equal to ("Optional("transform.translation.x")")
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SidebarPeekTests.swift:178: error: -[LoonBrowserTests.SidebarPeekTests testThePeekSlidesInEasingOutAndFadesUnderReduceMotion] : XCTAssertEqual failed: ("Optional(1.0)") is not equal to ("Optional(0.0)")
+Test Case '-[LoonBrowserTests.SidebarPeekTests testThePeekSlidesInEasingOutAndFadesUnderReduceMotion]' failed (0.252 seconds).
+Test Case '-[LoonBrowserTests.SidebarPeekTests testTheWindowButtonsAlwaysShowWithTheSidebar]' started.
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SidebarPeekTests.swift:496: error: -[LoonBrowserTests.SidebarPeekTests testTheWindowButtonsAlwaysShowWithTheSidebar] : XCTAssertEqual failed: ("Optional("opacity")") is not equal to ("Optional("transform.translation.x")")
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SidebarPeekTests.swift:496: error: -[LoonBrowserTests.SidebarPeekTests testTheWindowButtonsAlwaysShowWithTheSidebar] : XCTAssertEqual failed: ("Optional(1.0)") is not equal to ("Optional(0.0)")
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SidebarPeekTests.swift:496: error: -[LoonBrowserTests.SidebarPeekTests testTheWindowButtonsAlwaysShowWithTheSidebar] : XCTAssertEqual failed: ("Optional("opacity")") is not equal to ("Optional("transform.translation.x")")
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SidebarPeekTests.swift:496: error: -[LoonBrowserTests.SidebarPeekTests testTheWindowButtonsAlwaysShowWithTheSidebar] : XCTAssertEqual failed: ("Optional(1.0)") is not equal to ("Optional(0.0)")
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SidebarPeekTests.swift:496: error: -[LoonBrowserTests.SidebarPeekTests testTheWindowButtonsAlwaysShowWithTheSidebar] : XCTAssertEqual failed: ("Optional("opacity")") is not equal to ("Optional("transform.translation.x")")
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SidebarPeekTests.swift:496: error: -[LoonBrowserTests.SidebarPeekTests testTheWindowButtonsAlwaysShowWithTheSidebar] : XCTAssertEqual failed: ("Optional(1.0)") is not equal to ("Optional(0.0)")
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SidebarPeekTests.swift:505: error: -[LoonBrowserTests.SidebarPeekTests testTheWindowButtonsAlwaysShowWithTheSidebar] : XCTAssertEqual failed: ("Optional("opacity")") is not equal to ("Optional("transform.translation.x")")
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SidebarPeekTests.swift:505: error: -[LoonBrowserTests.SidebarPeekTests testTheWindowButtonsAlwaysShowWithTheSidebar] : XCTAssertEqual failed: ("Optional(0.0)") is not equal to ("Optional(-255.0)")
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SidebarPeekTests.swift:505: error: -[LoonBrowserTests.SidebarPeekTests testTheWindowButtonsAlwaysShowWithTheSidebar] : XCTAssertEqual failed: ("Optional("opacity")") is not equal to ("Optional("transform.translation.x")")
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SidebarPeekTests.swift:505: error: -[LoonBrowserTests.SidebarPeekTests testTheWindowButtonsAlwaysShowWithTheSidebar] : XCTAssertEqual failed: ("Optional(0.0)") is not equal to ("Optional(-255.0)")
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SidebarPeekTests.swift:505: error: -[LoonBrowserTests.SidebarPeekTests testTheWindowButtonsAlwaysShowWithTheSidebar] : XCTAssertEqual failed: ("Optional("opacity")") is not equal to ("Optional("transform.translation.x")")
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SidebarPeekTests.swift:505: error: -[LoonBrowserTests.SidebarPeekTests testTheWindowButtonsAlwaysShowWithTheSidebar] : XCTAssertEqual failed: ("Optional(0.0)") is not equal to ("Optional(-255.0)")
+Test Case '-[LoonBrowserTests.SidebarPeekTests testTheWindowButtonsAlwaysShowWithTheSidebar]' failed (0.763 seconds).
+Test Suite 'SidebarPeekTests' failed at 2026-12-26 09:03:11.450.
+	 Executed 2 tests, with 14 failures (0 unexpected) in 1.015 (1.016) seconds
+Test Suite 'SidebarPresentationTests' started at 2026-12-26 09:03:11.450.
+Test Case '-[LoonBrowserTests.SidebarPresentationTests testARowAtRestHoldsNoCloseButton]' started.
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SidebarPresentationTests.swift:397: error: -[LoonBrowserTests.SidebarPresentationTests testARowAtRestHoldsNoCloseButton] : XCTAssertEqual failed: ("(199.0, 8.0, 24.0, 24.0)") is not equal to ("(199.0, 7.5, 24.0, 24.0)") - under the pointer: 24 pt square, 14 pt from the row's end, on its middle line
+Test Case '-[LoonBrowserTests.SidebarPresentationTests testARowAtRestHoldsNoCloseButton]' failed (1.588 seconds).
+Test Suite 'SidebarPresentationTests' failed at 2026-12-26 09:03:13.038.
+	 Executed 1 test, with 1 failure (0 unexpected) in 1.588 (1.588) seconds
+Test Suite 'SitePanelTests' started at 2026-12-26 09:03:13.038.
+Test Case '-[LoonBrowserTests.SitePanelTests testAPageJustShownKeepsNoDataAndClearLeavesNone]' started.
+Test Case '-[LoonBrowserTests.SitePanelTests testAPageJustShownKeepsNoDataAndClearLeavesNone]' passed (2.291 seconds).
+Test Case '-[LoonBrowserTests.SitePanelTests testClearRemovesOnlyTheSitesDataInTheWindowsProfile]' started.
+Test Case '-[LoonBrowserTests.SitePanelTests testClearRemovesOnlyTheSitesDataInTheWindowsProfile]' passed (2.398 seconds).
+Test Case '-[LoonBrowserTests.SitePanelTests testEveryControlIsReachedByTabAndNamedForVoiceOver]' started.
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SitePanelTests.swift:502: error: -[LoonBrowserTests.SitePanelTests testEveryControlIsReachedByTabAndNamedForVoiceOver] : XCTAssertEqual failed: ("[<LoonBrowser.SiteControlTile: 0x7617584f00>, <LoonBrowser.SiteControlTile: 0x7617584f00>, <LoonBrowser.SiteControlTile: 0x7617584f00>, <LoonBrowser.SiteControlTile: 0x7617584f00>, <LoonBrowser.SiteControlTile: 0x7617584f00>, <LoonBrowser.SiteControlTile: 0x7617584f00>, <LoonBrowser.SiteControlTile: 0x7617584f00>, <LoonBrowser.SiteControlTile: 0x7617584f00>, <LoonBrowser.SiteControlTile: 0x7617584f00>, <LoonBrowser.SiteControlTile: 0x7617584f00>, <LoonBrowser.SiteControlTile: 0x7617584f00>]") is not equal to ("[<LoonBrowser.SiteControlTile: 0x7617584f00>, <LoonBrowser.SiteControlTile: 0x7617587c00>, <LoonBrowser.SiteControlTile: 0x7617584600>, <LoonBrowser.SiteControlTile: 0x7617586400>, <LoonBrowser.SiteControlTile: 0x7617540600>, <LoonBrowser.SiteSettingRow: 0x7617585e00>, <LoonBrowser.SiteSettingRow: 0x7617584000>, <LoonBrowser.SiteSettingRow: 0x7617586700>, <LoonBrowser.SiteSettingRow: 0x7617585b00>, <LoonBrowser.SiteSettingRow: 0x7617584900>, <LoonBrowser.SiteSettingRow: 0x7617585500>]")
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SitePanelTests.swift:506: error: -[LoonBrowserTests.SitePanelTests testEveryControlIsReachedByTabAndNamedForVoiceOver] : XCTAssertTrue failed - Shift-Tab goes back
+Test Case '-[LoonBrowserTests.SitePanelTests testEveryControlIsReachedByTabAndNamedForVoiceOver]' failed (1.638 seconds).
+Test Suite 'SitePanelTests' failed at 2026-12-26 09:03:19.366.
+	 Executed 3 tests, with 2 failures (0 unexpected) in 6.327 (6.328) seconds
+Test Suite 'SpaceBarTests' started at 2026-12-26 09:03:19.366.
+Test Case '-[LoonBrowserTests.SpaceBarTests testTabFromTheListReachesTheCurrentSpaceButtonWhichShowsFocus]' started.
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SpaceBarTests.swift:158: error: -[LoonBrowserTests.SpaceBarTests testTabFromTheListReachesTheCurrentSpaceButtonWhichShowsFocus] : XCTAssertTrue failed - Tab from the list moves to the current space's button, not Optional(<LoonBrowser.SidebarOutlineView: 0x7616038000>)
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SpaceBarTests.swift:160: error: -[LoonBrowserTests.SpaceBarTests testTabFromTheListReachesTheCurrentSpaceButtonWhichShowsFocus] : XCTAssertNotEqual failed: ("7898 bytes") is equal to ("7898 bytes") - the button with the keyboard looks focused
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SpaceBarTests.swift:163: error: -[LoonBrowserTests.SpaceBarTests testTabFromTheListReachesTheCurrentSpaceButtonWhichShowsFocus] : XCTAssertEqual failed: ("5AE49053-9ED5-4207-BA6B-A0FBC56E8247") is not equal to ("3A5A60D5-AA10-423F-9C45-A1DE1D68692E") - the right arrow switches to the next space
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SpaceBarTests.swift:164: error: -[LoonBrowserTests.SpaceBarTests testTabFromTheListReachesTheCurrentSpaceButtonWhichShowsFocus] : XCTAssertTrue failed - and the keyboard moves to its button
+Test Case '-[LoonBrowserTests.SpaceBarTests testTabFromTheListReachesTheCurrentSpaceButtonWhichShowsFocus]' failed (0.236 seconds).
+Test Suite 'SpaceBarTests' failed at 2026-12-26 09:03:19.603.
+	 Executed 1 test, with 4 failures (0 unexpected) in 0.236 (0.237) seconds
+Test Suite 'SpaceStripTests' started at 2026-12-26 09:03:19.603.
+Test Case '-[LoonBrowserTests.SpaceStripTests testTabReachesThePlusAndSpaceOpensItsMenu]' started.
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SpaceStripTests.swift:455: error: -[LoonBrowserTests.SpaceStripTests testTabReachesThePlusAndSpaceOpensItsMenu] : XCTAssertTrue failed - then the current space's button
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SpaceStripTests.swift:457: error: -[LoonBrowserTests.SpaceStripTests testTabReachesThePlusAndSpaceOpensItsMenu] : XCTAssertTrue failed - then +, not Optional(<LoonBrowser.SidebarOutlineView: 0x7616038700>)
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SpaceStripTests.swift:460: error: -[LoonBrowserTests.SpaceStripTests testTabReachesThePlusAndSpaceOpensItsMenu] : XCTAssertNotEqual failed: ("Optional(7642 bytes)") is equal to ("Optional(7642 bytes)") - + draws its focus edge
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SpaceStripTests.swift:463: error: -[LoonBrowserTests.SpaceStripTests testTabReachesThePlusAndSpaceOpensItsMenu] : XCTUnwrap failed: expected non-nil value of type "CreationPanel" - Space opens the panel
+Test Case '-[LoonBrowserTests.SpaceStripTests testTabReachesThePlusAndSpaceOpensItsMenu]' failed (0.300 seconds).
+Test Case '-[LoonBrowserTests.SpaceStripTests testThePlusPanelKeyboardAndItsTurningPlus]' started.
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SpaceStripTests.swift:374: error: -[LoonBrowserTests.SpaceStripTests testThePlusPanelKeyboardAndItsTurningPlus] : XCTUnwrap failed: expected non-nil value of type "CreationPanel" - Space on + opens the panel
+Test Case '-[LoonBrowserTests.SpaceStripTests testThePlusPanelKeyboardAndItsTurningPlus]' failed (1.849 seconds).
+Test Suite 'SpaceStripTests' failed at 2026-12-26 09:03:21.752.
+	 Executed 2 tests, with 5 failures (0 unexpected) in 2.149 (2.149) seconds
+Test Suite 'LoonBrowserTests.xctest' failed at 2026-12-26 09:03:21.752.
+	 Executed 35 tests, with 126 failures (9 unexpected) in 187.202 (187.214) seconds
+Test Suite 'Selected tests' failed at 2026-12-26 09:03:21.752.
+	 Executed 35 tests, with 126 failures (9 unexpected) in 187.202 (187.216) seconds
+Note: Some test targets reported failures:
+  - LoonBrowserTests (XCTest)
+loon test receipts: /var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T//loon-test.PmEPsI (exit 1, 35 test cases)

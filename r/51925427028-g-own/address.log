@@ -1,0 +1,171 @@
+fetch-cef.sh: ready: macOS/.cef -> /Users/runner/Library/Caches/loon-build/cef/cef_binary_160.1.0+g2ac1e63+chromium-160.0.8195.19_macosarm64_beta_minimal
+Building for debugging...
+[1 / 1]
+Build complete! (0.47 sec)
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework/Versions/A/Libraries/libcef_sandbox.dylib: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework/Versions/A/Libraries/libvk_swiftshader.dylib: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework/Versions/A/Libraries/libvulkan.dylib: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper.app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (GPU).app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (Renderer).app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (Plugin).app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (Alerts).app: replacing existing signature
+loon test run: /var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T//loon-test.KgWts1
+Test Suite 'Selected tests' started at 2026-12-26 09:38:59.306.
+Test Suite 'LoonBrowserTests.xctest' started at 2026-12-26 09:38:59.307.
+Test Suite 'AddressSiteTests' started at 2026-12-26 09:38:59.307.
+Test Case '-[LoonBrowserTests.AddressSiteTests testABlankPageShowsThePlaceholderAndNothingToCopy]' started.
+Test Case '-[LoonBrowserTests.AddressSiteTests testABlankPageShowsThePlaceholderAndNothingToCopy]' passed (0.579 seconds).
+Test Case '-[LoonBrowserTests.AddressSiteTests testALoopbackPageShowsItsHostAndPortAndEditsTheFullAddress]' started.
+Test Case '-[LoonBrowserTests.AddressSiteTests testALoopbackPageShowsItsHostAndPortAndEditsTheFullAddress]' passed (2.203 seconds).
+Test Case '-[LoonBrowserTests.AddressSiteTests testAnHTTPSPageShowsTheLockAndTheHostWithoutWWW]' started.
+Test Case '-[LoonBrowserTests.AddressSiteTests testAnHTTPSPageShowsTheLockAndTheHostWithoutWWW]' passed (0.173 seconds).
+Test Case '-[LoonBrowserTests.AddressSiteTests testARightClickOnTheAddressSelectsItAndOffersTheTextMenu]' started.
+Test Case '-[LoonBrowserTests.AddressSiteTests testARightClickOnTheAddressSelectsItAndOffersTheTextMenu]' passed (1.422 seconds).
+Test Case '-[LoonBrowserTests.AddressSiteTests testClickingCopyLinkCopiesTheAddressOnChromium]' started.
+Test Case '-[LoonBrowserTests.AddressSiteTests testClickingCopyLinkCopiesTheAddressOnChromium]' passed (4.060 seconds).
+Test Case '-[LoonBrowserTests.AddressSiteTests testClickingCopyLinkCopiesTheAddressOnWebKit]' started.
+Test Case '-[LoonBrowserTests.AddressSiteTests testClickingCopyLinkCopiesTheAddressOnWebKit]' passed (3.346 seconds).
+Test Case '-[LoonBrowserTests.AddressSiteTests testCopyLinkLeavesOutUserInfo]' started.
+Test Case '-[LoonBrowserTests.AddressSiteTests testCopyLinkLeavesOutUserInfo]' passed (0.201 seconds).
+Test Case '-[LoonBrowserTests.AddressSiteTests testTheHoverButtonAndShiftCommandCCopyTheFullAddress]' started.
+Test Case '-[LoonBrowserTests.AddressSiteTests testTheHoverButtonAndShiftCommandCCopyTheFullAddress]' passed (3.761 seconds).
+Test Case '-[LoonBrowserTests.AddressSiteTests testTheHoverButtonsFollowThePointerWithoutAnEnteredEvent]' started.
+Test Case '-[LoonBrowserTests.AddressSiteTests testTheHoverButtonsFollowThePointerWithoutAnEnteredEvent]' passed (1.503 seconds).
+Test Case '-[LoonBrowserTests.AddressSiteTests testThePageAddressIsTheOneTheFieldReadsUntilSomethingElseIsTyped]' started.
+Test Case '-[LoonBrowserTests.AddressSiteTests testThePageAddressIsTheOneTheFieldReadsUntilSomethingElseIsTyped]' passed (0.272 seconds).
+Test Case '-[LoonBrowserTests.AddressSiteTests testWithoutASitePanelCopyLinkIsTheOnlyButtonAndTakesTheFieldsEnd]' started.
+Test Case '-[LoonBrowserTests.AddressSiteTests testWithoutASitePanelCopyLinkIsTheOnlyButtonAndTakesTheFieldsEnd]' passed (1.716 seconds).
+Test Suite 'AddressSiteTests' passed at 2026-12-26 09:39:18.547.
+	 Executed 11 tests, with 0 failures (0 unexpected) in 19.236 (19.239) seconds
+Test Suite 'AddressSuggestionTests' started at 2026-12-26 09:39:18.547.
+Test Case '-[LoonBrowserTests.AddressSuggestionTests testACommitArrivingAfterTheNextLoadWasIssuedKeepsEachLoadsCredit]' started.
+Test Case '-[LoonBrowserTests.AddressSuggestionTests testACommitArrivingAfterTheNextLoadWasIssuedKeepsEachLoadsCredit]' passed (1.794 seconds).
+Test Case '-[LoonBrowserTests.AddressSuggestionTests testANeverVisitedSiteSearchesAndAnotherProfileCompletesNothing]' started.
+Test Case '-[LoonBrowserTests.AddressSuggestionTests testANeverVisitedSiteSearchesAndAnotherProfileCompletesNothing]' passed (2.385 seconds).
+Test Case '-[LoonBrowserTests.AddressSuggestionTests testAPageThatGoesAwayLeavesTheListAndCannotBeOpened]' started.
+Test Case '-[LoonBrowserTests.AddressSuggestionTests testAPageThatGoesAwayLeavesTheListAndCannotBeOpened]' passed (0.301 seconds).
+Test Case '-[LoonBrowserTests.AddressSuggestionTests testARefusedNewTabDropsItsTypedAddress]' started.
+Test Case '-[LoonBrowserTests.AddressSuggestionTests testARefusedNewTabDropsItsTypedAddress]' passed (4.049 seconds).
+Test Case '-[LoonBrowserTests.AddressSuggestionTests testASiteRankingHigherWhileTheFieldIsOpenKeepsTheShownSite]' started.
+Test Case '-[LoonBrowserTests.AddressSuggestionTests testASiteRankingHigherWhileTheFieldIsOpenKeepsTheShownSite]' passed (1.880 seconds).
+Test Case '-[LoonBrowserTests.AddressSuggestionTests testAWholeAddressTypedOpensAsTypedNotAsAMoreVisitedAlias]' started.
+Test Case '-[LoonBrowserTests.AddressSuggestionTests testAWholeAddressTypedOpensAsTypedNotAsAMoreVisitedAlias]' passed (1.902 seconds).
+Test Case '-[LoonBrowserTests.AddressSuggestionTests testAWindowAppOpensInItsWindow]' started.
+Test Case '-[LoonBrowserTests.AddressSuggestionTests testAWindowAppOpensInItsWindow]' passed (1.440 seconds).
+Test Case '-[LoonBrowserTests.AddressSuggestionTests testBackspaceDropsTheCompletionAndCommandReturnSearchesWhatWasTyped]' started.
+Test Case '-[LoonBrowserTests.AddressSuggestionTests testBackspaceDropsTheCompletionAndCommandReturnSearchesWhatWasTyped]' passed (1.762 seconds).
+Test Case '-[LoonBrowserTests.AddressSuggestionTests testChoosingAnOpenPageShowsTheSamePageWithoutAReload]' started.
+Test Case '-[LoonBrowserTests.AddressSuggestionTests testChoosingAnOpenPageShowsTheSamePageWithoutAReload]' passed (1.895 seconds).
+Test Case '-[LoonBrowserTests.AddressSuggestionTests testChoosingAPageWaitingOnADialogDoesNotAnswerIt]' started.
+Test Case '-[LoonBrowserTests.AddressSuggestionTests testChoosingAPageWaitingOnADialogDoesNotAnswerIt]' passed (1.725 seconds).
+Test Case '-[LoonBrowserTests.AddressSuggestionTests testChoosingNeverTouchesAnotherWindowOrProfile]' started.
+Test Case '-[LoonBrowserTests.AddressSuggestionTests testChoosingNeverTouchesAnotherWindowOrProfile]' passed (1.962 seconds).
+Test Case '-[LoonBrowserTests.AddressSuggestionTests testClearingWhileACompletionShowsTakesItBack]' started.
+Test Case '-[LoonBrowserTests.AddressSuggestionTests testClearingWhileACompletionShowsTakesItBack]' passed (1.749 seconds).
+Test Case '-[LoonBrowserTests.AddressSuggestionTests testClearSiteSuggestionsForgetsThisProfilesSitesOnly]' started.
+Test Case '-[LoonBrowserTests.AddressSuggestionTests testClearSiteSuggestionsForgetsThisProfilesSitesOnly]' passed (2.225 seconds).
+Test Case '-[LoonBrowserTests.AddressSuggestionTests testClickReopensAPageInAnotherSpaceAndKeepsEditingUntilThen]' started.
+Test Case '-[LoonBrowserTests.AddressSuggestionTests testClickReopensAPageInAnotherSpaceAndKeepsEditingUntilThen]' passed (1.595 seconds).
+Test Case '-[LoonBrowserTests.AddressSuggestionTests testCommandReturnAfterTheShownSiteWasForgottenSearchesWhatWasTyped]' started.
+Test Case '-[LoonBrowserTests.AddressSuggestionTests testCommandReturnAfterTheShownSiteWasForgottenSearchesWhatWasTyped]' passed (1.573 seconds).
+Test Case '-[LoonBrowserTests.AddressSuggestionTests testCommandReturnSearchesTextThatReadsAsAnAddress]' started.
+Test Case '-[LoonBrowserTests.AddressSuggestionTests testCommandReturnSearchesTextThatReadsAsAnAddress]' passed (1.513 seconds).
+Test Case '-[LoonBrowserTests.AddressSuggestionTests testEscapeTwiceRestoresTheAddressAndTabLeavesTheListBehind]' started.
+Test Case '-[LoonBrowserTests.AddressSuggestionTests testEscapeTwiceRestoresTheAddressAndTabLeavesTheListBehind]' passed (1.598 seconds).
+Test Case '-[LoonBrowserTests.AddressSuggestionTests testFocusingTheFieldAgainStartsOverWithoutTheCompletion]' started.
+Test Case '-[LoonBrowserTests.AddressSuggestionTests testFocusingTheFieldAgainStartsOverWithoutTheCompletion]' passed (1.554 seconds).
+Test Case '-[LoonBrowserTests.AddressSuggestionTests testListFitsCompactAndWideSidebars]' started.
+Test Case '-[LoonBrowserTests.AddressSuggestionTests testListFitsCompactAndWideSidebars]' passed (0.835 seconds).
+Test Case '-[LoonBrowserTests.AddressSuggestionTests testListMatchesTheFieldTheRowsBelowAndTheLaunchersChosenRow]' started.
+Test Case '-[LoonBrowserTests.AddressSuggestionTests testListMatchesTheFieldTheRowsBelowAndTheLaunchersChosenRow]' passed (0.599 seconds).
+Test Case '-[LoonBrowserTests.AddressSuggestionTests testOnlyACommittedTypedNavigationCountsAsTyped]' started.
+Test Case '-[LoonBrowserTests.AddressSuggestionTests testOnlyACommittedTypedNavigationCountsAsTyped]' passed (1.922 seconds).
+Test Case '-[LoonBrowserTests.AddressSuggestionTests testOnlySitesAreRememberedAndTheySurviveARelaunch]' started.
+Test Case '-[LoonBrowserTests.AddressSuggestionTests testOnlySitesAreRememberedAndTheySurviveARelaunch]' passed (1.818 seconds).
+Test Case '-[LoonBrowserTests.AddressSuggestionTests testOnlyThisProfilesWebPagesMatchInTheCommandBarsOrder]' started.
+Test Case '-[LoonBrowserTests.AddressSuggestionTests testOnlyThisProfilesWebPagesMatchInTheCommandBarsOrder]' passed (0.315 seconds).
+Test Case '-[LoonBrowserTests.AddressSuggestionTests testPasteAndInputMethodComposition]' started.
+Test Case '-[LoonBrowserTests.AddressSuggestionTests testPasteAndInputMethodComposition]' passed (0.310 seconds).
+Test Case '-[LoonBrowserTests.AddressSuggestionTests testReservedShortcutsStillWorkWhileTheListIsShown]' started.
+Test Case '-[LoonBrowserTests.AddressSuggestionTests testReservedShortcutsStillWorkWhileTheListIsShown]' passed (2.037 seconds).
+Test Case '-[LoonBrowserTests.AddressSuggestionTests testReturnAfterTheShownSiteWasForgottenSearchesWhatWasTyped]' started.
+Test Case '-[LoonBrowserTests.AddressSuggestionTests testReturnAfterTheShownSiteWasForgottenSearchesWhatWasTyped]' passed (1.831 seconds).
+Test Case '-[LoonBrowserTests.AddressSuggestionTests testReturnOpensTheStoredHomePageNotTheShownTextResolved]' started.
+Test Case '-[LoonBrowserTests.AddressSuggestionTests testReturnOpensTheStoredHomePageNotTheShownTextResolved]' passed (1.507 seconds).
+Test Case '-[LoonBrowserTests.AddressSuggestionTests testReturnWithoutAChoiceOpensWhatIsTyped]' started.
+Test Case '-[LoonBrowserTests.AddressSuggestionTests testReturnWithoutAChoiceOpensWhatIsTyped]' passed (1.673 seconds).
+Test Case '-[LoonBrowserTests.AddressSuggestionTests testSanitizedAddressesOnlyAndUserInfoIsNotShown]' started.
+Test Case '-[LoonBrowserTests.AddressSuggestionTests testSanitizedAddressesOnlyAndUserInfoIsNotShown]' passed (0.355 seconds).
+Test Case '-[LoonBrowserTests.AddressSuggestionTests testTheSitesWholeNameWinsOverAMoreVisitedLongerSite]' started.
+Test Case '-[LoonBrowserTests.AddressSuggestionTests testTheSitesWholeNameWinsOverAMoreVisitedLongerSite]' passed (1.665 seconds).
+Test Case '-[LoonBrowserTests.AddressSuggestionTests testTheStartOfAVisitedSiteCompletesInlineAndReturnOpensItsHomePage]' started.
+Test Case '-[LoonBrowserTests.AddressSuggestionTests testTheStartOfAVisitedSiteCompletesInlineAndReturnOpensItsHomePage]' passed (1.619 seconds).
+Test Case '-[LoonBrowserTests.AddressSuggestionTests testTypedCreditStaysWithItsOwnNavigation]' started.
+Test Case '-[LoonBrowserTests.AddressSuggestionTests testTypedCreditStaysWithItsOwnNavigation]' passed (1.793 seconds).
+Test Case '-[LoonBrowserTests.AddressSuggestionTests testTypedLettersSearchOneReadingOfTheLibrary]' started.
+Test Case '-[LoonBrowserTests.AddressSuggestionTests testTypedLettersSearchOneReadingOfTheLibrary]' passed (0.390 seconds).
+Test Case '-[LoonBrowserTests.AddressSuggestionTests testTypingListsMatchesAndNothingIsFetchedUntilOneIsChosen]' started.
+Test Case '-[LoonBrowserTests.AddressSuggestionTests testTypingListsMatchesAndNothingIsFetchedUntilOneIsChosen]' passed (0.626 seconds).
+Test Case '-[LoonBrowserTests.AddressSuggestionTests testTypingTheSitesNameOpensItsHomePage]' started.
+Test Case '-[LoonBrowserTests.AddressSuggestionTests testTypingTheSitesNameOpensItsHomePage]' passed (1.525 seconds).
+Test Suite 'AddressSuggestionTests' passed at 2026-12-26 09:40:12.277.
+	 Executed 35 tests, with 0 failures (0 unexpected) in 53.722 (53.730) seconds
+Test Suite 'ContentBlockingTests' started at 2026-12-26 09:40:12.277.
+Test Case '-[LoonBrowserTests.ContentBlockingTests testAListCompiledOnceIsFoundAtTheNextLaunchWithoutReadingTheFile]' started.
+Test Case '-[LoonBrowserTests.ContentBlockingTests testAListCompiledOnceIsFoundAtTheNextLaunchWithoutReadingTheFile]' passed (1.587 seconds).
+Test Case '-[LoonBrowserTests.ContentBlockingTests testAllowingASiteLoadsItsAdsInItsProfileOnlyAndSurvivesARelaunch]' started.
+Test Case '-[LoonBrowserTests.ContentBlockingTests testAllowingASiteLoadsItsAdsInItsProfileOnlyAndSurvivesARelaunch]' passed (3.050 seconds).
+Test Case '-[LoonBrowserTests.ContentBlockingTests testAPageOpenedWhileTheListCompilesLoadsAndTheMenuSaysSo]' started.
+Test Case '-[LoonBrowserTests.ContentBlockingTests testAPageOpenedWhileTheListCompilesLoadsAndTheMenuSaysSo]' passed (2.072 seconds).
+Test Case '-[LoonBrowserTests.ContentBlockingTests testAPrivateWindowAllowsAdsForItselfOnlyAndFollowsTheSwitch]' started.
+Test Case '-[LoonBrowserTests.ContentBlockingTests testAPrivateWindowAllowsAdsForItselfOnlyAndFollowsTheSwitch]' passed (2.186 seconds).
+Test Case '-[LoonBrowserTests.ContentBlockingTests testBlockingOffSurvivesARelaunch]' started.
+Test Case '-[LoonBrowserTests.ContentBlockingTests testBlockingOffSurvivesARelaunch]' passed (1.671 seconds).
+Test Case '-[LoonBrowserTests.ContentBlockingTests testTheTestListBlocksTheSecondHostUntilBlockingIsTurnedOff]' started.
+Test Case '-[LoonBrowserTests.ContentBlockingTests testTheTestListBlocksTheSecondHostUntilBlockingIsTurnedOff]' passed (1.622 seconds).
+Test Suite 'ContentBlockingTests' passed at 2026-12-26 09:40:24.466.
+	 Executed 6 tests, with 0 failures (0 unexpected) in 12.187 (12.189) seconds
+Test Suite 'SitePanelTests' started at 2026-12-26 09:40:24.466.
+Test Case '-[LoonBrowserTests.SitePanelTests testAllowAdsTurnsOnAndOffAndIsUnavailableWithBlockingOff]' started.
+Test Case '-[LoonBrowserTests.SitePanelTests testAllowAdsTurnsOnAndOffAndIsUnavailableWithBlockingOff]' passed (1.794 seconds).
+Test Case '-[LoonBrowserTests.SitePanelTests testAnEmbeddedFrameOfAnotherSiteIsAskedUnderAllowAndRefusedUnderBlock]' started.
+Test Case '-[LoonBrowserTests.SitePanelTests testAnEmbeddedFrameOfAnotherSiteIsAskedUnderAllowAndRefusedUnderBlock]' passed (1.934 seconds).
+Test Case '-[LoonBrowserTests.SitePanelTests testAPageJustShownKeepsNoDataAndClearLeavesNone]' started.
+Test Case '-[LoonBrowserTests.SitePanelTests testAPageJustShownKeepsNoDataAndClearLeavesNone]' passed (2.183 seconds).
+Test Case '-[LoonBrowserTests.SitePanelTests testARememberedBlockRefusesAndAnAllowGrantsWithoutAPrompt]' started.
+Test Case '-[LoonBrowserTests.SitePanelTests testARememberedBlockRefusesAndAnAllowGrantsWithoutAPrompt]' passed (2.026 seconds).
+Test Case '-[LoonBrowserTests.SitePanelTests testBoostAtDocumentStartAndAfterSafeMode]' started.
+Test Case '-[LoonBrowserTests.SitePanelTests testBoostAtDocumentStartAndAfterSafeMode]' passed (1.608 seconds).
+Test Case '-[LoonBrowserTests.SitePanelTests testBoostInPeekWebAppLittleWindowAndAnotherProfile]' started.
+Test Case '-[LoonBrowserTests.SitePanelTests testBoostInPeekWebAppLittleWindowAndAnotherProfile]' passed (2.166 seconds).
+Test Case '-[LoonBrowserTests.SitePanelTests testBoostsEditTheSameDocumentAndSwitchOffTogether]' started.
+Test Case '-[LoonBrowserTests.SitePanelTests testBoostsEditTheSameDocumentAndSwitchOffTogether]' passed (2.657 seconds).
+Test Case '-[LoonBrowserTests.SitePanelTests testBoostZapAndLooks]' started.
+Test Case '-[LoonBrowserTests.SitePanelTests testBoostZapAndLooks]' passed (3.089 seconds).
+Test Case '-[LoonBrowserTests.SitePanelTests testClearRemovesOnlyTheSitesDataInTheWindowsProfile]' started.
+Test Case '-[LoonBrowserTests.SitePanelTests testClearRemovesOnlyTheSitesDataInTheWindowsProfile]' passed (2.344 seconds).
+Test Case '-[LoonBrowserTests.SitePanelTests testEveryControlIsReachedByTabAndNamedForVoiceOver]' started.
+Test Case '-[LoonBrowserTests.SitePanelTests testEveryControlIsReachedByTabAndNamedForVoiceOver]' passed (1.591 seconds).
+Test Case '-[LoonBrowserTests.SitePanelTests testNoBoostsButtonOnABlankPageOrInSafeMode]' started.
+Test Case '-[LoonBrowserTests.SitePanelTests testNoBoostsButtonOnABlankPageOrInSafeMode]' passed (1.489 seconds).
+Test Case '-[LoonBrowserTests.SitePanelTests testTheBoostIconIsAPaintPalette]' started.
+Test Case '-[LoonBrowserTests.SitePanelTests testTheBoostIconIsAPaintPalette]' passed (1.762 seconds).
+Test Case '-[LoonBrowserTests.SitePanelTests testTheBoostsButtonOpensTheSitesBoostInOneClick]' started.
+Test Case '-[LoonBrowserTests.SitePanelTests testTheBoostsButtonOpensTheSitesBoostInOneClick]' passed (2.011 seconds).
+Test Case '-[LoonBrowserTests.SitePanelTests testThePageActionTilesShareCopyAsMarkdownPrintAndCapture]' started.
+Test Case '-[LoonBrowserTests.SitePanelTests testThePageActionTilesShareCopyAsMarkdownPrintAndCapture]' passed (2.142 seconds).
+Test Case '-[LoonBrowserTests.SitePanelTests testThePromptsRememberForThisSiteKeepsTheAnswer]' started.
+Test Case '-[LoonBrowserTests.SitePanelTests testThePromptsRememberForThisSiteKeepsTheAnswer]' passed (1.806 seconds).
+Test Case '-[LoonBrowserTests.SitePanelTests testTheSiteIconOpensThePanelForTheShownSiteInTheWindowsProfile]' started.
+Test Case '-[LoonBrowserTests.SitePanelTests testTheSiteIconOpensThePanelForTheShownSiteInTheWindowsProfile]' passed (1.926 seconds).
+Test Case '-[LoonBrowserTests.SitePanelTests testTheZoomShowsTheCurrentValueAndResetForgetsTheSitesZoom]' started.
+Test Case '-[LoonBrowserTests.SitePanelTests testTheZoomShowsTheCurrentValueAndResetForgetsTheSitesZoom]' passed (1.477 seconds).
+Test Suite 'SitePanelTests' passed at 2026-12-26 09:40:58.476.
+	 Executed 17 tests, with 0 failures (0 unexpected) in 34.006 (34.010) seconds
+Test Suite 'LoonBrowserTests.xctest' passed at 2026-12-26 09:40:58.476.
+	 Executed 69 tests, with 0 failures (0 unexpected) in 119.152 (119.169) seconds
+Test Suite 'Selected tests' passed at 2026-12-26 09:40:58.476.
+	 Executed 69 tests, with 0 failures (0 unexpected) in 119.152 (119.170) seconds
+loon test receipts: /var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T//loon-test.KgWts1 (exit 0, 69 test cases)

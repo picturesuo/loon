@@ -1,0 +1,262 @@
+fetch-cef.sh: ready: macOS/.cef -> /Users/runner/Library/Caches/loon-build/cef/cef_binary_160.1.0+g2ac1e63+chromium-160.0.8195.19_macosarm64_beta_minimal
+Building for debugging...
+Build complete! (0.66 sec)
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework/Versions/A/Libraries/libcef_sandbox.dylib: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework/Versions/A/Libraries/libvk_swiftshader.dylib: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework/Versions/A/Libraries/libvulkan.dylib: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper.app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (GPU).app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (Renderer).app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (Plugin).app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (Alerts).app: replacing existing signature
+loon test run: /var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T//loon-test.gy10kl
+Test Suite 'Selected tests' started at 2026-12-26 09:30:18.590.
+Test Suite 'LoonBrowserTests.xctest' started at 2026-12-26 09:30:18.592.
+Test Suite 'SidebarComesOutTests' started at 2026-12-26 09:30:18.592.
+Test Case '-[LoonBrowserTests.SidebarComesOutTests testASecondPressTurnsTheSlideAround]' started.
+Test Case '-[LoonBrowserTests.SidebarComesOutTests testASecondPressTurnsTheSlideAround]' passed (1.912 seconds).
+Test Case '-[LoonBrowserTests.SidebarComesOutTests testDraggingTheFloatingSidebarsEdgeMovesItsSize]' started.
+Test Case '-[LoonBrowserTests.SidebarComesOutTests testDraggingTheFloatingSidebarsEdgeMovesItsSize]' passed (3.729 seconds).
+Test Case '-[LoonBrowserTests.SidebarComesOutTests testDraggingTheFloatingSidebarsEdgeMovesItsSizeInFullScreen]' started.
+Test Case '-[LoonBrowserTests.SidebarComesOutTests testDraggingTheFloatingSidebarsEdgeMovesItsSizeInFullScreen]' passed (4.179 seconds).
+Test Case '-[LoonBrowserTests.SidebarComesOutTests testEditingTheAddressWhileTheSidebarSlidesAwayPeeksIt]' started.
+Test Case '-[LoonBrowserTests.SidebarComesOutTests testEditingTheAddressWhileTheSidebarSlidesAwayPeeksIt]' passed (1.819 seconds).
+Test Case '-[LoonBrowserTests.SidebarComesOutTests testHidingSlidesOnceFromTheClick]' started.
+Test Case '-[LoonBrowserTests.SidebarComesOutTests testHidingSlidesOnceFromTheClick]' passed (2.011 seconds).
+Test Case '-[LoonBrowserTests.SidebarComesOutTests testHidingStaysHiddenThroughAHandsDrift]' started.
+Test Case '-[LoonBrowserTests.SidebarComesOutTests testHidingStaysHiddenThroughAHandsDrift]' passed (9.930 seconds).
+Test Case '-[LoonBrowserTests.SidebarComesOutTests testHidingStaysHiddenThroughAHandsDriftInFullScreen]' started.
+Test Case '-[LoonBrowserTests.SidebarComesOutTests testHidingStaysHiddenThroughAHandsDriftInFullScreen]' passed (10.371 seconds).
+Test Case '-[LoonBrowserTests.SidebarComesOutTests testHidingUnderAPointerAtTheEdgeStaysHiddenUntilItComesBack]' started.
+Test Case '-[LoonBrowserTests.SidebarComesOutTests testHidingUnderAPointerAtTheEdgeStaysHiddenUntilItComesBack]' passed (2.618 seconds).
+Test Case '-[LoonBrowserTests.SidebarComesOutTests testLettingGoPastTheWidestLetsTheSidebarSlideBack]' started.
+Test Case '-[LoonBrowserTests.SidebarComesOutTests testLettingGoPastTheWidestLetsTheSidebarSlideBack]' passed (3.312 seconds).
+Test Case '-[LoonBrowserTests.SidebarComesOutTests testNothingHoversOverThePageBeforeTheSidebarComesOut]' started.
+Test Case '-[LoonBrowserTests.SidebarComesOutTests testNothingHoversOverThePageBeforeTheSidebarComesOut]' passed (3.927 seconds).
+Test Case '-[LoonBrowserTests.SidebarComesOutTests testNothingHoversOverThePageBeforeTheSidebarComesOutInFullScreen]' started.
+Test Case '-[LoonBrowserTests.SidebarComesOutTests testNothingHoversOverThePageBeforeTheSidebarComesOutInFullScreen]' passed (4.260 seconds).
+Test Case '-[LoonBrowserTests.SidebarComesOutTests testReduceMotionShowsAndHidesWithoutASlide]' started.
+Test Case '-[LoonBrowserTests.SidebarComesOutTests testReduceMotionShowsAndHidesWithoutASlide]' passed (1.519 seconds).
+Test Case '-[LoonBrowserTests.SidebarComesOutTests testRestingAtTheEdgeOpensNoColumnAndKeepsTheWidth]' started.
+Test Case '-[LoonBrowserTests.SidebarComesOutTests testRestingAtTheEdgeOpensNoColumnAndKeepsTheWidth]' passed (11.634 seconds).
+Test Case '-[LoonBrowserTests.SidebarComesOutTests testRestingAtTheEdgeOpensNoColumnAndKeepsTheWidthInFullScreen]' started.
+Test Case '-[LoonBrowserTests.SidebarComesOutTests testRestingAtTheEdgeOpensNoColumnAndKeepsTheWidthInFullScreen]' passed (12.136 seconds).
+Test Case '-[LoonBrowserTests.SidebarComesOutTests testTheClickPinsTheSidebarThatIsOutInItsPlace]' started.
+Test Case '-[LoonBrowserTests.SidebarComesOutTests testTheClickPinsTheSidebarThatIsOutInItsPlace]' passed (3.154 seconds).
+Test Case '-[LoonBrowserTests.SidebarComesOutTests testTheClickPinsTheSidebarThatIsOutInItsPlaceInFullScreen]' started.
+Test Case '-[LoonBrowserTests.SidebarComesOutTests testTheClickPinsTheSidebarThatIsOutInItsPlaceInFullScreen]' passed (3.523 seconds).
+Test Case '-[LoonBrowserTests.SidebarComesOutTests testTheEdgeListensUpToTheWindowsTop]' started.
+Test Case '-[LoonBrowserTests.SidebarComesOutTests testTheEdgeListensUpToTheWindowsTop]' passed (1.552 seconds).
+Test Case '-[LoonBrowserTests.SidebarComesOutTests testTheSidebarGoesWhenAppKitMissesThePointerLeaving]' started.
+Test Case '-[LoonBrowserTests.SidebarComesOutTests testTheSidebarGoesWhenAppKitMissesThePointerLeaving]' passed (3.498 seconds).
+Test Case '-[LoonBrowserTests.SidebarComesOutTests testTheSidebarGoesWhenThePointerLeavesItInFullScreen]' started.
+Test Case '-[LoonBrowserTests.SidebarComesOutTests testTheSidebarGoesWhenThePointerLeavesItInFullScreen]' passed (3.949 seconds).
+Test Suite 'SidebarComesOutTests' passed at 2026-12-26 09:31:47.630.
+	 Executed 19 tests, with 0 failures (0 unexpected) in 89.033 (89.038) seconds
+Test Suite 'SidebarGapTests' started at 2026-12-26 09:31:47.630.
+Test Case '-[LoonBrowserTests.SidebarGapTests testNoLineIsDrawnBetweenTheSidebarAndThePage]' started.
+Test Case '-[LoonBrowserTests.SidebarGapTests testNoLineIsDrawnBetweenTheSidebarAndThePage]' passed (2.120 seconds).
+Test Case '-[LoonBrowserTests.SidebarGapTests testTheFloatingSidebarsEdgeShowsTheResizePointerAndTakesThePress]' started.
+Test Case '-[LoonBrowserTests.SidebarGapTests testTheFloatingSidebarsEdgeShowsTheResizePointerAndTakesThePress]' passed (1.908 seconds).
+Test Case '-[LoonBrowserTests.SidebarGapTests testThePageAndTheRowsBesideTheGapKeepTheirClicks]' started.
+Test Case '-[LoonBrowserTests.SidebarGapTests testThePageAndTheRowsBesideTheGapKeepTheirClicks]' passed (1.693 seconds).
+Test Case '-[LoonBrowserTests.SidebarGapTests testTheResizePointerShowsOverTheWholeGapAndNoFurther]' started.
+Test Case '-[LoonBrowserTests.SidebarGapTests testTheResizePointerShowsOverTheWholeGapAndNoFurther]' passed (1.346 seconds).
+Test Case '-[LoonBrowserTests.SidebarGapTests testTheWholeGapDragsTheSidebarAndTheWidthIsSaved]' started.
+Test Case '-[LoonBrowserTests.SidebarGapTests testTheWholeGapDragsTheSidebarAndTheWidthIsSaved]' passed (2.542 seconds).
+Test Suite 'SidebarGapTests' passed at 2026-12-26 09:31:57.240.
+	 Executed 5 tests, with 0 failures (0 unexpected) in 9.609 (9.610) seconds
+Test Suite 'SidebarKeyboardTests' started at 2026-12-26 09:31:57.240.
+Test Case '-[LoonBrowserTests.SidebarKeyboardTests testClosingTheRingedRowStepsToTheNextRow]' started.
+Test Case '-[LoonBrowserTests.SidebarKeyboardTests testClosingTheRingedRowStepsToTheNextRow]' passed (2.252 seconds).
+Test Case '-[LoonBrowserTests.SidebarKeyboardTests testDeleteAsksAboutOnlyTheRingedKeptItem]' started.
+Test Case '-[LoonBrowserTests.SidebarKeyboardTests testDeleteAsksAboutOnlyTheRingedKeptItem]' passed (1.800 seconds).
+Test Case '-[LoonBrowserTests.SidebarKeyboardTests testDownReachesAShortLastRowOfTiles]' started.
+Test Case '-[LoonBrowserTests.SidebarKeyboardTests testDownReachesAShortLastRowOfTiles]' passed (1.679 seconds).
+Test Case '-[LoonBrowserTests.SidebarKeyboardTests testFolderCommands]' started.
+Test Case '-[LoonBrowserTests.SidebarKeyboardTests testFolderCommands]' passed (3.043 seconds).
+Test Case '-[LoonBrowserTests.SidebarKeyboardTests testFoldersPreviewReturnAndEscape]' started.
+Test Case '-[LoonBrowserTests.SidebarKeyboardTests testFoldersPreviewReturnAndEscape]' passed (2.207 seconds).
+Test Case '-[LoonBrowserTests.SidebarKeyboardTests testGroup]' started.
+Test Case '-[LoonBrowserTests.SidebarKeyboardTests testGroup]' passed (2.089 seconds).
+Test Case '-[LoonBrowserTests.SidebarKeyboardTests testKeepFavoriteCopyAndClose]' started.
+Test Case '-[LoonBrowserTests.SidebarKeyboardTests testKeepFavoriteCopyAndClose]' passed (4.029 seconds).
+Test Case '-[LoonBrowserTests.SidebarKeyboardTests testKeyboardMenu]' started.
+Test Case '-[LoonBrowserTests.SidebarKeyboardTests testKeyboardMenu]' passed (1.658 seconds).
+Test Case '-[LoonBrowserTests.SidebarKeyboardTests testLauncherAndAccent]' started.
+Test Case '-[LoonBrowserTests.SidebarKeyboardTests testLauncherAndAccent]' passed (2.073 seconds).
+Test Case '-[LoonBrowserTests.SidebarKeyboardTests testNamingTheSpaceStartsNoRing]' started.
+Test Case '-[LoonBrowserTests.SidebarKeyboardTests testNamingTheSpaceStartsNoRing]' passed (1.708 seconds).
+Test Case '-[LoonBrowserTests.SidebarKeyboardTests testOnlyTheRingMoves]' started.
+Test Case '-[LoonBrowserTests.SidebarKeyboardTests testOnlyTheRingMoves]' passed (1.769 seconds).
+Test Case '-[LoonBrowserTests.SidebarKeyboardTests testRange]' started.
+Test Case '-[LoonBrowserTests.SidebarKeyboardTests testRange]' passed (2.094 seconds).
+Test Case '-[LoonBrowserTests.SidebarKeyboardTests testRenameFavorite]' started.
+Test Case '-[LoonBrowserTests.SidebarKeyboardTests testRenameFavorite]' passed (2.204 seconds).
+Test Case '-[LoonBrowserTests.SidebarKeyboardTests testRingGallery]' started.
+Test Case '-[LoonBrowserTests.SidebarKeyboardTests testRingGallery]' passed (3.511 seconds).
+Test Case '-[LoonBrowserTests.SidebarKeyboardTests testTileClickReleasesThePreviousKeyboardTarget]' started.
+Test Case '-[LoonBrowserTests.SidebarKeyboardTests testTileClickReleasesThePreviousKeyboardTarget]' passed (1.868 seconds).
+Test Case '-[LoonBrowserTests.SidebarKeyboardTests testTilesAndSplit]' started.
+Test Case '-[LoonBrowserTests.SidebarKeyboardTests testTilesAndSplit]' passed (2.036 seconds).
+Test Case '-[LoonBrowserTests.SidebarKeyboardTests testTitlePrefixesReachUnnamedPages]' started.
+Test Case '-[LoonBrowserTests.SidebarKeyboardTests testTitlePrefixesReachUnnamedPages]' passed (1.618 seconds).
+Test Suite 'SidebarKeyboardTests' passed at 2026-12-26 09:32:34.881.
+	 Executed 17 tests, with 0 failures (0 unexpected) in 37.636 (37.641) seconds
+Test Suite 'SidebarLightSelectTests' started at 2026-12-26 09:32:34.881.
+Test Case '-[LoonBrowserTests.SidebarLightSelectTests testAKeptPageThatClosesWithItsWindowReadsAsClosedInTheOther]' started.
+Test Case '-[LoonBrowserTests.SidebarLightSelectTests testAKeptPageThatClosesWithItsWindowReadsAsClosedInTheOther]' passed (1.852 seconds).
+Test Case '-[LoonBrowserTests.SidebarLightSelectTests testAnotherWindowsRowShowsALivePagesTitle]' started.
+Test Case '-[LoonBrowserTests.SidebarLightSelectTests testAnotherWindowsRowShowsALivePagesTitle]' passed (1.559 seconds).
+Test Case '-[LoonBrowserTests.SidebarLightSelectTests testASecondWindowOnTheSpaceFollowsLoadsAndRemovedBlankTabs]' started.
+Test Case '-[LoonBrowserTests.SidebarLightSelectTests testASecondWindowOnTheSpaceFollowsLoadsAndRemovedBlankTabs]' passed (2.118 seconds).
+Test Case '-[LoonBrowserTests.SidebarLightSelectTests testASwitchBetweenLoadedTabsDoesNotReloadTheOutline]' started.
+Test Case '-[LoonBrowserTests.SidebarLightSelectTests testASwitchBetweenLoadedTabsDoesNotReloadTheOutline]' passed (1.611 seconds).
+Test Case '-[LoonBrowserTests.SidebarLightSelectTests testATabChoiceChecksNoRowsUntilTheLibrarysRowsChange]' started.
+Test Case '-[LoonBrowserTests.SidebarLightSelectTests testATabChoiceChecksNoRowsUntilTheLibrarysRowsChange]' passed (1.816 seconds).
+Test Case '-[LoonBrowserTests.SidebarLightSelectTests testAWindowRedrawsOnlyForAChangeInWhatItShows]' started.
+Test Case '-[LoonBrowserTests.SidebarLightSelectTests testAWindowRedrawsOnlyForAChangeInWhatItShows]' passed (1.716 seconds).
+Test Case '-[LoonBrowserTests.SidebarLightSelectTests testRandomJourneysDrawWhatAFullReloadDraws]' started.
+Test Case '-[LoonBrowserTests.SidebarLightSelectTests testRandomJourneysDrawWhatAFullReloadDraws]' passed (23.497 seconds).
+Test Case '-[LoonBrowserTests.SidebarLightSelectTests testRandomJourneysLeaveAWindowOnAnotherSpaceAsARedrawDrawsIt]' started.
+Test Case '-[LoonBrowserTests.SidebarLightSelectTests testRandomJourneysLeaveAWindowOnAnotherSpaceAsARedrawDrawsIt]' passed (4.209 seconds).
+Test Case '-[LoonBrowserTests.SidebarLightSelectTests testSelectingEachKindOfRowDrawsWhatAFullReloadDraws]' started.
+Test Case '-[LoonBrowserTests.SidebarLightSelectTests testSelectingEachKindOfRowDrawsWhatAFullReloadDraws]' passed (2.612 seconds).
+Test Suite 'SidebarLightSelectTests' passed at 2026-12-26 09:33:15.873.
+	 Executed 9 tests, with 0 failures (0 unexpected) in 40.990 (40.992) seconds
+Test Suite 'SidebarPeekTests' started at 2026-12-26 09:33:15.873.
+Test Case '-[LoonBrowserTests.SidebarPeekTests testADragKeepsThePeekOutWhileItsButtonIsDown]' started.
+Test Case '-[LoonBrowserTests.SidebarPeekTests testADragKeepsThePeekOutWhileItsButtonIsDown]' passed (1.963 seconds).
+Test Case '-[LoonBrowserTests.SidebarPeekTests testAMenuKeepsThePeekOutUntilItCloses]' started.
+Test Case '-[LoonBrowserTests.SidebarPeekTests testAMenuKeepsThePeekOutUntilItCloses]' passed (2.321 seconds).
+Test Case '-[LoonBrowserTests.SidebarPeekTests testAPeekBroughtOutFromTheMenuBarSlidesAwayWithoutThePointer]' started.
+Test Case '-[LoonBrowserTests.SidebarPeekTests testAPeekBroughtOutFromTheMenuBarSlidesAwayWithoutThePointer]' passed (1.746 seconds).
+Test Case '-[LoonBrowserTests.SidebarPeekTests testAPopoverKeepsThePeekOutUntilItCloses]' started.
+Test Case '-[LoonBrowserTests.SidebarPeekTests testAPopoverKeepsThePeekOutUntilItCloses]' passed (2.158 seconds).
+Test Case '-[LoonBrowserTests.SidebarPeekTests testARenameKeepsThePeekOutUntilItEnds]' started.
+Test Case '-[LoonBrowserTests.SidebarPeekTests testARenameKeepsThePeekOutUntilItEnds]' passed (3.255 seconds).
+Test Case '-[LoonBrowserTests.SidebarPeekTests testATabDragReachingTheEdgeBringsThePeekOutAtOnce]' started.
+Test Case '-[LoonBrowserTests.SidebarPeekTests testATabDragReachingTheEdgeBringsThePeekOutAtOnce]' passed (1.450 seconds).
+Test Case '-[LoonBrowserTests.SidebarPeekTests testClickingARowSwitchesThePageAndKeepsThePeek]' started.
+Test Case '-[LoonBrowserTests.SidebarPeekTests testClickingARowSwitchesThePageAndKeepsThePeek]' passed (3.023 seconds).
+Test Case '-[LoonBrowserTests.SidebarPeekTests testCommandSDocksIt]' started.
+Test Case '-[LoonBrowserTests.SidebarPeekTests testCommandSDocksIt]' passed (1.757 seconds).
+Test Case '-[LoonBrowserTests.SidebarPeekTests testEveryWayOfDockingShowsTheWholeSidebarAfterThePointerWasAtTheEdge]' started.
+Test Case '-[LoonBrowserTests.SidebarPeekTests testEveryWayOfDockingShowsTheWholeSidebarAfterThePointerWasAtTheEdge]' passed (2.487 seconds).
+Test Case '-[LoonBrowserTests.SidebarPeekTests testFullScreenPeeksTheSameWay]' started.
+Test Case '-[LoonBrowserTests.SidebarPeekTests testFullScreenPeeksTheSameWay]' passed (0.998 seconds).
+Test Case '-[LoonBrowserTests.SidebarPeekTests testFullScreensBarIsTheSidebarsColorFromEdgeToEdge]' started.
+Test Case '-[LoonBrowserTests.SidebarPeekTests testFullScreensBarIsTheSidebarsColorFromEdgeToEdge]' passed (0.234 seconds).
+Test Case '-[LoonBrowserTests.SidebarPeekTests testPeekGallery]' started.
+Test Case '-[LoonBrowserTests.SidebarPeekTests testPeekGallery]' passed (2.758 seconds).
+Test Case '-[LoonBrowserTests.SidebarPeekTests testRestingOnTheLeftEdgeSlidesTheWholeSidebarInOverThePage]' started.
+Test Case '-[LoonBrowserTests.SidebarPeekTests testRestingOnTheLeftEdgeSlidesTheWholeSidebarInOverThePage]' passed (2.026 seconds).
+Test Case '-[LoonBrowserTests.SidebarPeekTests testTheAddressFieldStaysClearOfFullScreensBar]' started.
+Test Case '-[LoonBrowserTests.SidebarPeekTests testTheAddressFieldStaysClearOfFullScreensBar]' passed (0.172 seconds).
+Test Case '-[LoonBrowserTests.SidebarPeekTests testTheDockedSidebarNeverPeeks]' started.
+Test Case '-[LoonBrowserTests.SidebarPeekTests testTheDockedSidebarNeverPeeks]' passed (0.157 seconds).
+Test Case '-[LoonBrowserTests.SidebarPeekTests testTheLauncherAndTheLibraryKeepThePeekOut]' started.
+Test Case '-[LoonBrowserTests.SidebarPeekTests testTheLauncherAndTheLibraryKeepThePeekOut]' passed (3.343 seconds).
+Test Case '-[LoonBrowserTests.SidebarPeekTests testTheLibrarysSearchStaysClearOfFullScreensBar]' started.
+Test Case '-[LoonBrowserTests.SidebarPeekTests testTheLibrarysSearchStaysClearOfFullScreensBar]' passed (0.202 seconds).
+Test Case '-[LoonBrowserTests.SidebarPeekTests testThePeekFollowsTheSavedSidebarWidth]' started.
+Test Case '-[LoonBrowserTests.SidebarPeekTests testThePeekFollowsTheSavedSidebarWidth]' passed (0.247 seconds).
+Test Case '-[LoonBrowserTests.SidebarPeekTests testThePeekGoesOnceThePointerIsOffItAndNothingHoldsIt]' started.
+Test Case '-[LoonBrowserTests.SidebarPeekTests testThePeekGoesOnceThePointerIsOffItAndNothingHoldsIt]' passed (3.595 seconds).
+Test Case '-[LoonBrowserTests.SidebarPeekTests testThePeekSlidesBackAfterThePointerLeaves]' started.
+Test Case '-[LoonBrowserTests.SidebarPeekTests testThePeekSlidesBackAfterThePointerLeaves]' passed (1.968 seconds).
+Test Case '-[LoonBrowserTests.SidebarPeekTests testThePeekSlidesInEasingOutAndFadesUnderReduceMotion]' started.
+Test Case '-[LoonBrowserTests.SidebarPeekTests testThePeekSlidesInEasingOutAndFadesUnderReduceMotion]' passed (0.219 seconds).
+Test Case '-[LoonBrowserTests.SidebarPeekTests testTheRecentFilesShowInThePeekAndGoWithIt]' started.
+Test Case '-[LoonBrowserTests.SidebarPeekTests testTheRecentFilesShowInThePeekAndGoWithIt]' passed (0.941 seconds).
+Test Case '-[LoonBrowserTests.SidebarPeekTests testTheSidebarButtonHidesTheSidebarAndPinsThePeek]' started.
+Test Case '-[LoonBrowserTests.SidebarPeekTests testTheSidebarButtonHidesTheSidebarAndPinsThePeek]' passed (0.190 seconds).
+Test Case '-[LoonBrowserTests.SidebarPeekTests testTheSidebarButtonSitsAtTheLeftEdgeUnderTheWindowButtons]' started.
+Test Case '-[LoonBrowserTests.SidebarPeekTests testTheSidebarButtonSitsAtTheLeftEdgeUnderTheWindowButtons]' passed (0.160 seconds).
+Test Case '-[LoonBrowserTests.SidebarPeekTests testTheSidebarGoesDownOnlyForABarInSight]' started.
+Test Case '-[LoonBrowserTests.SidebarPeekTests testTheSidebarGoesDownOnlyForABarInSight]' passed (0.205 seconds).
+Test Case '-[LoonBrowserTests.SidebarPeekTests testTheWindowButtonsAlwaysShowWithTheSidebar]' started.
+Test Case '-[LoonBrowserTests.SidebarPeekTests testTheWindowButtonsAlwaysShowWithTheSidebar]' passed (0.595 seconds).
+Test Case '-[LoonBrowserTests.SidebarPeekTests testTheWindowButtonsSitWhereArcsDo]' started.
+Test Case '-[LoonBrowserTests.SidebarPeekTests testTheWindowButtonsSitWhereArcsDo]' passed (0.157 seconds).
+Test Suite 'SidebarPeekTests' passed at 2026-12-26 09:33:54.207.
+	 Executed 27 tests, with 0 failures (0 unexpected) in 38.328 (38.334) seconds
+Test Suite 'SidebarPresentationTests' started at 2026-12-26 09:33:54.207.
+Test Case '-[LoonBrowserTests.SidebarPresentationTests testAPageEventDrawsNoNewSecurityIconForTheSameSecurity]' started.
+Test Case '-[LoonBrowserTests.SidebarPresentationTests testAPageEventDrawsNoNewSecurityIconForTheSameSecurity]' passed (1.426 seconds).
+Test Case '-[LoonBrowserTests.SidebarPresentationTests testARowAtRestHoldsNoCloseButton]' started.
+Test Case '-[LoonBrowserTests.SidebarPresentationTests testARowAtRestHoldsNoCloseButton]' passed (1.598 seconds).
+Test Case '-[LoonBrowserTests.SidebarPresentationTests testClosedKeptRowsAreQuieterIconAndTitle]' started.
+Test Case '-[LoonBrowserTests.SidebarPresentationTests testClosedKeptRowsAreQuieterIconAndTitle]' passed (1.484 seconds).
+Test Case '-[LoonBrowserTests.SidebarPresentationTests testIncreaseContrastEdgesThePlateInTheSeparatorColor]' started.
+Test Case '-[LoonBrowserTests.SidebarPresentationTests testIncreaseContrastEdgesThePlateInTheSeparatorColor]' passed (0.321 seconds).
+Test Case '-[LoonBrowserTests.SidebarPresentationTests testKeyboardFocusInTheListShowsOnTheSelection]' started.
+Test Case '-[LoonBrowserTests.SidebarPresentationTests testKeyboardFocusInTheListShowsOnTheSelection]' passed (0.161 seconds).
+Test Case '-[LoonBrowserTests.SidebarPresentationTests testManySpacesStayInViewWithoutWideningTheSidebar]' started.
+Test Case '-[LoonBrowserTests.SidebarPresentationTests testManySpacesStayInViewWithoutWideningTheSidebar]' passed (1.620 seconds).
+Test Case '-[LoonBrowserTests.SidebarPresentationTests testMovingOutOfViewSaysWhereItemsWent]' started.
+Test Case '-[LoonBrowserTests.SidebarPresentationTests testMovingOutOfViewSaysWhereItemsWent]' passed (1.729 seconds).
+Test Case '-[LoonBrowserTests.SidebarPresentationTests testRestingOnAFavoriteTabOrFolderRaisesNoPopup]' started.
+Test Case '-[LoonBrowserTests.SidebarPresentationTests testRestingOnAFavoriteTabOrFolderRaisesNoPopup]' passed (0.206 seconds).
+Test Case '-[LoonBrowserTests.SidebarPresentationTests testTheAccentFillStandsApartLikeTheSystemsOwnOverEveryAccentAndTint]' started.
+Test Case '-[LoonBrowserTests.SidebarPresentationTests testTheAccentFillStandsApartLikeTheSystemsOwnOverEveryAccentAndTint]' passed (0.193 seconds).
+Test Case '-[LoonBrowserTests.SidebarPresentationTests testTheAddressFieldShowsARingWhileItIsEdited]' started.
+Test Case '-[LoonBrowserTests.SidebarPresentationTests testTheAddressFieldShowsARingWhileItIsEdited]' passed (0.220 seconds).
+Test Case '-[LoonBrowserTests.SidebarPresentationTests testTheAddressFieldShowsASearchIconWhileItIsEdited]' started.
+Test Case '-[LoonBrowserTests.SidebarPresentationTests testTheAddressFieldShowsASearchIconWhileItIsEdited]' passed (1.529 seconds).
+Test Case '-[LoonBrowserTests.SidebarPresentationTests testThePlateKeepsTheTitleReadableOverEveryAccentAndTint]' started.
+Test Case '-[LoonBrowserTests.SidebarPresentationTests testThePlateKeepsTheTitleReadableOverEveryAccentAndTint]' passed (0.395 seconds).
+Test Case '-[LoonBrowserTests.SidebarPresentationTests testThePlatesShadowFallsBelowTheRowAndTheFavorite]' started.
+Test Case '-[LoonBrowserTests.SidebarPresentationTests testThePlatesShadowFallsBelowTheRowAndTheFavorite]' passed (1.944 seconds).
+Test Case '-[LoonBrowserTests.SidebarPresentationTests testTheSelectedRowIsDrawnWithItsStyle]' started.
+Test Case '-[LoonBrowserTests.SidebarPresentationTests testTheSelectedRowIsDrawnWithItsStyle]' passed (0.287 seconds).
+Test Case '-[LoonBrowserTests.SidebarPresentationTests testTheSelectedRowShowsItsStateAfterReloads]' started.
+Test Case '-[LoonBrowserTests.SidebarPresentationTests testTheSelectedRowShowsItsStateAfterReloads]' passed (1.630 seconds).
+Test Case '-[LoonBrowserTests.SidebarPresentationTests testTheSelectedSpaceIconFollowsAnAppearanceSwitchAtOnce]' started.
+Test Case '-[LoonBrowserTests.SidebarPresentationTests testTheSelectedSpaceIconFollowsAnAppearanceSwitchAtOnce]' passed (0.190 seconds).
+Test Case '-[LoonBrowserTests.SidebarPresentationTests testTheSidebarFillsItsSideOfTheWindowInViewsAndPictures]' started.
+Test Case '-[LoonBrowserTests.SidebarPresentationTests testTheSidebarFillsItsSideOfTheWindowInViewsAndPictures]' passed (0.173 seconds).
+Test Case '-[LoonBrowserTests.SidebarPresentationTests testTheTextBeingRenamedIsInThePrimaryLabelColor]' started.
+Test Case '-[LoonBrowserTests.SidebarPresentationTests testTheTextBeingRenamedIsInThePrimaryLabelColor]' passed (1.407 seconds).
+Test Case '-[LoonBrowserTests.SidebarPresentationTests testTitlesUseTheSpaceOfHiddenButtons]' started.
+Test Case '-[LoonBrowserTests.SidebarPresentationTests testTitlesUseTheSpaceOfHiddenButtons]' passed (0.202 seconds).
+Test Suite 'SidebarPresentationTests' passed at 2026-12-26 09:34:10.925.
+	 Executed 19 tests, with 0 failures (0 unexpected) in 16.714 (16.718) seconds
+Test Suite 'SidebarWidthCapTests' started at 2026-12-26 09:34:10.925.
+Test Case '-[LoonBrowserTests.SidebarWidthCapTests testANarrowWindowCapsTheSidebarAtTwoFifthsOfItsWidth]' started.
+Test Case '-[LoonBrowserTests.SidebarWidthCapTests testANarrowWindowCapsTheSidebarAtTwoFifthsOfItsWidth]' passed (0.195 seconds).
+Test Case '-[LoonBrowserTests.SidebarWidthCapTests testASavedWidthAboveTheCapIsClampedWhenRestored]' started.
+Test Case '-[LoonBrowserTests.SidebarWidthCapTests testASavedWidthAboveTheCapIsClampedWhenRestored]' passed (0.345 seconds).
+Test Case '-[LoonBrowserTests.SidebarWidthCapTests testASavedWidthAboveTheCapShowsAt320AndStaysAsSaved]' started.
+sandbox_extension_issue_file failed for /private/var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T/loon-test.gy10kl/home/Library/WebKit/com.apple.dt.xctest.tool/WebsiteDataStore/06d3a7a3-2e38-47de-880b-415366731832/ResourceLoadStatistics: 2 (No such file or directory)
+sandbox_extension_issue_file failed for /private/var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T/loon-test.gy10kl/home/Library/WebKit/com.apple.dt.xctest.tool/WebsiteDataStore/06d3a7a3-2e38-47de-880b-415366731832/NetworkCache: 2 (No such file or directory)
+sandbox_extension_issue_file failed for /private/var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T/loon-test.gy10kl/home/Library/WebKit/com.apple.dt.xctest.tool/WebsiteDataStore/06d3a7a3-2e38-47de-880b-415366731832/HSTS: 2 (No such file or directory)
+sandbox_extension_issue_file failed for /private/var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T/loon-test.gy10kl/home/Library/WebKit/com.apple.dt.xctest.tool/WebsiteDataStore/06d3a7a3-2e38-47de-880b-415366731832/ResourceMonitorThrottler: 2 (No such file or directory)
+sandbox_extension_issue_file failed for /private/var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T/loon-test.gy10kl/home/Library/WebKit/com.apple.dt.xctest.tool/WebsiteDataStore/06d3a7a3-2e38-47de-880b-415366731832/LocalStorage: 2 (No such file or directory)
+sandbox_extension_issue_file failed for /private/var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T/loon-test.gy10kl/home/Library/WebKit/com.apple.dt.xctest.tool/WebsiteDataStore/06d3a7a3-2e38-47de-880b-415366731832/IndexedDB: 2 (No such file or directory)
+sandbox_extension_issue_file failed for /private/var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T/loon-test.gy10kl/home/Library/WebKit/com.apple.dt.xctest.tool/WebsiteDataStore/06d3a7a3-2e38-47de-880b-415366731832/Origins: 2 (No such file or directory)
+sandbox_extension_issue_file failed for /private/var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T/loon-test.gy10kl/home/Library/WebKit/com.apple.dt.xctest.tool/WebsiteDataStore/06d3a7a3-2e38-47de-880b-415366731832/CacheStorage: 2 (No such file or directory)
+sandbox_extension_issue_file failed for /private/var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T/loon-test.gy10kl/home/Library/WebKit/com.apple.dt.xctest.tool/WebsiteDataStore/06d3a7a3-2e38-47de-880b-415366731832/ServiceWorkers: 2 (No such file or directory)
+sandbox_extension_issue_file failed for /private/var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T/loon-test.gy10kl/home/Library/WebKit/com.apple.dt.xctest.tool/WebsiteDataStore/06d3a7a3-2e38-47de-880b-415366731832/AlternativeServices: 2 (No such file or directory)
+sandbox_extension_issue_file failed for /private/var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T/loon-test.gy10kl/home/Library/WebKit/com.apple.dt.xctest.tool/WebsiteDataStore/06d3a7a3-2e38-47de-880b-415366731832/Cookies: 2 (No such file or directory)
+Test Case '-[LoonBrowserTests.SidebarWidthCapTests testASavedWidthAboveTheCapShowsAt320AndStaysAsSaved]' passed (0.214 seconds).
+Test Case '-[LoonBrowserTests.SidebarWidthCapTests testAWidthAtTheNarrowestStaysAsSavedWhenItsSaveLands]' started.
+Test Case '-[LoonBrowserTests.SidebarWidthCapTests testAWidthAtTheNarrowestStaysAsSavedWhenItsSaveLands]' passed (0.237 seconds).
+Test Case '-[LoonBrowserTests.SidebarWidthCapTests testPressingAPlusMovesNothingInTheSidebar]' started.
+Test Case '-[LoonBrowserTests.SidebarWidthCapTests testPressingAPlusMovesNothingInTheSidebar]' passed (1.758 seconds).
+Test Case '-[LoonBrowserTests.SidebarWidthCapTests testShowingTheSidebarInAnotherSpaceKeepsTheOneWidth]' started.
+Test Case '-[LoonBrowserTests.SidebarWidthCapTests testShowingTheSidebarInAnotherSpaceKeepsTheOneWidth]' passed (0.199 seconds).
+Test Case '-[LoonBrowserTests.SidebarWidthCapTests testTheCustomizationSliderEndsAtTheCap]' started.
+Test Case '-[LoonBrowserTests.SidebarWidthCapTests testTheCustomizationSliderEndsAtTheCap]' passed (0.178 seconds).
+Test Case '-[LoonBrowserTests.SidebarWidthCapTests testTheDividerStopsAtTheCapAndSavesNoMore]' started.
+Test Case '-[LoonBrowserTests.SidebarWidthCapTests testTheDividerStopsAtTheCapAndSavesNoMore]' passed (0.169 seconds).
+Test Case '-[LoonBrowserTests.SidebarWidthCapTests testTheNarrowestIsUnchanged]' started.
+Test Case '-[LoonBrowserTests.SidebarWidthCapTests testTheNarrowestIsUnchanged]' passed (0.157 seconds).
+Test Suite 'SidebarWidthCapTests' passed at 2026-12-26 09:34:14.380.
+	 Executed 9 tests, with 0 failures (0 unexpected) in 3.453 (3.455) seconds
+Test Suite 'LoonBrowserTests.xctest' passed at 2026-12-26 09:34:14.380.
+	 Executed 105 tests, with 0 failures (0 unexpected) in 235.761 (235.789) seconds
+Test Suite 'Selected tests' passed at 2026-12-26 09:34:14.380.
+	 Executed 105 tests, with 0 failures (0 unexpected) in 235.761 (235.790) seconds
+loon test receipts: /var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T//loon-test.gy10kl (exit 0, 105 test cases)

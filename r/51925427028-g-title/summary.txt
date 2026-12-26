@@ -1,0 +1,103 @@
+RESULT 09:30:16 tree b85b7e14eaa3d2071bb6e62ed1ca0210a0a7de30 on 27.0.1, Apple Swift version 6.4.4 (swiftlang-6.4.4.3.6 clang-2100.5.3.3)
+RESULT 09:35:34 joined-trace: exit 1 after 318 s, 3 passed, 4 failed, 0 skipped; Executed 7 tests, with 6 failures (0 unexpected) in 29.187 (29.192) seconds
+RESULT     Test Case '-[LoonBrowserTests.FavoriteIconTests testASquareIconsCornersAreRoundedInItsTile]' failed (11.165 seconds).
+RESULT     Test Case '-[LoonBrowserTests.PageLifecycleShellTests test_D03_crashViewReloadReloadsTheCrashedPageNotAnEarlierFailedAddress]' failed (3.143 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SettingsWindowTests testAppearanceEditsTheOneLookSidebarSettingsEdits]' failed (0.579 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SettingsWindowTests testTheExtensionsArrowsAreLightInDark]' failed (0.315 seconds).
+RESULT 09:36:00 joined-title-1: exit 0 after 26 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 11.257 (11.259) seconds
+RESULT     TITLE 0 ms: tab "", WebKit "", page "Page one / complete", loading false, error false, commits 1
+RESULT     TITLE 200 ms: tab "Page one", WebKit "Page one", page "Page one / complete", loading false, error false, commits 1
+RESULT 09:36:24 joined-title-2: exit 0 after 24 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 10.200 (10.202) seconds
+RESULT     TITLE 0 ms: tab "", WebKit "", page "Page one / complete", loading false, error false, commits 1
+RESULT     TITLE 200 ms: tab "Page one", WebKit "Page one", page "Page one / complete", loading false, error false, commits 1
+RESULT 09:36:48 joined-title-3: exit 0 after 23 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 10.012 (10.015) seconds
+RESULT     TITLE 0 ms: tab "Page one", WebKit "Page one", page "Page one / complete", loading false, error false, commits 1
+RESULT 09:37:11 joined-title-4: exit 0 after 22 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 8.078 (8.081) seconds
+RESULT     TITLE 0 ms: tab "Page one", WebKit "Page one", page "Page one / complete", loading false, error false, commits 1
+RESULT 09:37:34 joined-title-5: exit 0 after 23 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 11.002 (11.004) seconds
+RESULT     TITLE 0 ms: tab "", WebKit "", page "Page one / complete", loading false, error false, commits 1
+RESULT     TITLE 200 ms: tab "Page one", WebKit "Page one", page "Page one / complete", loading false, error false, commits 1
+RESULT 09:37:58 joined-open-1: exit 1 after 24 s, 3 passed, 3 failed, 0 skipped; Executed 6 tests, with 5 failures (0 unexpected) in 9.365 (9.369) seconds
+RESULT     Test Case '-[LoonBrowserTests.FavoriteIconTests testASquareIconsCornersAreRoundedInItsTile]' failed (2.457 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SettingsWindowTests testAppearanceEditsTheOneLookSidebarSettingsEdits]' failed (0.366 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SettingsWindowTests testTheExtensionsArrowsAreLightInDark]' failed (0.246 seconds).
+RESULT 09:38:17 joined-open-2: exit 1 after 19 s, 2 passed, 4 failed, 0 skipped; Executed 6 tests, with 6 failures (0 unexpected) in 9.099 (9.102) seconds
+RESULT     Test Case '-[LoonBrowserTests.FavoriteIconTests testASquareIconsCornersAreRoundedInItsTile]' failed (2.085 seconds).
+RESULT     Test Case '-[LoonBrowserTests.PageLifecycleShellTests test_D03_crashViewReloadReloadsTheCrashedPageNotAnEarlierFailedAddress]' failed (2.718 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SettingsWindowTests testAppearanceEditsTheOneLookSidebarSettingsEdits]' failed (0.350 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SettingsWindowTests testTheExtensionsArrowsAreLightInDark]' failed (0.245 seconds).
+RESULT 09:38:37 joined-open-3: exit 1 after 20 s, 3 passed, 3 failed, 0 skipped; Executed 6 tests, with 5 failures (0 unexpected) in 8.807 (8.810) seconds
+RESULT     Test Case '-[LoonBrowserTests.FavoriteIconTests testASquareIconsCornersAreRoundedInItsTile]' failed (2.286 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SettingsWindowTests testAppearanceEditsTheOneLookSidebarSettingsEdits]' failed (0.290 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SettingsWindowTests testTheExtensionsArrowsAreLightInDark]' failed (0.196 seconds).
+RESULT 09:38:59 joined-open-4: exit 1 after 22 s, 2 passed, 4 failed, 0 skipped; Executed 6 tests, with 6 failures (0 unexpected) in 10.873 (10.877) seconds
+RESULT     Test Case '-[LoonBrowserTests.FavoriteIconTests testASquareIconsCornersAreRoundedInItsTile]' failed (2.587 seconds).
+RESULT     Test Case '-[LoonBrowserTests.PageLifecycleShellTests test_D03_crashViewReloadReloadsTheCrashedPageNotAnEarlierFailedAddress]' failed (3.262 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SettingsWindowTests testAppearanceEditsTheOneLookSidebarSettingsEdits]' failed (0.583 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SettingsWindowTests testTheExtensionsArrowsAreLightInDark]' failed (0.416 seconds).
+RESULT 09:39:25 joined-open-5: exit 1 after 26 s, 2 passed, 4 failed, 0 skipped; Executed 6 tests, with 6 failures (0 unexpected) in 11.880 (11.884) seconds
+RESULT     Test Case '-[LoonBrowserTests.FavoriteIconTests testASquareIconsCornersAreRoundedInItsTile]' failed (3.118 seconds).
+RESULT     Test Case '-[LoonBrowserTests.PageLifecycleShellTests test_D03_crashViewReloadReloadsTheCrashedPageNotAnEarlierFailedAddress]' failed (3.592 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SettingsWindowTests testAppearanceEditsTheOneLookSidebarSettingsEdits]' failed (0.607 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SettingsWindowTests testTheExtensionsArrowsAreLightInDark]' failed (0.377 seconds).
+RESULT 09:39:26 joined-open, all 5 rounds by test:
+RESULT        5 FavoriteIconTests testASquareIconsCornersAreRoundedInItsTile failed
+RESULT        3 PageLifecycleShellTests test_D03_crashViewReloadReloadsTheCrashedPageNotAnEarlierFailedAddress failed
+RESULT        2 PageLifecycleShellTests test_D03_crashViewReloadReloadsTheCrashedPageNotAnEarlierFailedAddress passed
+RESULT        5 SettingsWindowTests testAnExtensionsPageGoesBackAndTabReachesItsControls passed
+RESULT        5 SettingsWindowTests testAppearanceEditsTheOneLookSidebarSettingsEdits failed
+RESULT        5 SettingsWindowTests testTheExtensionsArrowsAreLightInDark failed
+RESULT        5 SidebarPresentationTests testARowAtRestHoldsNoCloseButton passed
+RESULT 09:41:35 main-trace: exit 1 after 129 s, 1 passed, 5 failed, 0 skipped; Executed 6 tests, with 21 failures (0 unexpected) in 18.442 (18.445) seconds
+RESULT     Test Case '-[LoonBrowserTests.FavoriteIconTests testASquareIconsCornersAreRoundedInItsTile]' failed (3.497 seconds).
+RESULT     Test Case '-[LoonBrowserTests.PageLifecycleShellTests test_D03_crashViewReloadReloadsTheCrashedPageNotAnEarlierFailedAddress]' failed (3.092 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SettingsWindowTests testAnExtensionsPageGoesBackAndTabReachesItsControls]' failed (1.763 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SettingsWindowTests testAppearanceEditsTheOneLookSidebarSettingsEdits]' failed (0.477 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SettingsWindowTests testTheExtensionsArrowsAreLightInDark]' failed (0.330 seconds).
+RESULT 09:41:54 main-title-1: exit 0 after 19 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 10.158 (10.160) seconds
+RESULT     TITLE 0 ms: tab "Page one", WebKit "Page one", page "Page one / complete", loading false, error false, commits 1
+RESULT 09:42:14 main-title-2: exit 0 after 20 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 9.723 (9.725) seconds
+RESULT     TITLE 0 ms: tab "", WebKit "", page "Page one / complete", loading false, error false, commits 1
+RESULT     TITLE 200 ms: tab "Page one", WebKit "Page one", page "Page one / complete", loading false, error false, commits 1
+RESULT 09:42:34 main-title-3: exit 0 after 20 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 10.104 (10.106) seconds
+RESULT     TITLE 0 ms: tab "Page one", WebKit "Page one", page "Page one / complete", loading false, error false, commits 1
+RESULT 09:42:54 main-title-4: exit 0 after 20 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 10.445 (10.447) seconds
+RESULT     TITLE 0 ms: tab "Page one", WebKit "Page one", page "Page one / complete", loading false, error false, commits 1
+RESULT 09:43:14 main-title-5: exit 0 after 20 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 9.727 (9.729) seconds
+RESULT     TITLE 0 ms: tab "Page one", WebKit "Page one", page "Page one / complete", loading false, error false, commits 1
+RESULT 09:43:33 main-open-1: exit 1 after 19 s, 1 passed, 4 failed, 0 skipped; Executed 5 tests, with 20 failures (0 unexpected) in 7.771 (7.775) seconds
+RESULT     Test Case '-[LoonBrowserTests.FavoriteIconTests testASquareIconsCornersAreRoundedInItsTile]' failed (2.035 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SettingsWindowTests testAnExtensionsPageGoesBackAndTabReachesItsControls]' failed (1.520 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SettingsWindowTests testAppearanceEditsTheOneLookSidebarSettingsEdits]' failed (0.522 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SettingsWindowTests testTheExtensionsArrowsAreLightInDark]' failed (0.668 seconds).
+RESULT 09:43:51 main-open-2: exit 1 after 18 s, 1 passed, 4 failed, 0 skipped; Executed 5 tests, with 20 failures (0 unexpected) in 7.128 (7.132) seconds
+RESULT     Test Case '-[LoonBrowserTests.FavoriteIconTests testASquareIconsCornersAreRoundedInItsTile]' failed (2.379 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SettingsWindowTests testAnExtensionsPageGoesBackAndTabReachesItsControls]' failed (1.375 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SettingsWindowTests testAppearanceEditsTheOneLookSidebarSettingsEdits]' failed (0.399 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SettingsWindowTests testTheExtensionsArrowsAreLightInDark]' failed (0.258 seconds).
+RESULT 09:44:09 main-open-3: exit 1 after 17 s, 0 passed, 5 failed, 0 skipped; Executed 5 tests, with 21 failures (0 unexpected) in 7.145 (7.148) seconds
+RESULT     Test Case '-[LoonBrowserTests.FavoriteIconTests testASquareIconsCornersAreRoundedInItsTile]' failed (2.246 seconds).
+RESULT     Test Case '-[LoonBrowserTests.PageLifecycleShellTests test_D03_crashViewReloadReloadsTheCrashedPageNotAnEarlierFailedAddress]' failed (2.630 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SettingsWindowTests testAnExtensionsPageGoesBackAndTabReachesItsControls]' failed (1.438 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SettingsWindowTests testAppearanceEditsTheOneLookSidebarSettingsEdits]' failed (0.497 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SettingsWindowTests testTheExtensionsArrowsAreLightInDark]' failed (0.333 seconds).
+RESULT 09:44:25 main-open-4: exit 1 after 16 s, 0 passed, 5 failed, 0 skipped; Executed 5 tests, with 21 failures (0 unexpected) in 6.734 (6.737) seconds
+RESULT     Test Case '-[LoonBrowserTests.FavoriteIconTests testASquareIconsCornersAreRoundedInItsTile]' failed (2.109 seconds).
+RESULT     Test Case '-[LoonBrowserTests.PageLifecycleShellTests test_D03_crashViewReloadReloadsTheCrashedPageNotAnEarlierFailedAddress]' failed (2.633 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SettingsWindowTests testAnExtensionsPageGoesBackAndTabReachesItsControls]' failed (1.403 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SettingsWindowTests testAppearanceEditsTheOneLookSidebarSettingsEdits]' failed (0.345 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SettingsWindowTests testTheExtensionsArrowsAreLightInDark]' failed (0.243 seconds).
+RESULT 09:44:42 main-open-5: exit 1 after 17 s, 0 passed, 5 failed, 0 skipped; Executed 5 tests, with 21 failures (0 unexpected) in 7.015 (7.018) seconds
+RESULT     Test Case '-[LoonBrowserTests.FavoriteIconTests testASquareIconsCornersAreRoundedInItsTile]' failed (2.073 seconds).
+RESULT     Test Case '-[LoonBrowserTests.PageLifecycleShellTests test_D03_crashViewReloadReloadsTheCrashedPageNotAnEarlierFailedAddress]' failed (2.800 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SettingsWindowTests testAnExtensionsPageGoesBackAndTabReachesItsControls]' failed (1.513 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SettingsWindowTests testAppearanceEditsTheOneLookSidebarSettingsEdits]' failed (0.373 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SettingsWindowTests testTheExtensionsArrowsAreLightInDark]' failed (0.257 seconds).
+RESULT 09:44:43 main-open, all 5 rounds by test:
+RESULT        5 FavoriteIconTests testASquareIconsCornersAreRoundedInItsTile failed
+RESULT        3 PageLifecycleShellTests test_D03_crashViewReloadReloadsTheCrashedPageNotAnEarlierFailedAddress failed
+RESULT        2 PageLifecycleShellTests test_D03_crashViewReloadReloadsTheCrashedPageNotAnEarlierFailedAddress passed
+RESULT        5 SettingsWindowTests testAnExtensionsPageGoesBackAndTabReachesItsControls failed
+RESULT        5 SettingsWindowTests testAppearanceEditsTheOneLookSidebarSettingsEdits failed
+RESULT        5 SettingsWindowTests testTheExtensionsArrowsAreLightInDark failed
+RESULT 09:44:43 job title ended

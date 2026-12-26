@@ -1,0 +1,51 @@
+fetch-cef.sh: ready: macOS/.cef -> /Users/runner/Library/Caches/loon-build/cef/cef_binary_160.1.0+g2ac1e63+chromium-160.0.8195.19_macosarm64_beta_minimal
+Building for debugging...
+Build complete! (0.53 sec)
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework/Versions/A/Libraries/libcef_sandbox.dylib: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework/Versions/A/Libraries/libvk_swiftshader.dylib: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework/Versions/A/Libraries/libvulkan.dylib: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper.app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (GPU).app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (Renderer).app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (Plugin).app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (Alerts).app: replacing existing signature
+loon test run: /var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T//loon-test.YlJ91Z
+Test Suite 'Selected tests' started at 2026-12-26 09:37:47.209.
+Test Suite 'LoonBrowserTests.xctest' started at 2026-12-26 09:37:47.210.
+Test Suite 'FavoriteIconTests' started at 2026-12-26 09:37:47.210.
+Test Case '-[LoonBrowserTests.FavoriteIconTests testASquareIconsCornersAreRoundedInItsTile]' started.
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/FavoriteIconTests.swift:1026: error: -[LoonBrowserTests.FavoriteIconTests testASquareIconsCornersAreRoundedInItsTile] : XCTAssertTrue failed - the edge at 36.0, 31.0
+Test Case '-[LoonBrowserTests.FavoriteIconTests testASquareIconsCornersAreRoundedInItsTile]' failed (2.457 seconds).
+Test Suite 'FavoriteIconTests' failed at 2026-12-26 09:37:49.667.
+	 Executed 1 test, with 1 failure (0 unexpected) in 2.457 (2.457) seconds
+Test Suite 'PageLifecycleShellTests' started at 2026-12-26 09:37:49.667.
+Test Case '-[LoonBrowserTests.PageLifecycleShellTests test_D03_crashViewReloadReloadsTheCrashedPageNotAnEarlierFailedAddress]' started.
+Test Case '-[LoonBrowserTests.PageLifecycleShellTests test_D03_crashViewReloadReloadsTheCrashedPageNotAnEarlierFailedAddress]' passed (2.889 seconds).
+Test Suite 'PageLifecycleShellTests' passed at 2026-12-26 09:37:52.556.
+	 Executed 1 test, with 0 failures (0 unexpected) in 2.889 (2.889) seconds
+Test Suite 'SettingsWindowTests' started at 2026-12-26 09:37:52.556.
+Test Case '-[LoonBrowserTests.SettingsWindowTests testAnExtensionsPageGoesBackAndTabReachesItsControls]' started.
+Test Case '-[LoonBrowserTests.SettingsWindowTests testAnExtensionsPageGoesBackAndTabReachesItsControls]' passed (1.603 seconds).
+Test Case '-[LoonBrowserTests.SettingsWindowTests testAppearanceEditsTheOneLookSidebarSettingsEdits]' started.
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:363: error: -[LoonBrowserTests.SettingsWindowTests testAppearanceEditsTheOneLookSidebarSettingsEdits] : XCTAssertEqualWithAccuracy failed: ("22.915953019442952") is not equal to ("24.0") +/- ("1.0") - Settings' own sidebar takes the tint, as the browser's does
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:371: error: -[LoonBrowserTests.SettingsWindowTests testAppearanceEditsTheOneLookSidebarSettingsEdits] : XCTAssertEqualWithAccuracy failed: ("177.06054968065507") is not equal to ("175.0") +/- ("1.0")
+Test Case '-[LoonBrowserTests.SettingsWindowTests testAppearanceEditsTheOneLookSidebarSettingsEdits]' failed (0.366 seconds).
+Test Case '-[LoonBrowserTests.SettingsWindowTests testTheExtensionsArrowsAreLightInDark]' started.
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:213: error: -[LoonBrowserTests.SettingsWindowTests testTheExtensionsArrowsAreLightInDark] : XCTAssertGreaterThan failed: ("0.0") is not greater than ("0.6") - back
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:217: error: -[LoonBrowserTests.SettingsWindowTests testTheExtensionsArrowsAreLightInDark] : XCTAssertGreaterThan failed: ("0.0") is not greater than ("0.6") - open
+Test Case '-[LoonBrowserTests.SettingsWindowTests testTheExtensionsArrowsAreLightInDark]' failed (0.246 seconds).
+Test Suite 'SettingsWindowTests' failed at 2026-12-26 09:37:54.773.
+	 Executed 3 tests, with 4 failures (0 unexpected) in 2.216 (2.216) seconds
+Test Suite 'SidebarPresentationTests' started at 2026-12-26 09:37:54.773.
+Test Case '-[LoonBrowserTests.SidebarPresentationTests testARowAtRestHoldsNoCloseButton]' started.
+Test Case '-[LoonBrowserTests.SidebarPresentationTests testARowAtRestHoldsNoCloseButton]' passed (1.804 seconds).
+Test Suite 'SidebarPresentationTests' passed at 2026-12-26 09:37:56.577.
+	 Executed 1 test, with 0 failures (0 unexpected) in 1.804 (1.805) seconds
+Test Suite 'LoonBrowserTests.xctest' failed at 2026-12-26 09:37:56.577.
+	 Executed 6 tests, with 5 failures (0 unexpected) in 9.365 (9.367) seconds
+Test Suite 'Selected tests' failed at 2026-12-26 09:37:56.578.
+	 Executed 6 tests, with 5 failures (0 unexpected) in 9.365 (9.369) seconds
+Note: Some test targets reported failures:
+  - LoonBrowserTests (XCTest)
+loon test receipts: /var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T//loon-test.YlJ91Z (exit 1, 6 test cases)

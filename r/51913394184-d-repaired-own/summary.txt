@@ -1,0 +1,42 @@
+RESULT 07:47:23 tree 81ad78c18a5fad36f99363da070704a4d66edb31 on 27.0.1, Apple Swift version 6.4.4 (swiftlang-6.4.4.3.6 clang-2100.5.3.3)
+RESULT 07:57:16 repaired: exit 0 after 593 s, 104 passed, 0 failed, 0 skipped; Executed 104 tests, with 0 failures (0 unexpected) in 309.190 (309.225) seconds
+RESULT 07:57:54 drift-1: exit 0 after 38 s, 3 passed, 0 failed, 0 skipped; Executed 3 tests, with 0 failures (0 unexpected) in 23.643 (23.647) seconds
+RESULT 07:58:26 drift-2: exit 0 after 32 s, 3 passed, 0 failed, 0 skipped; Executed 3 tests, with 0 failures (0 unexpected) in 23.568 (23.570) seconds
+RESULT 07:58:59 drift-3: exit 0 after 32 s, 3 passed, 0 failed, 0 skipped; Executed 3 tests, with 0 failures (0 unexpected) in 23.320 (23.323) seconds
+RESULT 07:59:31 drift-4: exit 0 after 32 s, 3 passed, 0 failed, 0 skipped; Executed 3 tests, with 0 failures (0 unexpected) in 23.201 (23.203) seconds
+RESULT 08:00:06 drift-5: exit 1 after 35 s, 2 passed, 1 failed, 0 skipped; Executed 3 tests, with 1 failure (0 unexpected) in 25.665 (25.668) seconds
+RESULT     Test Case '-[LoonBrowserTests.SidebarComesOutTests testHidingStaysHiddenThroughAHandsDriftInFullScreen]' failed (12.703 seconds).
+RESULT 08:00:40 drift-6: exit 0 after 33 s, 3 passed, 0 failed, 0 skipped; Executed 3 tests, with 0 failures (0 unexpected) in 23.386 (23.389) seconds
+RESULT 08:01:13 drift-7: exit 0 after 33 s, 3 passed, 0 failed, 0 skipped; Executed 3 tests, with 0 failures (0 unexpected) in 23.432 (23.435) seconds
+RESULT 08:01:46 drift-8: exit 0 after 33 s, 3 passed, 0 failed, 0 skipped; Executed 3 tests, with 0 failures (0 unexpected) in 23.429 (23.432) seconds
+RESULT 08:02:23 drift-9: exit 1 after 37 s, 2 passed, 1 failed, 0 skipped; Executed 3 tests, with 1 failure (0 unexpected) in 24.240 (24.243) seconds
+RESULT     Test Case '-[LoonBrowserTests.SidebarComesOutTests testHidingStaysHiddenThroughAHandsDriftInFullScreen]' failed (10.647 seconds).
+RESULT 08:02:55 drift-10: exit 0 after 32 s, 3 passed, 0 failed, 0 skipped; Executed 3 tests, with 0 failures (0 unexpected) in 23.314 (23.316) seconds
+RESULT 08:03:34 drift-11: exit 0 after 39 s, 3 passed, 0 failed, 0 skipped; Executed 3 tests, with 0 failures (0 unexpected) in 23.993 (24.000) seconds
+RESULT 08:04:07 drift-12: exit 0 after 33 s, 3 passed, 0 failed, 0 skipped; Executed 3 tests, with 0 failures (0 unexpected) in 23.355 (23.357) seconds
+RESULT 08:04:41 drift-13: exit 1 after 34 s, 2 passed, 1 failed, 0 skipped; Executed 3 tests, with 1 failure (0 unexpected) in 24.225 (24.229) seconds
+RESULT     Test Case '-[LoonBrowserTests.SidebarComesOutTests testHidingStaysHiddenThroughAHandsDriftInFullScreen]' failed (10.827 seconds).
+RESULT 08:05:17 drift-14: exit 0 after 36 s, 3 passed, 0 failed, 0 skipped; Executed 3 tests, with 0 failures (0 unexpected) in 23.800 (23.803) seconds
+RESULT 08:05:50 drift-15: exit 0 after 33 s, 3 passed, 0 failed, 0 skipped; Executed 3 tests, with 0 failures (0 unexpected) in 23.482 (23.485) seconds
+RESULT 08:06:22 drift-16: exit 0 after 31 s, 3 passed, 0 failed, 0 skipped; Executed 3 tests, with 0 failures (0 unexpected) in 23.167 (23.169) seconds
+RESULT 08:06:55 drift-17: exit 0 after 33 s, 3 passed, 0 failed, 0 skipped; Executed 3 tests, with 0 failures (0 unexpected) in 23.482 (23.484) seconds
+RESULT 08:07:28 drift-18: exit 0 after 33 s, 3 passed, 0 failed, 0 skipped; Executed 3 tests, with 0 failures (0 unexpected) in 23.474 (23.479) seconds
+RESULT 08:08:03 drift-19: exit 0 after 35 s, 3 passed, 0 failed, 0 skipped; Executed 3 tests, with 0 failures (0 unexpected) in 23.821 (23.825) seconds
+RESULT 08:08:37 drift-20: exit 0 after 34 s, 3 passed, 0 failed, 0 skipped; Executed 3 tests, with 0 failures (0 unexpected) in 23.440 (23.442) seconds
+RESULT 08:09:09 drift-21: exit 0 after 32 s, 3 passed, 0 failed, 0 skipped; Executed 3 tests, with 0 failures (0 unexpected) in 23.248 (23.250) seconds
+RESULT 08:09:41 drift-22: exit 0 after 32 s, 3 passed, 0 failed, 0 skipped; Executed 3 tests, with 0 failures (0 unexpected) in 23.565 (23.568) seconds
+RESULT 08:10:13 drift-23: exit 0 after 32 s, 3 passed, 0 failed, 0 skipped; Executed 3 tests, with 0 failures (0 unexpected) in 23.474 (23.476) seconds
+RESULT 08:10:45 drift-24: exit 0 after 31 s, 3 passed, 0 failed, 0 skipped; Executed 3 tests, with 0 failures (0 unexpected) in 23.391 (23.393) seconds
+RESULT 08:11:16 drift-25: exit 0 after 31 s, 3 passed, 0 failed, 0 skipped; Executed 3 tests, with 0 failures (0 unexpected) in 23.296 (23.298) seconds
+RESULT 08:11:49 drift-26: exit 1 after 33 s, 2 passed, 1 failed, 0 skipped; Executed 3 tests, with 1 failure (0 unexpected) in 23.794 (23.797) seconds
+RESULT     Test Case '-[LoonBrowserTests.SidebarComesOutTests testHidingStaysHiddenThroughAHandsDriftInFullScreen]' failed (10.678 seconds).
+RESULT 08:12:21 drift-27: exit 0 after 32 s, 3 passed, 0 failed, 0 skipped; Executed 3 tests, with 0 failures (0 unexpected) in 23.240 (23.243) seconds
+RESULT 08:12:56 drift-28: exit 0 after 35 s, 3 passed, 0 failed, 0 skipped; Executed 3 tests, with 0 failures (0 unexpected) in 23.740 (23.743) seconds
+RESULT 08:13:30 drift-29: exit 0 after 34 s, 3 passed, 0 failed, 0 skipped; Executed 3 tests, with 0 failures (0 unexpected) in 23.510 (23.512) seconds
+RESULT 08:14:04 drift-30: exit 0 after 34 s, 3 passed, 0 failed, 0 skipped; Executed 3 tests, with 0 failures (0 unexpected) in 23.507 (23.509) seconds
+RESULT 08:14:04 drift, all 30 rounds by test:
+RESULT       30 SidebarComesOutTests testHidingStaysHiddenThroughAHandsDrift passed
+RESULT        4 SidebarComesOutTests testHidingStaysHiddenThroughAHandsDriftInFullScreen failed
+RESULT       26 SidebarComesOutTests testHidingStaysHiddenThroughAHandsDriftInFullScreen passed
+RESULT       30 SidebarComesOutTests testHidingUnderAPointerAtTheEdgeStaysHiddenUntilItComesBack passed
+RESULT 08:14:04 job repaired-own ended

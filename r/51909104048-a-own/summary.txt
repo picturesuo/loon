@@ -1,0 +1,58 @@
+RESULT 06:37:28 tree ae680741c6ddeab097862a1a4768200d69cc636f on 27.0.1, Apple Swift version 6.4.4 (swiftlang-6.4.4.3.6 clang-2100.5.3.3)
+RESULT 06:43:41 form-text: exit 0 after 373 s, 33 passed, 0 failed, 0 skipped; Executed 33 tests, with 0 failures (0 unexpected) in 51.759 (51.772) seconds
+RESULT 06:44:40 repeat-1: exit 0 after 59 s, 13 passed, 0 failed, 0 skipped; Executed 13 tests, with 0 failures (0 unexpected) in 43.180 (43.187) seconds
+RESULT 06:45:41 repeat-2: exit 0 after 61 s, 13 passed, 0 failed, 0 skipped; Executed 13 tests, with 0 failures (0 unexpected) in 44.486 (44.493) seconds
+RESULT 06:46:28 repeat-3: exit 0 after 47 s, 13 passed, 0 failed, 0 skipped; Executed 13 tests, with 0 failures (0 unexpected) in 35.014 (35.022) seconds
+RESULT 06:47:19 repeat-4: exit 0 after 51 s, 13 passed, 0 failed, 0 skipped; Executed 13 tests, with 0 failures (0 unexpected) in 38.611 (38.617) seconds
+RESULT 06:48:11 repeat-5: exit 0 after 52 s, 13 passed, 0 failed, 0 skipped; Executed 13 tests, with 0 failures (0 unexpected) in 40.053 (40.059) seconds
+RESULT 06:49:02 repeat-6: exit 0 after 51 s, 13 passed, 0 failed, 0 skipped; Executed 13 tests, with 0 failures (0 unexpected) in 40.526 (40.533) seconds
+RESULT 06:49:52 repeat-7: exit 0 after 50 s, 13 passed, 0 failed, 0 skipped; Executed 13 tests, with 0 failures (0 unexpected) in 36.275 (36.282) seconds
+RESULT 06:50:35 repeat-8: exit 0 after 43 s, 13 passed, 0 failed, 0 skipped; Executed 13 tests, with 0 failures (0 unexpected) in 32.038 (32.043) seconds
+RESULT 06:51:18 repeat-9: exit 0 after 43 s, 13 passed, 0 failed, 0 skipped; Executed 13 tests, with 0 failures (0 unexpected) in 33.513 (33.519) seconds
+RESULT 06:52:02 repeat-10: exit 0 after 44 s, 13 passed, 0 failed, 0 skipped; Executed 13 tests, with 0 failures (0 unexpected) in 33.202 (33.207) seconds
+RESULT 06:52:02 repeat, all 10 rounds by test:
+RESULT       10 ArcExtensionsImportTests testTheWelcomesArcResultReviewsTheExtensionsItFoundUntilTheyComeOver passed
+RESULT       10 BoostPointerTests testTheBoostPanelShowsTheNormalPointerOverAPage passed
+RESULT       10 DownloadStopsTests testTheQuitGoesOnOnceAndOnlyWhenNothingIsStillStopping passed
+RESULT       10 FirstLaunchTests testAnotherBrowsersBookmarksComeOverFromTheFirstStep passed
+RESULT       10 FirstLaunchTests testNotNowOnTheLastStepIsTheAnswerToTheSidebarsOfferToo passed
+RESULT       10 MultiSelectTests testSplitAndCopyLinksOfChosenRows passed
+RESULT       10 PageContextMenuTests testARightClickedLinkOffersTabsSplitViewAndPeekInPlaceOfANewWindow passed
+RESULT       10 PageContextMenuTests testNewTabComesFirstOnALinkedPicture passed
+RESULT       10 SidebarComesOutTests testTheSidebarGoesWhenAppKitMissesThePointerLeaving passed
+RESULT       10 SidebarComesOutTests testTheSidebarGoesWhenThePointerLeavesItInFullScreen passed
+RESULT       10 SidebarPeekTests testTheAddressFieldStaysClearOfFullScreensBar passed
+RESULT       10 SidebarPeekTests testThePeekGoesOnceThePointerIsOffItAndNothingHoldsIt passed
+RESULT       10 SidebarPeekTests testTheSidebarGoesDownOnlyForABarInSight passed
+RESULT 06:52:38 welcome: exit 1 after 36 s, 45 passed, 1 failed, 0 skipped; Executed 46 tests, with 1 failure (0 unexpected) in 24.356 (24.371) seconds
+RESULT     Test Case '-[LoonBrowserTests.ArcFolderImportTests testSignInsComeOverAfterOneKeychainRequestAndUndoRemovesExactlyThem]' failed (4.055 seconds).
+RESULT 06:58:24 sidebar: exit 1 after 346 s, 72 passed, 12 failed, 0 skipped; Executed 84 tests, with 33 failures (9 unexpected) in 335.514 (335.536) seconds
+RESULT     Test Case '-[LoonBrowserTests.FullScreenVideoTests testADockedSidebarComesOutOverAFullScreenVideoAndIsThereAfterIt]' failed (17.478 seconds).
+RESULT     Test Case '-[LoonBrowserTests.FullScreenVideoTests testARedrawLeavesTheVideoInFullScreen]' failed (16.946 seconds).
+RESULT     Test Case '-[LoonBrowserTests.FullScreenVideoTests testAVideoFillsTheScreenOnEveryPress]' failed (16.961 seconds).
+RESULT     Test Case '-[LoonBrowserTests.FullScreenVideoTests testAVideoInALinkPeekFillsTheScreenOnEveryPress]' failed (16.926 seconds).
+RESULT     Test Case '-[LoonBrowserTests.FullScreenVideoTests testChoosingAnotherPageLeavesFullScreenAndShowsIt]' failed (17.088 seconds).
+RESULT     Test Case '-[LoonBrowserTests.FullScreenVideoTests testClosingTheVideosTabEndsFullScreen]' failed (16.912 seconds).
+RESULT     Test Case '-[LoonBrowserTests.FullScreenVideoTests testNewTabLeavesFullScreenAndOpensTheLauncher]' failed (16.766 seconds).
+RESULT     Test Case '-[LoonBrowserTests.FullScreenVideoTests testShowingTheSidebarAfterTouchingTheVideosEdgeDocksItWhole]' failed (16.650 seconds).
+RESULT     Test Case '-[LoonBrowserTests.FullScreenVideoTests testTheSidebarComesOutOverAFullScreenVideoAndAfterIt]' failed (16.779 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SidebarComesOutTests testHidingStaysHiddenThroughAHandsDrift]' failed (10.052 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SidebarPeekTests testThePeekSlidesInEasingOutAndFadesUnderReduceMotion]' failed (0.221 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SidebarPeekTests testTheWindowButtonsAlwaysShowWithTheSidebar]' failed (0.775 seconds).
+RESULT 06:59:05 boost: exit 0 after 41 s, 15 passed, 0 failed, 1 skipped; Executed 16 tests, with 1 test skipped and 0 failures (0 unexpected) in 30.742 (30.750) seconds
+RESULT     JOURNEY page text: iBeam (page heard 203,200)
+RESULT     JOURNEY panel edge: arrow (page heard 203,200)
+RESULT     JOURNEY Zap button: arrow (page heard 203,200)
+RESULT     JOURNEY font tile: arrow (page heard 203,200)
+RESULT     JOURNEY color field: crosshair (page heard 203,200)
+RESULT     JOURNEY Boost name: iBeam (page heard 203,200)
+RESULT     JOURNEY CSS box: iBeam (page heard 203,200)
+RESULT     JOURNEY page text again: iBeam (page heard 203,200)
+RESULT 06:59:39 link-menu: exit 0 after 34 s, 14 passed, 0 failed, 0 skipped; Executed 14 tests, with 0 failures (0 unexpected) in 24.443 (24.448) seconds
+RESULT 07:00:14 website: exit 0 after 35 s, 14 passed, 0 failed, 0 skipped; Executed 14 tests, with 0 failures (0 unexpected) in 25.845 (25.851) seconds
+RESULT 07:01:35 icons: exit 0 after 81 s, 54 passed, 0 failed, 0 skipped; Executed 54 tests, with 0 failures (0 unexpected) in 70.334 (70.349) seconds
+RESULT 07:01:50 build-app: exit 0
+RESULT 07:03:10 icon-packaged: exit 0 after 80 s, 2 passed, 0 failed, 0 skipped; Executed 2 tests, with 0 failures (0 unexpected) in 3.735 (3.738) seconds
+RESULT 07:03:22 icon-wrong-must-fail: exit 1 after 12 s, 0 passed, 1 failed, 0 skipped; Executed 1 test, with 6 failures (0 unexpected) in 1.692 (1.694) seconds
+RESULT     Test Case '-[LoonBrowserTests.PackagedAppTests testPackagedAppIsNamedLoonAndCarriesItsIcon]' failed (1.692 seconds).
+RESULT 07:03:22 job own ended

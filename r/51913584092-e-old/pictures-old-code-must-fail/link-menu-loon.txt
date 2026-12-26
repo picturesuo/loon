@@ -1,0 +1,9 @@
+Open Link
+Open Link in New Tab
+Open Link in Background Tab
+Open Link in Split View
+Open Link in Peek
+Download Linked File
+Copy Link
+---
+Share…

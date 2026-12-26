@@ -1,0 +1,265 @@
+﻿2026-12-26T15:04:10.6339950Z Current runner version: '2.338.2'
+2026-12-26T15:04:10.6354420Z ##[group]Runner Image Provisioner
+2026-12-26T15:04:10.6354980Z Hosted Compute Agent
+2026-12-26T15:04:10.6355390Z Version: 20261207.648
+2026-12-26T15:04:10.6355860Z Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5
+2026-12-26T15:04:10.6356900Z Build Date: 2026-12-07T12:11:09Z
+2026-12-26T15:04:10.6357480Z Worker ID: {2333f6ad-d8d9-47a2-8e23-34a1854e93b1}
+2026-12-26T15:04:10.6357950Z Region: westus
+2026-12-26T15:04:10.6358300Z Cloud: MacCloud
+2026-12-26T15:04:10.6358650Z ##[endgroup]
+2026-12-26T15:04:10.6359890Z ##[group]Operating System
+2026-12-26T15:04:10.6360310Z macOS
+2026-12-26T15:04:10.6360630Z 27.0.1
+2026-12-26T15:04:10.6361000Z 26A434
+2026-12-26T15:04:10.6361340Z ##[endgroup]
+2026-12-26T15:04:10.6361700Z ##[group]Runner Image
+2026-12-26T15:04:10.6362070Z Image: xcode-27-arm64
+2026-12-26T15:04:10.6362440Z Version: 20261216.0451.1
+2026-12-26T15:04:10.6363400Z Included Software: https://github.com/actions/runner-images/blob/xcode-27-arm64/20261216.0451/images/macos/xcode-27-arm64-Readme.md
+2026-12-26T15:04:10.6364480Z Image Release: https://github.com/actions/runner-images/releases/tag/xcode-27-arm64%2F20261216.0451
+2026-12-26T15:04:10.6365150Z ##[endgroup]
+2026-12-26T15:04:10.6366310Z ##[group]GITHUB_TOKEN Permissions
+2026-12-26T15:04:10.6367730Z Contents: read
+2026-12-26T15:04:10.6368120Z Metadata: read
+2026-12-26T15:04:10.6368500Z ##[endgroup]
+2026-12-26T15:04:10.6370030Z Secret source: Actions
+2026-12-26T15:04:10.6370590Z Cache mode: write
+2026-12-26T15:04:10.6371040Z Prepare workflow directory
+2026-12-26T15:04:10.6583420Z Prepare all required actions
+2026-12-26T15:04:10.6633560Z Getting action download info
+2026-12-26T15:04:10.9013050Z Download action repository 'actions/checkout@v4' (SHA:11d5960a326750d5838078e36cf38b85af677262)
+2026-12-26T15:04:11.0272350Z Download action repository 'actions/cache@v4' (SHA:0057852bfaa89a56745cba8c7296529d2fc39830)
+2026-12-26T15:04:11.2629410Z Download action repository 'actions/upload-artifact@v4' (SHA:ea165f8d65b6e75b540449e92b4886f43607fa02)
+2026-12-26T15:04:11.4789000Z Complete job name: Single failures main
+2026-12-26T15:04:11.5245300Z ##[group]Run actions/checkout@v4
+2026-12-26T15:04:11.5245870Z with:
+2026-12-26T15:04:11.5246210Z   persist-credentials: false
+2026-12-26T15:04:11.5246610Z   repository: picturesuo/loon
+2026-12-26T15:04:11.5249500Z   token: ***
+2026-12-26T15:04:11.5249830Z   ssh-strict: true
+2026-12-26T15:04:11.5250170Z   ssh-user: git
+2026-12-26T15:04:11.5250500Z   clean: true
+2026-12-26T15:04:11.5250850Z   sparse-checkout-cone-mode: true
+2026-12-26T15:04:11.5251250Z   fetch-depth: 1
+2026-12-26T15:04:11.5251590Z   fetch-tags: false
+2026-12-26T15:04:11.5251950Z   show-progress: true
+2026-12-26T15:04:11.5252330Z   lfs: false
+2026-12-26T15:04:11.5252680Z   submodules: false
+2026-12-26T15:04:11.5253050Z   set-safe-directory: true
+2026-12-26T15:04:11.5253460Z   allow-unsafe-pr-checkout: false
+2026-12-26T15:04:11.5254000Z ##[endgroup]
+2026-12-26T15:04:11.6660130Z Syncing repository: picturesuo/loon
+2026-12-26T15:04:11.6661720Z ##[group]Getting Git version info
+2026-12-26T15:04:11.6662340Z Working directory is '/Users/runner/work/loon/loon'
+2026-12-26T15:04:11.6663320Z [command]/opt/homebrew/bin/git version
+2026-12-26T15:04:11.7108770Z git version 2.56.1
+2026-12-26T15:04:11.7119660Z ##[endgroup]
+2026-12-26T15:04:11.7126300Z Copying '/Users/runner/.gitconfig' to '/Users/runner/work/_temp/b869e700-9c3c-4425-a566-3a3ecceb864a/.gitconfig'
+2026-12-26T15:04:11.7131370Z Temporarily overriding HOME='/Users/runner/work/_temp/b869e700-9c3c-4425-a566-3a3ecceb864a' before making global git config changes
+2026-12-26T15:04:11.7132670Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-26T15:04:11.7134800Z [command]/opt/homebrew/bin/git config --global --add safe.directory /Users/runner/work/loon/loon
+2026-12-26T15:04:11.7234910Z Deleting the contents of '/Users/runner/work/loon/loon'
+2026-12-26T15:04:11.7238620Z ##[group]Initializing the repository
+2026-12-26T15:04:11.7242230Z [command]/opt/homebrew/bin/git init /Users/runner/work/loon/loon
+2026-12-26T15:04:11.7429600Z hint: Using 'master' as the name for the initial branch. This default branch name
+2026-12-26T15:04:11.7431360Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+2026-12-26T15:04:11.7432240Z hint: to use in all of your new repositories, which will suppress this warning,
+2026-12-26T15:04:11.7432940Z hint: call:
+2026-12-26T15:04:11.7433340Z hint:
+2026-12-26T15:04:11.7433810Z hint: 	git config --global init.defaultBranch <name>
+2026-12-26T15:04:11.7434320Z hint:
+2026-12-26T15:04:11.7434870Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+2026-12-26T15:04:11.7435630Z hint: 'development'. The just-created branch can be renamed via this command:
+2026-12-26T15:04:11.7436350Z hint:
+2026-12-26T15:04:11.7436710Z hint: 	git branch -m <name>
+2026-12-26T15:04:11.7437150Z hint:
+2026-12-26T15:04:11.7437970Z hint: Disable this message with "git config set advice.defaultBranchName false"
+2026-12-26T15:04:11.7438940Z Initialized empty Git repository in /Users/runner/work/loon/loon/.git/
+2026-12-26T15:04:11.7441120Z [command]/opt/homebrew/bin/git remote add origin https://github.com/picturesuo/loon
+2026-12-26T15:04:11.7508560Z ##[endgroup]
+2026-12-26T15:04:11.7509470Z ##[group]Disabling automatic garbage collection
+2026-12-26T15:04:11.7510320Z [command]/opt/homebrew/bin/git config --local gc.auto 0
+2026-12-26T15:04:11.7565130Z ##[endgroup]
+2026-12-26T15:04:11.7565920Z ##[group]Setting up auth
+2026-12-26T15:04:11.7569260Z [command]/opt/homebrew/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-26T15:04:11.7623300Z [command]/opt/homebrew/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-26T15:04:11.8375390Z [command]/opt/homebrew/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-26T15:04:11.8429750Z [command]/opt/homebrew/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-26T15:04:11.9098020Z [command]/opt/homebrew/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-26T15:04:11.9152440Z [command]/opt/homebrew/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-26T15:04:12.0406060Z [command]/opt/homebrew/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***
+2026-12-26T15:04:12.0514260Z ##[endgroup]
+2026-12-26T15:04:12.0516220Z ##[group]Fetching the repository
+2026-12-26T15:04:12.0517630Z [command]/opt/homebrew/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +c240248009569719c2d312c50e78dd5260591131:refs/remotes/origin/tmp/next-version-i
+2026-12-26T15:04:13.2083190Z From https://github.com/picturesuo/loon
+2026-12-26T15:04:13.2084450Z  * [new ref]         c240248009569719c2d312c50e78dd5260591131 -> origin/tmp/next-version-i
+2026-12-26T15:04:13.2086610Z ##[endgroup]
+2026-12-26T15:04:13.2087350Z ##[group]Determining the checkout info
+2026-12-26T15:04:13.2088200Z ##[endgroup]
+2026-12-26T15:04:13.2089990Z [command]/opt/homebrew/bin/git sparse-checkout disable
+2026-12-26T15:04:13.2158820Z [command]/opt/homebrew/bin/git config --local --unset-all extensions.worktreeConfig
+2026-12-26T15:04:13.2215900Z ##[group]Checking out the ref
+2026-12-26T15:04:13.2218340Z [command]/opt/homebrew/bin/git checkout --progress --force -B tmp/next-version-i refs/remotes/origin/tmp/next-version-i
+2026-12-26T15:04:13.3140960Z Switched to a new branch 'tmp/next-version-i'
+2026-12-26T15:04:13.3145820Z branch 'tmp/next-version-i' set up to track 'origin/tmp/next-version-i'.
+2026-12-26T15:04:13.3151290Z ##[endgroup]
+2026-12-26T15:04:13.3226910Z [command]/opt/homebrew/bin/git log -1 --format=%H
+2026-12-26T15:04:13.3284700Z c240248009569719c2d312c50e78dd5260591131
+2026-12-26T15:04:13.3291200Z ##[group]Removing auth
+2026-12-26T15:04:13.3294100Z [command]/opt/homebrew/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-26T15:04:13.3350770Z [command]/opt/homebrew/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-26T15:04:13.4025380Z [command]/opt/homebrew/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-26T15:04:13.4075540Z http.https://github.com/.extraheader
+2026-12-26T15:04:13.4080900Z [command]/opt/homebrew/bin/git config --local --unset-all http.https://github.com/.extraheader
+2026-12-26T15:04:13.4138130Z [command]/opt/homebrew/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-26T15:04:13.4814210Z [command]/opt/homebrew/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-26T15:04:13.4877460Z [command]/opt/homebrew/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-26T15:04:13.6013290Z ##[endgroup]
+2026-12-26T15:04:13.6137350Z ##[group]Run newest="$(ls -d /Applications/Xcode_*.app | sort -V | tail -n 1)"
+2026-12-26T15:04:13.6138900Z [36;1mnewest="$(ls -d /Applications/Xcode_*.app | sort -V | tail -n 1)"[0m
+2026-12-26T15:04:13.6140460Z [36;1mecho "DEVELOPER_DIR=$newest/Contents/Developer" >> "$GITHUB_ENV"[0m
+2026-12-26T15:04:13.6200680Z shell: /bin/bash -e {0}
+2026-12-26T15:04:13.6201450Z ##[endgroup]
+2026-12-26T15:04:13.7280130Z ##[group]Run actions/cache@v4
+2026-12-26T15:04:13.7280840Z with:
+2026-12-26T15:04:13.7281480Z   path: ~/Library/Caches/loon-build/cef
+2026-12-26T15:04:13.7283320Z   key: cef-macOS-ARM64-/Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer-b1b9d65732ad1730043870c558d3230453d45100023acb62cae35b42f42d2052
+2026-12-26T15:04:13.7285210Z   enableCrossOsArchive: false
+2026-12-26T15:04:13.7285900Z   fail-on-cache-miss: false
+2026-12-26T15:04:13.7286650Z   lookup-only: false
+2026-12-26T15:04:13.7287260Z   save-always: false
+2026-12-26T15:04:13.7287860Z env:
+2026-12-26T15:04:13.7288730Z   DEVELOPER_DIR: /Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer
+2026-12-26T15:04:13.7289840Z ##[endgroup]
+2026-12-26T15:04:13.8483130Z (node:1304) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-12-26T15:04:13.8485580Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-12-26T15:04:13.9090800Z Cache not found for input keys: cef-macOS-ARM64-/Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer-b1b9d65732ad1730043870c558d3230453d45100023acb62cae35b42f42d2052
+2026-12-26T15:04:13.9170090Z ##[group]Run bash .github/next-version/i.sh main
+2026-12-26T15:04:13.9171100Z [36;1mbash .github/next-version/i.sh main[0m
+2026-12-26T15:04:13.9204970Z shell: /bin/bash -e {0}
+2026-12-26T15:04:13.9205620Z env:
+2026-12-26T15:04:13.9206490Z   DEVELOPER_DIR: /Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer
+2026-12-26T15:04:13.9207590Z ##[endgroup]
+2026-12-26T15:04:18.5607680Z RESULT 15:04:18 tree 0fd33d180a117ffb0e0d37083bf4723812897453 on 27.0.1, Apple Swift version 6.4.4 (swiftlang-6.4.4.3.6 clang-2100.5.3.3)
+2026-12-26T15:07:19.2386780Z RESULT 15:07:19 build: exit 0 after 181 s, 13 passed, 0 failed, 1 skipped; Executed 14 tests, with 1 test skipped and 0 failures (0 unexpected) in 19.353 (19.356) seconds
+2026-12-26T15:07:28.6576040Z RESULT 15:07:28 page-fit-1: exit 0 after 9 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 2.171 (2.173) seconds
+2026-12-26T15:07:38.5044580Z RESULT 15:07:38 page-fit-2: exit 0 after 10 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 1.957 (1.958) seconds
+2026-12-26T15:07:47.7332880Z RESULT 15:07:47 page-fit-3: exit 0 after 9 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 1.757 (1.758) seconds
+2026-12-26T15:07:56.3163190Z RESULT 15:07:56 page-fit-4: exit 0 after 9 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 1.721 (1.722) seconds
+2026-12-26T15:08:05.6969520Z RESULT 15:08:05 page-fit-5: exit 0 after 9 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 2.010 (2.011) seconds
+2026-12-26T15:08:14.8958980Z RESULT 15:08:14 page-fit-6: exit 0 after 9 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 1.705 (1.706) seconds
+2026-12-26T15:08:24.7606670Z RESULT 15:08:24 page-fit-7: exit 0 after 10 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 2.183 (2.184) seconds
+2026-12-26T15:08:35.0076880Z RESULT 15:08:35 page-fit-8: exit 0 after 10 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 1.895 (1.896) seconds
+2026-12-26T15:08:44.6742790Z RESULT 15:08:44 page-fit-9: exit 0 after 9 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 2.125 (2.126) seconds
+2026-12-26T15:08:56.8468520Z RESULT 15:08:56 page-fit-10: exit 0 after 12 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 3.395 (3.396) seconds
+2026-12-26T15:09:07.9088810Z RESULT 15:09:07 page-fit-11: exit 0 after 11 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 2.271 (2.272) seconds
+2026-12-26T15:09:20.6394020Z RESULT 15:09:20 page-fit-12: exit 0 after 13 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 2.775 (2.776) seconds
+2026-12-26T15:09:30.0608710Z RESULT 15:09:30 page-fit-13: exit 0 after 10 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 2.089 (2.091) seconds
+2026-12-26T15:09:39.5900390Z RESULT 15:09:39 page-fit-14: exit 0 after 9 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 1.913 (1.915) seconds
+2026-12-26T15:09:52.4302340Z RESULT 15:09:52 page-fit-15: exit 0 after 13 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 3.932 (3.934) seconds
+2026-12-26T15:10:02.0677360Z RESULT 15:10:02 page-fit-16: exit 0 after 10 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 2.008 (2.010) seconds
+2026-12-26T15:10:13.0674200Z RESULT 15:10:13 page-fit-17: exit 0 after 11 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 3.164 (3.165) seconds
+2026-12-26T15:10:22.5885960Z RESULT 15:10:22 page-fit-18: exit 0 after 9 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 1.917 (1.919) seconds
+2026-12-26T15:10:32.6332200Z RESULT 15:10:32 page-fit-19: exit 0 after 10 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 2.036 (2.038) seconds
+2026-12-26T15:10:42.8139900Z RESULT 15:10:42 page-fit-20: exit 0 after 10 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 1.815 (1.816) seconds
+2026-12-26T15:10:52.9622730Z RESULT 15:10:52 page-fit-21: exit 0 after 10 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 1.945 (1.946) seconds
+2026-12-26T15:11:04.9270180Z RESULT 15:11:04 page-fit-22: exit 0 after 12 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 2.498 (2.499) seconds
+2026-12-26T15:11:15.6728750Z RESULT 15:11:15 page-fit-23: exit 0 after 11 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 2.904 (2.905) seconds
+2026-12-26T15:11:25.0620530Z RESULT 15:11:25 page-fit-24: exit 0 after 10 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 1.892 (1.894) seconds
+2026-12-26T15:11:34.8022240Z RESULT 15:11:34 page-fit-25: exit 0 after 9 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 1.856 (1.857) seconds
+2026-12-26T15:11:44.9765550Z RESULT 15:11:44 page-fit-26: exit 0 after 10 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 2.212 (2.214) seconds
+2026-12-26T15:11:53.6764400Z RESULT 15:11:53 page-fit-27: exit 0 after 9 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 1.811 (1.813) seconds
+2026-12-26T15:12:04.1160420Z RESULT 15:12:04 page-fit-28: exit 0 after 11 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 1.901 (1.902) seconds
+2026-12-26T15:12:16.1284720Z RESULT 15:12:16 page-fit-29: exit 0 after 12 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 2.527 (2.529) seconds
+2026-12-26T15:12:24.8420880Z RESULT 15:12:24 page-fit-30: exit 0 after 8 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 1.756 (1.757) seconds
+2026-12-26T15:12:33.4103610Z RESULT 15:12:33 page-fit-31: exit 0 after 9 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 1.665 (1.667) seconds
+2026-12-26T15:12:58.1191550Z RESULT 15:12:58 page-fit-32: exit 1 after 25 s, 0 passed, 1 failed, 0 skipped; Executed 1 test, with 2 failures (1 unexpected) in 17.694 (17.695) seconds
+2026-12-26T15:12:58.1370160Z RESULT     Test Case '-[LoonBrowserTests.ChromiumPageFitTests testAPageGoesBackToActualSizeOnceWhatMadeItWideIsGone]' failed (17.694 seconds).
+2026-12-26T15:12:58.1710950Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PageFitTests.swift:117: error: -[LoonBrowserTests.ChromiumPageFitTests testAPageGoesBackToActualSizeOnceWhatMadeItWideIsGone] : failed - timed out waiting for the page without it to show at 1.0
+2026-12-26T15:12:58.1713690Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ShellTestCase.swift:197: error: -[LoonBrowserTests.ChromiumPageFitTests testAPageGoesBackToActualSizeOnceWhatMadeItWideIsGone] : failed: caught error: "CancellationError()"
+2026-12-26T15:13:22.7111760Z RESULT 15:13:22 page-fit-33: exit 1 after 24 s, 0 passed, 1 failed, 0 skipped; Executed 1 test, with 2 failures (1 unexpected) in 16.670 (16.671) seconds
+2026-12-26T15:13:22.7291530Z RESULT     Test Case '-[LoonBrowserTests.ChromiumPageFitTests testAPageGoesBackToActualSizeOnceWhatMadeItWideIsGone]' failed (16.670 seconds).
+2026-12-26T15:13:22.7650790Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PageFitTests.swift:117: error: -[LoonBrowserTests.ChromiumPageFitTests testAPageGoesBackToActualSizeOnceWhatMadeItWideIsGone] : failed - timed out waiting for the page without it to show at 1.0
+2026-12-26T15:13:22.7654270Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ShellTestCase.swift:197: error: -[LoonBrowserTests.ChromiumPageFitTests testAPageGoesBackToActualSizeOnceWhatMadeItWideIsGone] : failed: caught error: "CancellationError()"
+2026-12-26T15:13:32.5013590Z RESULT 15:13:32 page-fit-34: exit 0 after 10 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 2.594 (2.595) seconds
+2026-12-26T15:13:42.2599410Z RESULT 15:13:42 page-fit-35: exit 0 after 10 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 2.068 (2.070) seconds
+2026-12-26T15:13:52.3144970Z RESULT 15:13:52 page-fit-36: exit 0 after 10 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 1.675 (1.676) seconds
+2026-12-26T15:14:01.6348970Z RESULT 15:14:01 page-fit-37: exit 0 after 9 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 1.912 (1.914) seconds
+2026-12-26T15:14:09.9237250Z RESULT 15:14:09 page-fit-38: exit 0 after 8 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 1.811 (1.813) seconds
+2026-12-26T15:14:19.2439140Z RESULT 15:14:19 page-fit-39: exit 0 after 10 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 1.209 (1.210) seconds
+2026-12-26T15:14:30.1951690Z RESULT 15:14:30 page-fit-40: exit 0 after 11 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 1.963 (1.965) seconds
+2026-12-26T15:14:30.2079140Z RESULT 15:14:30 page-fit, all 40 rounds by test:
+2026-12-26T15:14:30.2485990Z RESULT        2 ChromiumPageFitTests testAPageGoesBackToActualSizeOnceWhatMadeItWideIsGone failed
+2026-12-26T15:14:30.2487070Z RESULT       38 ChromiumPageFitTests testAPageGoesBackToActualSizeOnceWhatMadeItWideIsGone passed
+2026-12-26T15:14:54.8632690Z RESULT 15:14:54 page-fit-class-1: exit 0 after 24 s, 13 passed, 0 failed, 1 skipped; Executed 14 tests, with 1 test skipped and 0 failures (0 unexpected) in 17.257 (17.260) seconds
+2026-12-26T15:15:16.6725340Z RESULT 15:15:16 page-fit-class-2: exit 0 after 22 s, 13 passed, 0 failed, 1 skipped; Executed 14 tests, with 1 test skipped and 0 failures (0 unexpected) in 15.322 (15.326) seconds
+2026-12-26T15:15:41.7789720Z RESULT 15:15:41 page-fit-class-3: exit 0 after 25 s, 13 passed, 0 failed, 1 skipped; Executed 14 tests, with 1 test skipped and 0 failures (0 unexpected) in 17.632 (17.636) seconds
+2026-12-26T15:16:06.5594700Z RESULT 15:16:06 page-fit-class-4: exit 0 after 25 s, 13 passed, 0 failed, 1 skipped; Executed 14 tests, with 1 test skipped and 0 failures (0 unexpected) in 17.705 (17.708) seconds
+2026-12-26T15:16:32.3274300Z RESULT 15:16:32 page-fit-class-5: exit 0 after 26 s, 13 passed, 0 failed, 1 skipped; Executed 14 tests, with 1 test skipped and 0 failures (0 unexpected) in 18.977 (18.981) seconds
+2026-12-26T15:16:57.2149360Z RESULT 15:16:57 page-fit-class-6: exit 0 after 25 s, 13 passed, 0 failed, 1 skipped; Executed 14 tests, with 1 test skipped and 0 failures (0 unexpected) in 17.575 (17.579) seconds
+2026-12-26T15:16:57.2261720Z RESULT 15:16:57 page-fit-class, all 6 rounds by test:
+2026-12-26T15:16:57.2549740Z RESULT        6 ChromiumPageFitTests testAnotherTabOfTheSiteKeepsItsOwnSize passed
+2026-12-26T15:16:57.2550720Z RESULT        6 ChromiumPageFitTests testAPageGoesBackToActualSizeOnceWhatMadeItWideIsGone passed
+2026-12-26T15:16:57.2551730Z RESULT        6 ChromiumPageFitTests testAPageOpenedBesideAWideSidebarFitsAndTheNextPageStartsAnew passed
+2026-12-26T15:16:57.2552580Z RESULT        6 ChromiumPageFitTests testAPageThatShrinkingDoesNotHelpGoesBackToActualSize passed
+2026-12-26T15:16:57.2553040Z RESULT        6 ChromiumPageFitTests testAPeekFitsItsPage passed
+2026-12-26T15:16:57.2553430Z RESULT        6 ChromiumPageFitTests testAWebAppWindowFitsItsPage passed
+2026-12-26T15:16:57.2553920Z RESULT        6 ChromiumPageFitTests testAZoomThePersonPicksWinsAndActualSizeFitsAgain passed
+2026-12-26T15:16:57.2554450Z RESULT        6 ChromiumPageFitTests testDraggingTheDividerFollowsAtEachStep passed
+2026-12-26T15:16:57.2554930Z RESULT        6 ChromiumPageFitTests testEachSideOfASplitViewFitsItsOwnPage passed
+2026-12-26T15:16:57.2555360Z RESULT        6 ChromiumPageFitTests testFindFindsOnAFittedPage passed
+2026-12-26T15:16:57.2556300Z RESULT        6 ChromiumPageFitTests testPagesOfOneSiteSideBySideShareTheSmallerFitUntilTheyPart passed
+2026-12-26T15:16:57.2556920Z RESULT        6 ChromiumPageFitTests testPagesThatNeedNoShrinkingStayAtActualSize passed
+2026-12-26T15:16:57.2557450Z RESULT        6 ChromiumPageFitTests testWidePagesStayWholeAtEverySidebarWidth passed
+2026-12-26T15:16:57.2557970Z RESULT        6 ChromiumPageFitTests testZapPicksWhatIsUnderThePointerOnAFittedPage skipped
+2026-12-26T15:16:57.2647190Z RESULT 15:16:57 job main ended
+2026-12-26T15:16:57.3092360Z ##[group]Run actions/upload-artifact@v4
+2026-12-26T15:16:57.3092580Z with:
+2026-12-26T15:16:57.3092710Z   name: i-main
+2026-12-26T15:16:57.3092870Z   path: /Users/runner/work/_temp/results
+2026-12-26T15:16:57.3093070Z   retention-days: 7
+2026-12-26T15:16:57.3093240Z   if-no-files-found: warn
+2026-12-26T15:16:57.3093420Z   compression-level: 6
+2026-12-26T15:16:57.3093580Z   overwrite: false
+2026-12-26T15:16:57.3093740Z   include-hidden-files: false
+2026-12-26T15:16:57.3093920Z env:
+2026-12-26T15:16:57.3094170Z   DEVELOPER_DIR: /Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer
+2026-12-26T15:16:57.3094830Z ##[endgroup]
+2026-12-26T15:16:57.6820680Z (node:49339) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-12-26T15:16:57.6821410Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-12-26T15:16:57.7103170Z With the provided path, there will be 76 files uploaded
+2026-12-26T15:16:57.7103770Z Artifact name is valid!
+2026-12-26T15:16:57.7103990Z Root directory input is valid!
+2026-12-26T15:16:57.8988510Z Beginning upload of artifact content to blob storage
+2026-12-26T15:16:58.0384520Z (node:49339) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+2026-12-26T15:16:58.1418660Z Uploaded bytes 2702153
+2026-12-26T15:16:58.2528850Z Finished uploading artifact content to blob storage!
+2026-12-26T15:16:58.2556880Z SHA256 digest of uploaded artifact zip is 69ec06185a1f6fb72fd1fbe2467ae86f4b46b68520f51f34cb4bc303fffcee6b
+2026-12-26T15:16:58.2629240Z Finalizing artifact upload
+2026-12-26T15:16:58.4376170Z Artifact i-main.zip successfully finalized. Artifact ID 17919540680
+2026-12-26T15:16:58.4376790Z Artifact i-main has been successfully uploaded! Final size is 2702153 bytes. Artifact ID is 17919540680
+2026-12-26T15:16:58.4383080Z Artifact download URL: https://github.com/picturesuo/loon/actions/runs/51965132202/artifacts/17919540680
+2026-12-26T15:16:58.5185200Z Post job cleanup.
+2026-12-26T15:16:58.6098690Z (node:49647) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-12-26T15:16:58.6099500Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-12-26T15:16:58.6629540Z [command]/opt/homebrew/bin/gtar --posix -cf cache.tzst --exclude cache.tzst -P -C /Users/runner/work/loon/loon --files-from manifest.txt --delay-directory-restore --use-compress-program zstdmt
+2026-12-26T15:17:00.0792650Z (node:49647) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+2026-12-26T15:17:01.0757230Z Sent 88385601 of 155494465 (56.8%), 84.1 MBs/sec
+2026-12-26T15:17:01.3724200Z Sent 155494465 of 155494465 (100.0%), 114.2 MBs/sec
+2026-12-26T15:17:01.4731890Z Cache saved with key: cef-macOS-ARM64-/Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer-b1b9d65732ad1730043870c558d3230453d45100023acb62cae35b42f42d2052
+2026-12-26T15:17:01.4837680Z Post job cleanup.
+2026-12-26T15:17:01.5609660Z [command]/opt/homebrew/bin/git version
+2026-12-26T15:17:01.5678640Z git version 2.56.1
+2026-12-26T15:17:01.5695430Z Copying '/Users/runner/.gitconfig' to '/Users/runner/work/_temp/ed794a2f-43f4-4d17-aa49-f953d31a198a/.gitconfig'
+2026-12-26T15:17:01.5701440Z Temporarily overriding HOME='/Users/runner/work/_temp/ed794a2f-43f4-4d17-aa49-f953d31a198a' before making global git config changes
+2026-12-26T15:17:01.5702300Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-26T15:17:01.5705230Z [command]/opt/homebrew/bin/git config --global --add safe.directory /Users/runner/work/loon/loon
+2026-12-26T15:17:01.5767380Z [command]/opt/homebrew/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-26T15:17:01.5823530Z [command]/opt/homebrew/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-26T15:17:01.6599560Z [command]/opt/homebrew/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-26T15:17:01.6662300Z [command]/opt/homebrew/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-26T15:17:01.7365430Z [command]/opt/homebrew/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-26T15:17:01.7421330Z [command]/opt/homebrew/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-26T15:17:01.8208180Z Cleaning up orphan processes
+2026-12-26T15:17:04.2087030Z ##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/cache@v4, actions/checkout@v4, actions/upload-artifact@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/

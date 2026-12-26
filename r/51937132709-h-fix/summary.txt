@@ -1,0 +1,25 @@
+RESULT 10:51:10 tree 3a6b0613eadcdf16606bc48296327724e1b1460b on 27.0.1, Apple Swift version 6.4.4 (swiftlang-6.4.4.3.6 clang-2100.5.3.3)
+RESULT 10:58:16 chromium-full-screen: exit 0 after 425 s, 11 passed, 0 failed, 0 skipped; Executed 11 tests, with 0 failures (0 unexpected) in 123.341 (123.352) seconds
+RESULT 10:58:40 way-in-1: exit 0 after 24 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 5.848 (5.850) seconds
+RESULT 10:59:02 way-in-2: exit 0 after 22 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 3.740 (3.743) seconds
+RESULT 10:59:22 way-in-3: exit 0 after 20 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 4.156 (4.158) seconds
+RESULT 10:59:42 way-in-4: exit 0 after 20 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 3.048 (3.050) seconds
+RESULT 11:00:03 way-in-5: exit 0 after 21 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 4.539 (4.546) seconds
+RESULT 11:00:20 way-in-6: exit 0 after 17 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 3.250 (3.252) seconds
+RESULT 11:00:44 way-in-7: exit 0 after 24 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 3.386 (3.390) seconds
+RESULT 11:01:02 way-in-8: exit 0 after 18 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 3.617 (3.620) seconds
+RESULT 11:01:19 way-in-9: exit 0 after 17 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 3.781 (3.783) seconds
+RESULT 11:01:35 way-in-10: exit 0 after 16 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 3.294 (3.297) seconds
+RESULT 11:01:52 way-in-11: exit 0 after 17 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 3.449 (3.452) seconds
+RESULT 11:02:11 way-in-12: exit 0 after 18 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 6.323 (6.326) seconds
+RESULT 11:02:30 way-in-13: exit 0 after 19 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 2.997 (3.000) seconds
+RESULT 11:02:47 way-in-14: exit 0 after 17 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 3.335 (3.340) seconds
+RESULT 11:03:03 way-in-15: exit 0 after 16 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 3.162 (3.165) seconds
+RESULT 11:03:20 way-in-16: exit 0 after 17 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 3.261 (3.263) seconds
+RESULT 11:03:36 way-in-17: exit 0 after 16 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 4.093 (4.096) seconds
+RESULT 11:03:53 way-in-18: exit 0 after 17 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 2.445 (2.447) seconds
+RESULT 11:04:06 way-in-19: exit 0 after 13 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 2.797 (2.799) seconds
+RESULT 11:04:26 way-in-20: exit 0 after 20 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 3.897 (3.900) seconds
+RESULT 11:04:26 way-in, all 20 rounds by test:
+RESULT       20 ChromiumFullScreenTests testAVideoThatEndsOnTheWayInStillPutsTheWindowBack passed
+RESULT 11:04:26 job fix ended

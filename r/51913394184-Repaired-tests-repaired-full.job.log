@@ -1,0 +1,295 @@
+﻿2026-12-26T07:30:22.1626140Z Current runner version: '2.338.2'
+2026-12-26T07:30:22.1695080Z ##[group]Runner Image Provisioner
+2026-12-26T07:30:22.1696630Z Hosted Compute Agent
+2026-12-26T07:30:22.1697630Z Version: 20261207.648
+2026-12-26T07:30:22.1698710Z Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5
+2026-12-26T07:30:22.1699930Z Build Date: 2026-12-07T12:11:09Z
+2026-12-26T07:30:22.1701100Z Worker ID: {aac6a595-bcc0-4cea-995e-5ebf137599e2}
+2026-12-26T07:30:22.1702350Z Region: westus
+2026-12-26T07:30:22.1703270Z Cloud: MacCloud
+2026-12-26T07:30:22.1704200Z ##[endgroup]
+2026-12-26T07:30:22.1706610Z ##[group]Operating System
+2026-12-26T07:30:22.1707630Z macOS
+2026-12-26T07:30:22.1708440Z 27.0.1
+2026-12-26T07:30:22.1709290Z 26A434
+2026-12-26T07:30:22.1710130Z ##[endgroup]
+2026-12-26T07:30:22.1711080Z ##[group]Runner Image
+2026-12-26T07:30:22.1712090Z Image: xcode-27-arm64
+2026-12-26T07:30:22.1713070Z Version: 20261216.0451.1
+2026-12-26T07:30:22.1715400Z Included Software: https://github.com/actions/runner-images/blob/xcode-27-arm64/20261216.0451/images/macos/xcode-27-arm64-Readme.md
+2026-12-26T07:30:22.1718880Z Image Release: https://github.com/actions/runner-images/releases/tag/xcode-27-arm64%2F20261216.0451
+2026-12-26T07:30:22.1720690Z ##[endgroup]
+2026-12-26T07:30:22.1722820Z ##[group]GITHUB_TOKEN Permissions
+2026-12-26T07:30:22.1731630Z Contents: read
+2026-12-26T07:30:22.1732650Z Metadata: read
+2026-12-26T07:30:22.1733540Z ##[endgroup]
+2026-12-26T07:30:22.1738820Z Secret source: Actions
+2026-12-26T07:30:22.1740440Z Cache mode: write
+2026-12-26T07:30:22.1744170Z Prepare workflow directory
+2026-12-26T07:30:22.2330240Z Prepare all required actions
+2026-12-26T07:30:22.2401650Z Getting action download info
+2026-12-26T07:30:22.9694920Z Download action repository 'actions/checkout@v4' (SHA:11d5960a326750d5838078e36cf38b85af677262)
+2026-12-26T07:30:23.4000650Z Download action repository 'actions/cache@v4' (SHA:0057852bfaa89a56745cba8c7296529d2fc39830)
+2026-12-26T07:30:23.5363480Z Download action repository 'actions/upload-artifact@v4' (SHA:ea165f8d65b6e75b540449e92b4886f43607fa02)
+2026-12-26T07:30:23.8220680Z Complete job name: Repaired tests repaired-full
+2026-12-26T07:30:23.8937240Z ##[group]Run actions/checkout@v4
+2026-12-26T07:30:23.8937950Z with:
+2026-12-26T07:30:23.8938360Z   persist-credentials: false
+2026-12-26T07:30:23.8938820Z   repository: picturesuo/loon
+2026-12-26T07:30:23.8942040Z   token: ***
+2026-12-26T07:30:23.8942390Z   ssh-strict: true
+2026-12-26T07:30:23.8942740Z   ssh-user: git
+2026-12-26T07:30:23.8943120Z   clean: true
+2026-12-26T07:30:23.8943460Z   sparse-checkout-cone-mode: true
+2026-12-26T07:30:23.8943920Z   fetch-depth: 1
+2026-12-26T07:30:23.8944310Z   fetch-tags: false
+2026-12-26T07:30:23.8944830Z   show-progress: true
+2026-12-26T07:30:23.8945230Z   lfs: false
+2026-12-26T07:30:23.8945540Z   submodules: false
+2026-12-26T07:30:23.8945930Z   set-safe-directory: true
+2026-12-26T07:30:23.8946390Z   allow-unsafe-pr-checkout: false
+2026-12-26T07:30:23.8947040Z ##[endgroup]
+2026-12-26T07:30:24.4299380Z Syncing repository: picturesuo/loon
+2026-12-26T07:30:24.4300970Z ##[group]Getting Git version info
+2026-12-26T07:30:24.4301580Z Working directory is '/Users/runner/work/loon/loon'
+2026-12-26T07:30:24.4302520Z [command]/opt/homebrew/bin/git version
+2026-12-26T07:30:24.4968390Z git version 2.56.1
+2026-12-26T07:30:24.4984540Z ##[endgroup]
+2026-12-26T07:30:24.4995710Z Copying '/Users/runner/.gitconfig' to '/Users/runner/work/_temp/b5714d42-257d-4880-910a-ce4039661355/.gitconfig'
+2026-12-26T07:30:24.5003610Z Temporarily overriding HOME='/Users/runner/work/_temp/b5714d42-257d-4880-910a-ce4039661355' before making global git config changes
+2026-12-26T07:30:24.5006440Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-26T07:30:24.5009070Z [command]/opt/homebrew/bin/git config --global --add safe.directory /Users/runner/work/loon/loon
+2026-12-26T07:30:24.5150460Z Deleting the contents of '/Users/runner/work/loon/loon'
+2026-12-26T07:30:24.5156030Z ##[group]Initializing the repository
+2026-12-26T07:30:24.5160590Z [command]/opt/homebrew/bin/git init /Users/runner/work/loon/loon
+2026-12-26T07:30:24.5494970Z hint: Using 'master' as the name for the initial branch. This default branch name
+2026-12-26T07:30:24.5496840Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+2026-12-26T07:30:24.5497610Z hint: to use in all of your new repositories, which will suppress this warning,
+2026-12-26T07:30:24.5498180Z hint: call:
+2026-12-26T07:30:24.5498490Z hint:
+2026-12-26T07:30:24.5498950Z hint: 	git config --global init.defaultBranch <name>
+2026-12-26T07:30:24.5499470Z hint:
+2026-12-26T07:30:24.5499920Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+2026-12-26T07:30:24.5500880Z hint: 'development'. The just-created branch can be renamed via this command:
+2026-12-26T07:30:24.5501450Z hint:
+2026-12-26T07:30:24.5501850Z hint: 	git branch -m <name>
+2026-12-26T07:30:24.5502250Z hint:
+2026-12-26T07:30:24.5502730Z hint: Disable this message with "git config set advice.defaultBranchName false"
+2026-12-26T07:30:24.5515750Z Initialized empty Git repository in /Users/runner/work/loon/loon/.git/
+2026-12-26T07:30:24.5525370Z [command]/opt/homebrew/bin/git remote add origin https://github.com/picturesuo/loon
+2026-12-26T07:30:24.5626310Z ##[endgroup]
+2026-12-26T07:30:24.5629820Z ##[group]Disabling automatic garbage collection
+2026-12-26T07:30:24.5631170Z [command]/opt/homebrew/bin/git config --local gc.auto 0
+2026-12-26T07:30:24.5708580Z ##[endgroup]
+2026-12-26T07:30:24.5709240Z ##[group]Setting up auth
+2026-12-26T07:30:24.5715400Z [command]/opt/homebrew/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-26T07:30:24.5815080Z [command]/opt/homebrew/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-26T07:30:24.7404610Z [command]/opt/homebrew/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-26T07:30:24.7560850Z [command]/opt/homebrew/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-26T07:30:24.8945660Z [command]/opt/homebrew/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-26T07:30:24.9032660Z [command]/opt/homebrew/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-26T07:30:25.0049440Z [command]/opt/homebrew/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***
+2026-12-26T07:30:25.0250750Z ##[endgroup]
+2026-12-26T07:30:25.0254340Z ##[group]Fetching the repository
+2026-12-26T07:30:25.0255910Z [command]/opt/homebrew/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +a72749e378877bca776efb73891f8da927b38d79:refs/remotes/origin/tmp/next-version-d
+2026-12-26T07:30:25.9067620Z From https://github.com/picturesuo/loon
+2026-12-26T07:30:25.9077680Z  * [new ref]         a72749e378877bca776efb73891f8da927b38d79 -> origin/tmp/next-version-d
+2026-12-26T07:30:25.9085650Z ##[endgroup]
+2026-12-26T07:30:25.9086830Z ##[group]Determining the checkout info
+2026-12-26T07:30:25.9088000Z ##[endgroup]
+2026-12-26T07:30:25.9088860Z [command]/opt/homebrew/bin/git sparse-checkout disable
+2026-12-26T07:30:25.9191540Z [command]/opt/homebrew/bin/git config --local --unset-all extensions.worktreeConfig
+2026-12-26T07:30:25.9291260Z ##[group]Checking out the ref
+2026-12-26T07:30:25.9302260Z [command]/opt/homebrew/bin/git checkout --progress --force -B tmp/next-version-d refs/remotes/origin/tmp/next-version-d
+2026-12-26T07:30:26.1021030Z Switched to a new branch 'tmp/next-version-d'
+2026-12-26T07:30:26.1049310Z branch 'tmp/next-version-d' set up to track 'origin/tmp/next-version-d'.
+2026-12-26T07:30:26.1053450Z ##[endgroup]
+2026-12-26T07:30:26.1205620Z [command]/opt/homebrew/bin/git log -1 --format=%H
+2026-12-26T07:30:26.1378860Z a72749e378877bca776efb73891f8da927b38d79
+2026-12-26T07:30:26.1402550Z ##[group]Removing auth
+2026-12-26T07:30:26.1404540Z [command]/opt/homebrew/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-26T07:30:26.1499660Z [command]/opt/homebrew/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-26T07:30:26.3499290Z [command]/opt/homebrew/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-26T07:30:26.3600340Z http.https://github.com/.extraheader
+2026-12-26T07:30:26.3914440Z [command]/opt/homebrew/bin/git config --local --unset-all http.https://github.com/.extraheader
+2026-12-26T07:30:26.4128620Z [command]/opt/homebrew/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-26T07:30:26.5428610Z [command]/opt/homebrew/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-26T07:30:26.5525280Z [command]/opt/homebrew/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-26T07:30:26.7287450Z ##[endgroup]
+2026-12-26T07:30:26.7593720Z ##[group]Run newest="$(ls -d /Applications/Xcode_*.app | sort -V | tail -n 1)"
+2026-12-26T07:30:26.7594340Z [36;1mnewest="$(ls -d /Applications/Xcode_*.app | sort -V | tail -n 1)"[0m
+2026-12-26T07:30:26.7594820Z [36;1mecho "DEVELOPER_DIR=$newest/Contents/Developer" >> "$GITHUB_ENV"[0m
+2026-12-26T07:30:26.7657610Z shell: /bin/bash -e {0}
+2026-12-26T07:30:26.7658000Z ##[endgroup]
+2026-12-26T07:30:26.9521470Z ##[group]Run actions/cache@v4
+2026-12-26T07:30:26.9522360Z with:
+2026-12-26T07:30:26.9522930Z   path: ~/Library/Caches/loon-build/cef
+2026-12-26T07:30:26.9524540Z   key: cef-macOS-ARM64-/Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer-b1b9d65732ad1730043870c558d3230453d45100023acb62cae35b42f42d2052
+2026-12-26T07:30:26.9526210Z   enableCrossOsArchive: false
+2026-12-26T07:30:26.9526860Z   fail-on-cache-miss: false
+2026-12-26T07:30:26.9527470Z   lookup-only: false
+2026-12-26T07:30:26.9528240Z   save-always: false
+2026-12-26T07:30:26.9528770Z env:
+2026-12-26T07:30:26.9529570Z   DEVELOPER_DIR: /Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer
+2026-12-26T07:30:26.9530520Z ##[endgroup]
+2026-12-26T07:30:27.1125920Z (node:1336) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-12-26T07:30:27.1126860Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-12-26T07:30:27.3742380Z Cache not found for input keys: cef-macOS-ARM64-/Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer-b1b9d65732ad1730043870c558d3230453d45100023acb62cae35b42f42d2052
+2026-12-26T07:30:27.3816900Z ##[group]Run bash .github/next-version/d.sh repaired-full
+2026-12-26T07:30:27.3817380Z [36;1mbash .github/next-version/d.sh repaired-full[0m
+2026-12-26T07:30:27.3859600Z shell: /bin/bash -e {0}
+2026-12-26T07:30:27.3859890Z env:
+2026-12-26T07:30:27.3860270Z   DEVELOPER_DIR: /Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer
+2026-12-26T07:30:27.3860690Z ##[endgroup]
+2026-12-26T07:30:34.7908700Z RESULT 07:30:34 tree 81ad78c18a5fad36f99363da070704a4d66edb31 on 27.0.1, Apple Swift version 6.4.4 (swiftlang-6.4.4.3.6 clang-2100.5.3.3)
+2026-12-26T08:25:43.4984760Z RESULT 08:25:43 full: exit 1 after 3309 s, 1346 passed, 7 failed, 64 skipped; Executed 1417 tests, with 64 tests skipped and 23 failures (0 unexpected) in 2927.932 (2928.473) seconds
+2026-12-26T08:25:43.5289200Z RESULT     Test Case '-[LoonBrowserTests.ChromiumFullScreenTests testAVideoThatEndsOnTheWayInStillPutsTheWindowBack]' failed (1.849 seconds).
+2026-12-26T08:25:43.5297450Z RESULT     Test Case '-[LoonBrowserTests.FavoriteIconTests testASquareIconsCornersAreRoundedInItsTile]' failed (1.734 seconds).
+2026-12-26T08:25:43.5592070Z RESULT     Test Case '-[LoonBrowserTests.PageLifecycleShellTests test_D03_crashViewReloadReloadsTheCrashedPageNotAnEarlierFailedAddress]' failed (2.649 seconds).
+2026-12-26T08:25:43.5593290Z RESULT     Test Case '-[LoonBrowserTests.SettingsWindowTests testAnExtensionsPageGoesBackAndTabReachesItsControls]' failed (1.644 seconds).
+2026-12-26T08:25:43.5594390Z RESULT     Test Case '-[LoonBrowserTests.SettingsWindowTests testAppearanceEditsTheOneLookSidebarSettingsEdits]' failed (0.530 seconds).
+2026-12-26T08:25:43.5595890Z RESULT     Test Case '-[LoonBrowserTests.SettingsWindowTests testTheExtensionsArrowsAreLightInDark]' failed (0.402 seconds).
+2026-12-26T08:25:43.5596880Z RESULT     Test Case '-[LoonBrowserTests.SidebarPresentationTests testARowAtRestHoldsNoCloseButton]' failed (1.550 seconds).
+2026-12-26T08:25:43.5647720Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ChromiumFullScreenTests.swift:164: error: -[LoonBrowserTests.ChromiumFullScreenTests testAVideoThatEndsOnTheWayInStillPutsTheWindowBack] : XCTAssertFalse failed - macOS is on its way
+2026-12-26T08:25:43.5659510Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/FavoriteIconTests.swift:1026: error: -[LoonBrowserTests.FavoriteIconTests testASquareIconsCornersAreRoundedInItsTile] : XCTAssertTrue failed - the edge at 36.0, 31.0
+2026-12-26T08:25:43.5663640Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PageLifecycleShellTests.swift:82: error: -[LoonBrowserTests.PageLifecycleShellTests test_D03_crashViewReloadReloadsTheCrashedPageNotAnEarlierFailedAddress] : XCTAssertEqual failed: ("") is not equal to ("Page one") - D03: the crashed page is 
+2026-12-26T08:25:43.5665970Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:625: error: -[LoonBrowserTests.SettingsWindowTests testAnExtensionsPageGoesBackAndTabReachesItsControls] : XCTAssertTrue failed - review: Tab reaches extensions.back
+2026-12-26T08:25:43.5667950Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:625: error: -[LoonBrowserTests.SettingsWindowTests testAnExtensionsPageGoesBackAndTabReachesItsControls] : XCTAssertTrue failed - review: Tab reaches review.storage
+2026-12-26T08:25:43.5670030Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:625: error: -[LoonBrowserTests.SettingsWindowTests testAnExtensionsPageGoesBackAndTabReachesItsControls] : XCTAssertTrue failed - review: Tab reaches review.http://127.0.0.1/*
+2026-12-26T08:25:43.5672150Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:625: error: -[LoonBrowserTests.SettingsWindowTests testAnExtensionsPageGoesBackAndTabReachesItsControls] : XCTAssertTrue failed - review: Tab reaches extensions.keepOff
+2026-12-26T08:25:43.5686160Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:625: error: -[LoonBrowserTests.SettingsWindowTests testAnExtensionsPageGoesBackAndTabReachesItsControls] : XCTAssertTrue failed - review: Tab reaches extensions.approve
+2026-12-26T08:25:43.5691610Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:625: error: -[LoonBrowserTests.SettingsWindowTests testAnExtensionsPageGoesBackAndTabReachesItsControls] : XCTAssertTrue failed - detail: Tab reaches extensions.back
+2026-12-26T08:25:43.5713960Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:625: error: -[LoonBrowserTests.SettingsWindowTests testAnExtensionsPageGoesBackAndTabReachesItsControls] : XCTAssertTrue failed - detail: Tab reaches extensions.enabled
+2026-12-26T08:25:43.5834030Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:625: error: -[LoonBrowserTests.SettingsWindowTests testAnExtensionsPageGoesBackAndTabReachesItsControls] : XCTAssertTrue failed - detail: Tab reaches perm.storage
+2026-12-26T08:25:43.5865480Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:625: error: -[LoonBrowserTests.SettingsWindowTests testAnExtensionsPageGoesBackAndTabReachesItsControls] : XCTAssertTrue failed - detail: Tab reaches perm.http://127.0.0.1/*
+2026-12-26T08:25:43.5902030Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:625: error: -[LoonBrowserTests.SettingsWindowTests testAnExtensionsPageGoesBackAndTabReachesItsControls] : XCTAssertTrue failed - detail: Tab reaches extensions.private
+2026-12-26T08:25:43.5920380Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:625: error: -[LoonBrowserTests.SettingsWindowTests testAnExtensionsPageGoesBackAndTabReachesItsControls] : XCTAssertTrue failed - detail: Tab reaches extensions.uninstall
+2026-12-26T08:25:43.5922970Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:625: error: -[LoonBrowserTests.SettingsWindowTests testAnExtensionsPageGoesBackAndTabReachesItsControls] : XCTAssertTrue failed - list: Tab reaches extensions.add
+2026-12-26T08:25:43.5931920Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:625: error: -[LoonBrowserTests.SettingsWindowTests testAnExtensionsPageGoesBackAndTabReachesItsControls] : XCTAssertTrue failed - list: Tab reaches extensions.enabled.75d4b3fd-fd4b-49d4-8dfc-9f81ca6434aa
+2026-12-26T08:25:43.5937700Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:625: error: -[LoonBrowserTests.SettingsWindowTests testAnExtensionsPageGoesBackAndTabReachesItsControls] : XCTAssertTrue failed - list: Tab reaches extensions.open.75d4b3fd-fd4b-49d4-8dfc-9f81ca6434aa
+2026-12-26T08:25:43.5943230Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:649: error: -[LoonBrowserTests.SettingsWindowTests testAnExtensionsPageGoesBackAndTabReachesItsControls] : XCTAssertTrue failed - Tab goes on from the extension just left
+2026-12-26T08:25:43.5947970Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:363: error: -[LoonBrowserTests.SettingsWindowTests testAppearanceEditsTheOneLookSidebarSettingsEdits] : XCTAssertEqualWithAccuracy failed: ("22.915953019442952") is not equal to ("24.0") +/- ("1.0") - Settings' own s
+2026-12-26T08:25:43.5950700Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:371: error: -[LoonBrowserTests.SettingsWindowTests testAppearanceEditsTheOneLookSidebarSettingsEdits] : XCTAssertEqualWithAccuracy failed: ("177.06054968065507") is not equal to ("175.0") +/- ("1.0")
+2026-12-26T08:25:43.5953650Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:213: error: -[LoonBrowserTests.SettingsWindowTests testTheExtensionsArrowsAreLightInDark] : XCTAssertGreaterThan failed: ("0.0") is not greater than ("0.6") - back
+2026-12-26T08:25:43.5956570Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:217: error: -[LoonBrowserTests.SettingsWindowTests testTheExtensionsArrowsAreLightInDark] : XCTAssertGreaterThan failed: ("0.0") is not greater than ("0.6") - open
+2026-12-26T08:25:43.5958580Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SidebarPresentationTests.swift:397: error: -[LoonBrowserTests.SidebarPresentationTests testARowAtRestHoldsNoCloseButton] : XCTAssertEqual failed: ("(199.0, 8.0, 24.0, 24.0)") is not equal to ("(199.0, 7.5, 24.0, 24.0)") - under the pointer: 2
+2026-12-26T08:26:17.6671560Z RESULT 08:26:17 full-failed-alone: exit 1 after 34 s, 1 passed, 6 failed, 0 skipped; Executed 7 tests, with 22 failures (0 unexpected) in 14.946 (14.952) seconds
+2026-12-26T08:26:17.6806640Z RESULT     Test Case '-[LoonBrowserTests.FavoriteIconTests testASquareIconsCornersAreRoundedInItsTile]' failed (2.374 seconds).
+2026-12-26T08:26:17.6808660Z RESULT     Test Case '-[LoonBrowserTests.PageLifecycleShellTests test_D03_crashViewReloadReloadsTheCrashedPageNotAnEarlierFailedAddress]' failed (3.676 seconds).
+2026-12-26T08:26:17.6812350Z RESULT     Test Case '-[LoonBrowserTests.SettingsWindowTests testAnExtensionsPageGoesBackAndTabReachesItsControls]' failed (1.824 seconds).
+2026-12-26T08:26:17.6817940Z RESULT     Test Case '-[LoonBrowserTests.SettingsWindowTests testAppearanceEditsTheOneLookSidebarSettingsEdits]' failed (0.733 seconds).
+2026-12-26T08:26:17.6820290Z RESULT     Test Case '-[LoonBrowserTests.SettingsWindowTests testTheExtensionsArrowsAreLightInDark]' failed (0.531 seconds).
+2026-12-26T08:26:17.6822410Z RESULT     Test Case '-[LoonBrowserTests.SidebarPresentationTests testARowAtRestHoldsNoCloseButton]' failed (1.973 seconds).
+2026-12-26T08:26:17.7020610Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/FavoriteIconTests.swift:1026: error: -[LoonBrowserTests.FavoriteIconTests testASquareIconsCornersAreRoundedInItsTile] : XCTAssertTrue failed - the edge at 36.0, 31.0
+2026-12-26T08:26:17.7025470Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PageLifecycleShellTests.swift:82: error: -[LoonBrowserTests.PageLifecycleShellTests test_D03_crashViewReloadReloadsTheCrashedPageNotAnEarlierFailedAddress] : XCTAssertEqual failed: ("") is not equal to ("Page one") - D03: the crashed page is 
+2026-12-26T08:26:17.7038660Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:625: error: -[LoonBrowserTests.SettingsWindowTests testAnExtensionsPageGoesBackAndTabReachesItsControls] : XCTAssertTrue failed - review: Tab reaches extensions.back
+2026-12-26T08:26:17.7040460Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:625: error: -[LoonBrowserTests.SettingsWindowTests testAnExtensionsPageGoesBackAndTabReachesItsControls] : XCTAssertTrue failed - review: Tab reaches review.storage
+2026-12-26T08:26:17.7044830Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:625: error: -[LoonBrowserTests.SettingsWindowTests testAnExtensionsPageGoesBackAndTabReachesItsControls] : XCTAssertTrue failed - review: Tab reaches review.http://127.0.0.1/*
+2026-12-26T08:26:17.7049640Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:625: error: -[LoonBrowserTests.SettingsWindowTests testAnExtensionsPageGoesBackAndTabReachesItsControls] : XCTAssertTrue failed - review: Tab reaches extensions.keepOff
+2026-12-26T08:26:17.7054380Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:625: error: -[LoonBrowserTests.SettingsWindowTests testAnExtensionsPageGoesBackAndTabReachesItsControls] : XCTAssertTrue failed - review: Tab reaches extensions.approve
+2026-12-26T08:26:17.7059470Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:625: error: -[LoonBrowserTests.SettingsWindowTests testAnExtensionsPageGoesBackAndTabReachesItsControls] : XCTAssertTrue failed - detail: Tab reaches extensions.back
+2026-12-26T08:26:17.7072760Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:625: error: -[LoonBrowserTests.SettingsWindowTests testAnExtensionsPageGoesBackAndTabReachesItsControls] : XCTAssertTrue failed - detail: Tab reaches extensions.enabled
+2026-12-26T08:26:17.7075110Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:625: error: -[LoonBrowserTests.SettingsWindowTests testAnExtensionsPageGoesBackAndTabReachesItsControls] : XCTAssertTrue failed - detail: Tab reaches perm.storage
+2026-12-26T08:26:17.7076800Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:625: error: -[LoonBrowserTests.SettingsWindowTests testAnExtensionsPageGoesBackAndTabReachesItsControls] : XCTAssertTrue failed - detail: Tab reaches perm.http://127.0.0.1/*
+2026-12-26T08:26:17.7078460Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:625: error: -[LoonBrowserTests.SettingsWindowTests testAnExtensionsPageGoesBackAndTabReachesItsControls] : XCTAssertTrue failed - detail: Tab reaches extensions.private
+2026-12-26T08:26:17.7083860Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:625: error: -[LoonBrowserTests.SettingsWindowTests testAnExtensionsPageGoesBackAndTabReachesItsControls] : XCTAssertTrue failed - detail: Tab reaches extensions.uninstall
+2026-12-26T08:26:17.7099460Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:625: error: -[LoonBrowserTests.SettingsWindowTests testAnExtensionsPageGoesBackAndTabReachesItsControls] : XCTAssertTrue failed - list: Tab reaches extensions.add
+2026-12-26T08:26:17.7115140Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:625: error: -[LoonBrowserTests.SettingsWindowTests testAnExtensionsPageGoesBackAndTabReachesItsControls] : XCTAssertTrue failed - list: Tab reaches extensions.enabled.35eebd4d-167d-4c74-835c-189d48988a8f
+2026-12-26T08:26:17.7128620Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:625: error: -[LoonBrowserTests.SettingsWindowTests testAnExtensionsPageGoesBackAndTabReachesItsControls] : XCTAssertTrue failed - list: Tab reaches extensions.open.35eebd4d-167d-4c74-835c-189d48988a8f
+2026-12-26T08:26:17.7133380Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:649: error: -[LoonBrowserTests.SettingsWindowTests testAnExtensionsPageGoesBackAndTabReachesItsControls] : XCTAssertTrue failed - Tab goes on from the extension just left
+2026-12-26T08:26:17.7138360Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:363: error: -[LoonBrowserTests.SettingsWindowTests testAppearanceEditsTheOneLookSidebarSettingsEdits] : XCTAssertEqualWithAccuracy failed: ("22.915953019442952") is not equal to ("24.0") +/- ("1.0") - Settings' own s
+2026-12-26T08:26:17.7143310Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:371: error: -[LoonBrowserTests.SettingsWindowTests testAppearanceEditsTheOneLookSidebarSettingsEdits] : XCTAssertEqualWithAccuracy failed: ("177.06054968065507") is not equal to ("175.0") +/- ("1.0")
+2026-12-26T08:26:17.7150010Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:213: error: -[LoonBrowserTests.SettingsWindowTests testTheExtensionsArrowsAreLightInDark] : XCTAssertGreaterThan failed: ("0.0") is not greater than ("0.6") - back
+2026-12-26T08:26:17.7156020Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:217: error: -[LoonBrowserTests.SettingsWindowTests testTheExtensionsArrowsAreLightInDark] : XCTAssertGreaterThan failed: ("0.0") is not greater than ("0.6") - open
+2026-12-26T08:26:17.7158260Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SidebarPresentationTests.swift:397: error: -[LoonBrowserTests.SidebarPresentationTests testARowAtRestHoldsNoCloseButton] : XCTAssertEqual failed: ("(199.0, 8.0, 24.0, 24.0)") is not equal to ("(199.0, 7.5, 24.0, 24.0)") - under the pointer: 2
+2026-12-26T08:27:52.2138120Z RESULT 08:27:52 display-only: exit 1 after 95 s, 2 passed, 11 failed, 0 skipped; Executed 13 tests, with 67 failures (0 unexpected) in 80.986 (80.993) seconds
+2026-12-26T08:27:52.2140340Z RESULT     Test Case '-[LoonBrowserTests.MultiWindowRestoreTests testGrowthForAWaitingPaneIsNotRecorded]' failed (2.867 seconds).
+2026-12-26T08:27:52.2167810Z RESULT     Test Case '-[LoonBrowserTests.PaneControlsTests testImpossibleFitIsRefusedAndCancellationRestoresTheWindow]' failed (1.886 seconds).
+2026-12-26T08:27:52.2203600Z RESULT     Test Case '-[LoonBrowserTests.SidebarLightSelectTests testATabAtTheListsEndDrawsWhatAFullReloadDrawsWithTheFirstRowJustOutOfSight]' failed (1.528 seconds).
+2026-12-26T08:27:52.2205410Z RESULT     Test Case '-[LoonBrowserTests.SplitFirstPaneTests testANarrowThirdPaneKeepsItsLauncherInside]' failed (2.012 seconds).
+2026-12-26T08:27:52.2208000Z RESULT     Test Case '-[LoonBrowserTests.SplitFirstPaneTests testAWindowOpenedWhileThePaneWaitsDoesNotTakeTheWaitingWindowsFrameName]' failed (2.099 seconds).
+2026-12-26T08:27:52.2212160Z RESULT     Test Case '-[LoonBrowserTests.SplitFirstPaneTests testGrowthAPaneMadeBeforeAZoomIsTakenBackWithGrowthTheZoomsReturnGaveIt]' failed (2.042 seconds).
+2026-12-26T08:27:52.2219280Z RESULT     Test Case '-[LoonBrowserTests.SplitFirstPaneTests testGrowthForTheEmptyPaneIsTakenBackAfterARefitAndWhenTheWindowCloses]' failed (3.643 seconds).
+2026-12-26T08:27:52.2222000Z RESULT     Test Case '-[LoonBrowserTests.SplitFirstPaneTests testLostRoomLeavesTheKeyboardWithAControlFocusedWhileThePaneWaited]' failed (1.861 seconds).
+2026-12-26T08:27:52.2224790Z RESULT     Test Case '-[LoonBrowserTests.SplitFirstPaneTests testLostRoomTakesBackTheWindowsGrowthAndGivesThePageTheLaunchersKeyboard]' failed (2.201 seconds).
+2026-12-26T08:27:52.2227500Z RESULT     Test Case '-[LoonBrowserTests.SplitFirstPaneTests testTheEmptyPanesCloseButtonRestoresTheWindowItGrewAndTheSplitsShares]' failed (2.090 seconds).
+2026-12-26T08:27:52.2230080Z RESULT     Test Case '-[LoonBrowserTests.SplitViewTests testANarrowWindowShowsTheFocusedPageAloneAndSaysWhy]' failed (2.383 seconds).
+2026-12-26T08:27:52.2340950Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/MultiWindowRestoreTests.swift:232: error: -[LoonBrowserTests.MultiWindowRestoreTests testGrowthForAWaitingPaneIsNotRecorded] : XCTAssertNotNil failed
+2026-12-26T08:27:52.2342590Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/MultiWindowRestoreTests.swift:233: error: -[LoonBrowserTests.MultiWindowRestoreTests testGrowthForAWaitingPaneIsNotRecorded] : XCTAssertGreaterThan failed: ("760.0") is not greater than ("760.0")
+2026-12-26T08:27:52.2346220Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PaneControlsTests.swift:289: error: -[LoonBrowserTests.PaneControlsTests testImpossibleFitIsRefusedAndCancellationRestoresTheWindow] : XCTAssertTrue failed
+2026-12-26T08:27:52.2347640Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PaneControlsTests.swift:290: error: -[LoonBrowserTests.PaneControlsTests testImpossibleFitIsRefusedAndCancellationRestoresTheWindow] : XCTAssertNotNil failed
+2026-12-26T08:27:52.2349310Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PaneControlsTests.swift:291: error: -[LoonBrowserTests.PaneControlsTests testImpossibleFitIsRefusedAndCancellationRestoresTheWindow] : XCTAssertGreaterThan failed: ("760.0") is not greater than ("760.0") - the empty pane grows the window it n
+2026-12-26T08:27:52.2351510Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PaneControlsTests.swift:302: error: -[LoonBrowserTests.PaneControlsTests testImpossibleFitIsRefusedAndCancellationRestoresTheWindow] : XCTAssertNotNil failed
+2026-12-26T08:27:52.2393120Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PaneControlsTests.swift:305: error: -[LoonBrowserTests.PaneControlsTests testImpossibleFitIsRefusedAndCancellationRestoresTheWindow] : XCTAssertTrue failed - the launcher has the keyboard
+2026-12-26T08:27:52.2396100Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PaneControlsTests.swift:318: error: -[LoonBrowserTests.PaneControlsTests testImpossibleFitIsRefusedAndCancellationRestoresTheWindow] : XCTAssertEqual failed: ("nil") is not equal to ("Optional(2)")
+2026-12-26T08:27:52.2397950Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PaneControlsTests.swift:319: error: -[LoonBrowserTests.PaneControlsTests testImpossibleFitIsRefusedAndCancellationRestoresTheWindow] : XCTAssertGreaterThan failed: ("760.0") is not greater than ("760.0")
+2026-12-26T08:27:52.2399850Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PaneControlsTests.swift:321: error: -[LoonBrowserTests.PaneControlsTests testImpossibleFitIsRefusedAndCancellationRestoresTheWindow] : XCTAssertEqual failed: ("nil") is not equal to ("Optional(2)")
+2026-12-26T08:27:52.2401610Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PaneControlsTests.swift:322: error: -[LoonBrowserTests.PaneControlsTests testImpossibleFitIsRefusedAndCancellationRestoresTheWindow] : XCTAssertEqual failed: ("nil") is not equal to ("Optional(true)") - the narrow third pane keeps its card in
+2026-12-26T08:27:52.2403390Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PaneControlsTests.swift:326: error: -[LoonBrowserTests.PaneControlsTests testImpossibleFitIsRefusedAndCancellationRestoresTheWindow] : XCTAssertEqual failed: ("nil") is not equal to ("Optional(3)")
+2026-12-26T08:27:52.2405800Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SidebarLightSelectTests.swift:181: error: -[LoonBrowserTests.SidebarLightSelectTests testATabAtTheListsEndDrawsWhatAFullReloadDrawsWithTheFirstRowJustOutOfSight] : XCTAssertEqual failed: ("7.0") is not equal to ("8.0") - showing the last tab 
+2026-12-26T08:27:52.2407960Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitFirstPaneTests.swift:297: error: -[LoonBrowserTests.SplitFirstPaneTests testANarrowThirdPaneKeepsItsLauncherInside] : XCTUnwrap failed: expected non-nil value of type "ContentViewController"
+2026-12-26T08:27:52.2409690Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitFirstPaneTests.swift:621: error: -[LoonBrowserTests.SplitFirstPaneTests testAWindowOpenedWhileThePaneWaitsDoesNotTakeTheWaitingWindowsFrameName] : XCTAssertNotNil failed
+2026-12-26T08:27:52.2411340Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitFirstPaneTests.swift:622: error: -[LoonBrowserTests.SplitFirstPaneTests testAWindowOpenedWhileThePaneWaitsDoesNotTakeTheWaitingWindowsFrameName] : XCTAssertGreaterThan failed: ("760.0") is not greater than ("760.0")
+2026-12-26T08:27:52.2413180Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitFirstPaneTests.swift:588: error: -[LoonBrowserTests.SplitFirstPaneTests testGrowthAPaneMadeBeforeAZoomIsTakenBackWithGrowthTheZoomsReturnGaveIt] : XCTAssertNotNil failed
+2026-12-26T08:27:52.2414980Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitFirstPaneTests.swift:590: error: -[LoonBrowserTests.SplitFirstPaneTests testGrowthAPaneMadeBeforeAZoomIsTakenBackWithGrowthTheZoomsReturnGaveIt] : XCTAssertGreaterThan failed: ("760.0") is not greater than ("760.0") - the window grew for
+2026-12-26T08:27:52.2416660Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitFirstPaneTests.swift:603: error: -[LoonBrowserTests.SplitFirstPaneTests testGrowthAPaneMadeBeforeAZoomIsTakenBackWithGrowthTheZoomsReturnGaveIt] : XCTAssertNotNil failed
+2026-12-26T08:27:52.2418600Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitFirstPaneTests.swift:608: error: -[LoonBrowserTests.SplitFirstPaneTests testGrowthAPaneMadeBeforeAZoomIsTakenBackWithGrowthTheZoomsReturnGaveIt] : XCTAssertEqual failed: ("(-128.0, 37.0, 918.0, 700.0)") is not equal to ("(-128.0, 37.0, 7
+2026-12-26T08:27:52.2420530Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitFirstPaneTests.swift:355: error: -[LoonBrowserTests.SplitFirstPaneTests testGrowthForTheEmptyPaneIsTakenBackAfterARefitAndWhenTheWindowCloses] : XCTAssertNotNil failed
+2026-12-26T08:27:52.2423290Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitFirstPaneTests.swift:356: error: -[LoonBrowserTests.SplitFirstPaneTests testGrowthForTheEmptyPaneIsTakenBackAfterARefitAndWhenTheWindowCloses] : XCTAssertGreaterThan failed: ("760.0") is not greater than ("760.0")
+2026-12-26T08:27:52.2430740Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitFirstPaneTests.swift:372: error: -[LoonBrowserTests.SplitFirstPaneTests testGrowthForTheEmptyPaneIsTakenBackAfterARefitAndWhenTheWindowCloses] : XCTAssertNotNil failed
+2026-12-26T08:27:52.2432640Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitFirstPaneTests.swift:373: error: -[LoonBrowserTests.SplitFirstPaneTests testGrowthForTheEmptyPaneIsTakenBackAfterARefitAndWhenTheWindowCloses] : XCTAssertGreaterThan failed: ("860.0") is not greater than ("860.0") - showing the sidebar g
+2026-12-26T08:27:52.2434450Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitFirstPaneTests.swift:387: error: -[LoonBrowserTests.SplitFirstPaneTests testGrowthForTheEmptyPaneIsTakenBackAfterARefitAndWhenTheWindowCloses] : XCTAssertGreaterThan failed: ("760.0") is not greater than ("760.0")
+2026-12-26T08:27:52.2436180Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitFirstPaneTests.swift:402: error: -[LoonBrowserTests.SplitFirstPaneTests testGrowthForTheEmptyPaneIsTakenBackAfterARefitAndWhenTheWindowCloses] : XCTAssertNotNil failed
+2026-12-26T08:27:52.2438700Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitFirstPaneTests.swift:403: error: -[LoonBrowserTests.SplitFirstPaneTests testGrowthForTheEmptyPaneIsTakenBackAfterARefitAndWhenTheWindowCloses] : XCTAssertGreaterThan failed: ("760.0") is not greater than ("760.0")
+2026-12-26T08:27:52.2440370Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitFirstPaneTests.swift:427: error: -[LoonBrowserTests.SplitFirstPaneTests testGrowthForTheEmptyPaneIsTakenBackAfterARefitAndWhenTheWindowCloses] : XCTAssertNotNil failed
+2026-12-26T08:27:52.2442180Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitFirstPaneTests.swift:428: error: -[LoonBrowserTests.SplitFirstPaneTests testGrowthForTheEmptyPaneIsTakenBackAfterARefitAndWhenTheWindowCloses] : XCTAssertGreaterThan failed: ("760.0") is not greater than ("760.0")
+2026-12-26T08:27:52.2443870Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitFirstPaneTests.swift:442: error: -[LoonBrowserTests.SplitFirstPaneTests testGrowthForTheEmptyPaneIsTakenBackAfterARefitAndWhenTheWindowCloses] : XCTAssertNotNil failed
+2026-12-26T08:27:52.2491820Z RESULT 08:27:52 job repaired-full ended
+2026-12-26T08:27:52.3104250Z ##[group]Run actions/upload-artifact@v4
+2026-12-26T08:27:52.3104670Z with:
+2026-12-26T08:27:52.3104880Z   name: d-repaired-full
+2026-12-26T08:27:52.3105160Z   path: /Users/runner/work/_temp/results
+2026-12-26T08:27:52.3105360Z   retention-days: 7
+2026-12-26T08:27:52.3105650Z   if-no-files-found: warn
+2026-12-26T08:27:52.3105860Z   compression-level: 6
+2026-12-26T08:27:52.3106110Z   overwrite: false
+2026-12-26T08:27:52.3106320Z   include-hidden-files: false
+2026-12-26T08:27:52.3106610Z env:
+2026-12-26T08:27:52.3106970Z   DEVELOPER_DIR: /Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer
+2026-12-26T08:27:52.3107380Z ##[endgroup]
+2026-12-26T08:27:53.1934400Z (node:35442) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-12-26T08:27:53.1943590Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-12-26T08:27:53.7502730Z With the provided path, there will be 653 files uploaded
+2026-12-26T08:27:53.7503200Z Artifact name is valid!
+2026-12-26T08:27:53.7503380Z Root directory input is valid!
+2026-12-26T08:27:54.0879040Z Beginning upload of artifact content to blob storage
+2026-12-26T08:27:54.9208430Z (node:35442) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+2026-12-26T08:27:55.8076940Z Uploaded bytes 8388608
+2026-12-26T08:27:56.5678400Z Uploaded bytes 16777216
+2026-12-26T08:27:56.7541520Z Uploaded bytes 21268149
+2026-12-26T08:27:56.8427830Z Finished uploading artifact content to blob storage!
+2026-12-26T08:27:56.8431630Z SHA256 digest of uploaded artifact zip is 4b460368af10fd605b9347c64b9cee1dabf7ab89c9a185bae607bfce5e6a3a99
+2026-12-26T08:27:56.8434920Z Finalizing artifact upload
+2026-12-26T08:27:57.2140010Z Artifact d-repaired-full.zip successfully finalized. Artifact ID 17902001480
+2026-12-26T08:27:57.2141570Z Artifact d-repaired-full has been successfully uploaded! Final size is 21268149 bytes. Artifact ID is 17902001480
+2026-12-26T08:27:57.2171990Z Artifact download URL: https://github.com/picturesuo/loon/actions/runs/51913394184/artifacts/17902001480
+2026-12-26T08:27:57.4238680Z Post job cleanup.
+2026-12-26T08:27:57.5705780Z (node:35462) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-12-26T08:27:57.5707200Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-12-26T08:27:57.6568630Z [command]/opt/homebrew/bin/gtar --posix -cf cache.tzst --exclude cache.tzst -P -C /Users/runner/work/loon/loon --files-from manifest.txt --delay-directory-restore --use-compress-program zstdmt
+2026-12-26T08:28:01.0739320Z Failed to save: Unable to reserve cache with key cef-macOS-ARM64-/Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer-b1b9d65732ad1730043870c558d3230453d45100023acb62cae35b42f42d2052, another job may be creating this cache.
+2026-12-26T08:28:01.1095180Z Post job cleanup.
+2026-12-26T08:28:01.2845080Z [command]/opt/homebrew/bin/git version
+2026-12-26T08:28:01.3028820Z git version 2.56.1
+2026-12-26T08:28:01.3054510Z Copying '/Users/runner/.gitconfig' to '/Users/runner/work/_temp/131db7ed-773c-40cc-9bb7-e231a5aaee17/.gitconfig'
+2026-12-26T08:28:01.3070060Z Temporarily overriding HOME='/Users/runner/work/_temp/131db7ed-773c-40cc-9bb7-e231a5aaee17' before making global git config changes
+2026-12-26T08:28:01.3072050Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-26T08:28:01.3080710Z [command]/opt/homebrew/bin/git config --global --add safe.directory /Users/runner/work/loon/loon
+2026-12-26T08:28:01.3222860Z [command]/opt/homebrew/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-26T08:28:01.3340810Z [command]/opt/homebrew/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-26T08:28:01.5194890Z [command]/opt/homebrew/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-26T08:28:01.5303120Z [command]/opt/homebrew/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-26T08:28:01.6911050Z [command]/opt/homebrew/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-26T08:28:01.7025090Z [command]/opt/homebrew/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-26T08:28:01.8844310Z Cleaning up orphan processes
+2026-12-26T08:28:06.8854700Z ##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/cache@v4, actions/checkout@v4, actions/upload-artifact@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/

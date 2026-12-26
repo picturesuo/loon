@@ -1,0 +1,51 @@
+fetch-cef.sh: ready: macOS/.cef -> /Users/runner/Library/Caches/loon-build/cef/cef_binary_160.1.0+g2ac1e63+chromium-160.0.8195.19_macosarm64_beta_minimal
+Building for debugging...
+Build complete! (0.28 sec)
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework/Versions/A/Libraries/libcef_sandbox.dylib: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework/Versions/A/Libraries/libvk_swiftshader.dylib: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework/Versions/A/Libraries/libvulkan.dylib: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper.app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (GPU).app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (Renderer).app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (Plugin).app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (Alerts).app: replacing existing signature
+loon test run: /var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T//loon-test.5CfbFZ
+Test Suite 'Selected tests' started at 2026-12-26 06:59:47.996.
+Test Suite 'LoonBrowserTests.xctest' started at 2026-12-26 06:59:47.997.
+Test Suite 'SitePageTests' started at 2026-12-26 06:59:47.997.
+Test Case '-[LoonBrowserTests.SitePageTests testABadEmailIsRefusedOnThePageAndAGoodOneJoinsThenUndoDeletesIt]' started.
+Test Case '-[LoonBrowserTests.SitePageTests testABadEmailIsRefusedOnThePageAndAGoodOneJoinsThenUndoDeletesIt]' passed (1.869 seconds).
+Test Case '-[LoonBrowserTests.SitePageTests testCommandTAndTOpenTheLauncherAndTStaysALetterInAMessage]' started.
+Test Case '-[LoonBrowserTests.SitePageTests testCommandTAndTOpenTheLauncherAndTStaysALetterInAMessage]' passed (1.526 seconds).
+Test Case '-[LoonBrowserTests.SitePageTests testLeavingDeletesTheEmail]' started.
+Test Case '-[LoonBrowserTests.SitePageTests testLeavingDeletesTheEmail]' passed (1.708 seconds).
+Test Case '-[LoonBrowserTests.SitePageTests testSignUpStaysHiddenUntilTheBuildShowsIt]' started.
+Test Case '-[LoonBrowserTests.SitePageTests testSignUpStaysHiddenUntilTheBuildShowsIt]' passed (1.619 seconds).
+Test Case '-[LoonBrowserTests.SitePageTests testTheChristmasLookShowsOnlyWhenTheBuildAsksForIt]' started.
+Test Case '-[LoonBrowserTests.SitePageTests testTheChristmasLookShowsOnlyWhenTheBuildAsksForIt]' passed (2.103 seconds).
+Test Case '-[LoonBrowserTests.SitePageTests testTheDownloadPageFollowsTheLatestRelease]' started.
+Test Case '-[LoonBrowserTests.SitePageTests testTheDownloadPageFollowsTheLatestRelease]' passed (2.663 seconds).
+Test Case '-[LoonBrowserTests.SitePageTests testTheFormJoinsAndLeavesWithoutJavaScript]' started.
+Test Case '-[LoonBrowserTests.SitePageTests testTheFormJoinsAndLeavesWithoutJavaScript]' passed (2.099 seconds).
+Test Case '-[LoonBrowserTests.SitePageTests testTheSampleArcSpaceComesOverAndUndoTakesItBack]' started.
+Test Case '-[LoonBrowserTests.SitePageTests testTheSampleArcSpaceComesOverAndUndoTakesItBack]' passed (1.480 seconds).
+Test Case '-[LoonBrowserTests.SitePageTests testTheShownSignUpOpensFromTheSidebarTheLauncherAndTheWelcomePage]' started.
+Test Case '-[LoonBrowserTests.SitePageTests testTheShownSignUpOpensFromTheSidebarTheLauncherAndTheWelcomePage]' passed (1.817 seconds).
+Test Case '-[LoonBrowserTests.SitePageTests testTheSponsorPageLinksToGitHubSponsorsOnlyOnceTheBuildSaysItExists]' started.
+Test Case '-[LoonBrowserTests.SitePageTests testTheSponsorPageLinksToGitHubSponsorsOnlyOnceTheBuildSaysItExists]' passed (2.135 seconds).
+Test Case '-[LoonBrowserTests.SitePageTests testTheSupportPageWritesTheEmailTheVisitorSends]' started.
+Test Case '-[LoonBrowserTests.SitePageTests testTheSupportPageWritesTheEmailTheVisitorSends]' passed (1.673 seconds).
+Test Case '-[LoonBrowserTests.SitePageTests testTheWindowFetchesNothingUntilAVisitorSearchesIt]' started.
+Test Case '-[LoonBrowserTests.SitePageTests testTheWindowFetchesNothingUntilAVisitorSearchesIt]' passed (1.647 seconds).
+Test Case '-[LoonBrowserTests.SitePageTests testWaitingSendsOnceAndAFailureKeepsTheEmailToTryAgain]' started.
+Test Case '-[LoonBrowserTests.SitePageTests testWaitingSendsOnceAndAFailureKeepsTheEmailToTryAgain]' passed (1.682 seconds).
+Test Case '-[LoonBrowserTests.SitePageTests testWithoutJavaScriptEveryPageIsThereToRead]' started.
+Test Case '-[LoonBrowserTests.SitePageTests testWithoutJavaScriptEveryPageIsThereToRead]' passed (1.824 seconds).
+Test Suite 'SitePageTests' passed at 2026-12-26 07:00:13.846.
+	 Executed 14 tests, with 0 failures (0 unexpected) in 25.845 (25.849) seconds
+Test Suite 'LoonBrowserTests.xctest' passed at 2026-12-26 07:00:13.846.
+	 Executed 14 tests, with 0 failures (0 unexpected) in 25.845 (25.849) seconds
+Test Suite 'Selected tests' passed at 2026-12-26 07:00:13.847.
+	 Executed 14 tests, with 0 failures (0 unexpected) in 25.845 (25.851) seconds
+loon test receipts: /var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T//loon-test.5CfbFZ (exit 0, 14 test cases)

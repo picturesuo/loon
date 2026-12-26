@@ -1,0 +1,69 @@
+RESULT 15:04:18 tree 0fd33d180a117ffb0e0d37083bf4723812897453 on 27.0.1, Apple Swift version 6.4.4 (swiftlang-6.4.4.3.6 clang-2100.5.3.3)
+RESULT 15:07:19 build: exit 0 after 181 s, 13 passed, 0 failed, 1 skipped; Executed 14 tests, with 1 test skipped and 0 failures (0 unexpected) in 19.353 (19.356) seconds
+RESULT 15:07:28 page-fit-1: exit 0 after 9 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 2.171 (2.173) seconds
+RESULT 15:07:38 page-fit-2: exit 0 after 10 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 1.957 (1.958) seconds
+RESULT 15:07:47 page-fit-3: exit 0 after 9 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 1.757 (1.758) seconds
+RESULT 15:07:56 page-fit-4: exit 0 after 9 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 1.721 (1.722) seconds
+RESULT 15:08:05 page-fit-5: exit 0 after 9 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 2.010 (2.011) seconds
+RESULT 15:08:14 page-fit-6: exit 0 after 9 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 1.705 (1.706) seconds
+RESULT 15:08:24 page-fit-7: exit 0 after 10 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 2.183 (2.184) seconds
+RESULT 15:08:35 page-fit-8: exit 0 after 10 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 1.895 (1.896) seconds
+RESULT 15:08:44 page-fit-9: exit 0 after 9 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 2.125 (2.126) seconds
+RESULT 15:08:56 page-fit-10: exit 0 after 12 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 3.395 (3.396) seconds
+RESULT 15:09:07 page-fit-11: exit 0 after 11 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 2.271 (2.272) seconds
+RESULT 15:09:20 page-fit-12: exit 0 after 13 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 2.775 (2.776) seconds
+RESULT 15:09:30 page-fit-13: exit 0 after 10 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 2.089 (2.091) seconds
+RESULT 15:09:39 page-fit-14: exit 0 after 9 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 1.913 (1.915) seconds
+RESULT 15:09:52 page-fit-15: exit 0 after 13 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 3.932 (3.934) seconds
+RESULT 15:10:02 page-fit-16: exit 0 after 10 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 2.008 (2.010) seconds
+RESULT 15:10:13 page-fit-17: exit 0 after 11 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 3.164 (3.165) seconds
+RESULT 15:10:22 page-fit-18: exit 0 after 9 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 1.917 (1.919) seconds
+RESULT 15:10:32 page-fit-19: exit 0 after 10 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 2.036 (2.038) seconds
+RESULT 15:10:42 page-fit-20: exit 0 after 10 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 1.815 (1.816) seconds
+RESULT 15:10:52 page-fit-21: exit 0 after 10 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 1.945 (1.946) seconds
+RESULT 15:11:04 page-fit-22: exit 0 after 12 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 2.498 (2.499) seconds
+RESULT 15:11:15 page-fit-23: exit 0 after 11 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 2.904 (2.905) seconds
+RESULT 15:11:25 page-fit-24: exit 0 after 10 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 1.892 (1.894) seconds
+RESULT 15:11:34 page-fit-25: exit 0 after 9 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 1.856 (1.857) seconds
+RESULT 15:11:44 page-fit-26: exit 0 after 10 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 2.212 (2.214) seconds
+RESULT 15:11:53 page-fit-27: exit 0 after 9 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 1.811 (1.813) seconds
+RESULT 15:12:04 page-fit-28: exit 0 after 11 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 1.901 (1.902) seconds
+RESULT 15:12:16 page-fit-29: exit 0 after 12 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 2.527 (2.529) seconds
+RESULT 15:12:24 page-fit-30: exit 0 after 8 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 1.756 (1.757) seconds
+RESULT 15:12:33 page-fit-31: exit 0 after 9 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 1.665 (1.667) seconds
+RESULT 15:12:58 page-fit-32: exit 1 after 25 s, 0 passed, 1 failed, 0 skipped; Executed 1 test, with 2 failures (1 unexpected) in 17.694 (17.695) seconds
+RESULT     Test Case '-[LoonBrowserTests.ChromiumPageFitTests testAPageGoesBackToActualSizeOnceWhatMadeItWideIsGone]' failed (17.694 seconds).
+RESULT 15:13:22 page-fit-33: exit 1 after 24 s, 0 passed, 1 failed, 0 skipped; Executed 1 test, with 2 failures (1 unexpected) in 16.670 (16.671) seconds
+RESULT     Test Case '-[LoonBrowserTests.ChromiumPageFitTests testAPageGoesBackToActualSizeOnceWhatMadeItWideIsGone]' failed (16.670 seconds).
+RESULT 15:13:32 page-fit-34: exit 0 after 10 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 2.594 (2.595) seconds
+RESULT 15:13:42 page-fit-35: exit 0 after 10 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 2.068 (2.070) seconds
+RESULT 15:13:52 page-fit-36: exit 0 after 10 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 1.675 (1.676) seconds
+RESULT 15:14:01 page-fit-37: exit 0 after 9 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 1.912 (1.914) seconds
+RESULT 15:14:09 page-fit-38: exit 0 after 8 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 1.811 (1.813) seconds
+RESULT 15:14:19 page-fit-39: exit 0 after 10 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 1.209 (1.210) seconds
+RESULT 15:14:30 page-fit-40: exit 0 after 11 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 1.963 (1.965) seconds
+RESULT 15:14:30 page-fit, all 40 rounds by test:
+RESULT        2 ChromiumPageFitTests testAPageGoesBackToActualSizeOnceWhatMadeItWideIsGone failed
+RESULT       38 ChromiumPageFitTests testAPageGoesBackToActualSizeOnceWhatMadeItWideIsGone passed
+RESULT 15:14:54 page-fit-class-1: exit 0 after 24 s, 13 passed, 0 failed, 1 skipped; Executed 14 tests, with 1 test skipped and 0 failures (0 unexpected) in 17.257 (17.260) seconds
+RESULT 15:15:16 page-fit-class-2: exit 0 after 22 s, 13 passed, 0 failed, 1 skipped; Executed 14 tests, with 1 test skipped and 0 failures (0 unexpected) in 15.322 (15.326) seconds
+RESULT 15:15:41 page-fit-class-3: exit 0 after 25 s, 13 passed, 0 failed, 1 skipped; Executed 14 tests, with 1 test skipped and 0 failures (0 unexpected) in 17.632 (17.636) seconds
+RESULT 15:16:06 page-fit-class-4: exit 0 after 25 s, 13 passed, 0 failed, 1 skipped; Executed 14 tests, with 1 test skipped and 0 failures (0 unexpected) in 17.705 (17.708) seconds
+RESULT 15:16:32 page-fit-class-5: exit 0 after 26 s, 13 passed, 0 failed, 1 skipped; Executed 14 tests, with 1 test skipped and 0 failures (0 unexpected) in 18.977 (18.981) seconds
+RESULT 15:16:57 page-fit-class-6: exit 0 after 25 s, 13 passed, 0 failed, 1 skipped; Executed 14 tests, with 1 test skipped and 0 failures (0 unexpected) in 17.575 (17.579) seconds
+RESULT 15:16:57 page-fit-class, all 6 rounds by test:
+RESULT        6 ChromiumPageFitTests testAnotherTabOfTheSiteKeepsItsOwnSize passed
+RESULT        6 ChromiumPageFitTests testAPageGoesBackToActualSizeOnceWhatMadeItWideIsGone passed
+RESULT        6 ChromiumPageFitTests testAPageOpenedBesideAWideSidebarFitsAndTheNextPageStartsAnew passed
+RESULT        6 ChromiumPageFitTests testAPageThatShrinkingDoesNotHelpGoesBackToActualSize passed
+RESULT        6 ChromiumPageFitTests testAPeekFitsItsPage passed
+RESULT        6 ChromiumPageFitTests testAWebAppWindowFitsItsPage passed
+RESULT        6 ChromiumPageFitTests testAZoomThePersonPicksWinsAndActualSizeFitsAgain passed
+RESULT        6 ChromiumPageFitTests testDraggingTheDividerFollowsAtEachStep passed
+RESULT        6 ChromiumPageFitTests testEachSideOfASplitViewFitsItsOwnPage passed
+RESULT        6 ChromiumPageFitTests testFindFindsOnAFittedPage passed
+RESULT        6 ChromiumPageFitTests testPagesOfOneSiteSideBySideShareTheSmallerFitUntilTheyPart passed
+RESULT        6 ChromiumPageFitTests testPagesThatNeedNoShrinkingStayAtActualSize passed
+RESULT        6 ChromiumPageFitTests testWidePagesStayWholeAtEverySidebarWidth passed
+RESULT        6 ChromiumPageFitTests testZapPicksWhatIsUnderThePointerOnAFittedPage skipped
+RESULT 15:16:57 job main ended

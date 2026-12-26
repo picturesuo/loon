@@ -1,0 +1,414 @@
+loon test run: /var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T//loon-test.eMlqQO
+Building for debugging...
+[Pre-planning 1 / 129]
+[Planning deferred tasks]
+[39 / 67]
+[41 / 67] LoonExtensions_LoonExtensionsTests
+[42 / 67]
+[43 / 68] LoonExtensions
+[47 / 140]
+[53 / 140]
+[56 / 140]
+[62 / 140]
+[64 / 140]
+[66 / 140]
+[67 / 140]
+[73 / 140]
+[74 / 140]
+[76 / 140]
+[80 / 140]
+[85 / 140]
+[88 / 140]
+[90 / 140]
+[91 / 140]
+[98 / 140]
+[103 / 140]
+[104 / 140]
+[105 / 140]
+[108 / 140]
+[110 / 140]
+[111 / 140]
+[115 / 140] LoonExtensions
+[116 / 140] LoonExtensions
+[125 / 140] LoonExtensions
+[130 / 141] LoonExtensionsTests-product
+[132 / 150]
+[134 / 150]
+[135 / 150]
+[139 / 150] LoonExtensionsTests-product
+[140 / 150] LoonExtensionsTests-product
+[144 / 150] LoonExtensionsTests-product
+/Users/runner/work/loon/loon/Packages/LoonExtensions/Tests/LoonExtensionsTests/ExtensionStartupTests.swift:100:31: [1;33mwarning: [1;39mresult of call to 'waitFor(_:timeout:interval:_:)' is unused[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/no-usage\NoUsage]8;;\]
+ [0;36m98 |[0;0m             Task { @MainActor in restoreResult = await host.restore() }
+ [0;36m99 |[0;0m 
+[0;36m100 |[0;0m             try await harness.waitFor("marker registered with \(count) failing workers") { host.installedExtension(marker)?.isLoaded == true ? true : nil }
+    [0;36m|[0;0m                               `- [1;33mwarning: [1;39mresult of call to 'waitFor(_:timeout:interval:_:)' is unused[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/no-usage\NoUsage]8;;\]
+[0;36m101 |[0;0m             let registered = clock.now - start
+[0;36m102 |[0;0m             if count > 0 { XCTAssertNil(restoreResult, "restore is still waiting on the workers when the marker is registered") }
+
+/Users/runner/work/loon/loon/Packages/LoonExtensions/Tests/LoonExtensionsTests/ExtensionStartupTests.swift:115:31: [1;33mwarning: [1;39mresult of call to 'waitFor(_:timeout:interval:_:)' is unused[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/no-usage\NoUsage]8;;\]
+[0;36m113 |[0;0m             harness.receipt("startup-failing-\(count)", ["workers": count, "registeredSeconds": registered.seconds, "contentScriptSeconds": ready.seconds])
+[0;36m114 |[0;0m 
+[0;36m115 |[0;0m             try await harness.waitFor("restore with \(count) failing workers", timeout: .seconds(60)) { restoreResult }
+    [0;36m|[0;0m                               `- [1;33mwarning: [1;39mresult of call to 'waitFor(_:timeout:interval:_:)' is unused[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/no-usage\NoUsage]8;;\]
+[0;36m116 |[0;0m             XCTAssertTrue(restoreResult?.isEmpty == true)
+[0;36m117 |[0;0m             XCTAssertTrue(workers.allSatisfy { host.installedExtension($0)?.isLoaded == true && host.installedExtension($0)?.loadError != nil })
+
+/Users/runner/work/loon/loon/Packages/LoonExtensions/Tests/LoonExtensionsTests/ExtensionStartupTests.swift:134:31: [1;33mwarning: [1;39mresult of call to 'waitFor(_:timeout:interval:_:)' is unused[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/no-usage\NoUsage]8;;\]
+[0;36m132 |[0;0m             Task { @MainActor in restoreResult = await host.restore() }
+[0;36m133 |[0;0m 
+[0;36m134 |[0;0m             try await harness.waitFor("everything registered") { host.installedExtensions.allSatisfy(\.isLoaded) ? true : nil }
+    [0;36m|[0;0m                               `- [1;33mwarning: [1;39mresult of call to 'waitFor(_:timeout:interval:_:)' is unused[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/no-usage\NoUsage]8;;\]
+[0;36m135 |[0;0m             try await harness.waitFor("every background started") { started.count == count ? true : nil }
+[0;36m136 |[0;0m             XCTAssertNil(restoreResult)
+
+/Users/runner/work/loon/loon/Packages/LoonExtensions/Tests/LoonExtensionsTests/ExtensionStartupTests.swift:135:31: [1;33mwarning: [1;39mresult of call to 'waitFor(_:timeout:interval:_:)' is unused[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/no-usage\NoUsage]8;;\]
+[0;36m133 |[0;0m 
+[0;36m134 |[0;0m             try await harness.waitFor("everything registered") { host.installedExtensions.allSatisfy(\.isLoaded) ? true : nil }
+[0;36m135 |[0;0m             try await harness.waitFor("every background started") { started.count == count ? true : nil }
+    [0;36m|[0;0m                               `- [1;33mwarning: [1;39mresult of call to 'waitFor(_:timeout:interval:_:)' is unused[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/no-usage\NoUsage]8;;\]
+[0;36m136 |[0;0m             XCTAssertNil(restoreResult)
+[0;36m137 |[0;0m             let tab = try harness.openTab(in: profile)
+
+/Users/runner/work/loon/loon/Packages/LoonExtensions/Tests/LoonExtensionsTests/ExtensionStartupTests.swift:139:31: [1;33mwarning: [1;39mresult of call to 'waitFor(_:timeout:interval:_:)' is unused[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/no-usage\NoUsage]8;;\]
+[0;36m137 |[0;0m             let tab = try harness.openTab(in: profile)
+[0;36m138 |[0;0m             try await harness.load(tab, "/page.html")
+[0;36m139 |[0;0m             try await harness.waitFor("marker injected") { try await self.harness.dataset(tab)[self.markerKey(marker)] == "1" ? true : nil }
+    [0;36m|[0;0m                               `- [1;33mwarning: [1;39mresult of call to 'waitFor(_:timeout:interval:_:)' is unused[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/no-usage\NoUsage]8;;\]
+[0;36m140 |[0;0m             XCTAssertNil(restoreResult)
+[0;36m141 |[0;0m 
+
+/Users/runner/work/loon/loon/Packages/LoonExtensions/Tests/LoonExtensionsTests/ExtensionStartupTests.swift:146:31: [1;33mwarning: [1;39mresult of call to 'waitFor(_:timeout:interval:_:)' is unused[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/no-usage\NoUsage]8;;\]
+[0;36m144 |[0;0m                 completion(index.isMultiple(of: 2) ? nil : NSError(domain: "LoonTest", code: index, userInfo: [NSLocalizedDescriptionKey: "failure \(index)"]))
+[0;36m145 |[0;0m             }
+[0;36m146 |[0;0m             try await harness.waitFor("restore after answers") { restoreResult }
+    [0;36m|[0;0m                               `- [1;33mwarning: [1;39mresult of call to 'waitFor(_:timeout:interval:_:)' is unused[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/no-usage\NoUsage]8;;\]
+[0;36m147 |[0;0m             XCTAssertTrue(restoreResult?.isEmpty == true)
+[0;36m148 |[0;0m             for (index, id) in workers.enumerated() {
+
+/Users/runner/work/loon/loon/Packages/LoonExtensions/Tests/LoonExtensionsTests/ExtensionStartupTests.swift:182:27: [1;33mwarning: [1;39mresult of call to 'waitFor(_:timeout:interval:_:)' is unused[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/no-usage\NoUsage]8;;\]
+[0;36m180 |[0;0m         Task { @MainActor in restoreResult = await host.restore() }
+[0;36m181 |[0;0m 
+[0;36m182 |[0;0m         try await harness.waitFor("two reads finished and held") { gates.count == 2 ? true : nil }
+    [0;36m|[0;0m                           `- [1;33mwarning: [1;39mresult of call to 'waitFor(_:timeout:interval:_:)' is unused[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/no-usage\NoUsage]8;;\]
+[0;36m183 |[0;0m         try await Task.sleep(for: .milliseconds(300))
+[0;36m184 |[0;0m         XCTAssertEqual(gates.count, 2, "a third load waits for a read slot")
+
+/Users/runner/work/loon/loon/Packages/LoonExtensions/Tests/LoonExtensionsTests/ExtensionStartupTests.swift:191:27: [1;33mwarning: [1;39mresult of call to 'waitFor(_:timeout:interval:_:)' is unused[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/no-usage\NoUsage]8;;\]
+[0;36m189 |[0;0m         gate.closed = false
+[0;36m190 |[0;0m         gates.removeFirst().resume()
+[0;36m191 |[0;0m         try await harness.waitFor("all registered while backgrounds are silent") { host.installedExtensions.allSatisfy(\.isLoaded) ? true : nil }
+    [0;36m|[0;0m                           `- [1;33mwarning: [1;39mresult of call to 'waitFor(_:timeout:interval:_:)' is unused[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/no-usage\NoUsage]8;;\]
+[0;36m192 |[0;0m         XCTAssertEqual(maxInRead, 2)
+[0;36m193 |[0;0m         XCTAssertEqual(registered, all, "registrations run in install order")
+
+/Users/runner/work/loon/loon/Packages/LoonExtensions/Tests/LoonExtensionsTests/ExtensionStartupTests.swift:197:27: [1;33mwarning: [1;39mresult of call to 'waitFor(_:timeout:interval:_:)' is unused[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/no-usage\NoUsage]8;;\]
+[0;36m195 |[0;0m         XCTAssertNil(restoreResult, "restore still waits for the silent backgrounds, which hold no ticket")
+[0;36m196 |[0;0m         silent.forEach { $0(nil) }
+[0;36m197 |[0;0m         try await harness.waitFor("restore") { restoreResult }
+    [0;36m|[0;0m                           `- [1;33mwarning: [1;39mresult of call to 'waitFor(_:timeout:interval:_:)' is unused[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/no-usage\NoUsage]8;;\]
+[0;36m198 |[0;0m         host.afterPackageRead = nil
+[0;36m199 |[0;0m         host.afterRegistration = nil
+
+/Users/runner/work/loon/loon/Packages/LoonExtensions/Tests/LoonExtensionsTests/ExtensionStartupTests.swift:225:31: [1;33mwarning: [1;39mresult of call to 'waitFor(_:timeout:interval:_:)' is unused[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/no-usage\NoUsage]8;;\]
+[0;36m223 |[0;0m             var restoreResult: [ExtensionID: Error]?
+[0;36m224 |[0;0m             Task { @MainActor in restoreResult = await host.restore() }
+[0;36m225 |[0;0m             try await harness.waitFor("all reads held") { gates.count == 3 ? true : nil }
+    [0;36m|[0;0m                               `- [1;33mwarning: [1;39mresult of call to 'waitFor(_:timeout:interval:_:)' is unused[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/no-usage\NoUsage]8;;\]
+[0;36m226 |[0;0m             host.afterPackageRead = nil
+[0;36m227 |[0;0m             while !gates.isEmpty { gates.removeLast().resume() }
+
+/Users/runner/work/loon/loon/Packages/LoonExtensions/Tests/LoonExtensionsTests/ExtensionStartupTests.swift:228:31: [1;33mwarning: [1;39mresult of call to 'waitFor(_:timeout:interval:_:)' is unused[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/no-usage\NoUsage]8;;\]
+[0;36m226 |[0;0m             host.afterPackageRead = nil
+[0;36m227 |[0;0m             while !gates.isEmpty { gates.removeLast().resume() }
+[0;36m228 |[0;0m             try await harness.waitFor("restore") { restoreResult }
+    [0;36m|[0;0m                               `- [1;33mwarning: [1;39mresult of call to 'waitFor(_:timeout:interval:_:)' is unused[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/no-usage\NoUsage]8;;\]
+[0;36m229 |[0;0m             XCTAssertEqual(registered, installOrder, "registration follows install order, not read completion order")
+[0;36m230 |[0;0m 
+
+/Users/runner/work/loon/loon/Packages/LoonExtensions/Tests/LoonExtensionsTests/ExtensionStartupTests.swift:233:31: [1;33mwarning: [1;39mresult of call to 'waitFor(_:timeout:interval:_:)' is unused[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/no-usage\NoUsage]8;;\]
+[0;36m231 |[0;0m             let tab = try harness.openTab(in: profile)
+[0;36m232 |[0;0m             try await harness.load(tab, "/page.html")
+[0;36m233 |[0;0m             try await harness.waitFor("three markers") { try await self.injectionOrder(tab).count == 3 ? true : nil }
+    [0;36m|[0;0m                               `- [1;33mwarning: [1;39mresult of call to 'waitFor(_:timeout:interval:_:)' is unused[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/no-usage\NoUsage]8;;\]
+[0;36m234 |[0;0m             let keys = installOrder.map(markerKey)
+[0;36m235 |[0;0m             observed.append(try await injectionOrder(tab).map { keys.firstIndex(of: $0)! })
+
+/Users/runner/work/loon/loon/Packages/LoonExtensions/Tests/LoonExtensionsTests/ExtensionStartupTests.swift:256:31: [1;33mwarning: [1;39mresult of call to 'waitFor(_:timeout:interval:_:)' is unused[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/no-usage\NoUsage]8;;\]
+[0;36m254 |[0;0m                 finishedAt = clock.now
+[0;36m255 |[0;0m             }
+[0;36m256 |[0;0m             try await harness.waitFor("marker registered with \(count) slow workers") { host.installedExtension(marker)?.isLoaded == true ? true : nil }
+    [0;36m|[0;0m                               `- [1;33mwarning: [1;39mresult of call to 'waitFor(_:timeout:interval:_:)' is unused[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/no-usage\NoUsage]8;;\]
+[0;36m257 |[0;0m             let registered = clock.now - start
+[0;36m258 |[0;0m             XCTAssertNil(restoreResult)
+
+/Users/runner/work/loon/loon/Packages/LoonExtensions/Tests/LoonExtensionsTests/ExtensionStartupTests.swift:261:31: [1;33mwarning: [1;39mresult of call to 'waitFor(_:timeout:interval:_:)' is unused[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/no-usage\NoUsage]8;;\]
+[0;36m259 |[0;0m             let tab = try harness.openTab(in: profile)
+[0;36m260 |[0;0m             try await harness.load(tab, "/page.html")
+[0;36m261 |[0;0m             try await harness.waitFor("marker injected") { try await self.harness.dataset(tab)[self.markerKey(marker)] == "1" ? true : nil }
+    [0;36m|[0;0m                               `- [1;33mwarning: [1;39mresult of call to 'waitFor(_:timeout:interval:_:)' is unused[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/no-usage\NoUsage]8;;\]
+[0;36m262 |[0;0m             let injected = clock.now - start
+[0;36m263 |[0;0m             // The slow workers' window is short, so whether restore was still running is recorded, not asserted.
+
+/Users/runner/work/loon/loon/Packages/LoonExtensions/Tests/LoonExtensionsTests/ExtensionStartupTests.swift:265:31: [1;33mwarning: [1;39mresult of call to 'waitFor(_:timeout:interval:_:)' is unused[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/no-usage\NoUsage]8;;\]
+[0;36m263 |[0;0m             // The slow workers' window is short, so whether restore was still running is recorded, not asserted.
+[0;36m264 |[0;0m             let restoreStillRunning = restoreResult == nil
+[0;36m265 |[0;0m             try await harness.waitFor("restore with \(count) slow workers", timeout: .seconds(60)) { restoreResult }
+    [0;36m|[0;0m                               `- [1;33mwarning: [1;39mresult of call to 'waitFor(_:timeout:interval:_:)' is unused[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/no-usage\NoUsage]8;;\]
+[0;36m266 |[0;0m             let restoreSeconds = try XCTUnwrap(finishedAt).duration(to: start).seconds * -1
+[0;36m267 |[0;0m             XCTAssertTrue(restoreResult?.isEmpty == true)
+
+/Users/runner/work/loon/loon/Packages/LoonExtensions/Tests/LoonExtensionsTests/ExtensionStartupTests.swift:286:27: [1;33mwarning: [1;39mresult of call to 'waitFor(_:timeout:interval:_:)' is unused[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/no-usage\NoUsage]8;;\]
+[0;36m284 |[0;0m         var restoreResult: [ExtensionID: Error]?
+[0;36m285 |[0;0m         Task { @MainActor in restoreResult = await host.restore() }
+[0;36m286 |[0;0m         try await harness.waitFor("restore") { restoreResult }
+    [0;36m|[0;0m                           `- [1;33mwarning: [1;39mresult of call to 'waitFor(_:timeout:interval:_:)' is unused[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/no-usage\NoUsage]8;;\]
+[0;36m287 |[0;0m         let registered = clock.now - start
+[0;36m288 |[0;0m         XCTAssertTrue(restoreResult?.isEmpty == true)
+
+/Users/runner/work/loon/loon/Packages/LoonExtensions/Tests/LoonExtensionsTests/ExtensionStartupTests.swift:292:27: [1;33mwarning: [1;39mresult of call to 'waitFor(_:timeout:interval:_:)' is unused[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/no-usage\NoUsage]8;;\]
+[0;36m290 |[0;0m         let tab = try harness.openTab(in: profile)
+[0;36m291 |[0;0m         try await harness.load(tab, "/page.html")
+[0;36m292 |[0;0m         try await harness.waitFor("marker injected") { try await self.harness.dataset(tab)[self.markerKey(marker)] == "1" ? true : nil }
+    [0;36m|[0;0m                           `- [1;33mwarning: [1;39mresult of call to 'waitFor(_:timeout:interval:_:)' is unused[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/no-usage\NoUsage]8;;\]
+[0;36m293 |[0;0m         harness.receipt("startup-control-10-healthy", ["registeredSeconds": registered.seconds, "contentScriptSeconds": (clock.now - start).seconds])
+[0;36m294 |[0;0m         await retire(profile)
+
+/Users/runner/work/loon/loon/Packages/LoonExtensions/Tests/LoonExtensionsTests/ExtensionStartupTests.swift:306:27: [1;33mwarning: [1;39mresult of call to 'waitFor(_:timeout:interval:_:)' is unused[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/no-usage\NoUsage]8;;\]
+[0;36m304 |[0;0m         var restoreResult: [ExtensionID: Error]?
+[0;36m305 |[0;0m         Task { @MainActor in restoreResult = await host.restore() }
+[0;36m306 |[0;0m         try await harness.waitFor("marker registered") { host.installedExtension(marker)?.isLoaded == true ? true : nil }
+    [0;36m|[0;0m                           `- [1;33mwarning: [1;39mresult of call to 'waitFor(_:timeout:interval:_:)' is unused[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/no-usage\NoUsage]8;;\]
+[0;36m307 |[0;0m         let registered = clock.now - start
+[0;36m308 |[0;0m         let tab = try harness.openTab(in: profile)
+
+/Users/runner/work/loon/loon/Packages/LoonExtensions/Tests/LoonExtensionsTests/ExtensionStartupTests.swift:310:27: [1;33mwarning: [1;39mresult of call to 'waitFor(_:timeout:interval:_:)' is unused[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/no-usage\NoUsage]8;;\]
+[0;36m308 |[0;0m         let tab = try harness.openTab(in: profile)
+[0;36m309 |[0;0m         try await harness.load(tab, "/page.html")
+[0;36m310 |[0;0m         try await harness.waitFor("marker injected") { try await self.harness.dataset(tab)[self.markerKey(marker)] == "1" ? true : nil }
+    [0;36m|[0;0m                           `- [1;33mwarning: [1;39mresult of call to 'waitFor(_:timeout:interval:_:)' is unused[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/no-usage\NoUsage]8;;\]
+[0;36m311 |[0;0m         let injected = clock.now - start
+[0;36m312 |[0;0m         XCTAssertNil(restoreResult, "restore still waits on the workers when the content script has run")
+
+/Users/runner/work/loon/loon/Packages/LoonExtensions/Tests/LoonExtensionsTests/ExtensionStartupTests.swift:314:27: [1;33mwarning: [1;39mresult of call to 'waitFor(_:timeout:interval:_:)' is unused[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/no-usage\NoUsage]8;;\]
+[0;36m312 |[0;0m         XCTAssertNil(restoreResult, "restore still waits on the workers when the content script has run")
+[0;36m313 |[0;0m         harness.receipt("startup-5failing-5slow", ["registeredSeconds": registered.seconds, "contentScriptSeconds": injected.seconds])
+[0;36m314 |[0;0m         try await harness.waitFor("restore", timeout: .seconds(60)) { restoreResult }
+    [0;36m|[0;0m                           `- [1;33mwarning: [1;39mresult of call to 'waitFor(_:timeout:interval:_:)' is unused[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/no-usage\NoUsage]8;;\]
+[0;36m315 |[0;0m         XCTAssertTrue(restoreResult?.isEmpty == true)
+[0;36m316 |[0;0m         XCTAssertEqual(workers.count, 10)
+
+/Users/runner/work/loon/loon/Packages/LoonExtensions/Tests/LoonExtensionsTests/ExtensionStartupTests.swift:333:27: [1;33mwarning: [1;39mresult of call to 'waitFor(_:timeout:interval:_:)' is unused[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/no-usage\NoUsage]8;;\]
+[0;36m331 |[0;0m         Task { @MainActor in restoreResult = await host.restore() }
+[0;36m332 |[0;0m         // The worker's background wait keeps restore running while the marker's load fails at its read.
+[0;36m333 |[0;0m         try await harness.waitFor("marker load failed") { host.installedExtension(marker)?.loadError != nil ? true : nil }
+    [0;36m|[0;0m                           `- [1;33mwarning: [1;39mresult of call to 'waitFor(_:timeout:interval:_:)' is unused[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/no-usage\NoUsage]8;;\]
+[0;36m334 |[0;0m         XCTAssertNil(restoreResult)
+[0;36m335 |[0;0m         try FileManager.default.moveItem(at: saved, to: package)
+
+/Users/runner/work/loon/loon/Packages/LoonExtensions/Tests/LoonExtensionsTests/ExtensionStartupTests.swift:339:27: [1;33mwarning: [1;39mresult of call to 'waitFor(_:timeout:interval:_:)' is unused[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/no-usage\NoUsage]8;;\]
+[0;36m337 |[0;0m         XCTAssertEqual(host.installedExtension(marker)?.isLoaded, true)
+[0;36m338 |[0;0m         silent.forEach { $0(nil) }
+[0;36m339 |[0;0m         try await harness.waitFor("restore") { restoreResult }
+    [0;36m|[0;0m                           `- [1;33mwarning: [1;39mresult of call to 'waitFor(_:timeout:interval:_:)' is unused[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/no-usage\NoUsage]8;;\]
+[0;36m340 |[0;0m         XCTAssertNotNil(restoreResult?[marker])
+[0;36m341 |[0;0m         XCTAssertNil(restoreResult?[workers[0]])
+
+/Users/runner/work/loon/loon/Packages/LoonExtensions/Tests/LoonExtensionsTests/ExtensionStartupTests.swift:366:27: [1;33mwarning: [1;39mresult of call to 'waitFor(_:timeout:interval:_:)' is unused[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/no-usage\NoUsage]8;;\]
+[0;36m364 |[0;0m         Task { @MainActor in restoreResult = await host.restore() }
+[0;36m365 |[0;0m 
+[0;36m366 |[0;0m         try await harness.waitFor("first read in flight") { gates.count == 1 ? true : nil }
+    [0;36m|[0;0m                           `- [1;33mwarning: [1;39mresult of call to 'waitFor(_:timeout:interval:_:)' is unused[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/no-usage\NoUsage]8;;\]
+[0;36m367 |[0;0m         // workers[0] is mid-read, workers[1] is queued behind its slot, workers[2] and the marker too.
+[0;36m368 |[0;0m         try host.disable(workers[0])
+
+/Users/runner/work/loon/loon/Packages/LoonExtensions/Tests/LoonExtensionsTests/ExtensionStartupTests.swift:372:27: [1;33mwarning: [1;39mresult of call to 'waitFor(_:timeout:interval:_:)' is unused[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/no-usage\NoUsage]8;;\]
+[0;36m370 |[0;0m         gate.closed = false
+[0;36m371 |[0;0m         gates.removeFirst().resume()
+[0;36m372 |[0;0m         try await harness.waitFor("survivors registered") {
+    [0;36m|[0;0m                           `- [1;33mwarning: [1;39mresult of call to 'waitFor(_:timeout:interval:_:)' is unused[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/no-usage\NoUsage]8;;\]
+[0;36m373 |[0;0m             host.installedExtension(workers[2])?.isLoaded == true && host.installedExtension(marker)?.isLoaded == true ? true : nil
+[0;36m374 |[0;0m         }
+
+/Users/runner/work/loon/loon/Packages/LoonExtensions/Tests/LoonExtensionsTests/ExtensionStartupTests.swift:377:27: [1;33mwarning: [1;39mresult of call to 'waitFor(_:timeout:interval:_:)' is unused[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/no-usage\NoUsage]8;;\]
+[0;36m375 |[0;0m         XCTAssertNil(restoreResult, "restore still waits for the surviving worker's background")
+[0;36m376 |[0;0m         silent.forEach { $0.1(nil) }
+[0;36m377 |[0;0m         try await harness.waitFor("restore") { restoreResult }
+    [0;36m|[0;0m                           `- [1;33mwarning: [1;39mresult of call to 'waitFor(_:timeout:interval:_:)' is unused[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/no-usage\NoUsage]8;;\]
+[0;36m378 |[0;0m         XCTAssertEqual(host.installedExtension(workers[0])?.isLoaded, false)
+[0;36m379 |[0;0m         XCTAssertEqual(host.installedExtension(workers[1])?.isLoaded, false)
+
+/Users/runner/work/loon/loon/Packages/LoonExtensions/Tests/LoonExtensionsTests/ExtensionStartupTests.swift:393:27: [1;33mwarning: [1;39mresult of call to 'waitFor(_:timeout:interval:_:)' is unused[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/no-usage\NoUsage]8;;\]
+[0;36m391 |[0;0m         var second: [ExtensionID: Error]?
+[0;36m392 |[0;0m         Task { @MainActor in second = await host.restore() }
+[0;36m393 |[0;0m         try await harness.waitFor("background started again") { silent.count == 1 ? true : nil }
+    [0;36m|[0;0m                           `- [1;33mwarning: [1;39mresult of call to 'waitFor(_:timeout:interval:_:)' is unused[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/no-usage\NoUsage]8;;\]
+[0;36m394 |[0;0m         host.unloadAll()
+[0;36m395 |[0;0m         silent[0].1(NSError(domain: "LoonTest", code: 9, userInfo: [NSLocalizedDescriptionKey: "late"]))
+
+/Users/runner/work/loon/loon/Packages/LoonExtensions/Tests/LoonExtensionsTests/ExtensionStartupTests.swift:396:27: [1;33mwarning: [1;39mresult of call to 'waitFor(_:timeout:interval:_:)' is unused[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/no-usage\NoUsage]8;;\]
+[0;36m394 |[0;0m         host.unloadAll()
+[0;36m395 |[0;0m         silent[0].1(NSError(domain: "LoonTest", code: 9, userInfo: [NSLocalizedDescriptionKey: "late"]))
+[0;36m396 |[0;0m         try await harness.waitFor("second restore") { second }
+    [0;36m|[0;0m                           `- [1;33mwarning: [1;39mresult of call to 'waitFor(_:timeout:interval:_:)' is unused[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/no-usage\NoUsage]8;;\]
+[0;36m397 |[0;0m         XCTAssertTrue(host.installedExtensions.allSatisfy { !$0.isLoaded })
+[0;36m398 |[0;0m         XCTAssertTrue(host.installedExtensions.allSatisfy { $0.loadError == nil }, "a late answer for an unloaded load is dropped")
+
+[#NoUsage]: <https://docs.swift.org/compiler/documentation/diagnostics/no-usage>
+[146 / 150] LoonExtensionsTests-product
+[148 / 150] LoonExtensionsTests-product
+Build complete! (24.93 sec)
+Test Suite 'All tests' started at 2026-12-26 07:35:16.940.
+Test Suite 'LoonExtensionsTests.xctest' started at 2026-12-26 07:35:16.941.
+Test Suite 'ChromiumBridgePackageTests' started at 2026-12-26 07:35:16.941.
+Test Case '-[LoonExtensionsTests.ChromiumBridgePackageTests testAModuleWorkerImportsTheShimFirst]' started.
+Test Case '-[LoonExtensionsTests.ChromiumBridgePackageTests testAModuleWorkerImportsTheShimFirst]' passed (0.008 seconds).
+Test Case '-[LoonExtensionsTests.ChromiumBridgePackageTests testIdsAreMadeAsChromiumMakesThem]' started.
+Test Case '-[LoonExtensionsTests.ChromiumBridgePackageTests testIdsAreMadeAsChromiumMakesThem]' passed (0.000 seconds).
+Test Case '-[LoonExtensionsTests.ChromiumBridgePackageTests testPrepareRunsTheShimFirstAndKeepsTheExtensionsOwnCode]' started.
+Test Case '-[LoonExtensionsTests.ChromiumBridgePackageTests testPrepareRunsTheShimFirstAndKeepsTheExtensionsOwnCode]' passed (0.007 seconds).
+Test Case '-[LoonExtensionsTests.ChromiumBridgePackageTests testTheBridgeExtensionsIdComesFromItsKey]' started.
+Test Case '-[LoonExtensionsTests.ChromiumBridgePackageTests testTheBridgeExtensionsIdComesFromItsKey]' passed (0.002 seconds).
+Test Case '-[LoonExtensionsTests.ChromiumBridgePackageTests testTheShimGoesFirstInAPageWithoutAHeadTag]' started.
+Test Case '-[LoonExtensionsTests.ChromiumBridgePackageTests testTheShimGoesFirstInAPageWithoutAHeadTag]' passed (0.000 seconds).
+Test Suite 'ChromiumBridgePackageTests' passed at 2026-12-26 07:35:16.959.
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.017 (0.018) seconds
+Test Suite 'ChromiumExtensionHostTests' started at 2026-12-26 07:35:16.959.
+Test Case '-[LoonExtensionsTests.ChromiumExtensionHostTests testAnExtensionArrivesOffWithNothingAllowedAndChromiumDoesNotHearOfIt]' started.
+Test Case '-[LoonExtensionsTests.ChromiumExtensionHostTests testAnExtensionArrivesOffWithNothingAllowedAndChromiumDoesNotHearOfIt]' passed (0.007 seconds).
+Test Case '-[LoonExtensionsTests.ChromiumExtensionHostTests testARequiredNativeMessagingPermissionIsWithheldAndDoesNotBlockTurningOn]' started.
+Test Case '-[LoonExtensionsTests.ChromiumExtensionHostTests testARequiredNativeMessagingPermissionIsWithheldAndDoesNotBlockTurningOn]' passed (0.008 seconds).
+Test Case '-[LoonExtensionsTests.ChromiumExtensionHostTests testATurnedOnBlockerTellsLoonRequestsMayBeBlocked]' started.
+Test Case '-[LoonExtensionsTests.ChromiumExtensionHostTests testATurnedOnBlockerTellsLoonRequestsMayBeBlocked]' passed (0.006 seconds).
+Test Case '-[LoonExtensionsTests.ChromiumExtensionHostTests testManifestV2IsRefusedAndLeavesNothingBehind]' started.
+Test Case '-[LoonExtensionsTests.ChromiumExtensionHostTests testManifestV2IsRefusedAndLeavesNothingBehind]' passed (0.003 seconds).
+Test Case '-[LoonExtensionsTests.ChromiumExtensionHostTests testOptionalPermissionsAreNotAvailableToAllow]' started.
+Test Case '-[LoonExtensionsTests.ChromiumExtensionHostTests testOptionalPermissionsAreNotAvailableToAllow]' passed (0.004 seconds).
+Test Case '-[LoonExtensionsTests.ChromiumExtensionHostTests testPrivateWindowsAreNotOffered]' started.
+Test Case '-[LoonExtensionsTests.ChromiumExtensionHostTests testPrivateWindowsAreNotOffered]' passed (0.004 seconds).
+Test Case '-[LoonExtensionsTests.ChromiumExtensionHostTests testReplacingKeepsTheChromiumIDAndLoadsTheNewFilesInPlace]' started.
+Test Case '-[LoonExtensionsTests.ChromiumExtensionHostTests testReplacingKeepsTheChromiumIDAndLoadsTheNewFilesInPlace]' passed (0.008 seconds).
+Test Case '-[LoonExtensionsTests.ChromiumExtensionHostTests testRestoreLoadsAgainWhatChromiumLost]' started.
+Test Case '-[LoonExtensionsTests.ChromiumExtensionHostTests testRestoreLoadsAgainWhatChromiumLost]' passed (0.006 seconds).
+Test Case '-[LoonExtensionsTests.ChromiumExtensionHostTests testTheOptionsPageKeepsItsQueryAndFragment]' started.
+Test Case '-[LoonExtensionsTests.ChromiumExtensionHostTests testTheOptionsPageKeepsItsQueryAndFragment]' passed (0.008 seconds).
+Test Case '-[LoonExtensionsTests.ChromiumExtensionHostTests testTurningOnNeedsEveryRequiredPermissionThenLoadsWithOnlyTheGrantedSites]' started.
+Test Case '-[LoonExtensionsTests.ChromiumExtensionHostTests testTurningOnNeedsEveryRequiredPermissionThenLoadsWithOnlyTheGrantedSites]' passed (0.011 seconds).
+Test Case '-[LoonExtensionsTests.ChromiumExtensionHostTests testUninstallRemovesItFromChromiumAndDeletesItsFiles]' started.
+Test Case '-[LoonExtensionsTests.ChromiumExtensionHostTests testUninstallRemovesItFromChromiumAndDeletesItsFiles]' passed (0.006 seconds).
+Test Suite 'ChromiumExtensionHostTests' passed at 2026-12-26 07:35:17.031.
+	 Executed 11 tests, with 0 failures (0 unexpected) in 0.070 (0.072) seconds
+Test Suite 'ExtensionEngineTests' started at 2026-12-26 07:35:17.031.
+Test Case '-[LoonExtensionsTests.ExtensionEngineTests testActionPopupAndBadgeAreAttributedToExtensionAndTab]' started.
+Test Case '-[LoonExtensionsTests.ExtensionEngineTests testActionPopupAndBadgeAreAttributedToExtensionAndTab]' passed (2.773 seconds).
+Test Case '-[LoonExtensionsTests.ExtensionEngineTests testAPageLoadingWhileTheLastExtensionIsTurnedOffStaysOpen]' started.
+Test Case '-[LoonExtensionsTests.ExtensionEngineTests testAPageLoadingWhileTheLastExtensionIsTurnedOffStaysOpen]' passed (2.428 seconds).
+Test Case '-[LoonExtensionsTests.ExtensionEngineTests testASecondUninstallDuringTheFirstIsRefused]' started.
+Test Case '-[LoonExtensionsTests.ExtensionEngineTests testASecondUninstallDuringTheFirstIsRefused]' passed (0.991 seconds).
+Test Case '-[LoonExtensionsTests.ExtensionEngineTests testBrokenServiceWorkerDoesNotBlockRestoreOfTheNextExtension]' started.
+Test Case '-[LoonExtensionsTests.ExtensionEngineTests testBrokenServiceWorkerDoesNotBlockRestoreOfTheNextExtension]' passed (18.396 seconds).
+Test Case '-[LoonExtensionsTests.ExtensionEngineTests testConcurrentEnableLoadsOnceAndDisableWins]' started.
+Test Case '-[LoonExtensionsTests.ExtensionEngineTests testConcurrentEnableLoadsOnceAndDisableWins]' passed (0.042 seconds).
+Test Case '-[LoonExtensionsTests.ExtensionEngineTests testContentScriptMessagesServiceWorkerWithStorageRoundTrip]' started.
+Test Case '-[LoonExtensionsTests.ExtensionEngineTests testContentScriptMessagesServiceWorkerWithStorageRoundTrip]' passed (1.684 seconds).
+Test Case '-[LoonExtensionsTests.ExtensionEngineTests testDecisionsAndEnabledStateSurviveRelaunch]' started.
+Test Case '-[LoonExtensionsTests.ExtensionEngineTests testDecisionsAndEnabledStateSurviveRelaunch]' passed (2.497 seconds).
+Test Case '-[LoonExtensionsTests.ExtensionEngineTests testDeclarativeNetRequestBlocksOnlyOnceGranted]' started.
+Test Case '-[LoonExtensionsTests.ExtensionEngineTests testDeclarativeNetRequestBlocksOnlyOnceGranted]' passed (2.080 seconds).
+Test Case '-[LoonExtensionsTests.ExtensionEngineTests testDisableAndReenableKeepStorageAndUninstallRemovesIt]' started.
+Test Case '-[LoonExtensionsTests.ExtensionEngineTests testDisableAndReenableKeepStorageAndUninstallRemovesIt]' passed (4.421 seconds).
+Test Case '-[LoonExtensionsTests.ExtensionEngineTests testEnableAfterDisableDuringLoadStartsFreshLoad]' started.
+Test Case '-[LoonExtensionsTests.ExtensionEngineTests testEnableAfterDisableDuringLoadStartsFreshLoad]' passed (1.165 seconds).
+Test Case '-[LoonExtensionsTests.ExtensionEngineTests testEnableDuringUninstallLeavesNoOrphan]' started.
+Test Case '-[LoonExtensionsTests.ExtensionEngineTests testEnableDuringUninstallLeavesNoOrphan]' passed (1.527 seconds).
+Test Case '-[LoonExtensionsTests.ExtensionEngineTests testExplicitDenialOverridesRequest]' started.
+Test Case '-[LoonExtensionsTests.ExtensionEngineTests testExplicitDenialOverridesRequest]' passed (3.469 seconds).
+Test Case '-[LoonExtensionsTests.ExtensionEngineTests testExtensionTabRequestsGoThroughTheShell]' started.
+Test Case '-[LoonExtensionsTests.ExtensionEngineTests testExtensionTabRequestsGoThroughTheShell]' passed (1.296 seconds).
+Test Case '-[LoonExtensionsTests.ExtensionEngineTests testLateBackgroundResultsUpdateOnlyTheCurrentLoad]' started.
+Test Case '-[LoonExtensionsTests.ExtensionEngineTests testLateBackgroundResultsUpdateOnlyTheCurrentLoad]' passed (1.586 seconds).
+Test Case '-[LoonExtensionsTests.ExtensionEngineTests testNothingIsGrantedByDefault]' started.
+Test Case '-[LoonExtensionsTests.ExtensionEngineTests testNothingIsGrantedByDefault]' passed (3.620 seconds).
+Test Case '-[LoonExtensionsTests.ExtensionEngineTests testPrivateAccessChangeDuringBackgroundLoadEndsLoaded]' started.
+Test Case '-[LoonExtensionsTests.ExtensionEngineTests testPrivateAccessChangeDuringBackgroundLoadEndsLoaded]' passed (1.638 seconds).
+Test Case '-[LoonExtensionsTests.ExtensionEngineTests testPrivateWindowsNeedPerExtensionOptIn]' started.
+Test Case '-[LoonExtensionsTests.ExtensionEngineTests testPrivateWindowsNeedPerExtensionOptIn]' passed (4.516 seconds).
+Test Case '-[LoonExtensionsTests.ExtensionEngineTests testProfilesKeepExtensionsAndStorageSeparate]' started.
+Test Case '-[LoonExtensionsTests.ExtensionEngineTests testProfilesKeepExtensionsAndStorageSeparate]' passed (2.172 seconds).
+Test Case '-[LoonExtensionsTests.ExtensionEngineTests testRemovingADeletedProfilesPersistentStorageLeavesOtherProfilesAlone]' started.
+Test Case '-[LoonExtensionsTests.ExtensionEngineTests testRemovingADeletedProfilesPersistentStorageLeavesOtherProfilesAlone]' passed (2.135 seconds).
+Test Case '-[LoonExtensionsTests.ExtensionEngineTests testRequestBlockingHoldsThroughReloadsUntilTheyCannotLoad]' started.
+Test Case '-[LoonExtensionsTests.ExtensionEngineTests testRequestBlockingHoldsThroughReloadsUntilTheyCannotLoad]' passed (4.145 seconds).
+Test Case '-[LoonExtensionsTests.ExtensionEngineTests testRevokingAGrantWithoutAReloadLetsTheNextGrantStartBlocking]' started.
+Test Case '-[LoonExtensionsTests.ExtensionEngineTests testRevokingAGrantWithoutAReloadLetsTheNextGrantStartBlocking]' passed (1.226 seconds).
+Test Case '-[LoonExtensionsTests.ExtensionEngineTests testTabAndWindowEventsAreCoherent]' started.
+Test Case '-[LoonExtensionsTests.ExtensionEngineTests testTabAndWindowEventsAreCoherent]' passed (1.578 seconds).
+Test Case '-[LoonExtensionsTests.ExtensionEngineTests testUnknownAndUnsupportedPermissionsAreReported]' started.
+Test Case '-[LoonExtensionsTests.ExtensionEngineTests testUnknownAndUnsupportedPermissionsAreReported]' passed (0.017 seconds).
+Test Case '-[LoonExtensionsTests.ExtensionEngineTests testUnloadingARequestBlockerAsItLoadsWaitsForItsSavedRules]' started.
+Test Case '-[LoonExtensionsTests.ExtensionEngineTests testUnloadingARequestBlockerAsItLoadsWaitsForItsSavedRules]' passed (6.176 seconds).
+Test Suite 'ExtensionEngineTests' passed at 2026-12-26 07:36:28.617.
+	 Executed 24 tests, with 0 failures (0 unexpected) in 71.579 (71.586) seconds
+Test Suite 'ExtensionImportTests' started at 2026-12-26 07:36:28.617.
+Test Case '-[LoonExtensionsTests.ExtensionImportTests testArchiveFromSystemZipToolInstalls]' started.
+Test Case '-[LoonExtensionsTests.ExtensionImportTests testArchiveFromSystemZipToolInstalls]' passed (0.158 seconds).
+Test Case '-[LoonExtensionsTests.ExtensionImportTests testArchiveTraversalIsRefused]' started.
+Test Case '-[LoonExtensionsTests.ExtensionImportTests testArchiveTraversalIsRefused]' passed (0.265 seconds).
+Test Case '-[LoonExtensionsTests.ExtensionImportTests testCaseOnlyDuplicatesAreRefused]' started.
+Test Case '-[LoonExtensionsTests.ExtensionImportTests testCaseOnlyDuplicatesAreRefused]' passed (0.015 seconds).
+Test Case '-[LoonExtensionsTests.ExtensionImportTests testCorruptedEntryIsRefused]' started.
+Test Case '-[LoonExtensionsTests.ExtensionImportTests testCorruptedEntryIsRefused]' passed (0.017 seconds).
+Test Case '-[LoonExtensionsTests.ExtensionImportTests testDecompressionBombIsStoppedAtDeclaredSize]' started.
+Test Case '-[LoonExtensionsTests.ExtensionImportTests testDecompressionBombIsStoppedAtDeclaredSize]' passed (8.344 seconds).
+Test Case '-[LoonExtensionsTests.ExtensionImportTests testFolderCopyDropsExecutableBitsAndExtendedAttributes]' started.
+Test Case '-[LoonExtensionsTests.ExtensionImportTests testFolderCopyDropsExecutableBitsAndExtendedAttributes]' passed (0.021 seconds).
+Test Case '-[LoonExtensionsTests.ExtensionImportTests testLinksAreRefused]' started.
+Test Case '-[LoonExtensionsTests.ExtensionImportTests testLinksAreRefused]' passed (0.018 seconds).
+Test Case '-[LoonExtensionsTests.ExtensionImportTests testLocalHeaderThatDisagreesWithDirectoryIsRefused]' started.
+Test Case '-[LoonExtensionsTests.ExtensionImportTests testLocalHeaderThatDisagreesWithDirectoryIsRefused]' passed (0.011 seconds).
+Test Case '-[LoonExtensionsTests.ExtensionImportTests testNativeExecutablesAreRefused]' started.
+Test Case '-[LoonExtensionsTests.ExtensionImportTests testNativeExecutablesAreRefused]' passed (0.017 seconds).
+Test Case '-[LoonExtensionsTests.ExtensionImportTests testOversizedContentIsRefused]' started.
+Test Case '-[LoonExtensionsTests.ExtensionImportTests testOversizedContentIsRefused]' passed (0.032 seconds).
+Test Case '-[LoonExtensionsTests.ExtensionImportTests testUnsupportedFormatsAndManifestsAreRefused]' started.
+Test Case '-[LoonExtensionsTests.ExtensionImportTests testUnsupportedFormatsAndManifestsAreRefused]' passed (0.043 seconds).
+Test Case '-[LoonExtensionsTests.ExtensionImportTests testZipWithWrappingFolderInstallsAndRuns]' started.
+Test Case '-[LoonExtensionsTests.ExtensionImportTests testZipWithWrappingFolderInstallsAndRuns]' passed (1.663 seconds).
+Test Suite 'ExtensionImportTests' passed at 2026-12-26 07:36:39.224.
+	 Executed 12 tests, with 0 failures (0 unexpected) in 10.604 (10.607) seconds
+Test Suite 'ExtensionStartupTests' started at 2026-12-26 07:36:39.224.
+Test Case '-[LoonExtensionsTests.ExtensionStartupTests testContentScriptIsReadyBehindFiveFailingAndFiveSlowWorkers]' started.
+Test Case '-[LoonExtensionsTests.ExtensionStartupTests testContentScriptIsReadyBehindFiveFailingAndFiveSlowWorkers]' passed (19.921 seconds).
+Test Case '-[LoonExtensionsTests.ExtensionStartupTests testContentScriptIsReadyWhileFailingWorkersStillWait]' started.
+Test Case '-[LoonExtensionsTests.ExtensionStartupTests testContentScriptIsReadyWhileFailingWorkersStillWait]' passed (37.648 seconds).
+Test Case '-[LoonExtensionsTests.ExtensionStartupTests testContentScriptIsReadyWhileSlowWorkersStillStart]' started.
+Test Case '-[LoonExtensionsTests.ExtensionStartupTests testContentScriptIsReadyWhileSlowWorkersStillStart]' passed (43.824 seconds).
+Test Case '-[LoonExtensionsTests.ExtensionStartupTests testControlTenHealthyExtensionsRegisterQuickly]' started.
+Test Case '-[LoonExtensionsTests.ExtensionStartupTests testControlTenHealthyExtensionsRegisterQuickly]' passed (1.343 seconds).
+Test Case '-[LoonExtensionsTests.ExtensionStartupTests testDisableAndUnloadDuringRestoreWinOverLateResults]' started.
+Test Case '-[LoonExtensionsTests.ExtensionStartupTests testDisableAndUnloadDuringRestoreWinOverLateResults]' passed (0.895 seconds).
+Test Case '-[LoonExtensionsTests.ExtensionStartupTests testFinishedFailedLoadIsNotJoinedWhileRestoreWaits]' started.
+Test Case '-[LoonExtensionsTests.ExtensionStartupTests testFinishedFailedLoadIsNotJoinedWhileRestoreWaits]' passed (1.079 seconds).
+Test Case '-[LoonExtensionsTests.ExtensionStartupTests testReadsAreBoundedAndRegistrationFollowsInstallOrder]' started.
+Test Case '-[LoonExtensionsTests.ExtensionStartupTests testReadsAreBoundedAndRegistrationFollowsInstallOrder]' passed (2.207 seconds).
+Test Case '-[LoonExtensionsTests.ExtensionStartupTests testRegistrationDoesNotWaitForAnyNumberOfSilentBackgrounds]' started.
+Test Case '-[LoonExtensionsTests.ExtensionStartupTests testRegistrationDoesNotWaitForAnyNumberOfSilentBackgrounds]' passed (3.388 seconds).
+Test Case '-[LoonExtensionsTests.ExtensionStartupTests testRestoreRegistersInInstallOrderAndEngineInjectionOrderIsRecorded]' started.
+Test Case '-[LoonExtensionsTests.ExtensionStartupTests testRestoreRegistersInInstallOrderAndEngineInjectionOrderIsRecorded]' passed (4.218 seconds).
+Test Suite 'ExtensionStartupTests' passed at 2026-12-26 07:38:33.752.
+	 Executed 9 tests, with 0 failures (0 unexpected) in 114.525 (114.528) seconds
+Test Suite 'UserSuppliedExtensionSmokeTests' started at 2026-12-26 07:38:33.752.
+Test Case '-[LoonExtensionsTests.UserSuppliedExtensionSmokeTests testUserSuppliedExtensionInstallsAndLoads]' started.
+/Users/runner/work/loon/loon/Packages/LoonExtensions/Tests/LoonExtensionsTests/UserSuppliedExtensionSmokeTests.swift:21: -[LoonExtensionsTests.UserSuppliedExtensionSmokeTests testUserSuppliedExtensionInstallsAndLoads] : Test skipped - Set LOON_EXTENSION_SMOKE_PATH to run this smoke test.
+Test Case '-[LoonExtensionsTests.UserSuppliedExtensionSmokeTests testUserSuppliedExtensionInstallsAndLoads]' skipped (0.002 seconds).
+Test Suite 'UserSuppliedExtensionSmokeTests' passed at 2026-12-26 07:38:33.754.
+	 Executed 1 test, with 1 test skipped and 0 failures (0 unexpected) in 0.002 (0.002) seconds
+Test Suite 'LoonExtensionsTests.xctest' passed at 2026-12-26 07:38:33.754.
+	 Executed 62 tests, with 1 test skipped and 0 failures (0 unexpected) in 196.796 (196.813) seconds
+Test Suite 'All tests' passed at 2026-12-26 07:38:33.754.
+	 Executed 62 tests, with 1 test skipped and 0 failures (0 unexpected) in 196.796 (196.814) seconds
+◇ Test run started.
+↳ Testing Library Version: 2503
+↳ Target Platform: arm64e-apple-macos14.0
+✔ Test run with 0 tests in 0 suites passed after 0.001 seconds.
+loon test receipts: /var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T//loon-test.eMlqQO (exit 0, 62 test cases)

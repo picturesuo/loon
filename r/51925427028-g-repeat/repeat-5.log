@@ -1,0 +1,141 @@
+fetch-cef.sh: ready: macOS/.cef -> /Users/runner/Library/Caches/loon-build/cef/cef_binary_160.1.0+g2ac1e63+chromium-160.0.8195.19_macosarm64_beta_minimal
+Building for debugging...
+[1 / 1]
+Build complete! (0.32 sec)
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework/Versions/A/Libraries/libcef_sandbox.dylib: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework/Versions/A/Libraries/libvk_swiftshader.dylib: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework/Versions/A/Libraries/libvulkan.dylib: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper.app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (GPU).app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (Renderer).app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (Plugin).app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (Alerts).app: replacing existing signature
+loon test run: /var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T//loon-test.5QFNTQ
+Test Suite 'Selected tests' started at 2026-12-26 09:39:48.706.
+Test Suite 'LoonBrowserTests.xctest' started at 2026-12-26 09:39:48.707.
+Test Suite 'AddressSiteTests' started at 2026-12-26 09:39:48.707.
+Test Case '-[LoonBrowserTests.AddressSiteTests testARightClickOnTheAddressSelectsItAndOffersTheTextMenu]' started.
+Test Case '-[LoonBrowserTests.AddressSiteTests testARightClickOnTheAddressSelectsItAndOffersTheTextMenu]' passed (1.999 seconds).
+Test Case '-[LoonBrowserTests.AddressSiteTests testWithoutASitePanelCopyLinkIsTheOnlyButtonAndTakesTheFieldsEnd]' started.
+Test Case '-[LoonBrowserTests.AddressSiteTests testWithoutASitePanelCopyLinkIsTheOnlyButtonAndTakesTheFieldsEnd]' passed (1.428 seconds).
+Test Suite 'AddressSiteTests' passed at 2026-12-26 09:39:52.135.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 3.428 (3.428) seconds
+Test Suite 'ChromiumFullScreenTests' started at 2026-12-26 09:39:52.135.
+Test Case '-[LoonBrowserTests.ChromiumFullScreenTests testAVideoThatEndsOnTheWayInStillPutsTheWindowBack]' started.
+Test Case '-[LoonBrowserTests.ChromiumFullScreenTests testAVideoThatEndsOnTheWayInStillPutsTheWindowBack]' passed (2.242 seconds).
+Test Suite 'ChromiumFullScreenTests' passed at 2026-12-26 09:39:54.378.
+	 Executed 1 test, with 0 failures (0 unexpected) in 2.242 (2.242) seconds
+Test Suite 'ChromiumPageContractTests' started at 2026-12-26 09:39:54.378.
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testAChromiumPagesWebAudioShowsTheSpeakerAndMutingSilencesIt]' started.
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testAChromiumPagesWebAudioShowsTheSpeakerAndMutingSilencesIt]' passed (1.457 seconds).
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testAChromiumTabShowsTheSpeakerOnlyWhileItSounds]' started.
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testAChromiumTabShowsTheSpeakerOnlyWhileItSounds]' passed (5.802 seconds).
+Test Suite 'ChromiumPageContractTests' passed at 2026-12-26 09:40:01.636.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 7.258 (7.259) seconds
+Test Suite 'ClearTabsTests' started at 2026-12-26 09:40:01.637.
+Test Case '-[LoonBrowserTests.ClearTabsTests testClearAndTheIdleSweepLeaveATabPlayingSoundOrUsingTheCamera]' started.
+Test Case '-[LoonBrowserTests.ClearTabsTests testClearAndTheIdleSweepLeaveATabPlayingSoundOrUsingTheCamera]' passed (6.285 seconds).
+Test Suite 'ClearTabsTests' passed at 2026-12-26 09:40:07.922.
+	 Executed 1 test, with 0 failures (0 unexpected) in 6.285 (6.285) seconds
+Test Suite 'DownloadCenterTests' started at 2026-12-26 09:40:07.922.
+Test Case '-[LoonBrowserTests.DownloadCenterTests testQuittingAnywayCancelsEveryDownloadAndLeavesNoPartFile]' started.
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+Test Case '-[LoonBrowserTests.DownloadCenterTests testQuittingAnywayCancelsEveryDownloadAndLeavesNoPartFile]' passed (2.159 seconds).
+Test Case '-[LoonBrowserTests.DownloadCenterTests testQuittingWhileADownloadRunsAsksFirstAndCancelLetsItFinish]' started.
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+Test Case '-[LoonBrowserTests.DownloadCenterTests testQuittingWhileADownloadRunsAsksFirstAndCancelLetsItFinish]' passed (2.224 seconds).
+Test Suite 'DownloadCenterTests' passed at 2026-12-26 09:40:12.305.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 4.382 (4.383) seconds
+Test Suite 'EaselShellTests' started at 2026-12-26 09:40:12.305.
+Test Case '-[LoonBrowserTests.EaselShellTests testACancelledQuitKeepsUnsavedNoteTextInEveryWindow]' started.
+Test Case '-[LoonBrowserTests.EaselShellTests testACancelledQuitKeepsUnsavedNoteTextInEveryWindow]' passed (9.227 seconds).
+Test Case '-[LoonBrowserTests.EaselShellTests testClosingOrQuittingWithNoteTextThatCannotBeSavedAsksFirst]' started.
+Test Case '-[LoonBrowserTests.EaselShellTests testClosingOrQuittingWithNoteTextThatCannotBeSavedAsksFirst]' passed (9.103 seconds).
+Test Suite 'EaselShellTests' passed at 2026-12-26 09:40:30.637.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 18.330 (18.332) seconds
+Test Suite 'FavoriteIconTests' started at 2026-12-26 09:40:30.637.
+Test Case '-[LoonBrowserTests.FavoriteIconTests testASquareIconsCornersAreRoundedInItsTile]' started.
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/FavoriteIconTests.swift:1026: error: -[LoonBrowserTests.FavoriteIconTests testASquareIconsCornersAreRoundedInItsTile] : XCTAssertTrue failed - the edge at 36.0, 31.0
+Test Case '-[LoonBrowserTests.FavoriteIconTests testASquareIconsCornersAreRoundedInItsTile]' failed (1.617 seconds).
+Test Suite 'FavoriteIconTests' failed at 2026-12-26 09:40:32.254.
+	 Executed 1 test, with 1 failure (0 unexpected) in 1.617 (1.617) seconds
+Test Suite 'FullScreenVideoTests' started at 2026-12-26 09:40:32.254.
+Test Case '-[LoonBrowserTests.FullScreenVideoTests testDraggingTheSidebarsEdgeOverAFullScreenVideoMovesOnlyTheSidebar]' started.
+Test Case '-[LoonBrowserTests.FullScreenVideoTests testDraggingTheSidebarsEdgeOverAFullScreenVideoMovesOnlyTheSidebar]' passed (2.937 seconds).
+Test Suite 'FullScreenVideoTests' passed at 2026-12-26 09:40:35.191.
+	 Executed 1 test, with 0 failures (0 unexpected) in 2.937 (2.937) seconds
+Test Suite 'KeptSignInTests' started at 2026-12-26 09:40:35.191.
+Test Case '-[LoonBrowserTests.KeptSignInTests testAQuitGoesOnWhenWebKitDoesNotAnswer]' started.
+Test Case '-[LoonBrowserTests.KeptSignInTests testAQuitGoesOnWhenWebKitDoesNotAnswer]' passed (2.545 seconds).
+Test Case '-[LoonBrowserTests.KeptSignInTests testASignInWithNoEndDateIsStillThereAfterAQuitAndAPrivateWindowKeepsNothing]' started.
+Test Case '-[LoonBrowserTests.KeptSignInTests testASignInWithNoEndDateIsStillThereAfterAQuitAndAPrivateWindowKeepsNothing]' passed (2.715 seconds).
+Test Case '-[LoonBrowserTests.KeptSignInTests testOnlyACookiesEndDateChanges]' started.
+Test Case '-[LoonBrowserTests.KeptSignInTests testOnlyACookiesEndDateChanges]' passed (0.210 seconds).
+Test Suite 'KeptSignInTests' passed at 2026-12-26 09:40:40.662.
+	 Executed 3 tests, with 0 failures (0 unexpected) in 5.470 (5.470) seconds
+Test Suite 'MediaControlsTests' started at 2026-12-26 09:40:40.662.
+Test Case '-[LoonBrowserTests.MediaControlsTests testATabShowsTheSpeakerOnlyWhileItSounds]' started.
+Test Case '-[LoonBrowserTests.MediaControlsTests testATabShowsTheSpeakerOnlyWhileItSounds]' passed (3.419 seconds).
+Test Case '-[LoonBrowserTests.MediaControlsTests testWithoutWebKitsAnswerAWebAudioPageSaysMutingCannotSilenceIt]' started.
+Test Case '-[LoonBrowserTests.MediaControlsTests testWithoutWebKitsAnswerAWebAudioPageSaysMutingCannotSilenceIt]' passed (1.895 seconds).
+Test Case '-[LoonBrowserTests.MediaControlsTests testWithoutWebKitsAnswerTheSpeakerMutesAPagesMediaThroughItsSiteUntilUnmuted]' started.
+Test Case '-[LoonBrowserTests.MediaControlsTests testWithoutWebKitsAnswerTheSpeakerMutesAPagesMediaThroughItsSiteUntilUnmuted]' passed (2.381 seconds).
+Test Suite 'MediaControlsTests' passed at 2026-12-26 09:40:48.357.
+	 Executed 3 tests, with 0 failures (0 unexpected) in 7.695 (7.695) seconds
+Test Suite 'PageLifecycleShellTests' started at 2026-12-26 09:40:48.357.
+Test Case '-[LoonBrowserTests.PageLifecycleShellTests test_D03_crashViewReloadReloadsTheCrashedPageNotAnEarlierFailedAddress]' started.
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PageLifecycleShellTests.swift:82: error: -[LoonBrowserTests.PageLifecycleShellTests test_D03_crashViewReloadReloadsTheCrashedPageNotAnEarlierFailedAddress] : XCTAssertEqual failed: ("") is not equal to ("Page one") - D03: the crashed page is back
+Test Case '-[LoonBrowserTests.PageLifecycleShellTests test_D03_crashViewReloadReloadsTheCrashedPageNotAnEarlierFailedAddress]' failed (2.593 seconds).
+Test Suite 'PageLifecycleShellTests' failed at 2026-12-26 09:40:50.950.
+	 Executed 1 test, with 1 failure (0 unexpected) in 2.593 (2.593) seconds
+Test Suite 'PrivateWindowTests' started at 2026-12-26 09:40:50.950.
+Test Case '-[LoonBrowserTests.PrivateWindowTests testAPrivateWindowsWebAudioPageShowsItsSpeaker]' started.
+Test Case '-[LoonBrowserTests.PrivateWindowTests testAPrivateWindowsWebAudioPageShowsItsSpeaker]' passed (1.693 seconds).
+Test Suite 'PrivateWindowTests' passed at 2026-12-26 09:40:52.644.
+	 Executed 1 test, with 0 failures (0 unexpected) in 1.693 (1.694) seconds
+Test Suite 'SettingsWindowTests' started at 2026-12-26 09:40:52.644.
+Test Case '-[LoonBrowserTests.SettingsWindowTests testAnExtensionsPageGoesBackAndTabReachesItsControls]' started.
+Test Case '-[LoonBrowserTests.SettingsWindowTests testAnExtensionsPageGoesBackAndTabReachesItsControls]' passed (1.573 seconds).
+Test Case '-[LoonBrowserTests.SettingsWindowTests testAppearanceEditsTheOneLookSidebarSettingsEdits]' started.
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:363: error: -[LoonBrowserTests.SettingsWindowTests testAppearanceEditsTheOneLookSidebarSettingsEdits] : XCTAssertEqualWithAccuracy failed: ("22.915953019442952") is not equal to ("24.0") +/- ("1.0") - Settings' own sidebar takes the tint, as the browser's does
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:371: error: -[LoonBrowserTests.SettingsWindowTests testAppearanceEditsTheOneLookSidebarSettingsEdits] : XCTAssertEqualWithAccuracy failed: ("177.06054968065507") is not equal to ("175.0") +/- ("1.0")
+Test Case '-[LoonBrowserTests.SettingsWindowTests testAppearanceEditsTheOneLookSidebarSettingsEdits]' failed (0.457 seconds).
+Test Case '-[LoonBrowserTests.SettingsWindowTests testTheExtensionsArrowsAreLightInDark]' started.
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:213: error: -[LoonBrowserTests.SettingsWindowTests testTheExtensionsArrowsAreLightInDark] : XCTAssertGreaterThan failed: ("0.0") is not greater than ("0.6") - back
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift:217: error: -[LoonBrowserTests.SettingsWindowTests testTheExtensionsArrowsAreLightInDark] : XCTAssertGreaterThan failed: ("0.0") is not greater than ("0.6") - open
+Test Case '-[LoonBrowserTests.SettingsWindowTests testTheExtensionsArrowsAreLightInDark]' failed (0.296 seconds).
+Test Suite 'SettingsWindowTests' failed at 2026-12-26 09:40:54.971.
+	 Executed 3 tests, with 4 failures (0 unexpected) in 2.327 (2.328) seconds
+Test Suite 'ShownRowHighlightTests' started at 2026-12-26 09:40:54.972.
+Test Case '-[LoonBrowserTests.ShownRowHighlightTests testAClickBelowTheTabsLeavesTheShownTabHighlighted]' started.
+Test Case '-[LoonBrowserTests.ShownRowHighlightTests testAClickBelowTheTabsLeavesTheShownTabHighlighted]' passed (1.898 seconds).
+Test Suite 'ShownRowHighlightTests' passed at 2026-12-26 09:40:56.869.
+	 Executed 1 test, with 0 failures (0 unexpected) in 1.898 (1.898) seconds
+Test Suite 'SidebarComesOutTests' started at 2026-12-26 09:40:56.869.
+Test Case '-[LoonBrowserTests.SidebarComesOutTests testDraggingTheFloatingSidebarsEdgeMovesItsSize]' started.
+Test Case '-[LoonBrowserTests.SidebarComesOutTests testDraggingTheFloatingSidebarsEdgeMovesItsSize]' passed (3.925 seconds).
+Test Case '-[LoonBrowserTests.SidebarComesOutTests testDraggingTheFloatingSidebarsEdgeMovesItsSizeInFullScreen]' started.
+Test Case '-[LoonBrowserTests.SidebarComesOutTests testDraggingTheFloatingSidebarsEdgeMovesItsSizeInFullScreen]' passed (4.109 seconds).
+Test Case '-[LoonBrowserTests.SidebarComesOutTests testLettingGoPastTheWidestLetsTheSidebarSlideBack]' started.
+Test Case '-[LoonBrowserTests.SidebarComesOutTests testLettingGoPastTheWidestLetsTheSidebarSlideBack]' passed (3.280 seconds).
+Test Suite 'SidebarComesOutTests' passed at 2026-12-26 09:41:08.184.
+	 Executed 3 tests, with 0 failures (0 unexpected) in 11.314 (11.315) seconds
+Test Suite 'SidebarGapTests' started at 2026-12-26 09:41:08.184.
+Test Case '-[LoonBrowserTests.SidebarGapTests testTheFloatingSidebarsEdgeShowsTheResizePointerAndTakesThePress]' started.
+Test Case '-[LoonBrowserTests.SidebarGapTests testTheFloatingSidebarsEdgeShowsTheResizePointerAndTakesThePress]' passed (1.854 seconds).
+Test Suite 'SidebarGapTests' passed at 2026-12-26 09:41:10.039.
+	 Executed 1 test, with 0 failures (0 unexpected) in 1.854 (1.854) seconds
+Test Suite 'SidebarPresentationTests' started at 2026-12-26 09:41:10.039.
+Test Case '-[LoonBrowserTests.SidebarPresentationTests testARowAtRestHoldsNoCloseButton]' started.
+Test Case '-[LoonBrowserTests.SidebarPresentationTests testARowAtRestHoldsNoCloseButton]' passed (1.529 seconds).
+Test Suite 'SidebarPresentationTests' passed at 2026-12-26 09:41:11.568.
+	 Executed 1 test, with 0 failures (0 unexpected) in 1.529 (1.530) seconds
+Test Suite 'LoonBrowserTests.xctest' failed at 2026-12-26 09:41:11.568.
+	 Executed 29 tests, with 6 failures (0 unexpected) in 82.850 (82.861) seconds
+Test Suite 'Selected tests' failed at 2026-12-26 09:41:11.569.
+	 Executed 29 tests, with 6 failures (0 unexpected) in 82.850 (82.863) seconds
+Note: Some test targets reported failures:
+  - LoonBrowserTests (XCTest)
+loon test receipts: /var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T//loon-test.5QFNTQ (exit 1, 29 test cases)

@@ -1,0 +1,164 @@
+fetch-cef.sh: ready: macOS/.cef -> /Users/runner/Library/Caches/loon-build/cef/cef_binary_160.1.0+g2ac1e63+chromium-160.0.8195.19_macosarm64_beta_minimal
+Building for debugging...
+Build complete! (0.31 sec)
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework/Versions/A/Libraries/libcef_sandbox.dylib: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework/Versions/A/Libraries/libvk_swiftshader.dylib: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework/Versions/A/Libraries/libvulkan.dylib: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper.app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (GPU).app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (Renderer).app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (Plugin).app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (Alerts).app: replacing existing signature
+loon test run: /var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T//loon-test.s1zCeJ
+Test Suite 'Selected tests' started at 2026-12-26 09:36:04.938.
+Test Suite 'LoonBrowserTests.xctest' started at 2026-12-26 09:36:04.939.
+Test Suite 'ChromiumPageContractTests' started at 2026-12-26 09:36:04.939.
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testABoostLinkClickedOnAPageAsksToAddItsBoost]' started.
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testABoostLinkClickedOnAPageAsksToAddItsBoost]' passed (2.211 seconds).
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testACameraRequestAsksInThePromptBarAndDontAllowRefusesIt]' started.
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testACameraRequestAsksInThePromptBarAndDontAllowRefusesIt]' passed (1.371 seconds).
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testAChromiumPagesWebAudioShowsTheSpeakerAndMutingSilencesIt]' started.
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testAChromiumPagesWebAudioShowsTheSpeakerAndMutingSilencesIt]' passed (1.664 seconds).
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testAChromiumTabShowsTheSpeakerOnlyWhileItSounds]' started.
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testAChromiumTabShowsTheSpeakerOnlyWhileItSounds]' passed (5.798 seconds).
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testAClickedPopupOpensInATabAndWindowCloseClosesIt]' started.
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testAClickedPopupOpensInATabAndWindowCloseClosesIt]' passed (1.326 seconds).
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testAClosedTabsClipStopsWithoutWaitingForTheLibrary]' started.
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testAClosedTabsClipStopsWithoutWaitingForTheLibrary]' passed (5.070 seconds).
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testAClosingChromiumPagesWebAudioIsSilentAtOnce]' started.
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testAClosingChromiumPagesWebAudioIsSilentAtOnce]' passed (1.411 seconds).
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testACrashedPageShowsTheCrashViewAndReloadBringsItBack]' started.
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testACrashedPageShowsTheCrashViewAndReloadBringsItBack]' passed (1.597 seconds).
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testADownloadFinishesWhileSpotlightGivesNoAnswer]' started.
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testADownloadFinishesWhileSpotlightGivesNoAnswer]' passed (4.840 seconds).
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testADownloadIsSavedAndQuarantined]' started.
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testADownloadIsSavedAndQuarantined]' passed (1.524 seconds).
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testADownloadWhosePageClosedItselfStillFinishes]' started.
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testADownloadWhosePageClosedItselfStillFinishes]' passed (4.710 seconds).
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testADownloadWhoseTabClosedStillFinishes]' started.
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testADownloadWhoseTabClosedStillFinishes]' passed (0.970 seconds).
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testAFailedLoadShowsItsErrorAndBackLeavesIt]' started.
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testAFailedLoadShowsItsErrorAndBackLeavesIt]' passed (0.907 seconds).
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testALinkDroppedOnASideOfThePageOpensInASplitAndOverTheMiddleReachesThePage]' started.
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testALinkDroppedOnASideOfThePageOpensInASplitAndOverTheMiddleReachesThePage]' passed (1.335 seconds).
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testALinkToAnotherSiteFromAKeptTabPeeksAndEscapeClosesThePeek]' started.
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testALinkToAnotherSiteFromAKeptTabPeeksAndEscapeClosesThePeek]' passed (1.909 seconds).
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testALoadThatMakesNoProgressIsStoppedAndSaysSoWithReload]' started.
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testALoadThatMakesNoProgressIsStoppedAndSaysSoWithReload]' passed (3.331 seconds).
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testAPictureShowsThePage]' started.
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testAPictureShowsThePage]' passed (1.072 seconds).
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testARecentFileDroppedOnAPageReachesThePageAsAFile]' started.
+sandbox_extension_consume failed: 1 (Operation not permitted)
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testARecentFileDroppedOnAPageReachesThePageAsAFile]' passed (0.774 seconds).
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testARedirectedPageNamesTheAddressFirstAskedFor]' started.
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testARedirectedPageNamesTheAddressFirstAskedFor]' passed (0.872 seconds).
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testARowShowsTheCameraAndMicrophoneAChromiumPageUses]' started.
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testARowShowsTheCameraAndMicrophoneAChromiumPageUses]' passed (1.342 seconds).
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testAScriptWaitingWhenItsPageNavigatesAwayEnds]' started.
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testAScriptWaitingWhenItsPageNavigatesAwayEnds]' passed (0.926 seconds).
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testASleptPageReleasesItsViewAndComesBackWhenSelected]' started.
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testASleptPageReleasesItsViewAndComesBackWhenSelected]' passed (1.762 seconds).
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testATabMovedFromAWebKitProfileReloadsOnChromium]' started.
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testATabMovedFromAWebKitProfileReloadsOnChromium]' passed (2.313 seconds).
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testAWindowPictureDrawsThePeeksPage]' started.
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testAWindowPictureDrawsThePeeksPage]' passed (1.853 seconds).
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testBackLeavesAPageThatIsStillLoading]' started.
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testBackLeavesAPageThatIsStillLoading]' passed (0.946 seconds).
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testChromiumConnectsOnlyToThePagesItShows]' started.
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testChromiumConnectsOnlyToThePagesItShows]' passed (4.216 seconds).
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testCommandClickOnBackOpensThePageBeforeInANewTab]' started.
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testCommandClickOnBackOpensThePageBeforeInANewTab]' passed (0.994 seconds).
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testDeletingAChromiumProfileRemovesItsOwnFolderOnly]' started.
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testDeletingAChromiumProfileRemovesItsOwnFolderOnly]' passed (1.265 seconds).
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testDialogsAskInThePromptBarAndAnswerThePage]' started.
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testDialogsAskInThePromptBarAndAnswerThePage]' passed (1.370 seconds).
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testFindFindsWhatThePageHoldsAndNothingElse]' started.
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testFindFindsWhatThePageHoldsAndNothingElse]' passed (1.291 seconds).
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testLeavingTheAddressFieldGivesThePageTheKeyboard]' started.
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testLeavingTheAddressFieldGivesThePageTheKeyboard]' passed (1.864 seconds).
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testLoadingShowsTitleAndAddressAndMovesThroughHistory]' started.
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testLoadingShowsTitleAndAddressAndMovesThroughHistory]' passed (1.274 seconds).
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testOptionClickOpensALinkInASplitAndOptionCommandClickInALittleWindow]' started.
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testOptionClickOpensALinkInASplitAndOptionCommandClickInALittleWindow]' passed (2.079 seconds).
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testScriptsGetTheirArgumentsAndReturnJSONValues]' started.
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testScriptsGetTheirArgumentsAndReturnJSONValues]' passed (0.756 seconds).
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testStopEndsTheLoadWithoutAnError]' started.
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testStopEndsTheLoadWithoutAnError]' passed (0.872 seconds).
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testTextAPageTakesItselfIsHeardAndKeysOutsideAFieldAreNot]' started.
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testTextAPageTakesItselfIsHeardAndKeysOutsideAFieldAreNot]' passed (1.551 seconds).
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testTextGivenToThePageIsHeardByTheShell]' started.
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testTextGivenToThePageIsHeardByTheShell]' passed (0.870 seconds).
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testTheFileChooserAsksTheShellAndGivesThePageItsChoice]' started.
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testTheFileChooserAsksTheShellAndGivesThePageItsChoice]' passed (1.174 seconds).
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testTheSitePanelLeavesAllowAdsOutOnAChromiumPage]' started.
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testTheSitePanelLeavesAllowAdsOutOnAChromiumPage]' passed (0.900 seconds).
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testTheSpeakerMutesAChromiumPageAndTheStripPausesAndPlaysIt]' started.
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testTheSpeakerMutesAChromiumPageAndTheStripPausesAndPlaysIt]' passed (1.598 seconds).
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testTypingAfterEnteringAnAddressReachesTheNewPage]' started.
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testTypingAfterEnteringAnAddressReachesTheNewPage]' passed (1.237 seconds).
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testZoomScalesThePageAndActualSizeRestoresIt]' started.
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testZoomScalesThePageAndActualSizeRestoresIt]' passed (0.918 seconds).
+Test Suite 'ChromiumPageContractTests' passed at 2026-12-26 09:37:21.017.
+	 Executed 42 tests, with 0 failures (0 unexpected) in 76.065 (76.078) seconds
+Test Suite 'ClearTabsTests' started at 2026-12-26 09:37:21.017.
+Test Case '-[LoonBrowserTests.ClearTabsTests testClearAndTheIdleSweepLeaveATabHoldingTypedText]' started.
+Test Case '-[LoonBrowserTests.ClearTabsTests testClearAndTheIdleSweepLeaveATabHoldingTypedText]' passed (5.241 seconds).
+Test Case '-[LoonBrowserTests.ClearTabsTests testClearAndTheIdleSweepLeaveATabPlayingSoundOrUsingTheCamera]' started.
+Test Case '-[LoonBrowserTests.ClearTabsTests testClearAndTheIdleSweepLeaveATabPlayingSoundOrUsingTheCamera]' passed (6.349 seconds).
+Test Case '-[LoonBrowserTests.ClearTabsTests testClearArchivesOnlyTheTabsNoWindowShowsInOneCommitAndTheResultSurvivesARelaunch]' started.
+Test Case '-[LoonBrowserTests.ClearTabsTests testClearArchivesOnlyTheTabsNoWindowShowsInOneCommitAndTheResultSurvivesARelaunch]' passed (3.193 seconds).
+Test Case '-[LoonBrowserTests.ClearTabsTests testClearIsAbsentWithNothingToClear]' started.
+Test Case '-[LoonBrowserTests.ClearTabsTests testClearIsAbsentWithNothingToClear]' passed (1.748 seconds).
+Test Case '-[LoonBrowserTests.ClearTabsTests testTheTabsLineShowsClearWhileThePointerIsOverItAtEveryWidth]' started.
+Test Case '-[LoonBrowserTests.ClearTabsTests testTheTabsLineShowsClearWhileThePointerIsOverItAtEveryWidth]' passed (2.507 seconds).
+Test Case '-[LoonBrowserTests.ClearTabsTests testUndoBringsBackASplitTheClearEnded]' started.
+Test Case '-[LoonBrowserTests.ClearTabsTests testUndoBringsBackASplitTheClearEnded]' passed (1.975 seconds).
+Test Case '-[LoonBrowserTests.ClearTabsTests testUndoRestoresTheSameRowsInTheirOrderWithTheirHistory]' started.
+Test Case '-[LoonBrowserTests.ClearTabsTests testUndoRestoresTheSameRowsInTheirOrderWithTheirHistory]' passed (2.264 seconds).
+Test Suite 'ClearTabsTests' passed at 2026-12-26 09:37:44.296.
+	 Executed 7 tests, with 0 failures (0 unexpected) in 23.278 (23.279) seconds
+Test Suite 'MediaControlsTests' started at 2026-12-26 09:37:44.296.
+Test Case '-[LoonBrowserTests.MediaControlsTests testAClosedPageThatWebKitStillHoldsPlaysNothing]' started.
+Test Case '-[LoonBrowserTests.MediaControlsTests testAClosedPageThatWebKitStillHoldsPlaysNothing]' passed (2.548 seconds).
+Test Case '-[LoonBrowserTests.MediaControlsTests testATabShowsTheSpeakerOnlyWhileItSounds]' started.
+Test Case '-[LoonBrowserTests.MediaControlsTests testATabShowsTheSpeakerOnlyWhileItSounds]' passed (3.483 seconds).
+Test Case '-[LoonBrowserTests.MediaControlsTests testRowsShowTheCameraAndMicrophoneThePageUses]' started.
+Test Case '-[LoonBrowserTests.MediaControlsTests testRowsShowTheCameraAndMicrophoneThePageUses]' passed (1.478 seconds).
+Test Case '-[LoonBrowserTests.MediaControlsTests testTheStripPlaysPausesAndShowsAPageOutOfView]' started.
+Test Case '-[LoonBrowserTests.MediaControlsTests testTheStripPlaysPausesAndShowsAPageOutOfView]' passed (2.650 seconds).
+Test Case '-[LoonBrowserTests.MediaControlsTests testWithoutWebKitsAnswerAWebAudioPageSaysMutingCannotSilenceIt]' started.
+Test Case '-[LoonBrowserTests.MediaControlsTests testWithoutWebKitsAnswerAWebAudioPageSaysMutingCannotSilenceIt]' passed (1.716 seconds).
+Test Case '-[LoonBrowserTests.MediaControlsTests testWithoutWebKitsAnswerTheSpeakerMutesAPagesMediaThroughItsSiteUntilUnmuted]' started.
+Test Case '-[LoonBrowserTests.MediaControlsTests testWithoutWebKitsAnswerTheSpeakerMutesAPagesMediaThroughItsSiteUntilUnmuted]' passed (2.438 seconds).
+Test Suite 'MediaControlsTests' passed at 2026-12-26 09:37:58.611.
+	 Executed 6 tests, with 0 failures (0 unexpected) in 14.313 (14.315) seconds
+Test Suite 'PageSleepTests' started at 2026-12-26 09:37:58.611.
+Test Case '-[LoonBrowserTests.PageSleepTests testAPageBackFromTheCacheKeepsItsTextMark]' started.
+Test Case '-[LoonBrowserTests.PageSleepTests testAPageBackFromTheCacheKeepsItsTextMark]' passed (2.645 seconds).
+Test Case '-[LoonBrowserTests.PageSleepTests testAPageCountsAsSeenUntilItLeavesTheScreen]' started.
+Test Case '-[LoonBrowserTests.PageSleepTests testAPageCountsAsSeenUntilItLeavesTheScreen]' passed (2.258 seconds).
+Test Case '-[LoonBrowserTests.PageSleepTests testAPageOnlyScrolledOrCopiedFromWithKeysSleeps]' started.
+Test Case '-[LoonBrowserTests.PageSleepTests testAPageOnlyScrolledOrCopiedFromWithKeysSleeps]' passed (2.618 seconds).
+Test Case '-[LoonBrowserTests.PageSleepTests testAPagePlayingSoundStaysLoadedUnderBothTriggers]' started.
+Test Case '-[LoonBrowserTests.PageSleepTests testAPagePlayingSoundStaysLoadedUnderBothTriggers]' passed (4.478 seconds).
+Test Case '-[LoonBrowserTests.PageSleepTests testASleptPageComesBackWithItsAddressHistoryAndScroll]' started.
+Test Case '-[LoonBrowserTests.PageSleepTests testASleptPageComesBackWithItsAddressHistoryAndScroll]' passed (2.143 seconds).
+Test Case '-[LoonBrowserTests.PageSleepTests testPagesUnseenForThirtyMinutesSleepButFavoritesDoNot]' started.
+Test Case '-[LoonBrowserTests.PageSleepTests testPagesUnseenForThirtyMinutesSleepButFavoritesDoNot]' passed (2.843 seconds).
+Test Case '-[LoonBrowserTests.PageSleepTests testPressureKeepsSleepingOnePagePerPaceWhileItLasts]' started.
+Test Case '-[LoonBrowserTests.PageSleepTests testPressureKeepsSleepingOnePagePerPaceWhileItLasts]' passed (2.814 seconds).
+Test Case '-[LoonBrowserTests.PageSleepTests testPressureSleepsTheBackgroundPageSeenLongestAgoFirstAndFavoritesLast]' started.
+Test Case '-[LoonBrowserTests.PageSleepTests testPressureSleepsTheBackgroundPageSeenLongestAgoFirstAndFavoritesLast]' passed (4.033 seconds).
+Test Case '-[LoonBrowserTests.PageSleepTests testProtectedPagesStayLoadedUnderBothTriggers]' started.
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+Test Case '-[LoonBrowserTests.PageSleepTests testProtectedPagesStayLoadedUnderBothTriggers]' passed (6.222 seconds).
+Test Case '-[LoonBrowserTests.PageSleepTests testSuspendedBackgroundPagesSleepAndOnesGivenTextStay]' started.
+Test Case '-[LoonBrowserTests.PageSleepTests testSuspendedBackgroundPagesSleepAndOnesGivenTextStay]' passed (19.950 seconds).
+Test Suite 'PageSleepTests' passed at 2026-12-26 09:38:48.618.
+	 Executed 10 tests, with 0 failures (0 unexpected) in 50.004 (50.007) seconds
+Test Suite 'LoonBrowserTests.xctest' passed at 2026-12-26 09:38:48.619.
+	 Executed 65 tests, with 0 failures (0 unexpected) in 163.660 (163.680) seconds
+Test Suite 'Selected tests' passed at 2026-12-26 09:38:48.619.
+	 Executed 65 tests, with 0 failures (0 unexpected) in 163.660 (163.681) seconds
+loon test receipts: /var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T//loon-test.s1zCeJ (exit 0, 65 test cases)

@@ -1,0 +1,53 @@
+fetch-cef.sh: ready: macOS/.cef -> /Users/runner/Library/Caches/loon-build/cef/cef_binary_160.1.0+g2ac1e63+chromium-160.0.8195.19_macosarm64_beta_minimal
+Building for debugging...
+[1 / 2] LoonHelper-product
+Build complete! (0.32 sec)
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework/Versions/A/Libraries/libcef_sandbox.dylib: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework/Versions/A/Libraries/libvk_swiftshader.dylib: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework/Versions/A/Libraries/libvulkan.dylib: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper.app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (GPU).app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (Renderer).app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (Plugin).app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (Alerts).app: replacing existing signature
+loon test run: /var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T//loon-test.1HR79e
+Test Suite 'Selected tests' started at 2026-12-26 15:15:00.865.
+Test Suite 'LoonBrowserTests.xctest' started at 2026-12-26 15:15:00.866.
+Test Suite 'ChromiumPageFitTests' started at 2026-12-26 15:15:00.866.
+Test Case '-[LoonBrowserTests.ChromiumPageFitTests testAnotherTabOfTheSiteKeepsItsOwnSize]' started.
+Test Case '-[LoonBrowserTests.ChromiumPageFitTests testAnotherTabOfTheSiteKeepsItsOwnSize]' passed (1.542 seconds).
+Test Case '-[LoonBrowserTests.ChromiumPageFitTests testAPageGoesBackToActualSizeOnceWhatMadeItWideIsGone]' started.
+Test Case '-[LoonBrowserTests.ChromiumPageFitTests testAPageGoesBackToActualSizeOnceWhatMadeItWideIsGone]' passed (1.332 seconds).
+Test Case '-[LoonBrowserTests.ChromiumPageFitTests testAPageOpenedBesideAWideSidebarFitsAndTheNextPageStartsAnew]' started.
+Test Case '-[LoonBrowserTests.ChromiumPageFitTests testAPageOpenedBesideAWideSidebarFitsAndTheNextPageStartsAnew]' passed (0.738 seconds).
+Test Case '-[LoonBrowserTests.ChromiumPageFitTests testAPageThatShrinkingDoesNotHelpGoesBackToActualSize]' started.
+Test Case '-[LoonBrowserTests.ChromiumPageFitTests testAPageThatShrinkingDoesNotHelpGoesBackToActualSize]' passed (0.690 seconds).
+Test Case '-[LoonBrowserTests.ChromiumPageFitTests testAPeekFitsItsPage]' started.
+Test Case '-[LoonBrowserTests.ChromiumPageFitTests testAPeekFitsItsPage]' passed (0.778 seconds).
+Test Case '-[LoonBrowserTests.ChromiumPageFitTests testAWebAppWindowFitsItsPage]' started.
+Test Case '-[LoonBrowserTests.ChromiumPageFitTests testAWebAppWindowFitsItsPage]' passed (0.544 seconds).
+Test Case '-[LoonBrowserTests.ChromiumPageFitTests testAZoomThePersonPicksWinsAndActualSizeFitsAgain]' started.
+Test Case '-[LoonBrowserTests.ChromiumPageFitTests testAZoomThePersonPicksWinsAndActualSizeFitsAgain]' passed (0.541 seconds).
+Test Case '-[LoonBrowserTests.ChromiumPageFitTests testDraggingTheDividerFollowsAtEachStep]' started.
+Test Case '-[LoonBrowserTests.ChromiumPageFitTests testDraggingTheDividerFollowsAtEachStep]' passed (0.797 seconds).
+Test Case '-[LoonBrowserTests.ChromiumPageFitTests testEachSideOfASplitViewFitsItsOwnPage]' started.
+Test Case '-[LoonBrowserTests.ChromiumPageFitTests testEachSideOfASplitViewFitsItsOwnPage]' passed (0.778 seconds).
+Test Case '-[LoonBrowserTests.ChromiumPageFitTests testFindFindsOnAFittedPage]' started.
+Test Case '-[LoonBrowserTests.ChromiumPageFitTests testFindFindsOnAFittedPage]' passed (0.687 seconds).
+Test Case '-[LoonBrowserTests.ChromiumPageFitTests testPagesOfOneSiteSideBySideShareTheSmallerFitUntilTheyPart]' started.
+Test Case '-[LoonBrowserTests.ChromiumPageFitTests testPagesOfOneSiteSideBySideShareTheSmallerFitUntilTheyPart]' passed (0.984 seconds).
+Test Case '-[LoonBrowserTests.ChromiumPageFitTests testPagesThatNeedNoShrinkingStayAtActualSize]' started.
+Test Case '-[LoonBrowserTests.ChromiumPageFitTests testPagesThatNeedNoShrinkingStayAtActualSize]' passed (2.277 seconds).
+Test Case '-[LoonBrowserTests.ChromiumPageFitTests testWidePagesStayWholeAtEverySidebarWidth]' started.
+Test Case '-[LoonBrowserTests.ChromiumPageFitTests testWidePagesStayWholeAtEverySidebarWidth]' passed (3.440 seconds).
+Test Case '-[LoonBrowserTests.ChromiumPageFitTests testZapPicksWhatIsUnderThePointerOnAFittedPage]' started.
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PageFitTests.swift:162: -[LoonBrowserTests.ChromiumPageFitTests testZapPicksWhatIsUnderThePointerOnAFittedPage] : Test skipped - Boosts work on WebKit pages
+Test Case '-[LoonBrowserTests.ChromiumPageFitTests testZapPicksWhatIsUnderThePointerOnAFittedPage]' skipped (0.194 seconds).
+Test Suite 'ChromiumPageFitTests' passed at 2026-12-26 15:15:16.191.
+	 Executed 14 tests, with 1 test skipped and 0 failures (0 unexpected) in 15.322 (15.325) seconds
+Test Suite 'LoonBrowserTests.xctest' passed at 2026-12-26 15:15:16.191.
+	 Executed 14 tests, with 1 test skipped and 0 failures (0 unexpected) in 15.322 (15.325) seconds
+Test Suite 'Selected tests' passed at 2026-12-26 15:15:16.191.
+	 Executed 14 tests, with 1 test skipped and 0 failures (0 unexpected) in 15.322 (15.326) seconds
+loon test receipts: /var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T//loon-test.1HR79e (exit 0, 14 test cases)

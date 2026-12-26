@@ -1,0 +1,488 @@
+fetch-cef.sh: ready: macOS/.cef -> /Users/runner/Library/Caches/loon-build/cef/cef_binary_160.1.0+g2ac1e63+chromium-160.0.8195.19_macosarm64_beta_minimal
+Fetching https://github.com/sparkle-project/Sparkle
+[1/45367] Fetching sparkle
+Fetched https://github.com/sparkle-project/Sparkle (3.47s)
+Computing version for https://github.com/sparkle-project/Sparkle
+Computed https://github.com/sparkle-project/Sparkle at 2.11.0 (6.13s)
+Computed https://github.com/sparkle-project/Sparkle at 2.11.0 (0.00s)
+Creating working copy for https://github.com/sparkle-project/Sparkle
+Working copy of https://github.com/sparkle-project/Sparkle resolved at 2.11.0
+Downloading binary artifact https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip
+[0/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (21 KB / 10.2 MB)
+[3/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (358 KB / 10.2 MB)
+[6/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (702 KB / 10.2 MB)
+[9/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (981 KB / 10.2 MB)
+[12/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (1.3 MB / 10.2 MB)
+[18/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (1.8 MB / 10.2 MB)
+[22/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (2.3 MB / 10.2 MB)
+[26/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (2.7 MB / 10.2 MB)
+[32/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (3.3 MB / 10.2 MB)
+[35/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (3.7 MB / 10.2 MB)
+[39/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (4 MB / 10.2 MB)
+[44/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (4.5 MB / 10.2 MB)
+[47/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (4.9 MB / 10.2 MB)
+[51/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (5.3 MB / 10.2 MB)
+[54/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (5.6 MB / 10.2 MB)
+[59/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (6.1 MB / 10.2 MB)
+[62/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (6.4 MB / 10.2 MB)
+[66/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (6.8 MB / 10.2 MB)
+[69/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (7.1 MB / 10.2 MB)
+[73/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (7.5 MB / 10.2 MB)
+[77/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (7.9 MB / 10.2 MB)
+[80/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (8.2 MB / 10.2 MB)
+[83/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (8.6 MB / 10.2 MB)
+[87/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (8.9 MB / 10.2 MB)
+[91/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (9.3 MB / 10.2 MB)
+[93/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (9.6 MB / 10.2 MB)
+[96/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (9.9 MB / 10.2 MB)
+[100/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (10.2 MB / 10.2 MB)
+Downloaded https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (1.15s)
+Building for debugging...
+[Planning deferred tasks]
+[17 / 21]
+[18 / 21] LoonHelper-product
+[19 / 21] LoonHelper-product
+[20 / 21] LoonHelper-product
+Build complete! (11.86 sec)
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework/Versions/A/Libraries/libcef_sandbox.dylib: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework/Versions/A/Libraries/libvk_swiftshader.dylib: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework/Versions/A/Libraries/libvulkan.dylib: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper.app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (GPU).app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (Renderer).app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (Plugin).app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (Alerts).app: replacing existing signature
+loon test run: /var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T//loon-test.kiNVGH
+Building for debugging...
+[Computing dependencies]
+[Pre-planning 1 / 377]
+[Planning 1 / 377]
+[Planning deferred tasks]
+[46 / 148] Loon_LoonBrowserTests
+[47 / 149]
+[72 / 149] LoonChromium
+[73 / 149] LoonChromium
+[74 / 193]
+[75 / 265]
+[76 / 265]
+[78 / 265]
+[80 / 265]
+[81 / 265]
+[83 / 265]
+[84 / 265]
+[85 / 265]
+[86 / 265]
+[87 / 265]
+[88 / 265]
+[90 / 265]
+[92 / 265]
+[93 / 265]
+[95 / 265]
+[96 / 265]
+[97 / 265]
+[98 / 265]
+[100 / 265]
+[102 / 265]
+[105 / 265]
+[107 / 265]
+[109 / 265]
+[112 / 265]
+[114 / 265]
+[115 / 265]
+[117 / 265]
+[119 / 265] LoonChromium
+[120 / 265]
+[121 / 265]
+[122 / 265]
+[123 / 265]
+[124 / 265]
+[125 / 265]
+[127 / 265]
+[129 / 265]
+[130 / 265]
+[131 / 265]
+[132 / 265]
+[133 / 265]
+[134 / 265]
+[137 / 265]
+[140 / 265] Loon_LoonBrowserTests
+[143 / 265]
+[144 / 265]
+[145 / 265]
+[147 / 265]
+[148 / 265]
+[149 / 265]
+[150 / 265]
+[151 / 265]
+[152 / 265]
+[153 / 265]
+[154 / 265]
+[155 / 265]
+[156 / 265]
+[158 / 265]
+[160 / 265]
+[161 / 265]
+[162 / 265]
+[163 / 265]
+[164 / 265]
+[167 / 265]
+[170 / 265]
+[171 / 265]
+[175 / 265]
+[178 / 265]
+[180 / 265]
+[181 / 265] LoonCore
+[183 / 265]
+[186 / 265] LoonCore
+[191 / 265] LoonCore
+[193 / 265]
+[194 / 265]
+[194 / 265] LoonCoreTestSupport
+[196 / 265] LoonExtensions
+[197 / 265] LoonExtensions
+[199 / 265] LoonExtensions
+[204 / 265] LoonExtensions
+[205 / 265] LoonExtensions
+[207 / 267] LoonRuntime
+[208 / 270] LoonCoreTestSupport
+[209 / 274] LoonRuntime
+[210 / 274] LoonCoreTestSupport
+[222 / 274] LoonRuntime
+[223 / 274] LoonWebKit
+[224 / 274] LoonWebKit
+[226 / 274] LoonCoreTestSupport
+[229 / 274] LoonExtensions
+[230 / 275]
+[232 / 277] LoonWebKit
+[239 / 277]
+[240 / 278]
+[241 / 278] LoonBrowser
+[245 / 289]
+[251 / 289] LoonBrowser
+[253 / 289] LoonBrowser
+[254 / 289] LoonBrowser
+[255 / 289] LoonBrowser
+[256 / 289] LoonBrowser
+[261 / 289] LoonBrowser
+[262 / 289] LoonBrowserTests-product
+[267 / 289] LoonRuntime-product
+[268 / 290]
+[270 / 292] Loon-product
+[272 / 292] LoonBrowser
+[273 / 292] LoonBrowser
+[274 / 292] LoonBrowser
+[279 / 293] LoonBrowserTests-product
+[280 / 293] LoonBrowserTests-product
+[283 / 308]
+[284 / 308]
+[285 / 308]
+[286 / 308]
+[287 / 308]
+[289 / 308] Loon-product
+[291 / 308] LoonBrowserTests-product
+[292 / 308] LoonBrowserTests-product
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/LinkPeekTests.swift:218:18: [1;33mwarning: [1;39mweak variable 'webView' was never mutated; consider changing to 'let' constant[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/variable-never-mutated\VariableNeverMutated]8;;\::]8;;https://docs.swift.org/compiler/documentation/diagnostics/weak-mutability\WeakMutability]8;;\]
+[0;36m216 |[0;0m         try await click(elementID: "out", in: kept)
+[0;36m217 |[0;0m         let peek = try await waitForPeek(title: "Page outside")
+[0;36m218 |[0;0m         weak var webView = peek.webView
+    [0;36m|[0;0m                  `- [1;33mwarning: [1;39mweak variable 'webView' was never mutated; consider changing to 'let' constant[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/variable-never-mutated\VariableNeverMutated]8;;\::]8;;https://docs.swift.org/compiler/documentation/diagnostics/weak-mutability\WeakMutability]8;;\]
+[0;36m219 |[0;0m         let overlay = try XCTUnwrap(window.linkPeek?.view)
+[0;36m220 |[0;0m         overlay.layoutSubtreeIfNeeded()
+
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/LinkPeekTests.swift:411:18: [1;33mwarning: [1;39mweak variable 'webView' was never mutated; consider changing to 'let' constant[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/variable-never-mutated\VariableNeverMutated]8;;\::]8;;https://docs.swift.org/compiler/documentation/diagnostics/weak-mutability\WeakMutability]8;;\]
+[0;36m409 |[0;0m     /// Presses Escape in the Peek's page and waits for its web view to go.
+[0;36m410 |[0;0m     private func closeWithEscape(_ peek: BrowserTab, file: StaticString = #filePath, line: UInt = #line) async throws {
+[0;36m411 |[0;0m         weak var webView = peek.webView
+    [0;36m|[0;0m                  `- [1;33mwarning: [1;39mweak variable 'webView' was never mutated; consider changing to 'let' constant[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/variable-never-mutated\VariableNeverMutated]8;;\::]8;;https://docs.swift.org/compiler/documentation/diagnostics/weak-mutability\WeakMutability]8;;\]
+[0;36m412 |[0;0m         let escape = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+[0;36m413 |[0;0m                                                     windowNumber: window.window?.windowNumber ?? 0, context: nil,
+
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PackagedAppRenameTests.swift:305:118: [1;33mwarning: [1;39mstring interpolation produces a debug description for an optional value; did you mean to make this explicit?[0;0m
+[0;36m303 |[0;0m         let stops: [(String, IdentifierMove.Step?, LibraryRename.Step?)] =
+[0;36m304 |[0;0m             IdentifierMove.Step.allCases.map { ("\($0)", $0, nil) }
+[0;36m305 |[0;0m             + [LibraryRename.Step.movedFolder, .leftWAL, .movedDatabase, .movedBackup, .removedLegacyLock].map { ("\([4;39m$0[0;0m)", nil, $0) }
+    [0;36m|[0;0m                                                                                                                      |- [1;33mwarning: [1;39mstring interpolation produces a debug description for an optional value; did you mean to make this explicit?[0;0m
+    [0;36m|[0;0m                                                                                                                      |- [1;39mnote: [1;39muse a default value parameter to avoid this warning[0;0m
+    [0;36m|[0;0m                                                                                                                      |- [1;39mnote: [1;39mprovide a default value to avoid this warning[0;0m
+    [0;36m|[0;0m                                                                                                                      `- [1;39mnote: [1;39muse 'String(describing:)' to silence this warning[0;0m
+[0;36m306 |[0;0m         for (name, identifierStep, libraryStep) in stops {
+[0;36m307 |[0;0m             try restoreEarlierBuild(build)
+
+[#VariableNeverMutated]: <https://docs.swift.org/compiler/documentation/diagnostics/variable-never-mutated>
+[#WeakMutability]: <https://docs.swift.org/compiler/documentation/diagnostics/weak-mutability>
+[293 / 308] LoonBrowserTests-product
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ExtensionIntegrationTests.swift:741:18: [1;33mwarning: [1;39mweak variable 'closed' was never mutated; consider changing to 'let' constant[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/variable-never-mutated\VariableNeverMutated]8;;\::]8;;https://docs.swift.org/compiler/documentation/diagnostics/weak-mutability\WeakMutability]8;;\]
+[0;36m739 |[0;0m         try await wait("the extension starts") { host.installedExtension(id)?.isEnabled == true }
+[0;36m740 |[0;0m         browser.shutDown()
+[0;36m741 |[0;0m         weak var closed = browser
+    [0;36m|[0;0m                  `- [1;33mwarning: [1;39mweak variable 'closed' was never mutated; consider changing to 'let' constant[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/variable-never-mutated\VariableNeverMutated]8;;\::]8;;https://docs.swift.org/compiler/documentation/diagnostics/weak-mutability\WeakMutability]8;;\]
+[0;36m742 |[0;0m         browser = nil
+[0;36m743 |[0;0m         window = nil
+
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/FlowBenchmarkTests.swift:334:27: [1;33mwarning: [1;39mresult of call to 'assumeIsolated(_:file:line:)' is unused[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/no-usage\NoUsage]8;;\]
+[0;36m332 |[0;0m             let center = browser.downloads, profile = window.profileID
+[0;36m333 |[0;0m             webView.startDownload(using: request) { download in
+[0;36m334 |[0;0m                 MainActor.assumeIsolated [4;39m{ center.adopt(download, profileID: profile, pageURL: nil) }[0;0m
+    [0;36m|[0;0m                           `- [1;33mwarning: [1;39mresult of call to 'assumeIsolated(_:file:line:)' is unused[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/no-usage\NoUsage]8;;\]
+[0;36m335 |[0;0m             }
+[0;36m336 |[0;0m             if index % 20 == 19 {
+
+[#NoUsage]: <https://docs.swift.org/compiler/documentation/diagnostics/no-usage>
+[#VariableNeverMutated]: <https://docs.swift.org/compiler/documentation/diagnostics/variable-never-mutated>
+[#WeakMutability]: <https://docs.swift.org/compiler/documentation/diagnostics/weak-mutability>
+[294 / 308] LoonBrowserTests-product
+[298 / 308] LoonBrowserTests-product
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SidebarGapTests.swift:162:13: [1;33mwarning: [1;39m'nonisolated(unsafe)' is unnecessary for a constant with 'Sendable' type 'NSView', consider removing it[0;0m
+[0;36m160 |[0;0m         Self.cursorRects = []
+[0;36m161 |[0;0m         let record: @convention(block) (NSView, NSRect, NSCursor) -> Void = { view, rect, cursor in
+[0;36m162 |[0;0m             nonisolated(unsafe) let view = view, cursor = cursor
+    [0;36m|[0;0m             `- [1;33mwarning: [1;39m'nonisolated(unsafe)' is unnecessary for a constant with 'Sendable' type 'NSView', consider removing it[0;0m
+[0;36m163 |[0;0m             MainActor.assumeIsolated { Self.cursorRects.append((view.convert(rect, to: nil), cursor)) }
+[0;36m164 |[0;0m         }
+
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SiteCompletionTests.swift:782:42: [1;33mwarning: [1;39mmain actor-isolated property 'tab' can not be referenced from a nonisolated autoclosure[0;0m
+[0;36m773 |[0;0m @MainActor
+[0;36m774 |[0;0m private final class CommitOrderDelegate: NSObject, WKNavigationDelegate {
+[0;36m775 |[0;0m     private weak var tab: BrowserTab?
+    [0;36m|[0;0m                      `- [1;39mnote: [1;39mproperty declared here[0;0m
+[0;36m776 |[0;0m     var beforeCommit: (() -> Void)?
+[0;36m777 |[0;0m     private(set) var reorderedCommits = 0
+    [0;36m:[0;0m
+[0;36m780 |[0;0m 
+[0;36m781 |[0;0m     override func responds(to selector: Selector!) -> Bool {
+[0;36m782 |[0;0m         super.responds(to: selector) || (tab?.responds(to: selector) ?? false)
+    [0;36m|[0;0m                                          `- [1;33mwarning: [1;39mmain actor-isolated property 'tab' can not be referenced from a nonisolated autoclosure[0;0m
+[0;36m783 |[0;0m     }
+[0;36m784 |[0;0m 
+
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SiteCompletionTests.swift:785:71: [1;33mwarning: [1;39mmain actor-isolated property 'tab' can not be referenced from a nonisolated context[0;0m
+[0;36m773 |[0;0m @MainActor
+[0;36m774 |[0;0m private final class CommitOrderDelegate: NSObject, WKNavigationDelegate {
+[0;36m775 |[0;0m     private weak var tab: BrowserTab?
+    [0;36m|[0;0m                      `- [1;39mnote: [1;39mproperty declared here[0;0m
+[0;36m776 |[0;0m     var beforeCommit: (() -> Void)?
+[0;36m777 |[0;0m     private(set) var reorderedCommits = 0
+    [0;36m:[0;0m
+[0;36m783 |[0;0m     }
+[0;36m784 |[0;0m 
+[0;36m785 |[0;0m     override func forwardingTarget(for selector: Selector!) -> Any? { tab }
+    [0;36m|[0;0m                                                                       `- [1;33mwarning: [1;39mmain actor-isolated property 'tab' can not be referenced from a nonisolated context[0;0m
+[0;36m786 |[0;0m 
+[0;36m787 |[0;0m     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+[299 / 308] LoonBrowserTests-product
+[300 / 308] Loon-product
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/UndoClosedTabTests.swift:25:22: [1;33mwarning: [1;39muse '#selector' instead of explicitly constructing a 'Selector'[0;0m
+ [0;36m23 |[0;0m     private func pressCommandZ() throws -> [String] {
+ [0;36m24 |[0;0m         let nsWindow = try XCTUnwrap(window.window)
+ [0;36m25 |[0;0m         let action = Selector(("undo:"))
+    [0;36m|[0;0m                      `- [1;33mwarning: [1;39muse '#selector' instead of explicitly constructing a 'Selector'[0;0m
+ [0;36m26 |[0;0m         let undo = try XCTUnwrap(NSApp.mainMenu?.item(withTitle: "Edit")?.submenu?.items.first { $0.action == action })
+ [0;36m27 |[0;0m         finishRunLoopTurn()
+[300 / 308] AllIncludingTests
+[301 / 308] Loon-product
+[302 / 308] LoonBrowserTests-product
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ClearTabsTests.swift:101:25: [1;33mwarning: [1;39mno calls to throwing functions occur within 'try' expression[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/unnecessary-effect-marker\UnnecessaryEffectMarker]8;;\]
+ [0;36m99 |[0;0m         XCTAssertEqual(window.clearableTabs.map(\.id), [tabs[3], tabs[4]])
+[0;36m100 |[0;0m 
+[0;36m101 |[0;0m         let committed = try commits { XCTAssertEqual(window.clearTabs(), 2) }
+    [0;36m|[0;0m                         `- [1;33mwarning: [1;39mno calls to throwing functions occur within 'try' expression[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/unnecessary-effect-marker\UnnecessaryEffectMarker]8;;\]
+[0;36m102 |[0;0m         XCTAssertEqual(committed, 1, "archiving both is one store commit")
+[0;36m103 |[0;0m         XCTAssertEqual(temporaryIDs, [tabs[0], tabs[1], tabs[2]], "the pages on screen stay, in their order")
+
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/DownloadsPanelRowTests.swift:58:27: [1;33mwarning: [1;39mresult of call to 'assumeIsolated(_:file:line:)' is unused[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/no-usage\NoUsage]8;;\]
+ [0;36m56 |[0;0m             let request = URLRequest(url: server.url("/file?name=row-\(index).bin"))
+ [0;36m57 |[0;0m             webView.startDownload(using: request) { download in
+ [0;36m58 |[0;0m                 MainActor.assumeIsolated [4;39m{ center.adopt(download, profileID: profile, pageURL: nil) }[0;0m
+    [0;36m|[0;0m                           `- [1;33mwarning: [1;39mresult of call to 'assumeIsolated(_:file:line:)' is unused[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/no-usage\NoUsage]8;;\]
+ [0;36m59 |[0;0m             }
+ [0;36m60 |[0;0m         }
+
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/DownloadsPanelRowTests.swift:499:23: [1;33mwarning: [1;39mresult of call to 'assumeIsolated(_:file:line:)' is unused[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/no-usage\NoUsage]8;;\]
+[0;36m497 |[0;0m         let center = self.center, profile = window.profileID, page = server.url("/page/downloads-host")
+[0;36m498 |[0;0m         webView.startDownload(using: URLRequest(url: server.url("/file?name=site-row.bin"))) { download in
+[0;36m499 |[0;0m             MainActor.assumeIsolated [4;39m{ center.adopt(download, profileID: profile, pageURL: page) }[0;0m
+    [0;36m|[0;0m                       `- [1;33mwarning: [1;39mresult of call to 'assumeIsolated(_:file:line:)' is unused[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/no-usage\NoUsage]8;;\]
+[0;36m500 |[0;0m         }
+[0;36m501 |[0;0m         try await wait("the download to finish", timeout: 60) { center.items.first?.state == .finished }
+
+[#NoUsage]: <https://docs.swift.org/compiler/documentation/diagnostics/no-usage>
+[#UnnecessaryEffectMarker]: <https://docs.swift.org/compiler/documentation/diagnostics/unnecessary-effect-marker>
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PageMemoryTests.swift:249:93: [1;33mwarning: [1;39m'processPool' was deprecated in macOS 12.0: Creating and using multiple instances of WKProcessPool no longer has any effect.[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration\DeprecatedDeclaration]8;;\]
+[0;36m247 |[0;0m             if let pid = Self.privateNumber(tab.webView, "_webProcessIdentifier"), pid > 0 { seenContent.insert(pid_t(pid)) }
+[0;36m248 |[0;0m         }
+[0;36m249 |[0;0m         if let current = browser.liveTabs.values.compactMap(\.webView).first?.configuration.processPool { pool = current }
+    [0;36m|[0;0m                                                                                             `- [1;33mwarning: [1;39m'processPool' was deprecated in macOS 12.0: Creating and using multiple instances of WKProcessPool no longer has any effect.[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration\DeprecatedDeclaration]8;;\]
+[0;36m250 |[0;0m         let pages = seenContent.filter { Self.name($0).contains("WebContent") }
+[0;36m251 |[0;0m         let pageBytes = pages.compactMap(Self.footprint).reduce(0, +)
+
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PageMemoryTests.swift:312:16: [1;33mwarning: [1;39m'init(cString:)' is deprecated: Use String(decoding: array, as: UTF8.self) instead, after truncating the null termination.[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration\DeprecatedDeclaration]8;;\]
+[0;36m310 |[0;0m         var buffer = [CChar](repeating: 0, count: 256)
+[0;36m311 |[0;0m         proc_name(pid, &buffer, 256)
+[0;36m312 |[0;0m         return String(cString: buffer)
+    [0;36m|[0;0m                `- [1;33mwarning: [1;39m'init(cString:)' is deprecated: Use String(decoding: array, as: UTF8.self) instead, after truncating the null termination.[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration\DeprecatedDeclaration]8;;\]
+[0;36m313 |[0;0m     }
+[0;36m314 |[0;0m 
+
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PageSleepTests.swift:304:18: [1;33mwarning: [1;39mweak variable 'firstView' was never mutated; consider changing to 'let' constant[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/variable-never-mutated\VariableNeverMutated]8;;\::]8;;https://docs.swift.org/compiler/documentation/diagnostics/weak-mutability\WeakMutability]8;;\]
+[0;36m302 |[0;0m         for name in ["pasted", "q1", "q2"] { try await waitSuspended(name) }
+[0;36m303 |[0;0m 
+[0;36m304 |[0;0m         weak var firstView = quiet[0].webView, secondView = quiet[1].webView
+    [0;36m|[0;0m                  `- [1;33mwarning: [1;39mweak variable 'firstView' was never mutated; consider changing to 'let' constant[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/variable-never-mutated\VariableNeverMutated]8;;\::]8;;https://docs.swift.org/compiler/documentation/diagnostics/weak-mutability\WeakMutability]8;;\]
+[0;36m305 |[0;0m         advance(minutes: 3)
+[0;36m306 |[0;0m         browser.pageSleep.pressurePace = 0.2
+
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PageSleepTests.swift:304:48: [1;33mwarning: [1;39mweak variable 'secondView' was never mutated; consider changing to 'let' constant[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/variable-never-mutated\VariableNeverMutated]8;;\::]8;;https://docs.swift.org/compiler/documentation/diagnostics/weak-mutability\WeakMutability]8;;\]
+[0;36m302 |[0;0m         for name in ["pasted", "q1", "q2"] { try await waitSuspended(name) }
+[0;36m303 |[0;0m 
+[0;36m304 |[0;0m         weak var firstView = quiet[0].webView, secondView = quiet[1].webView
+    [0;36m|[0;0m                                                `- [1;33mwarning: [1;39mweak variable 'secondView' was never mutated; consider changing to 'let' constant[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/variable-never-mutated\VariableNeverMutated]8;;\::]8;;https://docs.swift.org/compiler/documentation/diagnostics/weak-mutability\WeakMutability]8;;\]
+[0;36m305 |[0;0m         advance(minutes: 3)
+[0;36m306 |[0;0m         browser.pageSleep.pressurePace = 0.2
+
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PageSleepTests.swift:318:18: [1;33mwarning: [1;39mweak variable 'laterView' was never mutated; consider changing to 'let' constant[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/variable-never-mutated\VariableNeverMutated]8;;\::]8;;https://docs.swift.org/compiler/documentation/diagnostics/weak-mutability\WeakMutability]8;;\]
+[0;36m316 |[0;0m         window.select(node: front.nodeID)
+[0;36m317 |[0;0m         try await waitSuspended("later")
+[0;36m318 |[0;0m         weak var laterView = later.webView
+    [0;36m|[0;0m                  `- [1;33mwarning: [1;39mweak variable 'laterView' was never mutated; consider changing to 'let' constant[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/variable-never-mutated\VariableNeverMutated]8;;\::]8;;https://docs.swift.org/compiler/documentation/diagnostics/weak-mutability\WeakMutability]8;;\]
+[0;36m319 |[0;0m         advance(minutes: 31)
+[0;36m320 |[0;0m         browser.pageSleep.sleepUnseenPages()
+
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PrivateWindowTests.swift:43:18: [1;33mwarning: [1;39mweak variable 'controller' was never mutated; consider changing to 'let' constant[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/variable-never-mutated\VariableNeverMutated]8;;\::]8;;https://docs.swift.org/compiler/documentation/diagnostics/weak-mutability\WeakMutability]8;;\]
+ [0;36m41 |[0;0m         -> (() -> BrowserWindowController?, () -> BrowserApplication?, NSHashTable<WKWebView>) {
+ [0;36m42 |[0;0m         let pages = NSHashTable<WKWebView>.weakObjects()
+ [0;36m43 |[0;0m         weak var controller = try XCTUnwrap(privateWindow)
+    [0;36m|[0;0m                  `- [1;33mwarning: [1;39mweak variable 'controller' was never mutated; consider changing to 'let' constant[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/variable-never-mutated\VariableNeverMutated]8;;\::]8;;https://docs.swift.org/compiler/documentation/diagnostics/weak-mutability\WeakMutability]8;;\]
+ [0;36m44 |[0;0m         weak var privateBrowser = controller?.application
+ [0;36m45 |[0;0m         privateBrowser?.liveTabs.values.compactMap(\.webView).forEach { pages.add($0) }
+
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PrivateWindowTests.swift:44:18: [1;33mwarning: [1;39mweak variable 'privateBrowser' was never mutated; consider changing to 'let' constant[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/variable-never-mutated\VariableNeverMutated]8;;\::]8;;https://docs.swift.org/compiler/documentation/diagnostics/weak-mutability\WeakMutability]8;;\]
+ [0;36m42 |[0;0m         let pages = NSHashTable<WKWebView>.weakObjects()
+ [0;36m43 |[0;0m         weak var controller = try XCTUnwrap(privateWindow)
+ [0;36m44 |[0;0m         weak var privateBrowser = controller?.application
+    [0;36m|[0;0m                  `- [1;33mwarning: [1;39mweak variable 'privateBrowser' was never mutated; consider changing to 'let' constant[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/variable-never-mutated\VariableNeverMutated]8;;\::]8;;https://docs.swift.org/compiler/documentation/diagnostics/weak-mutability\WeakMutability]8;;\]
+ [0;36m45 |[0;0m         privateBrowser?.liveTabs.values.compactMap(\.webView).forEach { pages.add($0) }
+ [0;36m46 |[0;0m         if closing { controller?.window?.performClose(nil) }
+
+[#DeprecatedDeclaration]: <https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration>
+[#VariableNeverMutated]: <https://docs.swift.org/compiler/documentation/diagnostics/variable-never-mutated>
+[#WeakMutability]: <https://docs.swift.org/compiler/documentation/diagnostics/weak-mutability>
+[303 / 308] LoonBrowserTests-product
+[304 / 308] LoonBrowserTests-product
+[305 / 308] LoonBrowserTests-product
+[306 / 308] LoonBrowserTests-product
+Build complete! (145.00 sec)
+Test Suite 'Selected tests' started at 2026-12-26 07:42:30.680.
+Test Suite 'LoonBrowserTests.xctest' started at 2026-12-26 07:42:30.681.
+Test Suite 'AddressSiteTests' started at 2026-12-26 07:42:30.681.
+Test Case '-[LoonBrowserTests.AddressSiteTests testARightClickOnTheAddressSelectsItAndOffersTheTextMenu]' started.
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/AddressSiteTests.swift:229: error: -[LoonBrowserTests.AddressSiteTests testARightClickOnTheAddressSelectsItAndOffersTheTextMenu] : XCTAssertTrue failed
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/AddressSiteTests.swift:229: error: -[LoonBrowserTests.AddressSiteTests testARightClickOnTheAddressSelectsItAndOffersTheTextMenu] : XCTAssertEqual failed: ("0.0") is not equal to ("1.0")
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/AddressSiteTests.swift:239: error: -[LoonBrowserTests.AddressSiteTests testARightClickOnTheAddressSelectsItAndOffersTheTextMenu] : XCTAssertNil failed: "<NSMenu: 0x7a8ed75b80>
+    Title: Address
+    Supermenu: 0x0 (None), autoenable: YES
+    Previous menu: 0x0 (None)
+    Next menu: 0x0 (None)
+    Items:     (
+        "<NSMenuItem: 0x7a8ee443c0 Allow Ads on This Site, action: toggleAdsOnSite:>"
+    )"
+Test Case '-[LoonBrowserTests.AddressSiteTests testARightClickOnTheAddressSelectsItAndOffersTheTextMenu]' failed (7.319 seconds).
+Test Case '-[LoonBrowserTests.AddressSiteTests testWithoutASitePanelCopyLinkIsTheOnlyButtonAndTakesTheFieldsEnd]' started.
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/AddressSiteTests.swift:196: error: -[LoonBrowserTests.AddressSiteTests testWithoutASitePanelCopyLinkIsTheOnlyButtonAndTakesTheFieldsEnd] : XCTAssertTrue failed - no-page has no site panel to open
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/AddressSiteTests.swift:197: error: -[LoonBrowserTests.AddressSiteTests testWithoutASitePanelCopyLinkIsTheOnlyButtonAndTakesTheFieldsEnd] : XCTAssertEqualWithAccuracy failed: ("46.0") is not equal to ("18.0") +/- ("0.5") - no-page: no gap at the end
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/AddressSiteTests.swift:196: error: -[LoonBrowserTests.AddressSiteTests testWithoutASitePanelCopyLinkIsTheOnlyButtonAndTakesTheFieldsEnd] : XCTAssertTrue failed - little-window has no site panel to open
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/AddressSiteTests.swift:197: error: -[LoonBrowserTests.AddressSiteTests testWithoutASitePanelCopyLinkIsTheOnlyButtonAndTakesTheFieldsEnd] : XCTAssertEqualWithAccuracy failed: ("46.0") is not equal to ("18.0") +/- ("0.5") - little-window: no gap at the end
+Test Case '-[LoonBrowserTests.AddressSiteTests testWithoutASitePanelCopyLinkIsTheOnlyButtonAndTakesTheFieldsEnd]' failed (1.941 seconds).
+Test Suite 'AddressSiteTests' failed at 2026-12-26 07:42:39.943.
+	 Executed 2 tests, with 7 failures (0 unexpected) in 9.260 (9.261) seconds
+Test Suite 'ChromiumPageContractTests' started at 2026-12-26 07:42:39.943.
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testAChromiumPagesWebAudioShowsTheSpeakerAndMutingSilencesIt]' started.
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PageContractTests.swift:1117: error: -[LoonBrowserTests.ChromiumPageContractTests testAChromiumPagesWebAudioShowsTheSpeakerAndMutingSilencesIt] : XCTAssertEqual failed: ("Optional(["Unmute Tab"])") is not equal to ("Optional([])")
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testAChromiumPagesWebAudioShowsTheSpeakerAndMutingSilencesIt]' failed (9.086 seconds).
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testAChromiumTabShowsTheSpeakerOnlyWhileItSounds]' started.
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PageContractTests.swift:1128: error: -[LoonBrowserTests.ChromiumPageContractTests testAChromiumTabShowsTheSpeakerOnlyWhileItSounds] : XCTAssertEqual failed: ("Optional(["Mute Tab"])") is not equal to ("Optional([])") - a silent clip and an idle audio context make no sound
+/Users/runner/work/loon/loon/macOS/Sources/LoonBrowser/ChromiumPage.swift:295: error: -[LoonBrowserTests.ChromiumPageContractTests testAChromiumTabShowsTheSpeakerOnlyWhileItSounds] : failed: caught error: "PageViewError()"
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testAChromiumTabShowsTheSpeakerOnlyWhileItSounds]' failed (4.977 seconds).
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testTheSitePanelLeavesAllowAdsOutOnAChromiumPage]' started.
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PageContractTests.swift:1039: error: -[LoonBrowserTests.ChromiumPageContractTests testTheSitePanelLeavesAllowAdsOutOnAChromiumPage] : XCTAssertTrue failed
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testTheSitePanelLeavesAllowAdsOutOnAChromiumPage]' failed (1.554 seconds).
+Test Suite 'ChromiumPageContractTests' failed at 2026-12-26 07:42:55.561.
+	 Executed 3 tests, with 4 failures (1 unexpected) in 15.617 (15.618) seconds
+Test Suite 'ClearTabsTests' started at 2026-12-26 07:42:55.561.
+Test Case '-[LoonBrowserTests.ClearTabsTests testClearAndTheIdleSweepLeaveATabPlayingSoundOrUsingTheCamera]' started.
+Test Case '-[LoonBrowserTests.ClearTabsTests testClearAndTheIdleSweepLeaveATabPlayingSoundOrUsingTheCamera]' passed (10.169 seconds).
+Test Suite 'ClearTabsTests' passed at 2026-12-26 07:43:05.731.
+	 Executed 1 test, with 0 failures (0 unexpected) in 10.169 (10.170) seconds
+Test Suite 'ContentBlockingTests' started at 2026-12-26 07:43:05.732.
+Test Case '-[LoonBrowserTests.ContentBlockingTests testAllowingASiteLoadsItsAdsInItsProfileOnlyAndSurvivesARelaunch]' started.
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ContentBlockingTests.swift:174: error: -[LoonBrowserTests.ContentBlockingTests testAllowingASiteLoadsItsAdsInItsProfileOnlyAndSurvivesARelaunch] : XCTAssertEqual failed: ("Off") is not equal to ("On")
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ContentBlockingTests.swift:176: error: -[LoonBrowserTests.ContentBlockingTests testAllowingASiteLoadsItsAdsInItsProfileOnlyAndSurvivesARelaunch] : failed - timed out waiting for the reload
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ShellTestCase.swift:197: error: -[LoonBrowserTests.ContentBlockingTests testAllowingASiteLoadsItsAdsInItsProfileOnlyAndSurvivesARelaunch] : failed: caught error: "CancellationError()"
+Test Case '-[LoonBrowserTests.ContentBlockingTests testAllowingASiteLoadsItsAdsInItsProfileOnlyAndSurvivesARelaunch]' failed (18.914 seconds).
+Test Case '-[LoonBrowserTests.ContentBlockingTests testAPrivateWindowAllowsAdsForItselfOnlyAndFollowsTheSwitch]' started.
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ContentBlockingTests.swift:238: error: -[LoonBrowserTests.ContentBlockingTests testAPrivateWindowAllowsAdsForItselfOnlyAndFollowsTheSwitch] : failed - timed out waiting for the reload
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ShellTestCase.swift:197: error: -[LoonBrowserTests.ContentBlockingTests testAPrivateWindowAllowsAdsForItselfOnlyAndFollowsTheSwitch] : failed: caught error: "CancellationError()"
+Test Case '-[LoonBrowserTests.ContentBlockingTests testAPrivateWindowAllowsAdsForItselfOnlyAndFollowsTheSwitch]' failed (17.749 seconds).
+Test Case '-[LoonBrowserTests.ContentBlockingTests testTheTestListBlocksTheSecondHostUntilBlockingIsTurnedOff]' started.
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ContentBlockingTests.swift:144: error: -[LoonBrowserTests.ContentBlockingTests testTheTestListBlocksTheSecondHostUntilBlockingIsTurnedOff] : XCTAssertEqual failed: ("Loaded(scriptRan: false, imageShown: false, adRequests: 0)") is not equal to ("Loaded(scriptRan: true, imageShown: true, adRequests: 2)")
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ContentBlockingTests.swift:151: error: -[LoonBrowserTests.ContentBlockingTests testTheTestListBlocksTheSecondHostUntilBlockingIsTurnedOff] : XCTAssertEqual failed: ("Loaded(scriptRan: false, imageShown: false, adRequests: 0)") is not equal to ("Loaded(scriptRan: false, imageShown: false, adRequests: 2)") - no new ad request
+Test Case '-[LoonBrowserTests.ContentBlockingTests testTheTestListBlocksTheSecondHostUntilBlockingIsTurnedOff]' failed (2.056 seconds).
+Test Suite 'ContentBlockingTests' failed at 2026-12-26 07:43:44.452.
+	 Executed 3 tests, with 7 failures (2 unexpected) in 38.719 (38.720) seconds
+Test Suite 'MediaControlsTests' started at 2026-12-26 07:43:44.452.
+Test Case '-[LoonBrowserTests.MediaControlsTests testATabShowsTheSpeakerOnlyWhileItSounds]' started.
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/MediaControlsTests.swift:65: error: -[LoonBrowserTests.MediaControlsTests testATabShowsTheSpeakerOnlyWhileItSounds] : failed - timed out waiting for the speaker
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ShellTestCase.swift:197: error: -[LoonBrowserTests.MediaControlsTests testATabShowsTheSpeakerOnlyWhileItSounds] : failed: caught error: "CancellationError()"
+Test Case '-[LoonBrowserTests.MediaControlsTests testATabShowsTheSpeakerOnlyWhileItSounds]' failed (18.947 seconds).
+Test Case '-[LoonBrowserTests.MediaControlsTests testWithoutWebKitsAnswerAWebAudioPageSaysMutingCannotSilenceIt]' started.
+Test Case '-[LoonBrowserTests.MediaControlsTests testWithoutWebKitsAnswerAWebAudioPageSaysMutingCannotSilenceIt]' passed (2.312 seconds).
+Test Case '-[LoonBrowserTests.MediaControlsTests testWithoutWebKitsAnswerTheSpeakerMutesAPagesMediaThroughItsSiteUntilUnmuted]' started.
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/MediaControlsTests.swift:144: error: -[LoonBrowserTests.MediaControlsTests testWithoutWebKitsAnswerTheSpeakerMutesAPagesMediaThroughItsSiteUntilUnmuted] : failed - timed out waiting for the speaker to go
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ShellTestCase.swift:197: error: -[LoonBrowserTests.MediaControlsTests testWithoutWebKitsAnswerTheSpeakerMutesAPagesMediaThroughItsSiteUntilUnmuted] : failed: caught error: "CancellationError()"
+Test Case '-[LoonBrowserTests.MediaControlsTests testWithoutWebKitsAnswerTheSpeakerMutesAPagesMediaThroughItsSiteUntilUnmuted]' failed (17.537 seconds).
+Test Suite 'MediaControlsTests' failed at 2026-12-26 07:44:23.249.
+	 Executed 3 tests, with 4 failures (2 unexpected) in 38.796 (38.797) seconds
+Test Suite 'PrivateWindowTests' started at 2026-12-26 07:44:23.249.
+Test Case '-[LoonBrowserTests.PrivateWindowTests testAPrivateWindowsWebAudioPageShowsItsSpeaker]' started.
+Test Case '-[LoonBrowserTests.PrivateWindowTests testAPrivateWindowsWebAudioPageShowsItsSpeaker]' passed (2.689 seconds).
+Test Suite 'PrivateWindowTests' passed at 2026-12-26 07:44:25.939.
+	 Executed 1 test, with 0 failures (0 unexpected) in 2.689 (2.690) seconds
+Test Suite 'ScratchSpeakerPicturesTests' started at 2026-12-26 07:44:25.939.
+Test Case '-[LoonBrowserTests.ScratchSpeakerPicturesTests testPictures]' started.
+SPEAKER nothing plays | film: marks ["Unmute Tab"], spoken "Film, muted and paused, muted", cleared true
+SPEAKER nothing plays | results: marks ["Unmute Tab"], spoken "Search results, muted, muted", cleared false
+SPEAKER nothing plays | profile: marks ["Mute Tab"], spoken "Profile page, playing sound", cleared false
+SPEAKER nothing plays | strip: Profile page +1
+SPEAKER results (muted) and profile play | film: marks ["Unmute Tab"], spoken "Film, muted and paused, muted", cleared true
+SPEAKER results (muted) and profile play | results: marks ["Unmute Tab"], spoken "Search results, muted, muted", cleared false
+SPEAKER results (muted) and profile play | profile: marks ["Mute Tab"], spoken "Profile page, playing sound", cleared false
+SPEAKER results (muted) and profile play | strip: Profile page +1
+Test Case '-[LoonBrowserTests.ScratchSpeakerPicturesTests testPictures]' passed (10.745 seconds).
+Test Suite 'ScratchSpeakerPicturesTests' passed at 2026-12-26 07:44:36.684.
+	 Executed 1 test, with 0 failures (0 unexpected) in 10.745 (10.746) seconds
+Test Suite 'ScreenshotLibraryTests' started at 2026-12-26 07:44:36.684.
+Test Case '-[LoonBrowserTests.ScreenshotLibraryTests testEachScreenshotMacOSSavesJoinsTheFileLibraryOnce]' started.
+Test Case '-[LoonBrowserTests.ScreenshotLibraryTests testEachScreenshotMacOSSavesJoinsTheFileLibraryOnce]' passed (2.344 seconds).
+Test Case '-[LoonBrowserTests.ScreenshotLibraryTests testWithTheSidebarHiddenNothingComesOut]' started.
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ScreenshotLibraryTests.swift:211: error: -[LoonBrowserTests.ScreenshotLibraryTests testWithTheSidebarHiddenNothingComesOut] : XCTAssertEqual failed: ("[<LoonBrowser.ScreenshotHover: 0x10c03494a40>]") is not equal to ("[]")
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ScreenshotLibraryTests.swift:213: error: -[LoonBrowserTests.ScreenshotLibraryTests testWithTheSidebarHiddenNothingComesOut] : XCTAssertTrue failed - the button says so once the sidebar is back
+Test Case '-[LoonBrowserTests.ScreenshotLibraryTests testWithTheSidebarHiddenNothingComesOut]' failed (0.320 seconds).
+Test Suite 'ScreenshotLibraryTests' failed at 2026-12-26 07:44:39.349.
+	 Executed 2 tests, with 2 failures (0 unexpected) in 2.664 (2.665) seconds
+Test Suite 'SitePanelTests' started at 2026-12-26 07:44:39.349.
+Test Case '-[LoonBrowserTests.SitePanelTests testAllowAdsTurnsOnAndOffAndIsUnavailableWithBlockingOff]' started.
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SitePanelTests.swift:202: error: -[LoonBrowserTests.SitePanelTests testAllowAdsTurnsOnAndOffAndIsUnavailableWithBlockingOff] : XCTAssertEqual failed: ("Off") is not equal to ("On")
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SitePanelTests.swift:203: error: -[LoonBrowserTests.SitePanelTests testAllowAdsTurnsOnAndOffAndIsUnavailableWithBlockingOff] : XCTAssertTrue failed - an allowed setting is drawn lit, as Arc draws it
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SitePanelTests.swift:204: error: -[LoonBrowserTests.SitePanelTests testAllowAdsTurnsOnAndOffAndIsUnavailableWithBlockingOff] : XCTAssertTrue failed
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SitePanelTests.swift:205: error: -[LoonBrowserTests.SitePanelTests testAllowAdsTurnsOnAndOffAndIsUnavailableWithBlockingOff] : failed - timed out waiting for the reload
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ShellTestCase.swift:197: error: -[LoonBrowserTests.SitePanelTests testAllowAdsTurnsOnAndOffAndIsUnavailableWithBlockingOff] : failed: caught error: "CancellationError()"
+Test Case '-[LoonBrowserTests.SitePanelTests testAllowAdsTurnsOnAndOffAndIsUnavailableWithBlockingOff]' failed (15.707 seconds).
+Test Suite 'SitePanelTests' failed at 2026-12-26 07:44:55.056.
+	 Executed 1 test, with 5 failures (1 unexpected) in 15.707 (15.707) seconds
+Test Suite 'LoonBrowserTests.xctest' failed at 2026-12-26 07:44:55.056.
+	 Executed 17 tests, with 29 failures (6 unexpected) in 144.367 (144.375) seconds
+Test Suite 'Selected tests' failed at 2026-12-26 07:44:55.057.
+	 Executed 17 tests, with 29 failures (6 unexpected) in 144.367 (144.376) seconds
+Note: Some test targets reported failures:
+  - LoonBrowserTests (XCTest)
+loon test receipts: /var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T//loon-test.kiNVGH (exit 1, 17 test cases)

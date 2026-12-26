@@ -1,0 +1,9 @@
+RESULT 09:22:44 tree b85b7e14eaa3d2071bb6e62ed1ca0210a0a7de30 on 27.0.1, Apple Swift version 6.4.4 (swiftlang-6.4.4.3.6 clang-2100.5.3.3)
+RESULT 09:30:08 video: exit 1 after 444 s, 23 passed, 1 failed, 0 skipped; Executed 24 tests, with 1 failure (0 unexpected) in 150.167 (150.177) seconds
+RESULT     Test Case '-[LoonBrowserTests.ChromiumFullScreenTests testAVideoThatEndsOnTheWayInStillPutsTheWindowBack]' failed (3.600 seconds).
+RESULT 09:34:15 sidebar: exit 0 after 247 s, 105 passed, 0 failed, 0 skipped; Executed 105 tests, with 0 failures (0 unexpected) in 235.761 (235.790) seconds
+RESULT 09:35:55 sign-ins: exit 0 after 100 s, 33 passed, 0 failed, 0 skipped; Executed 33 tests, with 0 failures (0 unexpected) in 89.293 (89.303) seconds
+RESULT 09:38:49 speaker: exit 0 after 174 s, 65 passed, 0 failed, 0 skipped; Executed 65 tests, with 0 failures (0 unexpected) in 163.660 (163.681) seconds
+RESULT 09:40:59 address: exit 0 after 130 s, 69 passed, 0 failed, 0 skipped; Executed 69 tests, with 0 failures (0 unexpected) in 119.152 (119.170) seconds
+RESULT 09:43:57 library: exit 0 after 178 s, 117 passed, 0 failed, 0 skipped; Executed 117 tests, with 0 failures (0 unexpected) in 168.464 (168.493) seconds
+RESULT 09:43:57 job own ended

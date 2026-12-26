@@ -1,0 +1,169 @@
+﻿2026-12-26T06:26:51.0084764Z Current runner version: '2.338.2'
+2026-12-26T06:26:51.0104353Z ##[group]Runner Image Provisioner
+2026-12-26T06:26:51.0105072Z Hosted Compute Agent
+2026-12-26T06:26:51.0105484Z Version: 20261207.648
+2026-12-26T06:26:51.0105915Z Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5
+2026-12-26T06:26:51.0106461Z Build Date: 2026-12-07T12:11:09Z
+2026-12-26T06:26:51.0106993Z Worker ID: {07b65699-506d-42af-ac15-a8732c92a5f7}
+2026-12-26T06:26:51.0107523Z Region: eastus
+2026-12-26T06:26:51.0107908Z Cloud: Azure
+2026-12-26T06:26:51.0108274Z ##[endgroup]
+2026-12-26T06:26:51.0109731Z ##[group]Operating System
+2026-12-26T06:26:51.0110226Z Ubuntu
+2026-12-26T06:26:51.0110636Z 26.04.1
+2026-12-26T06:26:51.0111011Z LTS
+2026-12-26T06:26:51.0111376Z ##[endgroup]
+2026-12-26T06:26:51.0111778Z ##[group]Runner Image
+2026-12-26T06:26:51.0112521Z Image: ubuntu-26.04
+2026-12-26T06:26:51.0113007Z Version: 20261214.36.1
+2026-12-26T06:26:51.0113947Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261214.36/images/ubuntu/Ubuntu2604-Readme.md
+2026-12-26T06:26:51.0115091Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261214.36
+2026-12-26T06:26:51.0115809Z ##[endgroup]
+2026-12-26T06:26:51.0116653Z ##[group]GITHUB_TOKEN Permissions
+2026-12-26T06:26:51.0118650Z Contents: read
+2026-12-26T06:26:51.0119383Z Metadata: read
+2026-12-26T06:26:51.0119819Z ##[endgroup]
+2026-12-26T06:26:51.0121435Z Secret source: Actions
+2026-12-26T06:26:51.0122347Z Cache mode: write
+2026-12-26T06:26:51.0123048Z Prepare workflow directory
+2026-12-26T06:26:51.0358646Z Prepare all required actions
+2026-12-26T06:26:51.0413866Z Getting action download info
+2026-12-26T06:26:51.3076763Z Download action repository 'actions/checkout@v4' (SHA:11d5960a326750d5838078e36cf38b85af677262)
+2026-12-26T06:26:51.4228587Z Download action repository 'actions/setup-node@v4' (SHA:49933ea5288caeca8642d1e84afbd3f7d6820020)
+2026-12-26T06:26:51.5843482Z Complete job name: Sign-up service
+2026-12-26T06:26:51.6489286Z ##[group]Run actions/checkout@v4
+2026-12-26T06:26:51.6489961Z with:
+2026-12-26T06:26:51.6490365Z   persist-credentials: false
+2026-12-26T06:26:51.6490841Z   repository: picturesuo/loon
+2026-12-26T06:26:51.6494383Z   token: ***
+2026-12-26T06:26:51.6494802Z   ssh-strict: true
+2026-12-26T06:26:51.6495207Z   ssh-user: git
+2026-12-26T06:26:51.6495589Z   clean: true
+2026-12-26T06:26:51.6496013Z   sparse-checkout-cone-mode: true
+2026-12-26T06:26:51.6496487Z   fetch-depth: 1
+2026-12-26T06:26:51.6496868Z   fetch-tags: false
+2026-12-26T06:26:51.6497320Z   show-progress: true
+2026-12-26T06:26:51.6497722Z   lfs: false
+2026-12-26T06:26:51.6498107Z   submodules: false
+2026-12-26T06:26:51.6498582Z   set-safe-directory: true
+2026-12-26T06:26:51.6499015Z   allow-unsafe-pr-checkout: false
+2026-12-26T06:26:51.6499647Z ##[endgroup]
+2026-12-26T06:26:51.7290265Z Syncing repository: picturesuo/loon
+2026-12-26T06:26:51.7292366Z ##[group]Getting Git version info
+2026-12-26T06:26:51.7293216Z Working directory is '/home/runner/work/loon/loon'
+2026-12-26T06:26:51.7294182Z [command]/usr/bin/git version
+2026-12-26T06:26:51.7294791Z git version 2.56.1
+2026-12-26T06:26:51.7296548Z ##[endgroup]
+2026-12-26T06:26:51.7303216Z Temporarily overriding HOME='/home/runner/work/_temp/0ec77dcf-3d8e-46cd-998b-3a215a0b2bc4' before making global git config changes
+2026-12-26T06:26:51.7304424Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-26T06:26:51.7307668Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/loon/loon
+2026-12-26T06:26:51.7363904Z Deleting the contents of '/home/runner/work/loon/loon'
+2026-12-26T06:26:51.7366375Z ##[group]Initializing the repository
+2026-12-26T06:26:51.7369973Z [command]/usr/bin/git init /home/runner/work/loon/loon
+2026-12-26T06:26:51.7460323Z hint: Using 'master' as the name for the initial branch. This default branch name
+2026-12-26T06:26:51.7461677Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+2026-12-26T06:26:51.7462820Z hint: to use in all of your new repositories, which will suppress this warning,
+2026-12-26T06:26:51.7463867Z hint: call:
+2026-12-26T06:26:51.7464355Z hint:
+2026-12-26T06:26:51.7464932Z hint: 	git config --global init.defaultBranch <name>
+2026-12-26T06:26:51.7465627Z hint:
+2026-12-26T06:26:51.7466218Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+2026-12-26T06:26:51.7467147Z hint: 'development'. The just-created branch can be renamed via this command:
+2026-12-26T06:26:51.7467931Z hint:
+2026-12-26T06:26:51.7468380Z hint: 	git branch -m <name>
+2026-12-26T06:26:51.7468893Z hint:
+2026-12-26T06:26:51.7469533Z hint: Disable this message with "git config set advice.defaultBranchName false"
+2026-12-26T06:26:51.7470785Z Initialized empty Git repository in /home/runner/work/loon/loon/.git/
+2026-12-26T06:26:51.7479451Z [command]/usr/bin/git remote add origin https://github.com/picturesuo/loon
+2026-12-26T06:26:51.7522472Z ##[endgroup]
+2026-12-26T06:26:51.7523269Z ##[group]Disabling automatic garbage collection
+2026-12-26T06:26:51.7526308Z [command]/usr/bin/git config --local gc.auto 0
+2026-12-26T06:26:51.7575595Z ##[endgroup]
+2026-12-26T06:26:51.7576851Z ##[group]Setting up auth
+2026-12-26T06:26:51.7583141Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-26T06:26:51.7628712Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-26T06:26:51.8005211Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-26T06:26:51.8035211Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-26T06:26:51.8224756Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-26T06:26:51.8248296Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-26T06:26:51.8434108Z [command]/usr/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***
+2026-12-26T06:26:51.8609093Z ##[endgroup]
+2026-12-26T06:26:51.8610001Z ##[group]Fetching the repository
+2026-12-26T06:26:51.8616891Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +4ff697523456e93695e40f1a00291d55640efb01:refs/remotes/origin/tmp/next-version-a
+2026-12-26T06:26:52.5687110Z From https://github.com/picturesuo/loon
+2026-12-26T06:26:52.5688635Z  * [new ref]         4ff697523456e93695e40f1a00291d55640efb01 -> origin/tmp/next-version-a
+2026-12-26T06:26:52.5693900Z ##[endgroup]
+2026-12-26T06:26:52.5695179Z ##[group]Determining the checkout info
+2026-12-26T06:26:52.5696356Z ##[endgroup]
+2026-12-26T06:26:52.5699592Z [command]/usr/bin/git sparse-checkout disable
+2026-12-26T06:26:52.5759291Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+2026-12-26T06:26:52.5786277Z ##[group]Checking out the ref
+2026-12-26T06:26:52.5790626Z [command]/usr/bin/git checkout --progress --force -B tmp/next-version-a refs/remotes/origin/tmp/next-version-a
+2026-12-26T06:26:52.6652778Z Switched to a new branch 'tmp/next-version-a'
+2026-12-26T06:26:52.6654851Z branch 'tmp/next-version-a' set up to track 'origin/tmp/next-version-a'.
+2026-12-26T06:26:52.6665697Z ##[endgroup]
+2026-12-26T06:26:52.6703925Z [command]/usr/bin/git log -1 --format=%H
+2026-12-26T06:26:52.6724959Z 4ff697523456e93695e40f1a00291d55640efb01
+2026-12-26T06:26:52.6733436Z ##[group]Removing auth
+2026-12-26T06:26:52.6736838Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-26T06:26:52.6761505Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-26T06:26:52.6959998Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-26T06:26:52.6976702Z http.https://github.com/.extraheader
+2026-12-26T06:26:52.6981444Z [command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader
+2026-12-26T06:26:52.7011934Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-26T06:26:52.7192921Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-26T06:26:52.7213547Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-26T06:26:52.7392009Z ##[endgroup]
+2026-12-26T06:26:52.7681857Z ##[group]Run actions/setup-node@v4
+2026-12-26T06:26:52.7683152Z with:
+2026-12-26T06:26:52.7683893Z   node-version: 24
+2026-12-26T06:26:52.7684748Z   always-auth: false
+2026-12-26T06:26:52.7685611Z   check-latest: false
+2026-12-26T06:26:52.7692881Z   token: ***
+2026-12-26T06:26:52.7693669Z ##[endgroup]
+2026-12-26T06:26:52.8860676Z Found in cache @ /opt/hostedtoolcache/node/24.24.0/x64
+2026-12-26T06:26:52.8863690Z (node:2188) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-12-26T06:26:52.8866465Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-12-26T06:26:52.8869175Z ##[group]Environment details
+2026-12-26T06:26:53.2261435Z node: v24.24.0
+2026-12-26T06:26:53.2261960Z npm: 11.21.3
+2026-12-26T06:26:53.2262564Z yarn: 1.22.22
+2026-12-26T06:26:53.2264826Z ##[endgroup]
+2026-12-26T06:26:53.2397347Z ##[group]Run node --test site/join/worker.test.mjs; echo "RESULT sign-up service exit $?"
+2026-12-26T06:26:53.2397976Z [36;1mnode --test site/join/worker.test.mjs; echo "RESULT sign-up service exit $?"[0m
+2026-12-26T06:26:53.2429458Z shell: /usr/bin/bash -e {0}
+2026-12-26T06:26:53.2429874Z ##[endgroup]
+2026-12-26T06:26:53.3668575Z ✔ joining keeps the email and nothing else, and leaving deletes it (33.305813ms)
+2026-12-26T06:26:53.3669785Z ✔ an answer does not tell whether the email was there (2.438561ms)
+2026-12-26T06:26:53.3670362Z ✔ only the form on loonbrowser.com can post (1.491547ms)
+2026-12-26T06:26:53.3670908Z ✔ a filled trap or a bad email is refused (2.559261ms)
+2026-12-26T06:26:53.3671426Z ✔ ordinary emails are taken as typed (1.156997ms)
+2026-12-26T06:26:53.3672559Z ✔ a full day turns away new and listed emails alike, still lets people leave, and ends with the day (2.078463ms)
+2026-12-26T06:26:53.3673637Z ✔ the day fills alike for a new and a listed email (1.603443ms)
+2026-12-26T06:26:53.3674312Z ✔ a list that cannot be reached is a failure a person can read (0.751387ms)
+2026-12-26T06:26:53.3748890Z ℹ tests 8
+2026-12-26T06:26:53.3749456Z ℹ suites 0
+2026-12-26T06:26:53.3749919Z ℹ pass 8
+2026-12-26T06:26:53.3750268Z ℹ fail 0
+2026-12-26T06:26:53.3750663Z ℹ cancelled 0
+2026-12-26T06:26:53.3751061Z ℹ skipped 0
+2026-12-26T06:26:53.3751360Z ℹ todo 0
+2026-12-26T06:26:53.3751716Z ℹ duration_ms 95.953191
+2026-12-26T06:26:53.3788699Z RESULT sign-up service exit 0
+2026-12-26T06:26:53.3891328Z Post job cleanup.
+2026-12-26T06:26:53.4854993Z (node:2234) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-12-26T06:26:53.4856188Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-12-26T06:26:53.5027310Z Post job cleanup.
+2026-12-26T06:26:53.5706269Z [command]/usr/bin/git version
+2026-12-26T06:26:53.5736079Z git version 2.56.1
+2026-12-26T06:26:53.5762457Z Temporarily overriding HOME='/home/runner/work/_temp/da933f93-79bd-4089-9f40-0a0c1d484114' before making global git config changes
+2026-12-26T06:26:53.5763805Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-26T06:26:53.5767707Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/loon/loon
+2026-12-26T06:26:53.5800356Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-26T06:26:53.5827507Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-26T06:26:53.6035430Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-26T06:26:53.6064370Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-26T06:26:53.6305400Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-26T06:26:53.6361792Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-26T06:26:53.6745739Z Cleaning up orphan processes
+2026-12-26T06:26:53.7037652Z ##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-node@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/

@@ -1,0 +1,3 @@
+Loon can’t import “bookmarks_12_10_26.html”
+
+It isn’t UTF-8 text. Nothing was imported. Choose the bookmarks file Chrome, Brave, Edge, Vivaldi, Safari or Firefox exported. Safari’s File > Export Browsing Data saves a ZIP archive: open it, then choose the Bookmarks.html inside.

@@ -1,0 +1,34 @@
+fetch-cef.sh: ready: macOS/.cef -> /Users/runner/Library/Caches/loon-build/cef/cef_binary_160.1.0+g2ac1e63+chromium-160.0.8195.19_macosarm64_beta_minimal
+Building for debugging...
+[1 / 2] LoonHelper-product
+Build complete! (0.32 sec)
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework/Versions/A/Libraries/libcef_sandbox.dylib: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework/Versions/A/Libraries/libvk_swiftshader.dylib: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework/Versions/A/Libraries/libvulkan.dylib: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper.app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (GPU).app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (Renderer).app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (Plugin).app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (Alerts).app: replacing existing signature
+loon test run: /var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T//loon-test.ErFyzr
+Test Suite 'Selected tests' started at 2026-12-26 07:03:20.648.
+Test Suite 'LoonBrowserTests.xctest' started at 2026-12-26 07:03:20.649.
+Test Suite 'PackagedAppTests' started at 2026-12-26 07:03:20.649.
+Test Case '-[LoonBrowserTests.PackagedAppTests testPackagedAppIsNamedLoonAndCarriesItsIcon]' started.
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PackagedAppTests.swift:204: error: -[LoonBrowserTests.PackagedAppTests testPackagedAppIsNamedLoonAndCarriesItsIcon] : XCTAssertLessThanOrEqual failed: ("2.0703125") is greater than ("1.0") - 1024 px
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PackagedAppTests.swift:204: error: -[LoonBrowserTests.PackagedAppTests testPackagedAppIsNamedLoonAndCarriesItsIcon] : XCTAssertLessThanOrEqual failed: ("2.3388671875") is greater than ("1.0") - 512 px
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PackagedAppTests.swift:204: error: -[LoonBrowserTests.PackagedAppTests testPackagedAppIsNamedLoonAndCarriesItsIcon] : XCTAssertLessThanOrEqual failed: ("2.3388671875") is greater than ("1.0") - 512 px
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PackagedAppTests.swift:204: error: -[LoonBrowserTests.PackagedAppTests testPackagedAppIsNamedLoonAndCarriesItsIcon] : XCTAssertLessThanOrEqual failed: ("2.1181640625") is greater than ("1.0") - 256 px
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PackagedAppTests.swift:204: error: -[LoonBrowserTests.PackagedAppTests testPackagedAppIsNamedLoonAndCarriesItsIcon] : XCTAssertLessThanOrEqual failed: ("2.1181640625") is greater than ("1.0") - 256 px
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PackagedAppTests.swift:204: error: -[LoonBrowserTests.PackagedAppTests testPackagedAppIsNamedLoonAndCarriesItsIcon] : XCTAssertLessThanOrEqual failed: ("2.20703125") is greater than ("1.0") - 128 px
+Test Case '-[LoonBrowserTests.PackagedAppTests testPackagedAppIsNamedLoonAndCarriesItsIcon]' failed (1.692 seconds).
+Test Suite 'PackagedAppTests' failed at 2026-12-26 07:03:22.342.
+	 Executed 1 test, with 6 failures (0 unexpected) in 1.692 (1.693) seconds
+Test Suite 'LoonBrowserTests.xctest' failed at 2026-12-26 07:03:22.342.
+	 Executed 1 test, with 6 failures (0 unexpected) in 1.692 (1.693) seconds
+Test Suite 'Selected tests' failed at 2026-12-26 07:03:22.342.
+	 Executed 1 test, with 6 failures (0 unexpected) in 1.692 (1.694) seconds
+Note: Some test targets reported failures:
+  - LoonBrowserTests (XCTest)
+loon test receipts: /var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T//loon-test.ErFyzr (exit 1, 1 test cases)

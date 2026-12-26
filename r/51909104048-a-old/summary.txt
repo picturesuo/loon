@@ -1,0 +1,8 @@
+RESULT 07:03:58 tree ae680741c6ddeab097862a1a4768200d69cc636f on 27.0.1, Apple Swift version 6.4.4 (swiftlang-6.4.4.3.6 clang-2100.5.3.3)
+RESULT 07:06:27 old-code-must-fail: exit 1 after 148 s, 0 passed, 0 failed, 0 skipped; 
+RESULT 07:07:57 welcome-broken-must-fail: exit 1 after 89 s, 0 passed, 2 failed, 0 skipped; Executed 2 tests, with 5 failures (0 unexpected) in 4.681 (4.683) seconds
+RESULT     Test Case '-[LoonBrowserTests.ArcExtensionsImportTests testTheWelcomesArcResultReviewsTheExtensionsItFoundUntilTheyComeOver]' failed (4.178 seconds).
+RESULT     Test Case '-[LoonBrowserTests.FirstLaunchTests testNotNowOnTheLastStepIsTheAnswerToTheSidebarsOfferToo]' failed (0.502 seconds).
+RESULT        1 ArcExtensionsImportTests testTheWelcomesArcResultReviewsTheExtensionsItFoundUntilTheyComeOver failed
+RESULT        1 FirstLaunchTests testNotNowOnTheLastStepIsTheAnswerToTheSidebarsOfferToo failed
+RESULT 07:07:58 job old ended

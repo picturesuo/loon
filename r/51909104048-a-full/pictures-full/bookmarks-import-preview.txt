@@ -1,0 +1,11 @@
+Import 3 bookmarks and 2 folders?
+
+Loon will add 3 bookmarks and 2 folders to the kept tabs of the “Personal” profile, which every space of it shows.
+
+Each folder stays a folder and each bookmark becomes a kept tab, in the file’s order, so the bookmarks bar stays a folder rather than becoming Loon favorites. No page opens until you click it.
+
+Only folders, titles and addresses are imported: icons, tags, keywords and descriptions are left out, and a bookmarks file holds no passwords, history or cookies.
+
+Skipped 1 bookmark that isn’t a web page: “Dark mode” (javascript: link, line 16).
+
+There’s no automatic undo: to remove what Loon adds, delete the imported folders and tabs.

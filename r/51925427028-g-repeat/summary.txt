@@ -1,0 +1,89 @@
+RESULT 09:27:29 tree b85b7e14eaa3d2071bb6e62ed1ca0210a0a7de30 on 27.0.1, Apple Swift version 6.4.4 (swiftlang-6.4.4.3.6 clang-2100.5.3.3)
+RESULT 09:32:30 build-and-open: exit 1 after 300 s, 2 passed, 4 failed, 0 skipped; Executed 6 tests, with 6 failures (0 unexpected) in 21.440 (21.444) seconds
+RESULT     Test Case '-[LoonBrowserTests.FavoriteIconTests testASquareIconsCornersAreRoundedInItsTile]' failed (13.625 seconds).
+RESULT     Test Case '-[LoonBrowserTests.PageLifecycleShellTests test_D03_crashViewReloadReloadsTheCrashedPageNotAnEarlierFailedAddress]' failed (2.831 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SettingsWindowTests testAppearanceEditsTheOneLookSidebarSettingsEdits]' failed (0.520 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SettingsWindowTests testTheExtensionsArrowsAreLightInDark]' failed (0.412 seconds).
+RESULT 09:34:27 repeat-1: exit 1 after 117 s, 25 passed, 4 failed, 0 skipped; Executed 29 tests, with 6 failures (0 unexpected) in 102.492 (102.510) seconds
+RESULT     Test Case '-[LoonBrowserTests.FavoriteIconTests testASquareIconsCornersAreRoundedInItsTile]' failed (2.519 seconds).
+RESULT     Test Case '-[LoonBrowserTests.PageLifecycleShellTests test_D03_crashViewReloadReloadsTheCrashedPageNotAnEarlierFailedAddress]' failed (3.492 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SettingsWindowTests testAppearanceEditsTheOneLookSidebarSettingsEdits]' failed (0.542 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SettingsWindowTests testTheExtensionsArrowsAreLightInDark]' failed (0.391 seconds).
+RESULT 09:36:19 repeat-2: exit 1 after 111 s, 25 passed, 4 failed, 0 skipped; Executed 29 tests, with 6 failures (0 unexpected) in 96.005 (96.021) seconds
+RESULT     Test Case '-[LoonBrowserTests.FavoriteIconTests testASquareIconsCornersAreRoundedInItsTile]' failed (2.158 seconds).
+RESULT     Test Case '-[LoonBrowserTests.PageLifecycleShellTests test_D03_crashViewReloadReloadsTheCrashedPageNotAnEarlierFailedAddress]' failed (3.278 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SettingsWindowTests testAppearanceEditsTheOneLookSidebarSettingsEdits]' failed (0.732 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SettingsWindowTests testTheExtensionsArrowsAreLightInDark]' failed (0.489 seconds).
+RESULT 09:38:02 repeat-3: exit 1 after 103 s, 26 passed, 3 failed, 0 skipped; Executed 29 tests, with 5 failures (0 unexpected) in 88.456 (88.477) seconds
+RESULT     Test Case '-[LoonBrowserTests.FavoriteIconTests testASquareIconsCornersAreRoundedInItsTile]' failed (2.414 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SettingsWindowTests testAppearanceEditsTheOneLookSidebarSettingsEdits]' failed (0.642 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SettingsWindowTests testTheExtensionsArrowsAreLightInDark]' failed (0.560 seconds).
+RESULT 09:39:39 repeat-4: exit 1 after 97 s, 24 passed, 5 failed, 0 skipped; Executed 29 tests, with 7 failures (0 unexpected) in 86.769 (86.782) seconds
+RESULT     Test Case '-[LoonBrowserTests.ChromiumFullScreenTests testAVideoThatEndsOnTheWayInStillPutsTheWindowBack]' failed (2.709 seconds).
+RESULT     Test Case '-[LoonBrowserTests.FavoriteIconTests testASquareIconsCornersAreRoundedInItsTile]' failed (1.715 seconds).
+RESULT     Test Case '-[LoonBrowserTests.PageLifecycleShellTests test_D03_crashViewReloadReloadsTheCrashedPageNotAnEarlierFailedAddress]' failed (2.827 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SettingsWindowTests testAppearanceEditsTheOneLookSidebarSettingsEdits]' failed (0.596 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SettingsWindowTests testTheExtensionsArrowsAreLightInDark]' failed (0.453 seconds).
+RESULT 09:41:12 repeat-5: exit 1 after 93 s, 25 passed, 4 failed, 0 skipped; Executed 29 tests, with 6 failures (0 unexpected) in 82.850 (82.863) seconds
+RESULT     Test Case '-[LoonBrowserTests.FavoriteIconTests testASquareIconsCornersAreRoundedInItsTile]' failed (1.617 seconds).
+RESULT     Test Case '-[LoonBrowserTests.PageLifecycleShellTests test_D03_crashViewReloadReloadsTheCrashedPageNotAnEarlierFailedAddress]' failed (2.593 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SettingsWindowTests testAppearanceEditsTheOneLookSidebarSettingsEdits]' failed (0.457 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SettingsWindowTests testTheExtensionsArrowsAreLightInDark]' failed (0.296 seconds).
+RESULT 09:42:44 repeat-6: exit 1 after 92 s, 25 passed, 4 failed, 0 skipped; Executed 29 tests, with 6 failures (0 unexpected) in 81.067 (81.080) seconds
+RESULT     Test Case '-[LoonBrowserTests.FavoriteIconTests testASquareIconsCornersAreRoundedInItsTile]' failed (1.930 seconds).
+RESULT     Test Case '-[LoonBrowserTests.PageLifecycleShellTests test_D03_crashViewReloadReloadsTheCrashedPageNotAnEarlierFailedAddress]' failed (2.853 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SettingsWindowTests testAppearanceEditsTheOneLookSidebarSettingsEdits]' failed (0.480 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SettingsWindowTests testTheExtensionsArrowsAreLightInDark]' failed (0.316 seconds).
+RESULT 09:44:17 repeat-7: exit 1 after 93 s, 25 passed, 4 failed, 0 skipped; Executed 29 tests, with 6 failures (0 unexpected) in 81.731 (81.741) seconds
+RESULT     Test Case '-[LoonBrowserTests.FavoriteIconTests testASquareIconsCornersAreRoundedInItsTile]' failed (1.669 seconds).
+RESULT     Test Case '-[LoonBrowserTests.PageLifecycleShellTests test_D03_crashViewReloadReloadsTheCrashedPageNotAnEarlierFailedAddress]' failed (2.628 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SettingsWindowTests testAppearanceEditsTheOneLookSidebarSettingsEdits]' failed (0.430 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SettingsWindowTests testTheExtensionsArrowsAreLightInDark]' failed (0.291 seconds).
+RESULT 09:45:51 repeat-8: exit 1 after 94 s, 25 passed, 4 failed, 0 skipped; Executed 29 tests, with 6 failures (0 unexpected) in 83.652 (83.664) seconds
+RESULT     Test Case '-[LoonBrowserTests.FavoriteIconTests testASquareIconsCornersAreRoundedInItsTile]' failed (1.640 seconds).
+RESULT     Test Case '-[LoonBrowserTests.PageLifecycleShellTests test_D03_crashViewReloadReloadsTheCrashedPageNotAnEarlierFailedAddress]' failed (3.328 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SettingsWindowTests testAppearanceEditsTheOneLookSidebarSettingsEdits]' failed (0.459 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SettingsWindowTests testTheExtensionsArrowsAreLightInDark]' failed (0.306 seconds).
+RESULT 09:47:23 repeat-9: exit 1 after 91 s, 25 passed, 4 failed, 0 skipped; Executed 29 tests, with 6 failures (0 unexpected) in 81.371 (81.387) seconds
+RESULT     Test Case '-[LoonBrowserTests.FavoriteIconTests testASquareIconsCornersAreRoundedInItsTile]' failed (1.863 seconds).
+RESULT     Test Case '-[LoonBrowserTests.PageLifecycleShellTests test_D03_crashViewReloadReloadsTheCrashedPageNotAnEarlierFailedAddress]' failed (2.702 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SettingsWindowTests testAppearanceEditsTheOneLookSidebarSettingsEdits]' failed (0.557 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SettingsWindowTests testTheExtensionsArrowsAreLightInDark]' failed (0.333 seconds).
+RESULT 09:48:55 repeat-10: exit 1 after 92 s, 25 passed, 4 failed, 0 skipped; Executed 29 tests, with 6 failures (0 unexpected) in 81.893 (81.905) seconds
+RESULT     Test Case '-[LoonBrowserTests.FavoriteIconTests testASquareIconsCornersAreRoundedInItsTile]' failed (1.731 seconds).
+RESULT     Test Case '-[LoonBrowserTests.PageLifecycleShellTests test_D03_crashViewReloadReloadsTheCrashedPageNotAnEarlierFailedAddress]' failed (2.637 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SettingsWindowTests testAppearanceEditsTheOneLookSidebarSettingsEdits]' failed (0.430 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SettingsWindowTests testTheExtensionsArrowsAreLightInDark]' failed (0.289 seconds).
+RESULT 09:48:55 repeat, all 10 rounds by test:
+RESULT       10 AddressSiteTests testARightClickOnTheAddressSelectsItAndOffersTheTextMenu passed
+RESULT       10 AddressSiteTests testWithoutASitePanelCopyLinkIsTheOnlyButtonAndTakesTheFieldsEnd passed
+RESULT        1 ChromiumFullScreenTests testAVideoThatEndsOnTheWayInStillPutsTheWindowBack failed
+RESULT        9 ChromiumFullScreenTests testAVideoThatEndsOnTheWayInStillPutsTheWindowBack passed
+RESULT       10 ChromiumPageContractTests testAChromiumPagesWebAudioShowsTheSpeakerAndMutingSilencesIt passed
+RESULT       10 ChromiumPageContractTests testAChromiumTabShowsTheSpeakerOnlyWhileItSounds passed
+RESULT       10 ClearTabsTests testClearAndTheIdleSweepLeaveATabPlayingSoundOrUsingTheCamera passed
+RESULT       10 DownloadCenterTests testQuittingAnywayCancelsEveryDownloadAndLeavesNoPartFile passed
+RESULT       10 DownloadCenterTests testQuittingWhileADownloadRunsAsksFirstAndCancelLetsItFinish passed
+RESULT       10 EaselShellTests testACancelledQuitKeepsUnsavedNoteTextInEveryWindow passed
+RESULT       10 EaselShellTests testClosingOrQuittingWithNoteTextThatCannotBeSavedAsksFirst passed
+RESULT       10 FavoriteIconTests testASquareIconsCornersAreRoundedInItsTile failed
+RESULT       10 FullScreenVideoTests testDraggingTheSidebarsEdgeOverAFullScreenVideoMovesOnlyTheSidebar passed
+RESULT       10 KeptSignInTests testAQuitGoesOnWhenWebKitDoesNotAnswer passed
+RESULT       10 KeptSignInTests testASignInWithNoEndDateIsStillThereAfterAQuitAndAPrivateWindowKeepsNothing passed
+RESULT       10 KeptSignInTests testOnlyACookiesEndDateChanges passed
+RESULT       10 MediaControlsTests testATabShowsTheSpeakerOnlyWhileItSounds passed
+RESULT       10 MediaControlsTests testWithoutWebKitsAnswerAWebAudioPageSaysMutingCannotSilenceIt passed
+RESULT       10 MediaControlsTests testWithoutWebKitsAnswerTheSpeakerMutesAPagesMediaThroughItsSiteUntilUnmuted passed
+RESULT        9 PageLifecycleShellTests test_D03_crashViewReloadReloadsTheCrashedPageNotAnEarlierFailedAddress failed
+RESULT        1 PageLifecycleShellTests test_D03_crashViewReloadReloadsTheCrashedPageNotAnEarlierFailedAddress passed
+RESULT       10 PrivateWindowTests testAPrivateWindowsWebAudioPageShowsItsSpeaker passed
+RESULT       10 SettingsWindowTests testAnExtensionsPageGoesBackAndTabReachesItsControls passed
+RESULT       10 SettingsWindowTests testAppearanceEditsTheOneLookSidebarSettingsEdits failed
+RESULT       10 SettingsWindowTests testTheExtensionsArrowsAreLightInDark failed
+RESULT       10 ShownRowHighlightTests testAClickBelowTheTabsLeavesTheShownTabHighlighted passed
+RESULT       10 SidebarComesOutTests testDraggingTheFloatingSidebarsEdgeMovesItsSize passed
+RESULT       10 SidebarComesOutTests testDraggingTheFloatingSidebarsEdgeMovesItsSizeInFullScreen passed
+RESULT       10 SidebarComesOutTests testLettingGoPastTheWidestLetsTheSidebarSlideBack passed
+RESULT       10 SidebarGapTests testTheFloatingSidebarsEdgeShowsTheResizePointerAndTakesThePress passed
+RESULT       10 SidebarPresentationTests testARowAtRestHoldsNoCloseButton passed
+RESULT 09:48:55 job repeat ended

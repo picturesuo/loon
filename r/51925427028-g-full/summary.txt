@@ -1,0 +1,30 @@
+RESULT 09:22:14 tree b85b7e14eaa3d2071bb6e62ed1ca0210a0a7de30 on 27.0.1, Apple Swift version 6.4.4 (swiftlang-6.4.4.3.6 clang-2100.5.3.3)
+RESULT 09:25:02 core: exit 0 after 168 s, 0 passed, 0 failed, 0 skipped; Test run with 309 tests in 39 suites passed after 101.522 seconds.
+RESULT 09:25:35 runtime: exit 0 after 33 s, 0 passed, 0 failed, 0 skipped; Test run with 146 tests in 11 suites passed after 0.569 seconds.
+RESULT 09:29:53 extensions: exit 1 after 258 s, 60 passed, 1 failed, 1 skipped; Test run with 0 tests in 0 suites passed after 0.001 seconds.
+RESULT     Test Case '-[LoonExtensionsTests.ExtensionEngineTests testDisableAndReenableKeepStorageAndUninstallRemovesIt]' failed (5.255 seconds).
+RESULT 10:15:07 full: exit 1 after 2714 s, 1348 passed, 6 failed, 64 skipped; Executed 1418 tests, with 64 tests skipped and 9 failures (1 unexpected) in 2481.895 (2482.316) seconds
+RESULT     Test Case '-[LoonBrowserTests.ChromiumFullScreenTests testAVideoThatEndsOnTheWayInStillPutsTheWindowBack]' failed (1.049 seconds).
+RESULT     Test Case '-[LoonBrowserTests.ChromiumPageFitTests testAPageGoesBackToActualSizeOnceWhatMadeItWideIsGone]' failed (15.989 seconds).
+RESULT     Test Case '-[LoonBrowserTests.FavoriteIconTests testASquareIconsCornersAreRoundedInItsTile]' failed (1.496 seconds).
+RESULT     Test Case '-[LoonBrowserTests.PageLifecycleShellTests test_D03_crashViewReloadReloadsTheCrashedPageNotAnEarlierFailedAddress]' failed (3.078 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SettingsWindowTests testAppearanceEditsTheOneLookSidebarSettingsEdits]' failed (0.414 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SettingsWindowTests testTheExtensionsArrowsAreLightInDark]' failed (0.319 seconds).
+RESULT 10:15:35 full-failed-alone: exit 1 after 28 s, 2 passed, 4 failed, 0 skipped; Executed 6 tests, with 6 failures (0 unexpected) in 13.403 (13.409) seconds
+RESULT     Test Case '-[LoonBrowserTests.ChromiumFullScreenTests testAVideoThatEndsOnTheWayInStillPutsTheWindowBack]' failed (4.531 seconds).
+RESULT     Test Case '-[LoonBrowserTests.FavoriteIconTests testASquareIconsCornersAreRoundedInItsTile]' failed (2.599 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SettingsWindowTests testAppearanceEditsTheOneLookSidebarSettingsEdits]' failed (0.434 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SettingsWindowTests testTheExtensionsArrowsAreLightInDark]' failed (0.374 seconds).
+RESULT 10:17:05 display-only: exit 1 after 90 s, 2 passed, 11 failed, 0 skipped; Executed 13 tests, with 67 failures (0 unexpected) in 77.816 (77.821) seconds
+RESULT     Test Case '-[LoonBrowserTests.MultiWindowRestoreTests testGrowthForAWaitingPaneIsNotRecorded]' failed (2.474 seconds).
+RESULT     Test Case '-[LoonBrowserTests.PaneControlsTests testImpossibleFitIsRefusedAndCancellationRestoresTheWindow]' failed (1.505 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SidebarLightSelectTests testATabAtTheListsEndDrawsWhatAFullReloadDrawsWithTheFirstRowJustOutOfSight]' failed (1.456 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SplitFirstPaneTests testANarrowThirdPaneKeepsItsLauncherInside]' failed (1.804 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SplitFirstPaneTests testAWindowOpenedWhileThePaneWaitsDoesNotTakeTheWaitingWindowsFrameName]' failed (1.610 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SplitFirstPaneTests testGrowthAPaneMadeBeforeAZoomIsTakenBackWithGrowthTheZoomsReturnGaveIt]' failed (1.775 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SplitFirstPaneTests testGrowthForTheEmptyPaneIsTakenBackAfterARefitAndWhenTheWindowCloses]' failed (3.002 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SplitFirstPaneTests testLostRoomLeavesTheKeyboardWithAControlFocusedWhileThePaneWaited]' failed (1.355 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SplitFirstPaneTests testLostRoomTakesBackTheWindowsGrowthAndGivesThePageTheLaunchersKeyboard]' failed (1.592 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SplitFirstPaneTests testTheEmptyPanesCloseButtonRestoresTheWindowItGrewAndTheSplitsShares]' failed (1.749 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SplitViewTests testANarrowWindowShowsTheFocusedPageAloneAndSaysWhy]' failed (2.048 seconds).
+RESULT 10:17:06 job full ended

@@ -1,0 +1,137 @@
+fetch-cef.sh: ready: macOS/.cef -> /Users/runner/Library/Caches/loon-build/cef/cef_binary_160.1.0+g2ac1e63+chromium-160.0.8195.19_macosarm64_beta_minimal
+Building for debugging...
+[1 / 1]
+Build complete! (0.33 sec)
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework/Versions/A/Libraries/libcef_sandbox.dylib: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework/Versions/A/Libraries/libvk_swiftshader.dylib: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework/Versions/A/Libraries/libvulkan.dylib: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper.app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (GPU).app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (Renderer).app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (Plugin).app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (Alerts).app: replacing existing signature
+loon test run: /var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T//loon-test.QxtMI7
+Test Suite 'Selected tests' started at 2026-12-26 10:15:46.424.
+Test Suite 'LoonBrowserTests.xctest' started at 2026-12-26 10:15:46.425.
+Test Suite 'MultiWindowRestoreTests' started at 2026-12-26 10:15:46.425.
+Test Case '-[LoonBrowserTests.MultiWindowRestoreTests testGrowthForAWaitingPaneIsNotRecorded]' started.
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/MultiWindowRestoreTests.swift:232: error: -[LoonBrowserTests.MultiWindowRestoreTests testGrowthForAWaitingPaneIsNotRecorded] : XCTAssertNotNil failed
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/MultiWindowRestoreTests.swift:233: error: -[LoonBrowserTests.MultiWindowRestoreTests testGrowthForAWaitingPaneIsNotRecorded] : XCTAssertGreaterThan failed: ("760.0") is not greater than ("760.0")
+Test Case '-[LoonBrowserTests.MultiWindowRestoreTests testGrowthForAWaitingPaneIsNotRecorded]' failed (2.474 seconds).
+Test Suite 'MultiWindowRestoreTests' failed at 2026-12-26 10:15:48.900.
+	 Executed 1 test, with 2 failures (0 unexpected) in 2.474 (2.475) seconds
+Test Suite 'PageLifecycleShellTests' started at 2026-12-26 10:15:48.900.
+Test Case '-[LoonBrowserTests.PageLifecycleShellTests testTheShellFollowsTheCoreThroughRandomSteps]' started.
+Test Case '-[LoonBrowserTests.PageLifecycleShellTests testTheShellFollowsTheCoreThroughRandomSteps]' passed (55.492 seconds).
+Test Suite 'PageLifecycleShellTests' passed at 2026-12-26 10:16:44.392.
+	 Executed 1 test, with 0 failures (0 unexpected) in 55.492 (55.493) seconds
+Test Suite 'PaneControlsTests' started at 2026-12-26 10:16:44.393.
+Test Case '-[LoonBrowserTests.PaneControlsTests testImpossibleFitIsRefusedAndCancellationRestoresTheWindow]' started.
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PaneControlsTests.swift:289: error: -[LoonBrowserTests.PaneControlsTests testImpossibleFitIsRefusedAndCancellationRestoresTheWindow] : XCTAssertTrue failed
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PaneControlsTests.swift:290: error: -[LoonBrowserTests.PaneControlsTests testImpossibleFitIsRefusedAndCancellationRestoresTheWindow] : XCTAssertNotNil failed
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PaneControlsTests.swift:291: error: -[LoonBrowserTests.PaneControlsTests testImpossibleFitIsRefusedAndCancellationRestoresTheWindow] : XCTAssertGreaterThan failed: ("760.0") is not greater than ("760.0") - the empty pane grows the window it needs
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PaneControlsTests.swift:302: error: -[LoonBrowserTests.PaneControlsTests testImpossibleFitIsRefusedAndCancellationRestoresTheWindow] : XCTAssertNotNil failed
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PaneControlsTests.swift:305: error: -[LoonBrowserTests.PaneControlsTests testImpossibleFitIsRefusedAndCancellationRestoresTheWindow] : XCTAssertTrue failed - the launcher has the keyboard
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PaneControlsTests.swift:318: error: -[LoonBrowserTests.PaneControlsTests testImpossibleFitIsRefusedAndCancellationRestoresTheWindow] : XCTAssertEqual failed: ("nil") is not equal to ("Optional(2)")
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PaneControlsTests.swift:319: error: -[LoonBrowserTests.PaneControlsTests testImpossibleFitIsRefusedAndCancellationRestoresTheWindow] : XCTAssertGreaterThan failed: ("760.0") is not greater than ("760.0")
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PaneControlsTests.swift:321: error: -[LoonBrowserTests.PaneControlsTests testImpossibleFitIsRefusedAndCancellationRestoresTheWindow] : XCTAssertEqual failed: ("nil") is not equal to ("Optional(2)")
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PaneControlsTests.swift:322: error: -[LoonBrowserTests.PaneControlsTests testImpossibleFitIsRefusedAndCancellationRestoresTheWindow] : XCTAssertEqual failed: ("nil") is not equal to ("Optional(true)") - the narrow third pane keeps its card inside
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PaneControlsTests.swift:326: error: -[LoonBrowserTests.PaneControlsTests testImpossibleFitIsRefusedAndCancellationRestoresTheWindow] : XCTAssertEqual failed: ("nil") is not equal to ("Optional(3)")
+Test Case '-[LoonBrowserTests.PaneControlsTests testImpossibleFitIsRefusedAndCancellationRestoresTheWindow]' failed (1.505 seconds).
+Test Suite 'PaneControlsTests' failed at 2026-12-26 10:16:45.898.
+	 Executed 1 test, with 10 failures (0 unexpected) in 1.505 (1.505) seconds
+Test Suite 'ProfileDeletionTests' started at 2026-12-26 10:16:45.898.
+Test Case '-[LoonBrowserTests.ProfileDeletionTests testQuitRightAfterDeletingAProfileFinishesOnTheNextLaunch]' started.
+Test Case '-[LoonBrowserTests.ProfileDeletionTests testQuitRightAfterDeletingAProfileFinishesOnTheNextLaunch]' passed (1.955 seconds).
+Test Suite 'ProfileDeletionTests' passed at 2026-12-26 10:16:47.853.
+	 Executed 1 test, with 0 failures (0 unexpected) in 1.955 (1.955) seconds
+Test Suite 'SidebarLightSelectTests' started at 2026-12-26 10:16:47.853.
+Test Case '-[LoonBrowserTests.SidebarLightSelectTests testATabAtTheListsEndDrawsWhatAFullReloadDrawsWithTheFirstRowJustOutOfSight]' started.
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SidebarLightSelectTests.swift:181: error: -[LoonBrowserTests.SidebarLightSelectTests testATabAtTheListsEndDrawsWhatAFullReloadDrawsWithTheFirstRowJustOutOfSight] : XCTAssertEqual failed: ("7.0") is not equal to ("8.0") - showing the last tab scrolls the list 0.5 pt past its first row
+Test Case '-[LoonBrowserTests.SidebarLightSelectTests testATabAtTheListsEndDrawsWhatAFullReloadDrawsWithTheFirstRowJustOutOfSight]' failed (1.456 seconds).
+Test Suite 'SidebarLightSelectTests' failed at 2026-12-26 10:16:49.309.
+	 Executed 1 test, with 1 failure (0 unexpected) in 1.456 (1.456) seconds
+Test Suite 'SplitFirstPaneTests' started at 2026-12-26 10:16:49.309.
+Test Case '-[LoonBrowserTests.SplitFirstPaneTests testANarrowThirdPaneKeepsItsLauncherInside]' started.
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitFirstPaneTests.swift:297: error: -[LoonBrowserTests.SplitFirstPaneTests testANarrowThirdPaneKeepsItsLauncherInside] : XCTUnwrap failed: expected non-nil value of type "ContentViewController"
+Test Case '-[LoonBrowserTests.SplitFirstPaneTests testANarrowThirdPaneKeepsItsLauncherInside]' failed (1.804 seconds).
+Test Case '-[LoonBrowserTests.SplitFirstPaneTests testAWindowOpenedWhileThePaneWaitsDoesNotTakeTheWaitingWindowsFrameName]' started.
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitFirstPaneTests.swift:621: error: -[LoonBrowserTests.SplitFirstPaneTests testAWindowOpenedWhileThePaneWaitsDoesNotTakeTheWaitingWindowsFrameName] : XCTAssertNotNil failed
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitFirstPaneTests.swift:622: error: -[LoonBrowserTests.SplitFirstPaneTests testAWindowOpenedWhileThePaneWaitsDoesNotTakeTheWaitingWindowsFrameName] : XCTAssertGreaterThan failed: ("760.0") is not greater than ("760.0")
+Test Case '-[LoonBrowserTests.SplitFirstPaneTests testAWindowOpenedWhileThePaneWaitsDoesNotTakeTheWaitingWindowsFrameName]' failed (1.610 seconds).
+Test Case '-[LoonBrowserTests.SplitFirstPaneTests testGrowthAPaneMadeBeforeAZoomIsTakenBackWithGrowthTheZoomsReturnGaveIt]' started.
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitFirstPaneTests.swift:588: error: -[LoonBrowserTests.SplitFirstPaneTests testGrowthAPaneMadeBeforeAZoomIsTakenBackWithGrowthTheZoomsReturnGaveIt] : XCTAssertNotNil failed
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitFirstPaneTests.swift:590: error: -[LoonBrowserTests.SplitFirstPaneTests testGrowthAPaneMadeBeforeAZoomIsTakenBackWithGrowthTheZoomsReturnGaveIt] : XCTAssertGreaterThan failed: ("760.0") is not greater than ("760.0") - the window grew for the third pane
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitFirstPaneTests.swift:603: error: -[LoonBrowserTests.SplitFirstPaneTests testGrowthAPaneMadeBeforeAZoomIsTakenBackWithGrowthTheZoomsReturnGaveIt] : XCTAssertNotNil failed
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitFirstPaneTests.swift:608: error: -[LoonBrowserTests.SplitFirstPaneTests testGrowthAPaneMadeBeforeAZoomIsTakenBackWithGrowthTheZoomsReturnGaveIt] : XCTAssertEqual failed: ("(-128.0, 37.0, 918.0, 700.0)") is not equal to ("(-128.0, 37.0, 760.0, 700.0)") - cancelling takes back all the growth the pane needed
+Test Case '-[LoonBrowserTests.SplitFirstPaneTests testGrowthAPaneMadeBeforeAZoomIsTakenBackWithGrowthTheZoomsReturnGaveIt]' failed (1.775 seconds).
+Test Case '-[LoonBrowserTests.SplitFirstPaneTests testGrowthForTheEmptyPaneIsTakenBackAfterARefitAndWhenTheWindowCloses]' started.
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitFirstPaneTests.swift:355: error: -[LoonBrowserTests.SplitFirstPaneTests testGrowthForTheEmptyPaneIsTakenBackAfterARefitAndWhenTheWindowCloses] : XCTAssertNotNil failed
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitFirstPaneTests.swift:356: error: -[LoonBrowserTests.SplitFirstPaneTests testGrowthForTheEmptyPaneIsTakenBackAfterARefitAndWhenTheWindowCloses] : XCTAssertGreaterThan failed: ("760.0") is not greater than ("760.0")
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitFirstPaneTests.swift:372: error: -[LoonBrowserTests.SplitFirstPaneTests testGrowthForTheEmptyPaneIsTakenBackAfterARefitAndWhenTheWindowCloses] : XCTAssertNotNil failed
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitFirstPaneTests.swift:373: error: -[LoonBrowserTests.SplitFirstPaneTests testGrowthForTheEmptyPaneIsTakenBackAfterARefitAndWhenTheWindowCloses] : XCTAssertGreaterThan failed: ("860.0") is not greater than ("860.0") - showing the sidebar grows the window again
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitFirstPaneTests.swift:387: error: -[LoonBrowserTests.SplitFirstPaneTests testGrowthForTheEmptyPaneIsTakenBackAfterARefitAndWhenTheWindowCloses] : XCTAssertGreaterThan failed: ("760.0") is not greater than ("760.0")
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitFirstPaneTests.swift:402: error: -[LoonBrowserTests.SplitFirstPaneTests testGrowthForTheEmptyPaneIsTakenBackAfterARefitAndWhenTheWindowCloses] : XCTAssertNotNil failed
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitFirstPaneTests.swift:403: error: -[LoonBrowserTests.SplitFirstPaneTests testGrowthForTheEmptyPaneIsTakenBackAfterARefitAndWhenTheWindowCloses] : XCTAssertGreaterThan failed: ("760.0") is not greater than ("760.0")
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitFirstPaneTests.swift:427: error: -[LoonBrowserTests.SplitFirstPaneTests testGrowthForTheEmptyPaneIsTakenBackAfterARefitAndWhenTheWindowCloses] : XCTAssertNotNil failed
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitFirstPaneTests.swift:428: error: -[LoonBrowserTests.SplitFirstPaneTests testGrowthForTheEmptyPaneIsTakenBackAfterARefitAndWhenTheWindowCloses] : XCTAssertGreaterThan failed: ("760.0") is not greater than ("760.0")
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitFirstPaneTests.swift:442: error: -[LoonBrowserTests.SplitFirstPaneTests testGrowthForTheEmptyPaneIsTakenBackAfterARefitAndWhenTheWindowCloses] : XCTAssertNotNil failed
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitFirstPaneTests.swift:427: error: -[LoonBrowserTests.SplitFirstPaneTests testGrowthForTheEmptyPaneIsTakenBackAfterARefitAndWhenTheWindowCloses] : XCTAssertNotNil failed
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitFirstPaneTests.swift:428: error: -[LoonBrowserTests.SplitFirstPaneTests testGrowthForTheEmptyPaneIsTakenBackAfterARefitAndWhenTheWindowCloses] : XCTAssertGreaterThan failed: ("760.0") is not greater than ("760.0")
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitFirstPaneTests.swift:427: error: -[LoonBrowserTests.SplitFirstPaneTests testGrowthForTheEmptyPaneIsTakenBackAfterARefitAndWhenTheWindowCloses] : XCTAssertNotNil failed
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitFirstPaneTests.swift:428: error: -[LoonBrowserTests.SplitFirstPaneTests testGrowthForTheEmptyPaneIsTakenBackAfterARefitAndWhenTheWindowCloses] : XCTAssertGreaterThan failed: ("760.0") is not greater than ("760.0")
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitFirstPaneTests.swift:459: error: -[LoonBrowserTests.SplitFirstPaneTests testGrowthForTheEmptyPaneIsTakenBackAfterARefitAndWhenTheWindowCloses] : XCTAssertEqual failed: ("LoonTestSplitFirstZoomDrag-42EBD68C-FD8C-4D1A-AA5E-52EBFAD2D8CF") is not equal to ("") - set aside while the pane waits
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitFirstPaneTests.swift:462: error: -[LoonBrowserTests.SplitFirstPaneTests testGrowthForTheEmptyPaneIsTakenBackAfterARefitAndWhenTheWindowCloses] : XCTAssertNotNil failed
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitFirstPaneTests.swift:427: error: -[LoonBrowserTests.SplitFirstPaneTests testGrowthForTheEmptyPaneIsTakenBackAfterARefitAndWhenTheWindowCloses] : XCTAssertNotNil failed
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitFirstPaneTests.swift:428: error: -[LoonBrowserTests.SplitFirstPaneTests testGrowthForTheEmptyPaneIsTakenBackAfterARefitAndWhenTheWindowCloses] : XCTAssertGreaterThan failed: ("760.0") is not greater than ("760.0")
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitFirstPaneTests.swift:427: error: -[LoonBrowserTests.SplitFirstPaneTests testGrowthForTheEmptyPaneIsTakenBackAfterARefitAndWhenTheWindowCloses] : XCTAssertNotNil failed
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitFirstPaneTests.swift:428: error: -[LoonBrowserTests.SplitFirstPaneTests testGrowthForTheEmptyPaneIsTakenBackAfterARefitAndWhenTheWindowCloses] : XCTAssertGreaterThan failed: ("760.0") is not greater than ("760.0")
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitFirstPaneTests.swift:511: error: -[LoonBrowserTests.SplitFirstPaneTests testGrowthForTheEmptyPaneIsTakenBackAfterARefitAndWhenTheWindowCloses] : XCTAssertNotNil failed
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitFirstPaneTests.swift:427: error: -[LoonBrowserTests.SplitFirstPaneTests testGrowthForTheEmptyPaneIsTakenBackAfterARefitAndWhenTheWindowCloses] : XCTAssertNotNil failed
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitFirstPaneTests.swift:428: error: -[LoonBrowserTests.SplitFirstPaneTests testGrowthForTheEmptyPaneIsTakenBackAfterARefitAndWhenTheWindowCloses] : XCTAssertGreaterThan failed: ("760.0") is not greater than ("760.0")
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitFirstPaneTests.swift:523: error: -[LoonBrowserTests.SplitFirstPaneTests testGrowthForTheEmptyPaneIsTakenBackAfterARefitAndWhenTheWindowCloses] : XCTAssertNotNil failed
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitFirstPaneTests.swift:532: error: -[LoonBrowserTests.SplitFirstPaneTests testGrowthForTheEmptyPaneIsTakenBackAfterARefitAndWhenTheWindowCloses] : XCTAssertEqual failed: ("(0.0, 63.0, 1024.0, 674.0)") is not equal to ("(30.0, 33.0, 1024.0, 674.0)") - the next pane takes back no growth it did not make
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitFirstPaneTests.swift:427: error: -[LoonBrowserTests.SplitFirstPaneTests testGrowthForTheEmptyPaneIsTakenBackAfterARefitAndWhenTheWindowCloses] : XCTAssertNotNil failed
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitFirstPaneTests.swift:428: error: -[LoonBrowserTests.SplitFirstPaneTests testGrowthForTheEmptyPaneIsTakenBackAfterARefitAndWhenTheWindowCloses] : XCTAssertGreaterThan failed: ("760.0") is not greater than ("760.0")
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitFirstPaneTests.swift:544: error: -[LoonBrowserTests.SplitFirstPaneTests testGrowthForTheEmptyPaneIsTakenBackAfterARefitAndWhenTheWindowCloses] : XCTAssertNotNil failed
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitFirstPaneTests.swift:564: error: -[LoonBrowserTests.SplitFirstPaneTests testGrowthForTheEmptyPaneIsTakenBackAfterARefitAndWhenTheWindowCloses] : XCTAssertNotNil failed
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitFirstPaneTests.swift:565: error: -[LoonBrowserTests.SplitFirstPaneTests testGrowthForTheEmptyPaneIsTakenBackAfterARefitAndWhenTheWindowCloses] : XCTAssertGreaterThan failed: ("760.0") is not greater than ("760.0")
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitFirstPaneTests.swift:568: error: -[LoonBrowserTests.SplitFirstPaneTests testGrowthForTheEmptyPaneIsTakenBackAfterARefitAndWhenTheWindowCloses] : XCTAssertNotEqual failed: ("Optional((760.0, 700.0))") is equal to ("Optional((760.0, 700.0))") - the grown size is not saved while the pane waits
+Test Case '-[LoonBrowserTests.SplitFirstPaneTests testGrowthForTheEmptyPaneIsTakenBackAfterARefitAndWhenTheWindowCloses]' failed (3.002 seconds).
+Test Case '-[LoonBrowserTests.SplitFirstPaneTests testLostRoomLeavesTheKeyboardWithAControlFocusedWhileThePaneWaited]' started.
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitFirstPaneTests.swift:673: error: -[LoonBrowserTests.SplitFirstPaneTests testLostRoomLeavesTheKeyboardWithAControlFocusedWhileThePaneWaited] : XCTAssertNotNil failed
+Test Case '-[LoonBrowserTests.SplitFirstPaneTests testLostRoomLeavesTheKeyboardWithAControlFocusedWhileThePaneWaited]' failed (1.355 seconds).
+Test Case '-[LoonBrowserTests.SplitFirstPaneTests testLostRoomTakesBackTheWindowsGrowthAndGivesThePageTheLaunchersKeyboard]' started.
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitFirstPaneTests.swift:650: error: -[LoonBrowserTests.SplitFirstPaneTests testLostRoomTakesBackTheWindowsGrowthAndGivesThePageTheLaunchersKeyboard] : XCTAssertNotNil failed
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitFirstPaneTests.swift:651: error: -[LoonBrowserTests.SplitFirstPaneTests testLostRoomTakesBackTheWindowsGrowthAndGivesThePageTheLaunchersKeyboard] : XCTAssertGreaterThan failed: ("760.0") is not greater than ("760.0") - the window grew for the third pane
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitFirstPaneTests.swift:652: error: -[LoonBrowserTests.SplitFirstPaneTests testLostRoomTakesBackTheWindowsGrowthAndGivesThePageTheLaunchersKeyboard] : XCTAssertTrue failed
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitFirstPaneTests.swift:663: error: -[LoonBrowserTests.SplitFirstPaneTests testLostRoomTakesBackTheWindowsGrowthAndGivesThePageTheLaunchersKeyboard] : XCTAssertTrue failed - the page takes back the keyboard the launcher had
+Test Case '-[LoonBrowserTests.SplitFirstPaneTests testLostRoomTakesBackTheWindowsGrowthAndGivesThePageTheLaunchersKeyboard]' failed (1.592 seconds).
+Test Case '-[LoonBrowserTests.SplitFirstPaneTests testTheEmptyPanesCloseButtonRestoresTheWindowItGrewAndTheSplitsShares]' started.
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitFirstPaneTests.swift:127: error: -[LoonBrowserTests.SplitFirstPaneTests testTheEmptyPanesCloseButtonRestoresTheWindowItGrewAndTheSplitsShares] : XCTAssertGreaterThan failed: ("760.0") is not greater than ("760.0") - the window grows to hold the empty pane
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitFirstPaneTests.swift:128: error: -[LoonBrowserTests.SplitFirstPaneTests testTheEmptyPanesCloseButtonRestoresTheWindowItGrewAndTheSplitsShares] : XCTUnwrap failed: expected non-nil value of type "ContentViewController"
+Test Case '-[LoonBrowserTests.SplitFirstPaneTests testTheEmptyPanesCloseButtonRestoresTheWindowItGrewAndTheSplitsShares]' failed (1.749 seconds).
+Test Suite 'SplitFirstPaneTests' failed at 2026-12-26 10:17:02.197.
+	 Executed 7 tests, with 45 failures (0 unexpected) in 12.886 (12.887) seconds
+Test Suite 'SplitViewTests' started at 2026-12-26 10:17:02.197.
+Test Case '-[LoonBrowserTests.SplitViewTests testANarrowWindowShowsTheFocusedPageAloneAndSaysWhy]' started.
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitViewTests.swift:589: error: -[LoonBrowserTests.SplitViewTests testANarrowWindowShowsTheFocusedPageAloneAndSaysWhy] : XCTAssertGreaterThanOrEqual failed: ("760.0") is less than ("917.0")
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitViewTests.swift:590: error: -[LoonBrowserTests.SplitViewTests testANarrowWindowShowsTheFocusedPageAloneAndSaysWhy] : XCTAssertNotNil failed - a split view is on screen
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitViewTests.swift:590: error: -[LoonBrowserTests.SplitViewTests testANarrowWindowShowsTheFocusedPageAloneAndSaysWhy] : XCTAssertTrue failed
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitViewTests.swift:590: error: -[LoonBrowserTests.SplitViewTests testANarrowWindowShowsTheFocusedPageAloneAndSaysWhy] : XCTAssertTrue failed - left side
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitViewTests.swift:590: error: -[LoonBrowserTests.SplitViewTests testANarrowWindowShowsTheFocusedPageAloneAndSaysWhy] : XCTAssertTrue failed - right side
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitViewTests.swift:590: error: -[LoonBrowserTests.SplitViewTests testANarrowWindowShowsTheFocusedPageAloneAndSaysWhy] : XCTAssertEqual failed: ("true") is not equal to ("false")
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitViewTests.swift:590: error: -[LoonBrowserTests.SplitViewTests testANarrowWindowShowsTheFocusedPageAloneAndSaysWhy] : XCTAssertTrue failed - both pages are live in the window
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitViewTests.swift:590: error: -[LoonBrowserTests.SplitViewTests testANarrowWindowShowsTheFocusedPageAloneAndSaysWhy] : XCTAssertTrue failed
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitViewTests.swift:590: error: -[LoonBrowserTests.SplitViewTests testANarrowWindowShowsTheFocusedPageAloneAndSaysWhy] : XCTAssertTrue failed
+Test Case '-[LoonBrowserTests.SplitViewTests testANarrowWindowShowsTheFocusedPageAloneAndSaysWhy]' failed (2.048 seconds).
+Test Suite 'SplitViewTests' failed at 2026-12-26 10:17:04.245.
+	 Executed 1 test, with 9 failures (0 unexpected) in 2.048 (2.048) seconds
+Test Suite 'LoonBrowserTests.xctest' failed at 2026-12-26 10:17:04.245.
+	 Executed 13 tests, with 67 failures (0 unexpected) in 77.816 (77.820) seconds
+Test Suite 'Selected tests' failed at 2026-12-26 10:17:04.245.
+	 Executed 13 tests, with 67 failures (0 unexpected) in 77.816 (77.821) seconds
+Note: Some test targets reported failures:
+  - LoonBrowserTests (XCTest)
+loon test receipts: /var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T//loon-test.QxtMI7 (exit 1, 13 test cases)

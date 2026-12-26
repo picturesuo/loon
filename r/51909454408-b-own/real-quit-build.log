@@ -1,0 +1,35 @@
+/Users/runner/work/loon/loon/.github/next-version/b/driver/main.swift:35:30: warning: capture of 'window' with non-Sendable type 'BrowserWindowController' in a '@Sendable' closure [#SendableClosureCaptures]
+33 |                     say("page: \(title)")
+34 |                     if args.contains("stuck") {
+35 |                         kill(window.context.profile.dataStore.value(forKey: "_networkProcessIdentifier") as! pid_t, SIGSTOP)
+   |                              `- warning: capture of 'window' with non-Sendable type 'BrowserWindowController' in a '@Sendable' closure [#SendableClosureCaptures]
+36 |                     }
+37 |                     self.quitAt = Date()
+
+/Users/runner/work/loon/loon/macOS/Sources/LoonBrowser/BrowserWindowController.swift:16:20: note: class 'BrowserWindowController' does not conform to the 'Sendable' protocol
+  14 | /// node it has selected are this window's own runtime state; everything durable goes through commands.
+  15 | @MainActor
+  16 | public final class BrowserWindowController: NSWindowController {
+     |                    `- note: class 'BrowserWindowController' does not conform to the 'Sendable' protocol
+  17 |     unowned let application: BrowserApplication
+  18 |     /// A private window's browser exists only for this window, and its parent lets go of it when the window closes,
+
+[#SendableClosureCaptures]: <https://docs.swift.org/compiler/documentation/diagnostics/sendable-closure-captures>
+error: link command failed with exit code 1 (use -v to see invocation)
+ld: warning: Could not parse or use implicit file '/Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks/SwiftUICore.framework/Versions/A/SwiftUICore.tbd': cannot link directly with 'SwiftUICore' because product being built is not an allowed client of it
+Undefined symbols for architecture arm64:
+  "static LoonWebKit.WebKitPage.blockedFailure(Foundation.URL, Swift.String) -> LoonRuntime.PageFailure", referenced from:
+      LoonBrowser.BrowserTab.init(nodeID: LoonCore.NodeID, context: LoonBrowser.BrowserContext, url: Foundation.URL?, title: Swift.String, sessionState: Foundation.Data?) -> LoonBrowser.BrowserTab in LoonBrowser.o
+      LoonBrowser.BrowserTab.(run in _5E4DA180402FE7BA34921F1C39A74EDF)(LoonRuntime.PageEffect) -> () in LoonBrowser.o
+      LoonBrowser.BrowserTab.load(_: Foundation.URL, typed: Swift.Bool) -> () in LoonBrowser.o
+      LoonBrowser.BrowserTab.reload() -> () in LoonBrowser.o
+  "static LoonWebKit.WebKitPage.isSameDocument(_: Foundation.URL, as: Foundation.URL?) -> Swift.Bool", referenced from:
+      (1) suspend resume partial function for LoonBrowser.BrowserTab.webView(_: __C.WKWebView, decidePolicyFor: __C.WKNavigationAction, preferences: __C.WKWebpagePreferences) async -> (__C.WKNavigationActionPolicy, __C.WKWebpagePreferences) in LoonBrowser.o
+      LoonBrowser.BrowserTab.issueOnChromium(_: LoonBrowser.ChromiumPageView, _: LoonBrowser.BrowserTab.ShellNavigation, typedURL: Foundation.URL?) -> [LoonRuntime.PageEvent] in LoonBrowser.o
+  "static LoonWebKit.WebKitPage.makeConfiguration(dataStore: __C.WKWebsiteDataStore) -> __C.WKWebViewConfiguration", referenced from:
+      LoonBrowser.BrowserProfile.(makeBaseConfiguration in _4F4B294BA2167F0D0C92AAB3BB0DAA79)() -> __C.WKWebViewConfiguration in LoonBrowser.o
+  "static LoonWebKit.WebKitPage.failure(from: Swift.Error) -> LoonRuntime.PageFailure", referenced from:
+      LoonBrowser.BrowserTab.webView(_: __C.WKWebView, didFailProvisionalNavigation: __C.WKNavigation?, withError: Swift.Error) -> () in LoonBrowser.o
+      LoonBrowser.BrowserTab.webView(_: __C.WKWebView, didFail: __C.WKNavigation?, withError: Swift.Error) -> () in LoonBrowser.o
+ld: symbol(s) not found for architecture arm64
+clang: error: linker command failed with exit code 1 (use -v to see invocation)

@@ -1,0 +1,66 @@
+loon test run: /var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T//loon-test.8iNmod
+Building for debugging...
+[Provisioning 2 / 8]
+[Pre-planning 1 / 218]
+[Planning deferred tasks]
+[6 / 94]
+[46 / 94]
+[47 / 95] LoonCore
+[51 / 139]
+[56 / 139]
+[57 / 139]
+[60 / 139]
+[63 / 139]
+[66 / 139]
+[68 / 139]
+[69 / 139]
+[73 / 139]
+[74 / 139]
+[75 / 139]
+[76 / 139]
+[77 / 139]
+[79 / 139]
+[83 / 139]
+[84 / 139]
+[85 / 139]
+[86 / 139]
+[87 / 139]
+[91 / 139] LoonCore
+[92 / 139] LoonCore
+[98 / 140]
+[98 / 140] LoonCore
+[100 / 140] LoonCore
+[101 / 140] LoonCoreTestSupport
+[104 / 143] LoonCoreTestSupport
+[113 / 144]
+[117 / 145] loon-core-stress-product
+[119 / 147] loon-core-stress-product
+[124 / 149] loon-core-stress
+[134 / 149] loon-core-stress
+[134 / 149] loon-core-stress-product
+[139 / 150] LoonCoreTests-product
+[140 / 156]
+[141 / 156]
+[145 / 156] LoonCoreTests-product
+[146 / 156] LoonCoreTests-product
+[150 / 156] LoonCoreTests-product
+[152 / 156] LoonCoreTests-product
+[153 / 156] LoonCoreTests-product
+Build complete! (51.30 sec)
+◇ Test run started.
+↳ Testing Library Version: 2503
+↳ Target Platform: arm64e-apple-macos14.0
+◇ Suite AdBlockingSettingsTests started.
+◇ Test anAllowedSiteIsRememberedInItsProfileOnlyAcrossReopening() started.
+◇ Test blockingStartsOnAndTurningItOffIsKeptForTheLibrary() started.
+◇ Test malformedRowsAreIgnoredAndLeftUntouched() started.
+◇ Test onlyWellFormedSitesOfPresentProfilesAreAccepted() started.
+◇ Test deletingAProfileForgetsItsAllowedSites() started.
+✔ Test blockingStartsOnAndTurningItOffIsKeptForTheLibrary() passed after 0.121 seconds.
+✔ Test onlyWellFormedSitesOfPresentProfilesAreAccepted() passed after 0.121 seconds.
+✔ Test malformedRowsAreIgnoredAndLeftUntouched() passed after 0.121 seconds.
+✔ Test deletingAProfileForgetsItsAllowedSites() passed after 0.145 seconds.
+✔ Test anAllowedSiteIsRememberedInItsProfileOnlyAcrossReopening() passed after 0.146 seconds.
+✔ Suite AdBlockingSettingsTests passed after 0.146 seconds.
+✔ Test run with 5 tests in 1 suite passed after 0.146 seconds.
+loon test receipts: /var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T//loon-test.8iNmod (exit 0, 5 test cases)

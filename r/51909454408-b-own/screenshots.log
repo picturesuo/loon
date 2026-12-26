@@ -1,0 +1,54 @@
+fetch-cef.sh: ready: macOS/.cef -> /Users/runner/Library/Caches/loon-build/cef/cef_binary_160.1.0+g2ac1e63+chromium-160.0.8195.19_macosarm64_beta_minimal
+Building for debugging...
+[1 / 1]
+Build complete! (0.36 sec)
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework/Versions/A/Libraries/libcef_sandbox.dylib: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework/Versions/A/Libraries/libvk_swiftshader.dylib: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework/Versions/A/Libraries/libvulkan.dylib: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper.app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (GPU).app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (Renderer).app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (Plugin).app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (Alerts).app: replacing existing signature
+loon test run: /var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T//loon-test.fJtdcZ
+Test Suite 'Selected tests' started at 2026-12-26 07:17:00.213.
+Test Suite 'LoonBrowserTests.xctest' started at 2026-12-26 07:17:00.214.
+Test Suite 'DownloadsPanelRowTests' started at 2026-12-26 07:17:00.214.
+Test Case '-[LoonBrowserTests.DownloadsPanelRowTests testTheListRisesIntoPlaceUnlessReduceMotionIsOn]' started.
+Test Case '-[LoonBrowserTests.DownloadsPanelRowTests testTheListRisesIntoPlaceUnlessReduceMotionIsOn]' passed (0.573 seconds).
+Test Suite 'DownloadsPanelRowTests' passed at 2026-12-26 07:17:00.788.
+	 Executed 1 test, with 0 failures (0 unexpected) in 0.573 (0.574) seconds
+Test Suite 'ScreenshotLibraryTests' started at 2026-12-26 07:17:00.788.
+Test Case '-[LoonBrowserTests.ScreenshotLibraryTests testEachScreenshotMacOSSavesJoinsTheFileLibraryOnce]' started.
+Test Case '-[LoonBrowserTests.ScreenshotLibraryTests testEachScreenshotMacOSSavesJoinsTheFileLibraryOnce]' passed (2.323 seconds).
+Test Case '-[LoonBrowserTests.ScreenshotLibraryTests testTheOpenRecentFilesTakeThePicturesPlace]' started.
+Test Case '-[LoonBrowserTests.ScreenshotLibraryTests testTheOpenRecentFilesTakeThePicturesPlace]' passed (0.535 seconds).
+Test Case '-[LoonBrowserTests.ScreenshotLibraryTests testTwoScreenshotsHoverOverTheButtonForASecondAndBothGoIn]' started.
+Test Case '-[LoonBrowserTests.ScreenshotLibraryTests testTwoScreenshotsHoverOverTheButtonForASecondAndBothGoIn]' passed (1.751 seconds).
+Test Case '-[LoonBrowserTests.ScreenshotLibraryTests testWithReduceMotionThePictureShowsAndGoesWithoutMoving]' started.
+Test Case '-[LoonBrowserTests.ScreenshotLibraryTests testWithReduceMotionThePictureShowsAndGoesWithoutMoving]' passed (1.343 seconds).
+Test Case '-[LoonBrowserTests.ScreenshotLibraryTests testWithTheSidebarHiddenNothingComesOut]' started.
+Test Case '-[LoonBrowserTests.ScreenshotLibraryTests testWithTheSidebarHiddenNothingComesOut]' passed (0.259 seconds).
+Test Suite 'ScreenshotLibraryTests' passed at 2026-12-26 07:17:07.000.
+	 Executed 5 tests, with 0 failures (0 unexpected) in 6.211 (6.212) seconds
+Test Suite 'SidebarComesOutTests' started at 2026-12-26 07:17:07.000.
+Test Case '-[LoonBrowserTests.SidebarComesOutTests testANewScreenshotShowsNoPictureAsTheFloatingSidebarGoes]' started.
+Test Case '-[LoonBrowserTests.SidebarComesOutTests testANewScreenshotShowsNoPictureAsTheFloatingSidebarGoes]' passed (1.883 seconds).
+Test Case '-[LoonBrowserTests.SidebarComesOutTests testANewScreenshotsPictureGoesWithTheFloatingSidebar]' started.
+Test Case '-[LoonBrowserTests.SidebarComesOutTests testANewScreenshotsPictureGoesWithTheFloatingSidebar]' passed (3.579 seconds).
+Test Suite 'SidebarComesOutTests' passed at 2026-12-26 07:17:12.463.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 5.462 (5.463) seconds
+Test Suite 'ZZFilm' started at 2026-12-26 07:17:12.463.
+Test Case '-[LoonBrowserTests.ZZFilm testFilm]' started.
+FILM one: 100 frames, visible=true
+FILM two: 49 frames, visible=true
+FILM reduced: 30 frames, visible=true
+Test Case '-[LoonBrowserTests.ZZFilm testFilm]' passed (12.351 seconds).
+Test Suite 'ZZFilm' passed at 2026-12-26 07:17:24.815.
+	 Executed 1 test, with 0 failures (0 unexpected) in 12.351 (12.352) seconds
+Test Suite 'LoonBrowserTests.xctest' passed at 2026-12-26 07:17:24.815.
+	 Executed 9 tests, with 0 failures (0 unexpected) in 24.598 (24.601) seconds
+Test Suite 'Selected tests' passed at 2026-12-26 07:17:24.815.
+	 Executed 9 tests, with 0 failures (0 unexpected) in 24.598 (24.602) seconds
+loon test receipts: /var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T//loon-test.fJtdcZ (exit 0, 9 test cases)

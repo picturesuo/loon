@@ -1,0 +1,163 @@
+fetch-cef.sh: ready: macOS/.cef -> /Users/runner/Library/Caches/loon-build/cef/cef_binary_160.1.0+g2ac1e63+chromium-160.0.8195.19_macosarm64_beta_minimal
+Building for debugging...
+[1 / 1]
+Build complete! (0.72 sec)
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework/Versions/A/Libraries/libcef_sandbox.dylib: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework/Versions/A/Libraries/libvk_swiftshader.dylib: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework/Versions/A/Libraries/libvulkan.dylib: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper.app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (GPU).app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (Renderer).app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (Plugin).app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (Alerts).app: replacing existing signature
+loon test run: /var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T//loon-test.MKpMkT
+Test Suite 'Selected tests' started at 2026-12-26 07:08:39.553.
+Test Suite 'LoonBrowserTests.xctest' started at 2026-12-26 07:08:39.554.
+Test Suite 'AddressSiteTests' started at 2026-12-26 07:08:39.554.
+Test Case '-[LoonBrowserTests.AddressSiteTests testARightClickOnTheAddressSelectsItAndOffersTheTextMenu]' started.
+Test Case '-[LoonBrowserTests.AddressSiteTests testARightClickOnTheAddressSelectsItAndOffersTheTextMenu]' passed (2.119 seconds).
+Test Case '-[LoonBrowserTests.AddressSiteTests testWithoutASitePanelCopyLinkIsTheOnlyButtonAndTakesTheFieldsEnd]' started.
+Test Case '-[LoonBrowserTests.AddressSiteTests testWithoutASitePanelCopyLinkIsTheOnlyButtonAndTakesTheFieldsEnd]' passed (1.590 seconds).
+Test Suite 'AddressSiteTests' passed at 2026-12-26 07:08:43.264.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 3.710 (3.710) seconds
+Test Suite 'ChromiumPageContractTests' started at 2026-12-26 07:08:43.264.
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testAChromiumPagesWebAudioShowsTheSpeakerAndMutingSilencesIt]' started.
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testAChromiumPagesWebAudioShowsTheSpeakerAndMutingSilencesIt]' passed (2.721 seconds).
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testAChromiumTabShowsTheSpeakerOnlyWhileItSounds]' started.
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testAChromiumTabShowsTheSpeakerOnlyWhileItSounds]' passed (5.821 seconds).
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testTheSitePanelLeavesAllowAdsOutOnAChromiumPage]' started.
+Test Case '-[LoonBrowserTests.ChromiumPageContractTests testTheSitePanelLeavesAllowAdsOutOnAChromiumPage]' passed (1.186 seconds).
+Test Suite 'ChromiumPageContractTests' passed at 2026-12-26 07:08:52.993.
+	 Executed 3 tests, with 0 failures (0 unexpected) in 9.727 (9.728) seconds
+Test Suite 'ClearTabsTests' started at 2026-12-26 07:08:52.993.
+Test Case '-[LoonBrowserTests.ClearTabsTests testClearAndTheIdleSweepLeaveATabPlayingSoundOrUsingTheCamera]' started.
+Test Case '-[LoonBrowserTests.ClearTabsTests testClearAndTheIdleSweepLeaveATabPlayingSoundOrUsingTheCamera]' passed (6.890 seconds).
+Test Suite 'ClearTabsTests' passed at 2026-12-26 07:08:59.883.
+	 Executed 1 test, with 0 failures (0 unexpected) in 6.890 (6.891) seconds
+Test Suite 'ContentBlockingTests' started at 2026-12-26 07:08:59.884.
+Test Case '-[LoonBrowserTests.ContentBlockingTests testAllowingASiteLoadsItsAdsInItsProfileOnlyAndSurvivesARelaunch]' started.
+Test Case '-[LoonBrowserTests.ContentBlockingTests testAllowingASiteLoadsItsAdsInItsProfileOnlyAndSurvivesARelaunch]' passed (3.772 seconds).
+Test Case '-[LoonBrowserTests.ContentBlockingTests testAPrivateWindowAllowsAdsForItselfOnlyAndFollowsTheSwitch]' started.
+Test Case '-[LoonBrowserTests.ContentBlockingTests testAPrivateWindowAllowsAdsForItselfOnlyAndFollowsTheSwitch]' passed (2.553 seconds).
+Test Case '-[LoonBrowserTests.ContentBlockingTests testTheTestListBlocksTheSecondHostUntilBlockingIsTurnedOff]' started.
+Test Case '-[LoonBrowserTests.ContentBlockingTests testTheTestListBlocksTheSecondHostUntilBlockingIsTurnedOff]' passed (1.764 seconds).
+Test Suite 'ContentBlockingTests' passed at 2026-12-26 07:09:07.974.
+	 Executed 3 tests, with 0 failures (0 unexpected) in 8.089 (8.090) seconds
+Test Suite 'DownloadCenterTests' started at 2026-12-26 07:09:07.974.
+Test Case '-[LoonBrowserTests.DownloadCenterTests testQuittingAnywayCancelsEveryDownloadAndLeavesNoPartFile]' started.
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+Test Case '-[LoonBrowserTests.DownloadCenterTests testQuittingAnywayCancelsEveryDownloadAndLeavesNoPartFile]' passed (1.738 seconds).
+Test Case '-[LoonBrowserTests.DownloadCenterTests testQuittingWhileADownloadRunsAsksFirstAndCancelLetsItFinish]' started.
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+Test Case '-[LoonBrowserTests.DownloadCenterTests testQuittingWhileADownloadRunsAsksFirstAndCancelLetsItFinish]' passed (1.839 seconds).
+Test Suite 'DownloadCenterTests' passed at 2026-12-26 07:09:11.552.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 3.577 (3.578) seconds
+Test Suite 'DownloadsPanelRowTests' started at 2026-12-26 07:09:11.552.
+Test Case '-[LoonBrowserTests.DownloadsPanelRowTests testTheListRisesIntoPlaceUnlessReduceMotionIsOn]' started.
+Test Case '-[LoonBrowserTests.DownloadsPanelRowTests testTheListRisesIntoPlaceUnlessReduceMotionIsOn]' passed (0.249 seconds).
+Test Suite 'DownloadsPanelRowTests' passed at 2026-12-26 07:09:11.801.
+	 Executed 1 test, with 0 failures (0 unexpected) in 0.249 (0.249) seconds
+Test Suite 'EaselShellTests' started at 2026-12-26 07:09:11.801.
+Test Case '-[LoonBrowserTests.EaselShellTests testACancelledQuitKeepsUnsavedNoteTextInEveryWindow]' started.
+Test Case '-[LoonBrowserTests.EaselShellTests testACancelledQuitKeepsUnsavedNoteTextInEveryWindow]' passed (9.268 seconds).
+Test Case '-[LoonBrowserTests.EaselShellTests testClosingOrQuittingWithNoteTextThatCannotBeSavedAsksFirst]' started.
+Test Case '-[LoonBrowserTests.EaselShellTests testClosingOrQuittingWithNoteTextThatCannotBeSavedAsksFirst]' passed (8.823 seconds).
+Test Suite 'EaselShellTests' passed at 2026-12-26 07:09:29.893.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 18.090 (18.091) seconds
+Test Suite 'FullScreenVideoTests' started at 2026-12-26 07:09:29.893.
+Test Case '-[LoonBrowserTests.FullScreenVideoTests testDraggingTheSidebarsEdgeOverAFullScreenVideoMovesOnlyTheSidebar]' started.
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/FullScreenVideoTests.swift:209: error: -[LoonBrowserTests.FullScreenVideoTests testDraggingTheSidebarsEdgeOverAFullScreenVideoMovesOnlyTheSidebar] : failed - timed out waiting for the video to play
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ShellTestCase.swift:210: error: -[LoonBrowserTests.FullScreenVideoTests testDraggingTheSidebarsEdgeOverAFullScreenVideoMovesOnlyTheSidebar] : failed: caught error: "CancellationError()"
+Test Case '-[LoonBrowserTests.FullScreenVideoTests testDraggingTheSidebarsEdgeOverAFullScreenVideoMovesOnlyTheSidebar]' failed (17.468 seconds).
+Test Suite 'FullScreenVideoTests' failed at 2026-12-26 07:09:47.361.
+	 Executed 1 test, with 2 failures (1 unexpected) in 17.468 (17.468) seconds
+Test Suite 'KeptSignInTests' started at 2026-12-26 07:09:47.361.
+Test Case '-[LoonBrowserTests.KeptSignInTests testAQuitGoesOnWhenWebKitDoesNotAnswer]' started.
+Test Case '-[LoonBrowserTests.KeptSignInTests testAQuitGoesOnWhenWebKitDoesNotAnswer]' passed (2.915 seconds).
+Test Case '-[LoonBrowserTests.KeptSignInTests testASignInWithNoEndDateIsStillThereAfterAQuitAndAPrivateWindowKeepsNothing]' started.
+Test Case '-[LoonBrowserTests.KeptSignInTests testASignInWithNoEndDateIsStillThereAfterAQuitAndAPrivateWindowKeepsNothing]' passed (3.459 seconds).
+Test Case '-[LoonBrowserTests.KeptSignInTests testOnlyACookiesEndDateChanges]' started.
+Test Case '-[LoonBrowserTests.KeptSignInTests testOnlyACookiesEndDateChanges]' passed (0.271 seconds).
+Test Suite 'KeptSignInTests' passed at 2026-12-26 07:09:54.007.
+	 Executed 3 tests, with 0 failures (0 unexpected) in 6.645 (6.646) seconds
+Test Suite 'MediaControlsTests' started at 2026-12-26 07:09:54.007.
+Test Case '-[LoonBrowserTests.MediaControlsTests testATabShowsTheSpeakerOnlyWhileItSounds]' started.
+Test Case '-[LoonBrowserTests.MediaControlsTests testATabShowsTheSpeakerOnlyWhileItSounds]' passed (3.947 seconds).
+Test Case '-[LoonBrowserTests.MediaControlsTests testWithoutWebKitsAnswerAWebAudioPageSaysMutingCannotSilenceIt]' started.
+Test Case '-[LoonBrowserTests.MediaControlsTests testWithoutWebKitsAnswerAWebAudioPageSaysMutingCannotSilenceIt]' passed (2.064 seconds).
+Test Case '-[LoonBrowserTests.MediaControlsTests testWithoutWebKitsAnswerTheSpeakerMutesAPagesMediaThroughItsSiteUntilUnmuted]' started.
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/MediaControlsTests.swift:124: error: -[LoonBrowserTests.MediaControlsTests testWithoutWebKitsAnswerTheSpeakerMutesAPagesMediaThroughItsSiteUntilUnmuted] : XCTAssertEqual failed: ("Optional([])") is not equal to ("Optional(["Unmute Tab"])")
+Test Case '-[LoonBrowserTests.MediaControlsTests testWithoutWebKitsAnswerTheSpeakerMutesAPagesMediaThroughItsSiteUntilUnmuted]' failed (2.553 seconds).
+Test Suite 'MediaControlsTests' failed at 2026-12-26 07:10:02.571.
+	 Executed 3 tests, with 1 failure (0 unexpected) in 8.564 (8.565) seconds
+Test Suite 'PrivateWindowTests' started at 2026-12-26 07:10:02.571.
+Test Case '-[LoonBrowserTests.PrivateWindowTests testAPrivateWindowsWebAudioPageShowsItsSpeaker]' started.
+Test Case '-[LoonBrowserTests.PrivateWindowTests testAPrivateWindowsWebAudioPageShowsItsSpeaker]' passed (2.190 seconds).
+Test Suite 'PrivateWindowTests' passed at 2026-12-26 07:10:04.762.
+	 Executed 1 test, with 0 failures (0 unexpected) in 2.190 (2.190) seconds
+Test Suite 'ScreenshotLibraryTests' started at 2026-12-26 07:10:04.762.
+Test Case '-[LoonBrowserTests.ScreenshotLibraryTests testEachScreenshotMacOSSavesJoinsTheFileLibraryOnce]' started.
+Test Case '-[LoonBrowserTests.ScreenshotLibraryTests testEachScreenshotMacOSSavesJoinsTheFileLibraryOnce]' passed (2.837 seconds).
+Test Case '-[LoonBrowserTests.ScreenshotLibraryTests testTheOpenRecentFilesTakeThePicturesPlace]' started.
+Test Case '-[LoonBrowserTests.ScreenshotLibraryTests testTheOpenRecentFilesTakeThePicturesPlace]' passed (0.555 seconds).
+Test Case '-[LoonBrowserTests.ScreenshotLibraryTests testTwoScreenshotsHoverOverTheButtonForASecondAndBothGoIn]' started.
+Test Case '-[LoonBrowserTests.ScreenshotLibraryTests testTwoScreenshotsHoverOverTheButtonForASecondAndBothGoIn]' passed (1.808 seconds).
+Test Case '-[LoonBrowserTests.ScreenshotLibraryTests testWithReduceMotionThePictureShowsAndGoesWithoutMoving]' started.
+Test Case '-[LoonBrowserTests.ScreenshotLibraryTests testWithReduceMotionThePictureShowsAndGoesWithoutMoving]' passed (1.373 seconds).
+Test Case '-[LoonBrowserTests.ScreenshotLibraryTests testWithTheSidebarHiddenNothingComesOut]' started.
+Test Case '-[LoonBrowserTests.ScreenshotLibraryTests testWithTheSidebarHiddenNothingComesOut]' passed (0.374 seconds).
+Test Suite 'ScreenshotLibraryTests' passed at 2026-12-26 07:10:11.712.
+	 Executed 5 tests, with 0 failures (0 unexpected) in 6.948 (6.950) seconds
+Test Suite 'SidebarComesOutTests' started at 2026-12-26 07:10:11.712.
+Test Case '-[LoonBrowserTests.SidebarComesOutTests testANewScreenshotShowsNoPictureAsTheFloatingSidebarGoes]' started.
+Test Case '-[LoonBrowserTests.SidebarComesOutTests testANewScreenshotShowsNoPictureAsTheFloatingSidebarGoes]' passed (2.158 seconds).
+Test Case '-[LoonBrowserTests.SidebarComesOutTests testANewScreenshotsPictureGoesWithTheFloatingSidebar]' started.
+Test Case '-[LoonBrowserTests.SidebarComesOutTests testANewScreenshotsPictureGoesWithTheFloatingSidebar]' passed (3.732 seconds).
+Test Case '-[LoonBrowserTests.SidebarComesOutTests testDraggingTheFloatingSidebarsEdgeMovesItsSize]' started.
+Test Case '-[LoonBrowserTests.SidebarComesOutTests testDraggingTheFloatingSidebarsEdgeMovesItsSize]' passed (3.786 seconds).
+Test Case '-[LoonBrowserTests.SidebarComesOutTests testDraggingTheFloatingSidebarsEdgeMovesItsSizeInFullScreen]' started.
+Test Case '-[LoonBrowserTests.SidebarComesOutTests testDraggingTheFloatingSidebarsEdgeMovesItsSizeInFullScreen]' passed (4.448 seconds).
+Test Case '-[LoonBrowserTests.SidebarComesOutTests testHidingSlidesOnceFromTheClick]' started.
+Test Case '-[LoonBrowserTests.SidebarComesOutTests testHidingSlidesOnceFromTheClick]' passed (2.135 seconds).
+Test Case '-[LoonBrowserTests.SidebarComesOutTests testHidingStaysHiddenThroughAHandsDriftInFullScreen]' started.
+Test Case '-[LoonBrowserTests.SidebarComesOutTests testHidingStaysHiddenThroughAHandsDriftInFullScreen]' passed (10.784 seconds).
+Test Case '-[LoonBrowserTests.SidebarComesOutTests testHidingUnderAPointerAtTheEdgeStaysHiddenUntilItComesBack]' started.
+Test Case '-[LoonBrowserTests.SidebarComesOutTests testHidingUnderAPointerAtTheEdgeStaysHiddenUntilItComesBack]' passed (2.917 seconds).
+Test Case '-[LoonBrowserTests.SidebarComesOutTests testLettingGoPastTheWidestLetsTheSidebarSlideBack]' started.
+Test Case '-[LoonBrowserTests.SidebarComesOutTests testLettingGoPastTheWidestLetsTheSidebarSlideBack]' passed (3.915 seconds).
+Test Case '-[LoonBrowserTests.SidebarComesOutTests testTheBoostPanelShowsTheNormalPointerAfterTheFloatingSidebar]' started.
+Test Case '-[LoonBrowserTests.SidebarComesOutTests testTheBoostPanelShowsTheNormalPointerAfterTheFloatingSidebar]' passed (6.115 seconds).
+Test Case '-[LoonBrowserTests.SidebarComesOutTests testTheSidebarGoesWhenAppKitMissesThePointerLeaving]' started.
+Test Case '-[LoonBrowserTests.SidebarComesOutTests testTheSidebarGoesWhenAppKitMissesThePointerLeaving]' passed (3.529 seconds).
+Test Case '-[LoonBrowserTests.SidebarComesOutTests testTheSidebarGoesWhenThePointerLeavesItInFullScreen]' started.
+Test Case '-[LoonBrowserTests.SidebarComesOutTests testTheSidebarGoesWhenThePointerLeavesItInFullScreen]' passed (3.797 seconds).
+Test Suite 'SidebarComesOutTests' passed at 2026-12-26 07:10:59.032.
+	 Executed 11 tests, with 0 failures (0 unexpected) in 47.315 (47.320) seconds
+Test Suite 'SidebarGapTests' started at 2026-12-26 07:10:59.032.
+Test Case '-[LoonBrowserTests.SidebarGapTests testTheFloatingSidebarsEdgeShowsTheResizePointerAndTakesThePress]' started.
+Test Case '-[LoonBrowserTests.SidebarGapTests testTheFloatingSidebarsEdgeShowsTheResizePointerAndTakesThePress]' passed (2.405 seconds).
+Test Suite 'SidebarGapTests' passed at 2026-12-26 07:11:01.437.
+	 Executed 1 test, with 0 failures (0 unexpected) in 2.405 (2.405) seconds
+Test Suite 'SidebarPeekTests' started at 2026-12-26 07:11:01.437.
+Test Case '-[LoonBrowserTests.SidebarPeekTests testTheAddressFieldStaysClearOfFullScreensBar]' started.
+Test Case '-[LoonBrowserTests.SidebarPeekTests testTheAddressFieldStaysClearOfFullScreensBar]' passed (0.319 seconds).
+Test Case '-[LoonBrowserTests.SidebarPeekTests testThePeekGoesOnceThePointerIsOffItAndNothingHoldsIt]' started.
+Test Case '-[LoonBrowserTests.SidebarPeekTests testThePeekGoesOnceThePointerIsOffItAndNothingHoldsIt]' passed (30.551 seconds).
+Test Case '-[LoonBrowserTests.SidebarPeekTests testTheSidebarGoesDownOnlyForABarInSight]' started.
+Test Case '-[LoonBrowserTests.SidebarPeekTests testTheSidebarGoesDownOnlyForABarInSight]' passed (0.489 seconds).
+Test Suite 'SidebarPeekTests' passed at 2026-12-26 07:11:32.797.
+	 Executed 3 tests, with 0 failures (0 unexpected) in 31.359 (31.361) seconds
+Test Suite 'SitePanelTests' started at 2026-12-26 07:11:32.797.
+Test Case '-[LoonBrowserTests.SitePanelTests testAllowAdsTurnsOnAndOffAndIsUnavailableWithBlockingOff]' started.
+Test Case '-[LoonBrowserTests.SitePanelTests testAllowAdsTurnsOnAndOffAndIsUnavailableWithBlockingOff]' passed (2.253 seconds).
+Test Suite 'SitePanelTests' passed at 2026-12-26 07:11:35.051.
+	 Executed 1 test, with 0 failures (0 unexpected) in 2.253 (2.253) seconds
+Test Suite 'LoonBrowserTests.xctest' failed at 2026-12-26 07:11:35.051.
+	 Executed 43 tests, with 3 failures (1 unexpected) in 175.479 (175.497) seconds
+Test Suite 'Selected tests' failed at 2026-12-26 07:11:35.052.
+	 Executed 43 tests, with 3 failures (1 unexpected) in 175.479 (175.499) seconds
+Note: Some test targets reported failures:
+  - LoonBrowserTests (XCTest)
+loon test receipts: /var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T//loon-test.MKpMkT (exit 1, 43 test cases)

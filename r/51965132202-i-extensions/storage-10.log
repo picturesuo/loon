@@ -1,0 +1,13 @@
+loon test run: /var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T//loon-test.Kd3nvf
+Test Suite 'Selected tests' started at 2026-12-26 15:05:56.021.
+Test Suite 'LoonExtensionsTests.xctest' started at 2026-12-26 15:05:56.022.
+Test Suite 'ExtensionEngineTests' started at 2026-12-26 15:05:56.022.
+Test Case '-[LoonExtensionsTests.ExtensionEngineTests testDisableAndReenableKeepStorageAndUninstallRemovesIt]' started.
+Test Case '-[LoonExtensionsTests.ExtensionEngineTests testDisableAndReenableKeepStorageAndUninstallRemovesIt]' passed (4.466 seconds).
+Test Suite 'ExtensionEngineTests' passed at 2026-12-26 15:06:00.489.
+	 Executed 1 test, with 0 failures (0 unexpected) in 4.466 (4.467) seconds
+Test Suite 'LoonExtensionsTests.xctest' passed at 2026-12-26 15:06:00.489.
+	 Executed 1 test, with 0 failures (0 unexpected) in 4.466 (4.467) seconds
+Test Suite 'Selected tests' passed at 2026-12-26 15:06:00.489.
+	 Executed 1 test, with 0 failures (0 unexpected) in 4.466 (4.468) seconds
+loon test receipts: /var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T//loon-test.Kd3nvf (exit 0, 1 test cases)

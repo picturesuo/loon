@@ -1,0 +1,27 @@
+RESULT 07:42:37 tree afc17a3265e2940ddfc54314eb42c9f0d8137027 on 27.0.1, Apple Swift version 6.4.4 (swiftlang-6.4.4.3.6 clang-2100.5.3.3)
+RESULT 07:48:27 old-code-must-fail: exit 1 after 350 s, 2 passed, 7 failed, 0 skipped; Executed 9 tests, with 432 failures (0 unexpected) in 54.245 (54.252) seconds
+RESULT     Test Case '-[LoonBrowserTests.BoostPointerTests testTheBoostPanelShowsTheNormalPointerOverAPage]' failed (10.812 seconds).
+RESULT     Test Case '-[LoonBrowserTests.PageContextMenuTests testARightClickedLinkOffersTabsSplitViewAndPeekInPlaceOfANewWindow]' failed (1.926 seconds).
+RESULT     Test Case '-[LoonBrowserTests.PageContextMenuTests testNewTabComesFirstOnALinkedPicture]' failed (2.238 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SidebarComesOutTests testTheSidebarGoesWhenAppKitMissesThePointerLeaving]' failed (4.417 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SidebarComesOutTests testTheSidebarGoesWhenThePointerLeavesItInFullScreen]' failed (4.793 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SidebarPeekTests testThePeekGoesOnceThePointerIsOffItAndNothingHoldsIt]' failed (20.087 seconds).
+RESULT     Test Case '-[LoonBrowserTests.SidebarPeekTests testTheSidebarGoesDownOnlyForABarInSight]' failed (0.378 seconds).
+RESULT        1 BoostPointerTests testTheBoostPanelShowsTheNormalPointerOverAPage failed
+RESULT        1 PageContextMenuTests testARightClickedLinkOffersTabsSplitViewAndPeekInPlaceOfANewWindow failed
+RESULT        1 PageContextMenuTests testNewTabComesFirstOnALinkedPicture failed
+RESULT        1 SidebarComesOutTests testTheSidebarGoesWhenAppKitMissesThePointerLeaving failed
+RESULT        1 SidebarComesOutTests testTheSidebarGoesWhenThePointerLeavesItInFullScreen failed
+RESULT        1 SidebarPeekTests testTheAddressFieldStaysClearOfFullScreensBar passed
+RESULT        1 SidebarPeekTests testThePeekGoesOnceThePointerIsOffItAndNothingHoldsIt failed
+RESULT        1 SidebarPeekTests testTheSidebarGoesDownOnlyForABarInSight failed
+RESULT        1 TempPointerJourneyTests testJourney passed
+RESULT     JOURNEY page text: iBeam (page heard 203,200)
+RESULT     JOURNEY panel edge: arrow (page heard 203,200)
+RESULT     JOURNEY Zap button: arrow (page heard 203,200)
+RESULT     JOURNEY font tile: arrow (page heard 203,200)
+RESULT     JOURNEY color field: crosshair (page heard 203,200)
+RESULT     JOURNEY Boost name: iBeam (page heard 203,200)
+RESULT     JOURNEY CSS box: iBeam (page heard 203,200)
+RESULT     JOURNEY page text again: iBeam (page heard 203,200)
+RESULT 07:48:28 job old ended

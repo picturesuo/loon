@@ -1,0 +1,362 @@
+fetch-cef.sh: ready: macOS/.cef -> /Users/runner/Library/Caches/loon-build/cef/cef_binary_160.1.0+g2ac1e63+chromium-160.0.8195.19_macosarm64_beta_minimal
+Building for debugging...
+[1 / 1]
+Build complete! (0.32 sec)
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework/Versions/A/Libraries/libcef_sandbox.dylib: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework/Versions/A/Libraries/libvk_swiftshader.dylib: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework/Versions/A/Libraries/libvulkan.dylib: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper.app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (GPU).app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (Renderer).app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (Plugin).app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (Alerts).app: replacing existing signature
+loon test run: /var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T//loon-test.SJMxiM
+Test Suite 'Selected tests' started at 2026-12-26 09:41:08.333.
+Test Suite 'LoonBrowserTests.xctest' started at 2026-12-26 09:41:08.333.
+Test Suite 'DownloadCenterTests' started at 2026-12-26 09:41:08.333.
+Test Case '-[LoonBrowserTests.DownloadCenterTests testACancelsCleanupLeavesTheNextDownloadsFileAlone]' started.
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+Test Case '-[LoonBrowserTests.DownloadCenterTests testACancelsCleanupLeavesTheNextDownloadsFileAlone]' passed (3.571 seconds).
+Test Case '-[LoonBrowserTests.DownloadCenterTests testADownloadCancelledWhileWritingLeavesNothing]' started.
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+Test Case '-[LoonBrowserTests.DownloadCenterTests testADownloadCancelledWhileWritingLeavesNothing]' passed (1.566 seconds).
+Test Case '-[LoonBrowserTests.DownloadCenterTests testAFailedDownloadLeavesNothing]' started.
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+Test Case '-[LoonBrowserTests.DownloadCenterTests testAFailedDownloadLeavesNothing]' passed (1.524 seconds).
+Test Case '-[LoonBrowserTests.DownloadCenterTests testAFinishedDownloadIsSavedUnderItsNameAndListed]' started.
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+Test Case '-[LoonBrowserTests.DownloadCenterTests testAFinishedDownloadIsSavedUnderItsNameAndListed]' passed (1.755 seconds).
+Test Case '-[LoonBrowserTests.DownloadCenterTests testALateDestinationRequestAfterACancelIsRefused]' started.
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+Test Case '-[LoonBrowserTests.DownloadCenterTests testALateDestinationRequestAfterACancelIsRefused]' passed (1.519 seconds).
+Test Case '-[LoonBrowserTests.DownloadCenterTests testALateFinishAfterACancelSavesNothing]' started.
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+Test Case '-[LoonBrowserTests.DownloadCenterTests testALateFinishAfterACancelSavesNothing]' passed (1.507 seconds).
+Test Case '-[LoonBrowserTests.DownloadCenterTests testAnAttachmentSentToAHiddenFrameIsDownloaded]' started.
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+Test Case '-[LoonBrowserTests.DownloadCenterTests testAnAttachmentSentToAHiddenFrameIsDownloaded]' passed (1.734 seconds).
+Test Case '-[LoonBrowserTests.DownloadCenterTests testAnswersThatAreNoFileSaveNothingFromAHiddenFrame]' started.
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+Test Case '-[LoonBrowserTests.DownloadCenterTests testAnswersThatAreNoFileSaveNothingFromAHiddenFrame]' passed (1.633 seconds).
+Test Case '-[LoonBrowserTests.DownloadCenterTests testAQuitDoesNotGoOnWhenOnlyTheSignInsAreDone]' started.
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+Test Case '-[LoonBrowserTests.DownloadCenterTests testAQuitDoesNotGoOnWhenOnlyTheSignInsAreDone]' passed (2.917 seconds).
+Test Case '-[LoonBrowserTests.DownloadCenterTests testBytesNoPageCanShowSentToAHiddenFrameAreDownloaded]' started.
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+Test Case '-[LoonBrowserTests.DownloadCenterTests testBytesNoPageCanShowSentToAHiddenFrameAreDownloaded]' passed (1.674 seconds).
+Test Case '-[LoonBrowserTests.DownloadCenterTests testNoPartialFileOutlivesACancelOrAFailure]' started.
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+Test Case '-[LoonBrowserTests.DownloadCenterTests testNoPartialFileOutlivesACancelOrAFailure]' passed (3.852 seconds).
+Test Case '-[LoonBrowserTests.DownloadCenterTests testQuittingAnywayCancelsEveryDownloadAndLeavesNoPartFile]' started.
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+Test Case '-[LoonBrowserTests.DownloadCenterTests testQuittingAnywayCancelsEveryDownloadAndLeavesNoPartFile]' passed (1.521 seconds).
+Test Case '-[LoonBrowserTests.DownloadCenterTests testQuittingWhileADownloadRunsAsksFirstAndCancelLetsItFinish]' started.
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+Test Case '-[LoonBrowserTests.DownloadCenterTests testQuittingWhileADownloadRunsAsksFirstAndCancelLetsItFinish]' passed (1.736 seconds).
+Test Suite 'DownloadCenterTests' passed at 2026-12-26 09:41:34.847.
+	 Executed 13 tests, with 0 failures (0 unexpected) in 26.509 (26.513) seconds
+Test Suite 'DownloadStopsTests' started at 2026-12-26 09:41:34.847.
+Test Case '-[LoonBrowserTests.DownloadStopsTests testTheQuitGoesOnOnceAndOnlyWhenNothingIsStillStopping]' started.
+Test Case '-[LoonBrowserTests.DownloadStopsTests testTheQuitGoesOnOnceAndOnlyWhenNothingIsStillStopping]' passed (0.075 seconds).
+Test Suite 'DownloadStopsTests' passed at 2026-12-26 09:41:34.922.
+	 Executed 1 test, with 0 failures (0 unexpected) in 0.075 (0.075) seconds
+Test Suite 'DownloadsPanelRowTests' started at 2026-12-26 09:41:34.922.
+Test Case '-[LoonBrowserTests.DownloadsPanelRowTests testADownloadsSizeShowsWholeInA180PointSidebar]' started.
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+Test Case '-[LoonBrowserTests.DownloadsPanelRowTests testADownloadsSizeShowsWholeInA180PointSidebar]' passed (1.561 seconds).
+Test Case '-[LoonBrowserTests.DownloadsPanelRowTests testAFileUnderAMinuteOldShowsItsAgeInSeconds]' started.
+Test Case '-[LoonBrowserTests.DownloadsPanelRowTests testAFileUnderAMinuteOldShowsItsAgeInSeconds]' passed (0.328 seconds).
+Test Case '-[LoonBrowserTests.DownloadsPanelRowTests testAnEmptyListSaysWhatWillShowThere]' started.
+Test Case '-[LoonBrowserTests.DownloadsPanelRowTests testAnEmptyListSaysWhatWillShowThere]' passed (0.196 seconds).
+Test Case '-[LoonBrowserTests.DownloadsPanelRowTests testAProgressTickAndAnUnchangedReloadKeepTheRows]' started.
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+Test Case '-[LoonBrowserTests.DownloadsPanelRowTests testAProgressTickAndAnUnchangedReloadKeepTheRows]' passed (1.659 seconds).
+Test Case '-[LoonBrowserTests.DownloadsPanelRowTests testARowOpensAndEscapePutsTheListAway]' started.
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+Test Case '-[LoonBrowserTests.DownloadsPanelRowTests testARowOpensAndEscapePutsTheListAway]' passed (1.598 seconds).
+Test Case '-[LoonBrowserTests.DownloadsPanelRowTests testASelectedRowIsFilledWithTheAccentAndItsTextReadsOnIt]' started.
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+Test Case '-[LoonBrowserTests.DownloadsPanelRowTests testASelectedRowIsFilledWithTheAccentAndItsTextReadsOnIt]' passed (1.525 seconds).
+Test Case '-[LoonBrowserTests.DownloadsPanelRowTests testEachEventDrawsWhatAFullReloadDraws]' started.
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+Test Case '-[LoonBrowserTests.DownloadsPanelRowTests testEachEventDrawsWhatAFullReloadDraws]' passed (1.977 seconds).
+Test Case '-[LoonBrowserTests.DownloadsPanelRowTests testPressingAndDraggingARowDragsItsFile]' started.
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+Test Case '-[LoonBrowserTests.DownloadsPanelRowTests testPressingAndDraggingARowDragsItsFile]' passed (1.794 seconds).
+Test Case '-[LoonBrowserTests.DownloadsPanelRowTests testRandomEventsDrawWhatAFullReloadDraws]' started.
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+Test Case '-[LoonBrowserTests.DownloadsPanelRowTests testRandomEventsDrawWhatAFullReloadDraws]' passed (13.318 seconds).
+Test Case '-[LoonBrowserTests.DownloadsPanelRowTests testRestingOnTheButtonShowsTheListUntilThePointerLeavesBoth]' started.
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+Test Case '-[LoonBrowserTests.DownloadsPanelRowTests testRestingOnTheButtonShowsTheListUntilThePointerLeavesBoth]' passed (4.140 seconds).
+Test Case '-[LoonBrowserTests.DownloadsPanelRowTests testRowsAre56PointsWithA40PointPicture]' started.
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+Test Case '-[LoonBrowserTests.DownloadsPanelRowTests testRowsAre56PointsWithA40PointPicture]' passed (1.502 seconds).
+Test Case '-[LoonBrowserTests.DownloadsPanelRowTests testRowsShowProgressCancelAndADownloadsSize]' started.
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+Test Case '-[LoonBrowserTests.DownloadsPanelRowTests testRowsShowProgressCancelAndADownloadsSize]' passed (1.487 seconds).
+Test Case '-[LoonBrowserTests.DownloadsPanelRowTests testShowInFinderShowsOnTheSelectedOrPointedAtRowOnly]' started.
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+Test Case '-[LoonBrowserTests.DownloadsPanelRowTests testShowInFinderShowsOnTheSelectedOrPointedAtRowOnly]' passed (1.505 seconds).
+Test Case '-[LoonBrowserTests.DownloadsPanelRowTests testTheFourNewestFilesShowMixedAndTheLibraryListsThemAll]' started.
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+Test Case '-[LoonBrowserTests.DownloadsPanelRowTests testTheFourNewestFilesShowMixedAndTheLibraryListsThemAll]' passed (1.643 seconds).
+Test Case '-[LoonBrowserTests.DownloadsPanelRowTests testTheListRisesFromTheStripInsideTheSidebar]' started.
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+Test Case '-[LoonBrowserTests.DownloadsPanelRowTests testTheListRisesFromTheStripInsideTheSidebar]' passed (1.713 seconds).
+Test Case '-[LoonBrowserTests.DownloadsPanelRowTests testTheListRisesIntoPlaceUnlessReduceMotionIsOn]' started.
+Test Case '-[LoonBrowserTests.DownloadsPanelRowTests testTheListRisesIntoPlaceUnlessReduceMotionIsOn]' passed (0.204 seconds).
+Test Case '-[LoonBrowserTests.DownloadsPanelRowTests testTheSiteShowsWholeWhenTheRowHasRoom]' started.
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+Test Case '-[LoonBrowserTests.DownloadsPanelRowTests testTheSiteShowsWholeWhenTheRowHasRoom]' passed (1.526 seconds).
+Test Suite 'DownloadsPanelRowTests' passed at 2026-12-26 09:42:12.602.
+	 Executed 17 tests, with 0 failures (0 unexpected) in 37.675 (37.680) seconds
+Test Suite 'DownloadsPanelTests' started at 2026-12-26 09:42:12.602.
+Test Case '-[LoonBrowserTests.DownloadsPanelTests test_D12_downloadTilePictureRefreshesWhenTheFileArrives]' started.
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+Test Case '-[LoonBrowserTests.DownloadsPanelTests test_D12_downloadTilePictureRefreshesWhenTheFileArrives]' passed (1.730 seconds).
+Test Case '-[LoonBrowserTests.DownloadsPanelTests testACapturesPictureShowsTheWholePage]' started.
+Test Case '-[LoonBrowserTests.DownloadsPanelTests testACapturesPictureShowsTheWholePage]' passed (1.803 seconds).
+Test Case '-[LoonBrowserTests.DownloadsPanelTests testADownloadedPictureSitsWholeInItsSquareTile]' started.
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+Test Case '-[LoonBrowserTests.DownloadsPanelTests testADownloadedPictureSitsWholeInItsSquareTile]' passed (1.693 seconds).
+Test Case '-[LoonBrowserTests.DownloadsPanelTests testAnOpenLibraryAndRecentListFollowASwitchBetweenLightAndDark]' started.
+Test Case '-[LoonBrowserTests.DownloadsPanelTests testAnOpenLibraryAndRecentListFollowASwitchBetweenLightAndDark]' passed (0.305 seconds).
+Test Case '-[LoonBrowserTests.DownloadsPanelTests testAProgressTickOfAHiddenDownloadListsNothingAgain]' started.
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+Test Case '-[LoonBrowserTests.DownloadsPanelTests testAProgressTickOfAHiddenDownloadListsNothingAgain]' passed (1.537 seconds).
+Test Case '-[LoonBrowserTests.DownloadsPanelTests testARunningDownloadsRowAndTileHaveACancelButton]' started.
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+Test Case '-[LoonBrowserTests.DownloadsPanelTests testARunningDownloadsRowAndTileHaveACancelButton]' passed (1.972 seconds).
+Test Case '-[LoonBrowserTests.DownloadsPanelTests testCapturePageSavesAtOnceBesideTheScreenshotsAndListsIt]' started.
+Test Case '-[LoonBrowserTests.DownloadsPanelTests testCapturePageSavesAtOnceBesideTheScreenshotsAndListsIt]' passed (2.096 seconds).
+Test Case '-[LoonBrowserTests.DownloadsPanelTests testFileSearchDateSectionsFilteringAndEscape]' started.
+Test Case '-[LoonBrowserTests.DownloadsPanelTests testFileSearchDateSectionsFilteringAndEscape]' passed (0.303 seconds).
+Test Case '-[LoonBrowserTests.DownloadsPanelTests testMediaAndDownloadsListTheirOwnFiles]' started.
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+Test Case '-[LoonBrowserTests.DownloadsPanelTests testMediaAndDownloadsListTheirOwnFiles]' passed (2.323 seconds).
+Test Case '-[LoonBrowserTests.DownloadsPanelTests testShowInFinderAndCancelDownloadWorkFromTheKeyboard]' started.
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+Test Case '-[LoonBrowserTests.DownloadsPanelTests testShowInFinderAndCancelDownloadWorkFromTheKeyboard]' passed (2.199 seconds).
+Test Case '-[LoonBrowserTests.DownloadsPanelTests testTheButtonFollowsADownloadInProgressAndTheMenuCancelsIt]' started.
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+Test Case '-[LoonBrowserTests.DownloadsPanelTests testTheButtonFollowsADownloadInProgressAndTheMenuCancelsIt]' passed (1.738 seconds).
+Test Case '-[LoonBrowserTests.DownloadsPanelTests testTheButtonOpensTheLastSectionOrANewFilesSection]' started.
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+sandbox_extension_issue_file failed for : 2 (No such file or directory)
+Test Case '-[LoonBrowserTests.DownloadsPanelTests testTheButtonOpensTheLastSectionOrANewFilesSection]' passed (1.699 seconds).
+Test Case '-[LoonBrowserTests.DownloadsPanelTests testTheClosedLibraryLeavesCommandFToFindInPage]' started.
+Test Case '-[LoonBrowserTests.DownloadsPanelTests testTheClosedLibraryLeavesCommandFToFindInPage]' passed (0.253 seconds).
+Test Case '-[LoonBrowserTests.DownloadsPanelTests testTheGridKeepsTwoTilesPerRowBesideAShownScrollBar]' started.
+Test Case '-[LoonBrowserTests.DownloadsPanelTests testTheGridKeepsTwoTilesPerRowBesideAShownScrollBar]' passed (0.268 seconds).
+Test Case '-[LoonBrowserTests.DownloadsPanelTests testTheKeyboardReachesEveryPartOfTheLibrary]' started.
+Test Case '-[LoonBrowserTests.DownloadsPanelTests testTheKeyboardReachesEveryPartOfTheLibrary]' passed (0.240 seconds).
+Test Case '-[LoonBrowserTests.DownloadsPanelTests testTheLibraryIsDrawnSolidWithReduceTransparency]' started.
+Test Case '-[LoonBrowserTests.DownloadsPanelTests testTheLibraryIsDrawnSolidWithReduceTransparency]' passed (0.332 seconds).
+Test Case '-[LoonBrowserTests.DownloadsPanelTests testTheLibraryOpensAtOnceWithReduceMotion]' started.
+Test Case '-[LoonBrowserTests.DownloadsPanelTests testTheLibraryOpensAtOnceWithReduceMotion]' passed (1.536 seconds).
+Test Case '-[LoonBrowserTests.DownloadsPanelTests testTheLibraryOpensFromTheButtonTheMenuAndTheLauncherAndSaysWhenEmpty]' started.
+Test Case '-[LoonBrowserTests.DownloadsPanelTests testTheLibraryOpensFromTheButtonTheMenuAndTheLauncherAndSaysWhenEmpty]' passed (1.621 seconds).
+Test Case '-[LoonBrowserTests.DownloadsPanelTests testTheLibraryTakesTheSidebarsPlaceAndThePageMakesRoom]' started.
+Test Case '-[LoonBrowserTests.DownloadsPanelTests testTheLibraryTakesTheSidebarsPlaceAndThePageMakesRoom]' passed (2.575 seconds).
+Test Case '-[LoonBrowserTests.DownloadsPanelTests testTheSearchNamesItsSectionAndTheDateFilterShowsItsChoice]' started.
+sandbox_extension_issue_file failed for /private/var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T/loon-test.SJMxiM/home/Library/WebKit/com.apple.dt.xctest.tool/WebsiteDataStore/0fcfc97d-c79a-4f0d-a675-32780dae4992/ResourceLoadStatistics: 2 (No such file or directory)
+sandbox_extension_issue_file failed for /private/var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T/loon-test.SJMxiM/home/Library/WebKit/com.apple.dt.xctest.tool/WebsiteDataStore/0fcfc97d-c79a-4f0d-a675-32780dae4992/NetworkCache: 2 (No such file or directory)
+sandbox_extension_issue_file failed for /private/var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T/loon-test.SJMxiM/home/Library/WebKit/com.apple.dt.xctest.tool/WebsiteDataStore/0fcfc97d-c79a-4f0d-a675-32780dae4992/HSTS: 2 (No such file or directory)
+sandbox_extension_issue_file failed for /private/var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T/loon-test.SJMxiM/home/Library/WebKit/com.apple.dt.xctest.tool/WebsiteDataStore/0fcfc97d-c79a-4f0d-a675-32780dae4992/ResourceMonitorThrottler: 2 (No such file or directory)
+sandbox_extension_issue_file failed for /private/var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T/loon-test.SJMxiM/home/Library/WebKit/com.apple.dt.xctest.tool/WebsiteDataStore/0fcfc97d-c79a-4f0d-a675-32780dae4992/LocalStorage: 2 (No such file or directory)
+sandbox_extension_issue_file failed for /private/var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T/loon-test.SJMxiM/home/Library/WebKit/com.apple.dt.xctest.tool/WebsiteDataStore/0fcfc97d-c79a-4f0d-a675-32780dae4992/IndexedDB: 2 (No such file or directory)
+sandbox_extension_issue_file failed for /private/var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T/loon-test.SJMxiM/home/Library/WebKit/com.apple.dt.xctest.tool/WebsiteDataStore/0fcfc97d-c79a-4f0d-a675-32780dae4992/Origins: 2 (No such file or directory)
+sandbox_extension_issue_file failed for /private/var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T/loon-test.SJMxiM/home/Library/WebKit/com.apple.dt.xctest.tool/WebsiteDataStore/0fcfc97d-c79a-4f0d-a675-32780dae4992/CacheStorage: 2 (No such file or directory)
+sandbox_extension_issue_file failed for /private/var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T/loon-test.SJMxiM/home/Library/WebKit/com.apple.dt.xctest.tool/WebsiteDataStore/0fcfc97d-c79a-4f0d-a675-32780dae4992/ServiceWorkers: 2 (No such file or directory)
+sandbox_extension_issue_file failed for /private/var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T/loon-test.SJMxiM/home/Library/WebKit/com.apple.dt.xctest.tool/WebsiteDataStore/0fcfc97d-c79a-4f0d-a675-32780dae4992/AlternativeServices: 2 (No such file or directory)
+sandbox_extension_issue_file failed for /private/var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T/loon-test.SJMxiM/home/Library/WebKit/com.apple.dt.xctest.tool/WebsiteDataStore/0fcfc97d-c79a-4f0d-a675-32780dae4992/Cookies: 2 (No such file or directory)
+Test Case '-[LoonBrowserTests.DownloadsPanelTests testTheSearchNamesItsSectionAndTheDateFilterShowsItsChoice]' passed (0.268 seconds).
+Test Case '-[LoonBrowserTests.DownloadsPanelTests testWithTheSidebarHiddenTheLibraryFloatsOverThePage]' started.
+Test Case '-[LoonBrowserTests.DownloadsPanelTests testWithTheSidebarHiddenTheLibraryFloatsOverThePage]' passed (1.862 seconds).
+Test Suite 'DownloadsPanelTests' passed at 2026-12-26 09:42:40.960.
+	 Executed 21 tests, with 0 failures (0 unexpected) in 28.353 (28.358) seconds
+Test Suite 'FormTextTests' started at 2026-12-26 09:42:40.960.
+Test Case '-[LoonBrowserTests.FormTextTests testAFormInAFrameStaysOutOfTheLibrary]' started.
+Test Case '-[LoonBrowserTests.FormTextTests testAFormInAFrameStaysOutOfTheLibrary]' passed (1.789 seconds).
+Test Case '-[LoonBrowserTests.FormTextTests testTextTypedAndSentInAFormStaysOutOfTheLibraryAndItsCopies]' started.
+Test Case '-[LoonBrowserTests.FormTextTests testTextTypedAndSentInAFormStaysOutOfTheLibraryAndItsCopies]' passed (2.225 seconds).
+Test Suite 'FormTextTests' passed at 2026-12-26 09:42:44.975.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 4.014 (4.014) seconds
+Test Suite 'LibraryOpenFailureTests' started at 2026-12-26 09:42:44.975.
+Test Case '-[LoonBrowserTests.LibraryOpenFailureTests testADamagedLibraryStartsANewOneAndKeepsTheDamagedFilesBesideIt]' started.
+Test Case '-[LoonBrowserTests.LibraryOpenFailureTests testADamagedLibraryStartsANewOneAndKeepsTheDamagedFilesBesideIt]' passed (0.391 seconds).
+Test Case '-[LoonBrowserTests.LibraryOpenFailureTests testADiskReadErrorOffersTheCopiesBesideTryAgain]' started.
+Test Case '-[LoonBrowserTests.LibraryOpenFailureTests testADiskReadErrorOffersTheCopiesBesideTryAgain]' passed (0.463 seconds).
+Test Case '-[LoonBrowserTests.LibraryOpenFailureTests testAFailedCopyBeforeAnUpgradeIsReportedAndTheLibraryIsNotUpgraded]' started.
+Test Case '-[LoonBrowserTests.LibraryOpenFailureTests testAFailedCopyBeforeAnUpgradeIsReportedAndTheLibraryIsNotUpgraded]' passed (0.402 seconds).
+Test Case '-[LoonBrowserTests.LibraryOpenFailureTests testAForeignFileIsSetAsideUnderTheNextFreeName]' started.
+Test Case '-[LoonBrowserTests.LibraryOpenFailureTests testAForeignFileIsSetAsideUnderTheNextFreeName]' passed (0.329 seconds).
+Test Case '-[LoonBrowserTests.LibraryOpenFailureTests testAFullDiskGetsItsOwnMessageAndTryAgain]' started.
+Test Case '-[LoonBrowserTests.LibraryOpenFailureTests testAFullDiskGetsItsOwnMessageAndTryAgain]' passed (0.362 seconds).
+Test Case '-[LoonBrowserTests.LibraryOpenFailureTests testALibraryInUseOffersSwitchToLoonBesideTryAgain]' started.
+Test Case '-[LoonBrowserTests.LibraryOpenFailureTests testALibraryInUseOffersSwitchToLoonBesideTryAgain]' passed (0.223 seconds).
+Test Case '-[LoonBrowserTests.LibraryOpenFailureTests testALibraryThisVersionCannotUpdateIsNotCalledDamaged]' started.
+Test Case '-[LoonBrowserTests.LibraryOpenFailureTests testALibraryThisVersionCannotUpdateIsNotCalledDamaged]' passed (0.489 seconds).
+Test Case '-[LoonBrowserTests.LibraryOpenFailureTests testALinkSentWhileTheLibraryIsNotOpenOpensOnceItIs]' started.
+Test Case '-[LoonBrowserTests.LibraryOpenFailureTests testALinkSentWhileTheLibraryIsNotOpenOpensOnceItIs]' passed (1.609 seconds).
+Test Case '-[LoonBrowserTests.LibraryOpenFailureTests testALongListOfCopiesScrolls]' started.
+Test Case '-[LoonBrowserTests.LibraryOpenFailureTests testALongListOfCopiesScrolls]' passed (0.513 seconds).
+Test Case '-[LoonBrowserTests.LibraryOpenFailureTests testAMissingLibraryCanBeStartedAnew]' started.
+Test Case '-[LoonBrowserTests.LibraryOpenFailureTests testAMissingLibraryCanBeStartedAnew]' passed (0.482 seconds).
+Test Case '-[LoonBrowserTests.LibraryOpenFailureTests testAMissingLibraryWithACopyShowsTheWindowAndDeletesNothing]' started.
+Test Case '-[LoonBrowserTests.LibraryOpenFailureTests testAMissingLibraryWithACopyShowsTheWindowAndDeletesNothing]' passed (1.000 seconds).
+Test Case '-[LoonBrowserTests.LibraryOpenFailureTests testAMissingLibraryWithNoCopyOpensANewOneAndDeletesNothing]' started.
+Test Case '-[LoonBrowserTests.LibraryOpenFailureTests testAMissingLibraryWithNoCopyOpensANewOneAndDeletesNothing]' passed (0.569 seconds).
+Test Case '-[LoonBrowserTests.LibraryOpenFailureTests testANewerLibraryNamesBothFormatsAndOffersTheCopyFromBeforeTheUpgrade]' started.
+Test Case '-[LoonBrowserTests.LibraryOpenFailureTests testANewerLibraryNamesBothFormatsAndOffersTheCopyFromBeforeTheUpgrade]' passed (0.494 seconds).
+Test Case '-[LoonBrowserTests.LibraryOpenFailureTests testARefusedChangeInALockedFolderNamesTheFolder]' started.
+Test Case '-[LoonBrowserTests.LibraryOpenFailureTests testARefusedChangeInALockedFolderNamesTheFolder]' passed (0.188 seconds).
+Test Case '-[LoonBrowserTests.LibraryOpenFailureTests testFailedEditsKeepTheSaveChangeWording]' started.
+Test Case '-[LoonBrowserTests.LibraryOpenFailureTests testFailedEditsKeepTheSaveChangeWording]' passed (0.193 seconds).
+Test Case '-[LoonBrowserTests.LibraryOpenFailureTests testGarbageLibraryIsReportedAsAnOpenFailureAndLeftUntouched]' started.
+Test Case '-[LoonBrowserTests.LibraryOpenFailureTests testGarbageLibraryIsReportedAsAnOpenFailureAndLeftUntouched]' passed (0.189 seconds).
+Test Case '-[LoonBrowserTests.LibraryOpenFailureTests testMalformedPendingRemovalRecordIsReportedAsAnOpenFailureAndLeftUntouched]' started.
+Test Case '-[LoonBrowserTests.LibraryOpenFailureTests testMalformedPendingRemovalRecordIsReportedAsAnOpenFailureAndLeftUntouched]' passed (0.198 seconds).
+Test Case '-[LoonBrowserTests.LibraryOpenFailureTests testOpenCopyKeepsPicturesSavedAfterTheCopyInAProfileItNames]' started.
+Test Case '-[LoonBrowserTests.LibraryOpenFailureTests testOpenCopyKeepsPicturesSavedAfterTheCopyInAProfileItNames]' passed (0.523 seconds).
+Test Case '-[LoonBrowserTests.LibraryOpenFailureTests testOpenCopyKeepsTheFilesOfProfilesTheCopyDoesNotName]' started.
+Test Case '-[LoonBrowserTests.LibraryOpenFailureTests testOpenCopyKeepsTheFilesOfProfilesTheCopyDoesNotName]' passed (0.429 seconds).
+Test Case '-[LoonBrowserTests.LibraryOpenFailureTests testStartWithANewLibraryKeepsTheFilesOfTheProfilesTheDamagedOneHad]' started.
+Test Case '-[LoonBrowserTests.LibraryOpenFailureTests testStartWithANewLibraryKeepsTheFilesOfTheProfilesTheDamagedOneHad]' passed (0.584 seconds).
+Test Case '-[LoonBrowserTests.LibraryOpenFailureTests testTheDockIconAndNewWindowShowTheErrorWindowAgain]' started.
+Test Case '-[LoonBrowserTests.LibraryOpenFailureTests testTheDockIconAndNewWindowShowTheErrorWindowAgain]' passed (0.187 seconds).
+Test Case '-[LoonBrowserTests.LibraryOpenFailureTests testTheWindowListsEveryCopyAndOffersOnlyThoseThatLoad]' started.
+Test Case '-[LoonBrowserTests.LibraryOpenFailureTests testTheWindowListsEveryCopyAndOffersOnlyThoseThatLoad]' passed (0.498 seconds).
+Test Case '-[LoonBrowserTests.LibraryOpenFailureTests testTruncatedLibraryIsReportedAsAnOpenFailureAndLeftUntouched]' started.
+Test Case '-[LoonBrowserTests.LibraryOpenFailureTests testTruncatedLibraryIsReportedAsAnOpenFailureAndLeftUntouched]' passed (0.188 seconds).
+Test Case '-[LoonBrowserTests.LibraryOpenFailureTests testTryAgainIsOfferedOnlyWhereTryingAgainCanHelp]' started.
+Test Case '-[LoonBrowserTests.LibraryOpenFailureTests testTryAgainIsOfferedOnlyWhereTryingAgainCanHelp]' passed (0.155 seconds).
+Test Suite 'LibraryOpenFailureTests' passed at 2026-12-26 09:42:55.637.
+	 Executed 24 tests, with 0 failures (0 unexpected) in 10.657 (10.662) seconds
+Test Suite 'LinkPeekTests' started at 2026-12-26 09:42:55.637.
+Test Case '-[LoonBrowserTests.LinkPeekTests testAPeekWhosePageFailsToLoadSaysSoAndTryAgainLoadsIt]' started.
+Test Case '-[LoonBrowserTests.LinkPeekTests testAPeekWhosePageFailsToLoadSaysSoAndTryAgainLoadsIt]' passed (1.830 seconds).
+Test Case '-[LoonBrowserTests.LinkPeekTests testASignInOpenedFromAPeekKeepsItsPageAsATab]' started.
+Test Case '-[LoonBrowserTests.LinkPeekTests testASignInOpenedFromAPeekKeepsItsPageAsATab]' passed (2.186 seconds).
+Test Case '-[LoonBrowserTests.LinkPeekTests testClickOnTheDimmedPageClosesThePeekAndReleasesItsPage]' started.
+Test Case '-[LoonBrowserTests.LinkPeekTests testClickOnTheDimmedPageClosesThePeekAndReleasesItsPage]' passed (1.796 seconds).
+Test Case '-[LoonBrowserTests.LinkPeekTests testCloseTabClosesThePeekFirst]' started.
+Test Case '-[LoonBrowserTests.LinkPeekTests testCloseTabClosesThePeekFirst]' passed (1.812 seconds).
+Test Case '-[LoonBrowserTests.LinkPeekTests testCopyLinkLeavesOutThePeekAddressTrackingParameters]' started.
+Test Case '-[LoonBrowserTests.LinkPeekTests testCopyLinkLeavesOutThePeekAddressTrackingParameters]' passed (1.937 seconds).
+Test Case '-[LoonBrowserTests.LinkPeekTests testCopyLinkWritesThePeekAddress]' started.
+Test Case '-[LoonBrowserTests.LinkPeekTests testCopyLinkWritesThePeekAddress]' passed (3.189 seconds).
+Test Case '-[LoonBrowserTests.LinkPeekTests testCrossSiteLinkFromKeptTabPeeksAndSameSiteLinkNavigates]' started.
+Test Case '-[LoonBrowserTests.LinkPeekTests testCrossSiteLinkFromKeptTabPeeksAndSameSiteLinkNavigates]' passed (1.734 seconds).
+Test Case '-[LoonBrowserTests.LinkPeekTests testOpenAsTabKeepsTheLivePageWithoutReloading]' started.
+Test Case '-[LoonBrowserTests.LinkPeekTests testOpenAsTabKeepsTheLivePageWithoutReloading]' passed (1.531 seconds).
+Test Case '-[LoonBrowserTests.LinkPeekTests testOpenInSplitViewPutsThePeekBesideItsPage]' started.
+Test Case '-[LoonBrowserTests.LinkPeekTests testOpenInSplitViewPutsThePeekBesideItsPage]' passed (1.677 seconds).
+Test Case '-[LoonBrowserTests.LinkPeekTests testPageCommandsActOnThePeekNotThePageUnderIt]' started.
+Test Case '-[LoonBrowserTests.LinkPeekTests testPageCommandsActOnThePeekNotThePageUnderIt]' passed (1.690 seconds).
+Test Case '-[LoonBrowserTests.LinkPeekTests testPolicyFollowsTheTicksAndSkipsMeetingLinks]' started.
+Test Case '-[LoonBrowserTests.LinkPeekTests testPolicyFollowsTheTicksAndSkipsMeetingLinks]' passed (0.230 seconds).
+Test Case '-[LoonBrowserTests.LinkPeekTests testRegistrableDomainFollowsThePublicSuffixList]' started.
+Test Case '-[LoonBrowserTests.LinkPeekTests testRegistrableDomainFollowsThePublicSuffixList]' passed (0.200 seconds).
+Test Case '-[LoonBrowserTests.LinkPeekTests testReopenClosedTabBringsBackTheLastPeekThenArchivedTabs]' started.
+Test Case '-[LoonBrowserTests.LinkPeekTests testReopenClosedTabBringsBackTheLastPeekThenArchivedTabs]' passed (2.202 seconds).
+Test Case '-[LoonBrowserTests.LinkPeekTests testShiftClickPeeksFromAnyTabAndLinksInsideThePeekStayThere]' started.
+Test Case '-[LoonBrowserTests.LinkPeekTests testShiftClickPeeksFromAnyTabAndLinksInsideThePeekStayThere]' passed (1.634 seconds).
+Test Case '-[LoonBrowserTests.LinkPeekTests testTemporaryTabNavigatesToAnotherSite]' started.
+Test Case '-[LoonBrowserTests.LinkPeekTests testTemporaryTabNavigatesToAnotherSite]' passed (1.469 seconds).
+Test Case '-[LoonBrowserTests.LinkPeekTests testTicksPersistAcrossRelaunchAndTurnPeekOff]' started.
+Test Case '-[LoonBrowserTests.LinkPeekTests testTicksPersistAcrossRelaunchAndTurnPeekOff]' passed (1.674 seconds).
+Test Suite 'LinkPeekTests' passed at 2026-12-26 09:43:22.431.
+	 Executed 16 tests, with 0 failures (0 unexpected) in 26.791 (26.794) seconds
+Test Suite 'MultiSelectTests' started at 2026-12-26 09:43:22.431.
+Test Case '-[LoonBrowserTests.MultiSelectTests testCloseArchivesTemporaryUnloadsKeptAndUndoRestoresTheRowsInOrder]' started.
+Test Case '-[LoonBrowserTests.MultiSelectTests testCloseArchivesTemporaryUnloadsKeptAndUndoRestoresTheRowsInOrder]' passed (2.262 seconds).
+Test Case '-[LoonBrowserTests.MultiSelectTests testCommandAndShiftClickChooseRowsAcrossFolders]' started.
+Test Case '-[LoonBrowserTests.MultiSelectTests testCommandAndShiftClickChooseRowsAcrossFolders]' passed (1.678 seconds).
+Test Case '-[LoonBrowserTests.MultiSelectTests testCopyLinksOfChosenRowsLeaveOutTrackingParameters]' started.
+Test Case '-[LoonBrowserTests.MultiSelectTests testCopyLinksOfChosenRowsLeaveOutTrackingParameters]' passed (0.219 seconds).
+Test Case '-[LoonBrowserTests.MultiSelectTests testDraggingOneOfThreeChosenRowsLandsThemInOrder]' started.
+Test Case '-[LoonBrowserTests.MultiSelectTests testDraggingOneOfThreeChosenRowsLandsThemInOrder]' passed (1.314 seconds).
+Test Case '-[LoonBrowserTests.MultiSelectTests testKeepMoveAndNewFolderActOnAllChosenRowsInOneCommitEach]' started.
+Test Case '-[LoonBrowserTests.MultiSelectTests testKeepMoveAndNewFolderActOnAllChosenRowsInOneCommitEach]' passed (1.608 seconds).
+Test Case '-[LoonBrowserTests.MultiSelectTests testSplitAndCopyLinksOfChosenRows]' started.
+Test Case '-[LoonBrowserTests.MultiSelectTests testSplitAndCopyLinksOfChosenRows]' passed (1.725 seconds).
+Test Suite 'MultiSelectTests' passed at 2026-12-26 09:43:31.238.
+	 Executed 6 tests, with 0 failures (0 unexpected) in 8.806 (8.807) seconds
+Test Suite 'ScreenshotLibraryTests' started at 2026-12-26 09:43:31.238.
+Test Case '-[LoonBrowserTests.ScreenshotLibraryTests testEachScreenshotMacOSSavesJoinsTheFileLibraryOnce]' started.
+Test Case '-[LoonBrowserTests.ScreenshotLibraryTests testEachScreenshotMacOSSavesJoinsTheFileLibraryOnce]' passed (2.114 seconds).
+Test Case '-[LoonBrowserTests.ScreenshotLibraryTests testTheOpenRecentFilesTakeThePicturesPlace]' started.
+Test Case '-[LoonBrowserTests.ScreenshotLibraryTests testTheOpenRecentFilesTakeThePicturesPlace]' passed (0.370 seconds).
+Test Case '-[LoonBrowserTests.ScreenshotLibraryTests testTwoScreenshotsHoverOverTheButtonForASecondAndBothGoIn]' started.
+Test Case '-[LoonBrowserTests.ScreenshotLibraryTests testTwoScreenshotsHoverOverTheButtonForASecondAndBothGoIn]' passed (1.882 seconds).
+Test Case '-[LoonBrowserTests.ScreenshotLibraryTests testWithReduceMotionThePictureShowsAndGoesWithoutMoving]' started.
+Test Case '-[LoonBrowserTests.ScreenshotLibraryTests testWithReduceMotionThePictureShowsAndGoesWithoutMoving]' passed (1.339 seconds).
+Test Case '-[LoonBrowserTests.ScreenshotLibraryTests testWithTheSidebarHiddenNothingComesOut]' started.
+Test Case '-[LoonBrowserTests.ScreenshotLibraryTests testWithTheSidebarHiddenNothingComesOut]' passed (0.271 seconds).
+Test Suite 'ScreenshotLibraryTests' passed at 2026-12-26 09:43:37.215.
+	 Executed 5 tests, with 0 failures (0 unexpected) in 5.975 (5.977) seconds
+Test Suite 'TabTests' started at 2026-12-26 09:43:37.215.
+Test Case '-[LoonBrowserTests.TabTests testATabsConfigurationIsACopyOfItsProfilesOne]' started.
+Test Case '-[LoonBrowserTests.TabTests testATabsConfigurationIsACopyOfItsProfilesOne]' passed (1.527 seconds).
+Test Case '-[LoonBrowserTests.TabTests testCommandClickOpensBackgroundTab]' started.
+Test Case '-[LoonBrowserTests.TabTests testCommandClickOpensBackgroundTab]' passed (1.731 seconds).
+Test Case '-[LoonBrowserTests.TabTests testContentProcessCrashIsContainedAndRecoverable]' started.
+Test Case '-[LoonBrowserTests.TabTests testContentProcessCrashIsContainedAndRecoverable]' passed (1.895 seconds).
+Test Case '-[LoonBrowserTests.TabTests testDraggingATabToAnotherWindowMovesTheLivePage]' started.
+Test Case '-[LoonBrowserTests.TabTests testDraggingATabToAnotherWindowMovesTheLivePage]' passed (1.768 seconds).
+Test Case '-[LoonBrowserTests.TabTests testHiddenRunsKeepTheirPagesRunningAndShownProfilesKeepTheDefault]' started.
+Test Case '-[LoonBrowserTests.TabTests testHiddenRunsKeepTheirPagesRunningAndShownProfilesKeepTheDefault]' passed (1.445 seconds).
+Test Case '-[LoonBrowserTests.TabTests testKeyboardTabSelection]' started.
+Test Case '-[LoonBrowserTests.TabTests testKeyboardTabSelection]' passed (1.863 seconds).
+Test Case '-[LoonBrowserTests.TabTests testLeavingAFocusedNewTabShowsTheSelectedTabsAddress]' started.
+Test Case '-[LoonBrowserTests.TabTests testLeavingAFocusedNewTabShowsTheSelectedTabsAddress]' passed (1.625 seconds).
+Test Case '-[LoonBrowserTests.TabTests testMiddleClickOpensBackgroundTab]' started.
+Test Case '-[LoonBrowserTests.TabTests testMiddleClickOpensBackgroundTab]' passed (1.625 seconds).
+Test Case '-[LoonBrowserTests.TabTests testOpenedURLsWithoutAHostAreIgnored]' started.
+Test Case '-[LoonBrowserTests.TabTests testOpenedURLsWithoutAHostAreIgnored]' passed (1.210 seconds).
+Test Case '-[LoonBrowserTests.TabTests testReorderByDragAndByKeyboardAndCloseByButton]' started.
+Test Case '-[LoonBrowserTests.TabTests testReorderByDragAndByKeyboardAndCloseByButton]' passed (1.837 seconds).
+Test Case '-[LoonBrowserTests.TabTests testSwitchingTabsKeepsLivePageStateWithoutReload]' started.
+Test Case '-[LoonBrowserTests.TabTests testSwitchingTabsKeepsLivePageStateWithoutReload]' passed (1.634 seconds).
+Test Case '-[LoonBrowserTests.TabTests testUserGesturePopupOpensInSameProfileAndScriptPopupIsBlocked]' started.
+Test Case '-[LoonBrowserTests.TabTests testUserGesturePopupOpensInSameProfileAndScriptPopupIsBlocked]' passed (1.450 seconds).
+Test Suite 'TabTests' passed at 2026-12-26 09:43:56.826.
+	 Executed 12 tests, with 0 failures (0 unexpected) in 19.609 (19.611) seconds
+Test Suite 'LoonBrowserTests.xctest' passed at 2026-12-26 09:43:56.826.
+	 Executed 117 tests, with 0 failures (0 unexpected) in 168.464 (168.493) seconds
+Test Suite 'Selected tests' passed at 2026-12-26 09:43:56.826.
+	 Executed 117 tests, with 0 failures (0 unexpected) in 168.464 (168.493) seconds
+loon test receipts: /var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T//loon-test.SJMxiM (exit 0, 117 test cases)

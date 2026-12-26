@@ -1,0 +1,353 @@
+fetch-cef.sh: ready: macOS/.cef -> /Users/runner/Library/Caches/loon-build/cef/cef_binary_160.1.0+g2ac1e63+chromium-160.0.8195.19_macosarm64_beta_minimal
+Fetching https://github.com/sparkle-project/Sparkle
+[1/45367] Fetching sparkle
+Fetched https://github.com/sparkle-project/Sparkle (2.86s)
+Computing version for https://github.com/sparkle-project/Sparkle
+Computed https://github.com/sparkle-project/Sparkle at 2.11.0 (5.73s)
+Computed https://github.com/sparkle-project/Sparkle at 2.11.0 (0.00s)
+Creating working copy for https://github.com/sparkle-project/Sparkle
+Working copy of https://github.com/sparkle-project/Sparkle resolved at 2.11.0
+Downloading binary artifact https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip
+[0/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (23 KB / 10.2 MB)
+[3/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (341 KB / 10.2 MB)
+[7/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (734 KB / 10.2 MB)
+[10/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (1.1 MB / 10.2 MB)
+[13/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (1.4 MB / 10.2 MB)
+[16/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (1.7 MB / 10.2 MB)
+[19/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (1.9 MB / 10.2 MB)
+[22/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (2.3 MB / 10.2 MB)
+[25/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (2.6 MB / 10.2 MB)
+[28/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (3 MB / 10.2 MB)
+[31/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (3.3 MB / 10.2 MB)
+[34/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (3.6 MB / 10.2 MB)
+[37/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (3.9 MB / 10.2 MB)
+[41/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (4.2 MB / 10.2 MB)
+[44/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (4.6 MB / 10.2 MB)
+[47/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (4.8 MB / 10.2 MB)
+[56/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (5.7 MB / 10.2 MB)
+[58/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (6 MB / 10.2 MB)
+[63/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (6.5 MB / 10.2 MB)
+[66/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (6.8 MB / 10.2 MB)
+[69/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (7.1 MB / 10.2 MB)
+[72/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (7.4 MB / 10.2 MB)
+[74/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (7.7 MB / 10.2 MB)
+[77/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (7.9 MB / 10.2 MB)
+[81/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (8.3 MB / 10.2 MB)
+[84/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (8.6 MB / 10.2 MB)
+[87/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (8.9 MB / 10.2 MB)
+[90/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (9.2 MB / 10.2 MB)
+[92/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (9.5 MB / 10.2 MB)
+[95/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (9.8 MB / 10.2 MB)
+[98/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (10.1 MB / 10.2 MB)
+[100/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (10.2 MB / 10.2 MB)
+Downloaded https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (0.94s)
+Building for debugging...
+[Planning deferred tasks]
+[17 / 21]
+[18 / 21] LoonHelper-product
+[19 / 21] LoonHelper-product
+Build complete! (10.95 sec)
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework/Versions/A/Libraries/libcef_sandbox.dylib: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework/Versions/A/Libraries/libvk_swiftshader.dylib: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework/Versions/A/Libraries/libvulkan.dylib: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper.app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (GPU).app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (Renderer).app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (Plugin).app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (Alerts).app: replacing existing signature
+loon test run: /var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T//loon-test.RLt2Og
+Building for debugging...
+[Computing dependencies]
+[Provisioning 2 / 19]
+[Pre-planning 1 / 377]
+[Planning 1 / 377]
+[Planning deferred tasks]
+[44 / 150] Loon_LoonBrowserTests
+[48 / 150]
+[71 / 150]
+[74 / 149] LoonCore
+[76 / 193]
+[77 / 265]
+[78 / 265]
+[80 / 265]
+[82 / 265]
+[84 / 265]
+[86 / 265]
+[88 / 265]
+[90 / 265]
+[93 / 265]
+[97 / 265]
+[99 / 265]
+[102 / 265]
+[105 / 265]
+[109 / 265]
+[112 / 265]
+[113 / 265]
+[116 / 265]
+[119 / 265]
+[121 / 265]
+[123 / 265]
+[125 / 265]
+[126 / 265]
+[128 / 265]
+[131 / 265]
+[133 / 265]
+[135 / 265]
+[138 / 265]
+[141 / 265]
+[144 / 265]
+[147 / 265]
+[150 / 265]
+[152 / 265]
+[154 / 265]
+[156 / 265]
+[157 / 265]
+[160 / 265]
+[162 / 265]
+[163 / 265]
+[164 / 265]
+[165 / 265]
+[169 / 265]
+[170 / 265] LoonCore
+[172 / 265] LoonCore
+[178 / 265]
+[180 / 265]
+[182 / 265]
+[183 / 265]
+[184 / 265]
+[185 / 265]
+[186 / 265]
+[188 / 265]
+[190 / 265]
+[191 / 265]
+[193 / 265]
+[193 / 265] LoonCore
+[194 / 265] LoonCoreTestSupport
+[196 / 265] LoonExtensions
+[197 / 265] LoonExtensions
+[198 / 265] LoonExtensions
+[199 / 265] LoonExtensions
+[207 / 267] LoonRuntime
+[212 / 274] LoonRuntime
+[225 / 274] LoonWebKit
+[227 / 274] LoonCoreTestSupport-product
+[228 / 274] LoonCoreTestSupport-product
+[230 / 275] LoonExtensions
+[231 / 275] LoonWebKit
+[233 / 277] LoonWebKit
+[240 / 278]
+[241 / 278] LoonBrowser
+[244 / 289]
+[245 / 289]
+[248 / 289] LoonBrowser
+[249 / 289] LoonCore
+[252 / 289] LoonBrowser
+[257 / 289] LoonBrowserTests-product
+[258 / 289] LoonBrowserTests-product
+[260 / 289] LoonBrowser
+[260 / 289] Loon-product
+[261 / 289] LoonBrowserTests-product
+[264 / 289]
+[268 / 290] LoonWebKit
+[269 / 292] LoonWebKit
+[271 / 292] Loon-product
+[272 / 292] LoonBrowser
+[273 / 292] LoonBrowser
+[274 / 292] LoonBrowser
+[279 / 293] LoonBrowserTests-product
+[280 / 293] LoonBrowserTests-product
+[283 / 307]
+[285 / 307]
+[286 / 307]
+[287 / 307]
+[290 / 307] LoonBrowserTests-product
+[291 / 307] LoonBrowserTests-product
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PackagedAppRenameTests.swift:305:118: [1;33mwarning: [1;39mstring interpolation produces a debug description for an optional value; did you mean to make this explicit?[0;0m
+[0;36m303 |[0;0m         let stops: [(String, IdentifierMove.Step?, LibraryRename.Step?)] =
+[0;36m304 |[0;0m             IdentifierMove.Step.allCases.map { ("\($0)", $0, nil) }
+[0;36m305 |[0;0m             + [LibraryRename.Step.movedFolder, .leftWAL, .movedDatabase, .movedBackup, .removedLegacyLock].map { ("\([4;39m$0[0;0m)", nil, $0) }
+    [0;36m|[0;0m                                                                                                                      |- [1;33mwarning: [1;39mstring interpolation produces a debug description for an optional value; did you mean to make this explicit?[0;0m
+    [0;36m|[0;0m                                                                                                                      |- [1;39mnote: [1;39muse a default value parameter to avoid this warning[0;0m
+    [0;36m|[0;0m                                                                                                                      |- [1;39mnote: [1;39mprovide a default value to avoid this warning[0;0m
+    [0;36m|[0;0m                                                                                                                      `- [1;39mnote: [1;39muse 'String(describing:)' to silence this warning[0;0m
+[0;36m306 |[0;0m         for (name, identifierStep, libraryStep) in stops {
+[0;36m307 |[0;0m             try restoreEarlierBuild(build)
+
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PageMemoryTests.swift:249:93: [1;33mwarning: [1;39m'processPool' was deprecated in macOS 12.0: Creating and using multiple instances of WKProcessPool no longer has any effect.[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration\DeprecatedDeclaration]8;;\]
+[0;36m247 |[0;0m             if let pid = Self.privateNumber(tab.webView, "_webProcessIdentifier"), pid > 0 { seenContent.insert(pid_t(pid)) }
+[0;36m248 |[0;0m         }
+[0;36m249 |[0;0m         if let current = browser.liveTabs.values.compactMap(\.webView).first?.configuration.processPool { pool = current }
+    [0;36m|[0;0m                                                                                             `- [1;33mwarning: [1;39m'processPool' was deprecated in macOS 12.0: Creating and using multiple instances of WKProcessPool no longer has any effect.[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration\DeprecatedDeclaration]8;;\]
+[0;36m250 |[0;0m         let pages = seenContent.filter { Self.name($0).contains("WebContent") }
+[0;36m251 |[0;0m         let pageBytes = pages.compactMap(Self.footprint).reduce(0, +)
+
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PageMemoryTests.swift:312:16: [1;33mwarning: [1;39m'init(cString:)' is deprecated: Use String(decoding: array, as: UTF8.self) instead, after truncating the null termination.[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration\DeprecatedDeclaration]8;;\]
+[0;36m310 |[0;0m         var buffer = [CChar](repeating: 0, count: 256)
+[0;36m311 |[0;0m         proc_name(pid, &buffer, 256)
+[0;36m312 |[0;0m         return String(cString: buffer)
+    [0;36m|[0;0m                `- [1;33mwarning: [1;39m'init(cString:)' is deprecated: Use String(decoding: array, as: UTF8.self) instead, after truncating the null termination.[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration\DeprecatedDeclaration]8;;\]
+[0;36m313 |[0;0m     }
+[0;36m314 |[0;0m 
+
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PageSleepTests.swift:304:18: [1;33mwarning: [1;39mweak variable 'firstView' was never mutated; consider changing to 'let' constant[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/variable-never-mutated\VariableNeverMutated]8;;\::]8;;https://docs.swift.org/compiler/documentation/diagnostics/weak-mutability\WeakMutability]8;;\]
+[0;36m302 |[0;0m         for name in ["pasted", "q1", "q2"] { try await waitSuspended(name) }
+[0;36m303 |[0;0m 
+[0;36m304 |[0;0m         weak var firstView = quiet[0].webView, secondView = quiet[1].webView
+    [0;36m|[0;0m                  `- [1;33mwarning: [1;39mweak variable 'firstView' was never mutated; consider changing to 'let' constant[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/variable-never-mutated\VariableNeverMutated]8;;\::]8;;https://docs.swift.org/compiler/documentation/diagnostics/weak-mutability\WeakMutability]8;;\]
+[0;36m305 |[0;0m         advance(minutes: 3)
+[0;36m306 |[0;0m         browser.pageSleep.pressurePace = 0.2
+
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PageSleepTests.swift:304:48: [1;33mwarning: [1;39mweak variable 'secondView' was never mutated; consider changing to 'let' constant[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/variable-never-mutated\VariableNeverMutated]8;;\::]8;;https://docs.swift.org/compiler/documentation/diagnostics/weak-mutability\WeakMutability]8;;\]
+[0;36m302 |[0;0m         for name in ["pasted", "q1", "q2"] { try await waitSuspended(name) }
+[0;36m303 |[0;0m 
+[0;36m304 |[0;0m         weak var firstView = quiet[0].webView, secondView = quiet[1].webView
+    [0;36m|[0;0m                                                `- [1;33mwarning: [1;39mweak variable 'secondView' was never mutated; consider changing to 'let' constant[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/variable-never-mutated\VariableNeverMutated]8;;\::]8;;https://docs.swift.org/compiler/documentation/diagnostics/weak-mutability\WeakMutability]8;;\]
+[0;36m305 |[0;0m         advance(minutes: 3)
+[0;36m306 |[0;0m         browser.pageSleep.pressurePace = 0.2
+
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PageSleepTests.swift:318:18: [1;33mwarning: [1;39mweak variable 'laterView' was never mutated; consider changing to 'let' constant[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/variable-never-mutated\VariableNeverMutated]8;;\::]8;;https://docs.swift.org/compiler/documentation/diagnostics/weak-mutability\WeakMutability]8;;\]
+[0;36m316 |[0;0m         window.select(node: front.nodeID)
+[0;36m317 |[0;0m         try await waitSuspended("later")
+[0;36m318 |[0;0m         weak var laterView = later.webView
+    [0;36m|[0;0m                  `- [1;33mwarning: [1;39mweak variable 'laterView' was never mutated; consider changing to 'let' constant[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/variable-never-mutated\VariableNeverMutated]8;;\::]8;;https://docs.swift.org/compiler/documentation/diagnostics/weak-mutability\WeakMutability]8;;\]
+[0;36m319 |[0;0m         advance(minutes: 31)
+[0;36m320 |[0;0m         browser.pageSleep.sleepUnseenPages()
+
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PrivateWindowTests.swift:43:18: [1;33mwarning: [1;39mweak variable 'controller' was never mutated; consider changing to 'let' constant[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/variable-never-mutated\VariableNeverMutated]8;;\::]8;;https://docs.swift.org/compiler/documentation/diagnostics/weak-mutability\WeakMutability]8;;\]
+ [0;36m41 |[0;0m         -> (() -> BrowserWindowController?, () -> BrowserApplication?, NSHashTable<WKWebView>) {
+ [0;36m42 |[0;0m         let pages = NSHashTable<WKWebView>.weakObjects()
+ [0;36m43 |[0;0m         weak var controller = try XCTUnwrap(privateWindow)
+    [0;36m|[0;0m                  `- [1;33mwarning: [1;39mweak variable 'controller' was never mutated; consider changing to 'let' constant[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/variable-never-mutated\VariableNeverMutated]8;;\::]8;;https://docs.swift.org/compiler/documentation/diagnostics/weak-mutability\WeakMutability]8;;\]
+ [0;36m44 |[0;0m         weak var privateBrowser = controller?.application
+ [0;36m45 |[0;0m         privateBrowser?.liveTabs.values.compactMap(\.webView).forEach { pages.add($0) }
+
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PrivateWindowTests.swift:44:18: [1;33mwarning: [1;39mweak variable 'privateBrowser' was never mutated; consider changing to 'let' constant[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/variable-never-mutated\VariableNeverMutated]8;;\::]8;;https://docs.swift.org/compiler/documentation/diagnostics/weak-mutability\WeakMutability]8;;\]
+ [0;36m42 |[0;0m         let pages = NSHashTable<WKWebView>.weakObjects()
+ [0;36m43 |[0;0m         weak var controller = try XCTUnwrap(privateWindow)
+ [0;36m44 |[0;0m         weak var privateBrowser = controller?.application
+    [0;36m|[0;0m                  `- [1;33mwarning: [1;39mweak variable 'privateBrowser' was never mutated; consider changing to 'let' constant[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/variable-never-mutated\VariableNeverMutated]8;;\::]8;;https://docs.swift.org/compiler/documentation/diagnostics/weak-mutability\WeakMutability]8;;\]
+ [0;36m45 |[0;0m         privateBrowser?.liveTabs.values.compactMap(\.webView).forEach { pages.add($0) }
+ [0;36m46 |[0;0m         if closing { controller?.window?.performClose(nil) }
+
+[#DeprecatedDeclaration]: <https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration>
+[#VariableNeverMutated]: <https://docs.swift.org/compiler/documentation/diagnostics/variable-never-mutated>
+[#WeakMutability]: <https://docs.swift.org/compiler/documentation/diagnostics/weak-mutability>
+[292 / 307] LoonBrowserTests-product
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SiteCompletionTests.swift:782:42: [1;33mwarning: [1;39mmain actor-isolated property 'tab' can not be referenced from a nonisolated autoclosure[0;0m
+[0;36m773 |[0;0m @MainActor
+[0;36m774 |[0;0m private final class CommitOrderDelegate: NSObject, WKNavigationDelegate {
+[0;36m775 |[0;0m     private weak var tab: BrowserTab?
+    [0;36m|[0;0m                      `- [1;39mnote: [1;39mproperty declared here[0;0m
+[0;36m776 |[0;0m     var beforeCommit: (() -> Void)?
+[0;36m777 |[0;0m     private(set) var reorderedCommits = 0
+    [0;36m:[0;0m
+[0;36m780 |[0;0m 
+[0;36m781 |[0;0m     override func responds(to selector: Selector!) -> Bool {
+[0;36m782 |[0;0m         super.responds(to: selector) || (tab?.responds(to: selector) ?? false)
+    [0;36m|[0;0m                                          `- [1;33mwarning: [1;39mmain actor-isolated property 'tab' can not be referenced from a nonisolated autoclosure[0;0m
+[0;36m783 |[0;0m     }
+[0;36m784 |[0;0m 
+
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SiteCompletionTests.swift:785:71: [1;33mwarning: [1;39mmain actor-isolated property 'tab' can not be referenced from a nonisolated context[0;0m
+[0;36m773 |[0;0m @MainActor
+[0;36m774 |[0;0m private final class CommitOrderDelegate: NSObject, WKNavigationDelegate {
+[0;36m775 |[0;0m     private weak var tab: BrowserTab?
+    [0;36m|[0;0m                      `- [1;39mnote: [1;39mproperty declared here[0;0m
+[0;36m776 |[0;0m     var beforeCommit: (() -> Void)?
+[0;36m777 |[0;0m     private(set) var reorderedCommits = 0
+    [0;36m:[0;0m
+[0;36m783 |[0;0m     }
+[0;36m784 |[0;0m 
+[0;36m785 |[0;0m     override func forwardingTarget(for selector: Selector!) -> Any? { tab }
+    [0;36m|[0;0m                                                                       `- [1;33mwarning: [1;39mmain actor-isolated property 'tab' can not be referenced from a nonisolated context[0;0m
+[0;36m786 |[0;0m 
+[0;36m787 |[0;0m     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/UndoClosedTabTests.swift:58:22: [1;33mwarning: [1;39muse '#selector' instead of explicitly constructing a 'Selector'[0;0m
+ [0;36m56 |[0;0m     private func pressCommandZ() throws -> [String] {
+ [0;36m57 |[0;0m         let nsWindow = try XCTUnwrap(window.window)
+ [0;36m58 |[0;0m         let action = Selector(("undo:"))
+    [0;36m|[0;0m                      `- [1;33mwarning: [1;39muse '#selector' instead of explicitly constructing a 'Selector'[0;0m
+ [0;36m59 |[0;0m         let undo = try XCTUnwrap(NSApp.mainMenu?.item(withTitle: "Edit")?.submenu?.items.first { $0.action == action })
+ [0;36m60 |[0;0m         finishRunLoopTurn()
+[294 / 307] LoonBrowserTests-product
+[295 / 307] LoonBrowserTests-product
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SidebarGapTests.swift:122:13: [1;33mwarning: [1;39m'nonisolated(unsafe)' is unnecessary for a constant with 'Sendable' type 'NSView', consider removing it[0;0m
+[0;36m120 |[0;0m         Self.cursorRects = []
+[0;36m121 |[0;0m         let record: @convention(block) (NSView, NSRect, NSCursor) -> Void = { view, rect, cursor in
+[0;36m122 |[0;0m             nonisolated(unsafe) let view = view, cursor = cursor
+    [0;36m|[0;0m             `- [1;33mwarning: [1;39m'nonisolated(unsafe)' is unnecessary for a constant with 'Sendable' type 'NSView', consider removing it[0;0m
+[0;36m123 |[0;0m             MainActor.assumeIsolated { Self.cursorRects.append((view.convert(rect, to: nil), cursor)) }
+[0;36m124 |[0;0m         }
+[299 / 307] LoonBrowserTests-product
+error: SwiftCompile normal arm64 /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ArcExtensionsImportTests.swift failed with a nonzero exit code. Command line:     cd /Users/runner/work/loon/loon
+    builtin-SwiftPerFileCompile ArcExtensionsImportTests.swift
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ArcExtensionsImportTests.swift:201:17: [1;31merror: [1;39mvalue of type 'WelcomeWindowController' has no member 'reviewButton'[0;0m
+[0;36m199 |[0;0m         try saveViewScreenshot("welcome-1-arc-extensions", view: try XCTUnwrap(welcome.window?.contentView))
+[0;36m200 |[0;0m 
+[0;36m201 |[0;0m         [4;39mwelcome[0;0m.[4;39mreviewButton[0;0m.performClick(nil)
+    [0;36m|[0;0m                 `- [1;31merror: [1;39mvalue of type 'WelcomeWindowController' has no member 'reviewButton'[0;0m
+[0;36m202 |[0;0m         let cancelled = try XCTUnwrap(ArcExtensionsReviewController.current)
+[0;36m203 |[0;0m         XCTAssertEqual(cancelled.rows.map(\.offer.found.name), ["Notepad", "Quiet Pages", "Vault Keeper", "App Bridge"])
+
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ArcExtensionsImportTests.swift:206:45: [1;31merror: [1;39mcannot convert value of type '_' to expected argument type 'Bool'[0;0m
+[0;36m204 |[0;0m         cancelled.cancelButton.performClick(nil)
+[0;36m205 |[0;0m         XCTAssertNil(ArcExtensionsReviewController.current)
+[0;36m206 |[0;0m         XCTAssertFalse(welcome.reviewButton.isHidden, "cancelling the list keeps the way back to it")
+    [0;36m|[0;0m                                             `- [1;31merror: [1;39mcannot convert value of type '_' to expected argument type 'Bool'[0;0m
+[0;36m207 |[0;0m 
+[0;36m208 |[0;0m         welcome.reviewButton.performClick(nil)
+
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ArcExtensionsImportTests.swift:206:32: [1;31merror: [1;39mvalue of type 'WelcomeWindowController' has no member 'reviewButton'[0;0m
+[0;36m204 |[0;0m         cancelled.cancelButton.performClick(nil)
+[0;36m205 |[0;0m         XCTAssertNil(ArcExtensionsReviewController.current)
+[0;36m206 |[0;0m         XCTAssertFalse([4;39mwelcome[0;0m.[4;39mreviewButton[0;0m.isHidden, "cancelling the list keeps the way back to it")
+    [0;36m|[0;0m                                `- [1;31merror: [1;39mvalue of type 'WelcomeWindowController' has no member 'reviewButton'[0;0m
+[0;36m207 |[0;0m 
+[0;36m208 |[0;0m         welcome.reviewButton.performClick(nil)
+
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ArcExtensionsImportTests.swift:208:17: [1;31merror: [1;39mvalue of type 'WelcomeWindowController' has no member 'reviewButton'[0;0m
+[0;36m206 |[0;0m         XCTAssertFalse(welcome.reviewButton.isHidden, "cancelling the list keeps the way back to it")
+[0;36m207 |[0;0m 
+[0;36m208 |[0;0m         [4;39mwelcome[0;0m.[4;39mreviewButton[0;0m.performClick(nil)
+    [0;36m|[0;0m                 `- [1;31merror: [1;39mvalue of type 'WelcomeWindowController' has no member 'reviewButton'[0;0m
+[0;36m209 |[0;0m         let review = try XCTUnwrap(ArcExtensionsReviewController.current)
+[0;36m210 |[0;0m         let outcome = await review.bringOver()
+
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ArcExtensionsImportTests.swift:212:44: [1;31merror: [1;39mcannot convert value of type '_' to expected argument type 'Bool'[0;0m
+[0;36m210 |[0;0m         let outcome = await review.bringOver()
+[0;36m211 |[0;0m         XCTAssertEqual(outcome.installed.count, 4)
+[0;36m212 |[0;0m         XCTAssertTrue(welcome.reviewButton.isHidden, "nothing is left to review")
+    [0;36m|[0;0m                                            `- [1;31merror: [1;39mcannot convert value of type '_' to expected argument type 'Bool'[0;0m
+[0;36m213 |[0;0m 
+[0;36m214 |[0;0m         // The next result in the same welcome is not Arc's.
+
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ArcExtensionsImportTests.swift:212:31: [1;31merror: [1;39mvalue of type 'WelcomeWindowController' has no member 'reviewButton'[0;0m
+[0;36m210 |[0;0m         let outcome = await review.bringOver()
+[0;36m211 |[0;0m         XCTAssertEqual(outcome.installed.count, 4)
+[0;36m212 |[0;0m         XCTAssertTrue([4;39mwelcome[0;0m.[4;39mreviewButton[0;0m.isHidden, "nothing is left to review")
+    [0;36m|[0;0m                               `- [1;31merror: [1;39mvalue of type 'WelcomeWindowController' has no member 'reviewButton'[0;0m
+[0;36m213 |[0;0m 
+[0;36m214 |[0;0m         // The next result in the same welcome is not Arc's.
+
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ArcExtensionsImportTests.swift:226:44: [1;31merror: [1;39mcannot convert value of type '_' to expected argument type 'Bool'[0;0m
+[0;36m224 |[0;0m         welcome.importBookmarks(at: bookmarks, in: window)
+[0;36m225 |[0;0m         XCTAssertEqual(welcome.resultTitle.stringValue, "Your bookmarks are here")
+[0;36m226 |[0;0m         XCTAssertTrue(welcome.reviewButton.isHidden, "a bookmarks file holds no extensions")
+    [0;36m|[0;0m                                            `- [1;31merror: [1;39mcannot convert value of type '_' to expected argument type 'Bool'[0;0m
+[0;36m227 |[0;0m     }
+[0;36m228 |[0;0m 
+
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ArcExtensionsImportTests.swift:226:31: [1;31merror: [1;39mvalue of type 'WelcomeWindowController' has no member 'reviewButton'[0;0m
+[0;36m224 |[0;0m         welcome.importBookmarks(at: bookmarks, in: window)
+[0;36m225 |[0;0m         XCTAssertEqual(welcome.resultTitle.stringValue, "Your bookmarks are here")
+[0;36m226 |[0;0m         XCTAssertTrue([4;39mwelcome[0;0m.[4;39mreviewButton[0;0m.isHidden, "a bookmarks file holds no extensions")
+    [0;36m|[0;0m                               `- [1;31merror: [1;39mvalue of type 'WelcomeWindowController' has no member 'reviewButton'[0;0m
+[0;36m227 |[0;0m     }
+[0;36m228 |[0;0m 
+Failed frontend command:
+/Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swift-frontend -frontend -c -filelist /Users/runner/work/loon/loon/macOS/.build/out/Intermediates.noindex/Loon.build/Debug/LoonBrowserTests-p.build/Objects-normal/arm64/sources-1 -primary-file /Users/runner/work/loon/loon/macOS/.build/out/Intermediates.noindex/Loon.build/Debug/LoonBrowserTests-p.build/DerivedSources/resource_bundle_accessor.swift -primary-file /Users/runner/work/loon/loon/macOS/.build/out/Intermediates.noindex/Loon.build/Debug/LoonBrowserTests-p.build/DerivedSources/test_entry_point.swift -primary-file /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/AddressSiteTests.swift -primary-file /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/AddressSuggestionTests.swift -primary-file /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/AppCopyScriptTests.swift -primary-file /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/AppIconShellTests.swift -primary-file /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ArcExtensionsImportTests.swift -primary-file /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ArcFolderImportTests.swift -primary-file /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ArcImportFlowTests.swift -primary-file /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ArcImportJourneyTests.swift -primary-file /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ArcKeysTests.swift -primary-file /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ArchivedTabsTests.swift -primary-file /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/BookmarksImportJourneyTests.swift -primary-file /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/BoostButtonTests.swift -primary-file /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/BoostFontTests.swift -primary-file /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/BoostPointerTests.swift -primary-file /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/BoostPresetLiveTests.swift -primary-file /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/BoostPresetTests.swift -primary-file /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/BoostSharingTests.swift -primary-file /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/BuildHygieneTests.swift -primary-file /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/BuildNewsTests.swift -primary-file /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/CardShadowTests.swift -primary-file /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/CheckProxy.swift -primary-file /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ChromiumExtensionTests.swift -primary-file /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ClearBrowsingDataTests.swift -supplementary-output-file-map /Users/runner/work/loon/loon/macOS/.build/out/Intermediates.noindex/Loon.build/Debug/LoonBrowserTests-p.build/Objects-normal/arm64/supplementaryOutputs-16 -target arm64-apple-macos15.4 -module-can-import-version Testing 2503 0 -module-can-import-version XCTest 25517 0 -disable-cross-import-overlay-search -swift-module-cross-import Darwin /Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/Darwin.swiftcrossimport/xlocale.swiftoverlay -swift-module-cross-import Testing /Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks/Testing.framework/Modules/Testing.swiftcrossimport/AppKit.swiftoverlay -swift-module-cross-import Testing /Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks/Testing.framework/Modules/Testing.swiftcrossimport/CoreGraphics.swiftoverlay -swift-module-cross-import Testing /Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks/Testing.framework/Modules/Testing.swiftcrossimport/CoreImage.swiftoverlay -swift-module-cross-import Testing /Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks/Testing.framework/Modules/Testing.swiftcrossimport/CoreTransferable.swiftoverlay -swift-module-cross-import Testing /Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks/Testing.framework/Modules/Testing.swiftcrossimport/Foundation.swiftoverlay -swift-module-cross-import WebKit /Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Cryptexes/OS/System/Library/Frameworks/WebKit.framework/Modules/WebKit.swiftcrossimport/SwiftUI.swiftoverlay -swift-module-cross-import WebKit /Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX27.3.sdk/System/Library/Frameworks/WebKit.framework/Modules/WebKit.swiftcrossimport/SwiftUI.swiftoverlay -load-resolved-plugin /Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib/swift/host/plugins/libFoundationMacros.dylib\#/Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/bin/swift-plugin-server\#FoundationMacros -load-resolved-plugin /Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib/swift/host/plugins/libObservationMacros.dylib\#/Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/bin/swift-plugin-server\#ObservationMacros -load-resolved-plugin /Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib/swift/host/plugins/libPreviewsMacros.dylib\#/Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/bin/swift-plugin-server\#PreviewsMacros -load-resolved-plugin /Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib/swift/host/plugins/libSwiftMacros.dylib\#/Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/bin/swift-plugin-server\#SwiftMacros -load-resolved-plugin /Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib/swift/host/plugins/libSwiftUIMacros.dylib\#/Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/bin/swift-plugin-server\#SwiftUIMacros -load-resolved-plugin /Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/plugins/testing/libTestingMacros.dylib\#\#TestingMacros -disable-implicit-swift-modules -Xcc -fno-implicit-modules -Xcc -fno-implicit-module-maps -explicit-swift-module-map-file /Users/runner/work/loon/loon/macOS/.build/out/Intermediates.noindex/Loon.build/Debug/LoonBrowserTests-p.build/Objects-normal/arm64/LoonBrowserTests-dependencies-1.json -Xllvm -aarch64-use-tbi -enable-objc-interop -stack-check -sdk /Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX27.3.sdk -I /Users/runner/work/loon/loon/macOS/.build/out/Products/Debug -Isystem /Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib -F /Users/runner/work/loon/loon/macOS/.build/out/Products/Debug/PackageFrameworks -F /Users/runner/work/loon/loon/macOS/.build/out/Products/Debug -F /Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks -module-cache-path /Users/runner/work/loon/loon/macOS/.build/out/Intermediates.noindex/SwiftExplicitPrecompiledModules -color-diagnostics -Xcc -fcolor-diagnostics -enable-testing -g -debug-info-format\=dwarf -dwarf-version\=5 -swift-version 6 -Onone -D SWIFT_PACKAGE -D DEBUG -D SWIFT_MODULE_RESOURCE_BUNDLE_AVAILABLE -D Xcode -serialize-debugging-options -enable-experimental-feature DebugDescriptionMacro -empty-abi-descriptor -validate-clang-modules-once -clang-build-session-file /Users/runner/work/loon/loon/macOS/.build/out/ModuleCache.noindex/Session.modulevalidation -Xcc -working-directory -Xcc /Users/runner/work/loon/loon -enable-anonymous-context-mangled-names -file-compilation-dir /Users/runner/work/loon/loon -Xcc -fmodule-map-file\=/Users/runner/work/loon/loon/macOS/.build/out/Intermediates.noindex/GeneratedModuleMaps/LoonChromium.modulemap -Xcc -D_LIBCPP_HARDENING_MODE\=_LIBCPP_HARDENING_MODE_DEBUG -Xcc -ivfsstatcache -Xcc /Users/runner/work/loon/loon/macOS/.build/out/SDKStatCaches.noindex/macosx27.3-26C57-a0facfad118c1a7a18f0aad9463f6549545062f4d70b55d4d45e72d08e9e5b4b.sdkstatcache -Xcc -fmodules-prune-interval\=86400 -Xcc -fmodules-prune-after\=345600 -Xcc -I/Users/runner/work/loon/loon/macOS/Sources/LoonChromium/include -Xcc -I/Users/runner/work/loon/loon/macOS/.build/out/Products/Debug/include -Xcc -I/Users/runner/work/loon/loon/macOS/.build/out/Intermediates.noindex/Loon.build/Debug/LoonBrowserTests-p.build/DerivedSources-normal/arm64 -Xcc -I/Users/runner/work/loon/loon/macOS/.build/out/Intermediates.noindex/Loon.build/Debug/LoonBrowserTests-p.build/DerivedSources/arm64 -Xcc -I/Users/runner/work/loon/loon/macOS/.build/out/Intermediates.noindex/Loon.build/Debug/LoonBrowserTests-p.build/DerivedSources -Xcc -DSWIFT_PACKAGE -Xcc -DDEBUG\=1 -no-auto-bridging-header-chaining -module-name LoonBrowserTests -package-name macos -const-gather-protocols-file /Users/runner/work/loon/loon/macOS/.build/out/Intermediates.noindex/Loon.build/Debug/LoonBrowserTests-p.build/Objects-normal/arm64/LoonBrowserTests_const_extract_protocols.json -disable-clang-spi -clang-target arm64-apple-macos27.3 -target-sdk-version 27.3 -target-sdk-name macosx27.3 -in-process-plugin-server-path /Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/libSwiftInProcPluginServer.dylib -parse-as-library -o /Users/runner/work/loon/loon/macOS/.build/out/Intermediates.noindex/Loon.build/Debug/LoonBrowserTests-p.build/Objects-normal/arm64/resource_bundle_accessor.o -o /Users/runner/work/loon/loon/macOS/.build/out/Intermediates.noindex/Loon.build/Debug/LoonBrowserTests-p.build/Objects-normal/arm64/test_entry_point.o -o /Users/runner/work/loon/loon/macOS/.build/out/Intermediates.noindex/Loon.build/Debug/LoonBrowserTests-p.build/Objects-normal/arm64/AddressSiteTests.o -o /Users/runner/work/loon/loon/macOS/.build/out/Intermediates.noindex/Loon.build/Debug/LoonBrowserTests-p.build/Objects-normal/arm64/AddressSuggestionTests.o -o /Users/runner/work/loon/loon/macOS/.build/out/Intermediates.noindex/Loon.build/Debug/LoonBrowserTests-p.build/Objects-normal/arm64/AppCopyScriptTests.o -o /Users/runner/work/loon/loon/macOS/.build/out/Intermediates.noindex/Loon.build/Debug/LoonBrowserTests-p.build/Objects-normal/arm64/AppIconShellTests.o -o /Users/runner/work/loon/loon/macOS/.build/out/Intermediates.noindex/Loon.build/Debug/LoonBrowserTests-p.build/Objects-normal/arm64/ArcExtensionsImportTests.o -o /Users/runner/work/loon/loon/macOS/.build/out/Intermediates.noindex/Loon.build/Debug/LoonBrowserTests-p.build/Objects-normal/arm64/ArcFolderImportTests.o -o /Users/runner/work/loon/loon/macOS/.build/out/Intermediates.noindex/Loon.build/Debug/LoonBrowserTests-p.build/Objects-normal/arm64/ArcImportFlowTests.o -o /Users/runner/work/loon/loon/macOS/.build/out/Intermediates.noindex/Loon.build/Debug/LoonBrowserTests-p.build/Objects-normal/arm64/ArcImportJourneyTests.o -o /Users/runner/work/loon/loon/macOS/.build/out/Intermediates.noindex/Loon.build/Debug/LoonBrowserTests-p.build/Objects-normal/arm64/ArcKeysTests.o -o /Users/runner/work/loon/loon/macOS/.build/out/Intermediates.noindex/Loon.build/Debug/LoonBrowserTests-p.build/Objects-normal/arm64/ArchivedTabsTests.o -o /Users/runner/work/loon/loon/macOS/.build/out/Intermediates.noindex/Loon.build/Debug/LoonBrowserTests-p.build/Objects-normal/arm64/BookmarksImportJourneyTests.o -o /Users/runner/work/loon/loon/macOS/.build/out/Intermediates.noindex/Loon.build/Debug/LoonBrowserTests-p.build/Objects-normal/arm64/BoostButtonTests.o -o /Users/runner/work/loon/loon/macOS/.build/out/Intermediates.noindex/Loon.build/Debug/LoonBrowserTests-p.build/Objects-normal/arm64/BoostFontTests.o -o /Users/runner/work/loon/loon/macOS/.build/out/Intermediates.noindex/Loon.build/Debug/LoonBrowserTests-p.build/Objects-normal/arm64/BoostPointerTests.o -o /Users/runner/work/loon/loon/macOS/.build/out/Intermediates.noindex/Loon.build/Debug/LoonBrowserTests-p.build/Objects-normal/arm64/BoostPresetLiveTests.o -o /Users/runner/work/loon/loon/macOS/.build/out/Intermediates.noindex/Loon.build/Debug/LoonBrowserTests-p.build/Objects-normal/arm64/BoostPresetTests.o -o /Users/runner/work/loon/loon/macOS/.build/out/Intermediates.noindex/Loon.build/Debug/LoonBrowserTests-p.build/Objects-normal/arm64/BoostSharingTests.o -o /Users/runner/work/loon/loon/macOS/.build/out/Intermediates.noindex/Loon.build/Debug/LoonBrowserTests-p.build/Objects-normal/arm64/BuildHygieneTests.o -o /Users/runner/work/loon/loon/macOS/.build/out/Intermediates.noindex/Loon.build/Debug/LoonBrowserTests-p.build/Objects-normal/arm64/BuildNewsTests.o -o /Users/runner/work/loon/loon/macOS/.build/out/Intermediates.noindex/Loon.build/Debug/LoonBrowserTests-p.build/Objects-normal/arm64/CardShadowTests.o -o /Users/runner/work/loon/loon/macOS/.build/out/Intermediates.noindex/Loon.build/Debug/LoonBrowserTests-p.build/Objects-normal/arm64/CheckProxy.o -o /Users/runner/work/loon/loon/macOS/.build/out/Intermediates.noindex/Loon.build/Debug/LoonBrowserTests-p.build/Objects-normal/arm64/ChromiumExtensionTests.o -o /Users/runner/work/loon/loon/macOS/.build/out/Intermediates.noindex/Loon.build/Debug/LoonBrowserTests-p.build/Objects-normal/arm64/ClearBrowsingDataTests.o -debug-module-path /Users/runner/work/loon/loon/macOS/.build/out/Intermediates.noindex/Loon.build/Debug/LoonBrowserTests-p.build/Objects-normal/arm64/LoonBrowserTests.swiftmodule -index-unit-output-path /Loon.build/Debug/LoonBrowserTests-p.build/Objects-normal/arm64/resource_bundle_accessor.o -index-unit-output-path /Loon.build/Debug/LoonBrowserTests-p.build/Objects-normal/arm64/test_entry_point.o -index-unit-output-path /Loon.build/Debug/LoonBrowserTests-p.build/Objects-normal/arm64/AddressSiteTests.o -index-unit-output-path /Loon.build/Debug/LoonBrowserTests-p.build/Objects-normal/arm64/AddressSuggestionTests.o -index-unit-output-path /Loon.build/Debug/LoonBrowserTests-p.build/Objects-normal/arm64/AppCopyScriptTests.o -index-unit-output-path /Loon.build/Debug/LoonBrowserTests-p.build/Objects-normal/arm64/AppIconShellTests.o -index-unit-output-path /Loon.build/Debug/LoonBrowserTests-p.build/Objects-normal/arm64/ArcExtensionsImportTests.o -index-unit-output-path /Loon.build/Debug/LoonBrowserTests-p.build/Objects-normal/arm64/ArcFolderImportTests.o -index-unit-output-path /Loon.build/Debug/LoonBrowserTests-p.build/Objects-normal/arm64/ArcImportFlowTests.o -index-unit-output-path /Loon.build/Debug/LoonBrowserTests-p.build/Objects-normal/arm64/ArcImportJourneyTests.o -index-unit-output-path /Loon.build/Debug/LoonBrowserTests-p.build/Objects-normal/arm64/ArcKeysTests.o -index-unit-output-path /Loon.build/Debug/LoonBrowserTests-p.build/Objects-normal/arm64/ArchivedTabsTests.o -index-unit-output-path /Loon.build/Debug/LoonBrowserTests-p.build/Objects-normal/arm64/BookmarksImportJourneyTests.o -index-unit-output-path /Loon.build/Debug/LoonBrowserTests-p.build/Objects-normal/arm64/BoostButtonTests.o -index-unit-output-path /Loon.build/Debug/LoonBrowserTests-p.build/Objects-normal/arm64/BoostFontTests.o -index-unit-output-path /Loon.build/Debug/LoonBrowserTests-p.build/Objects-normal/arm64/BoostPointerTests.o -index-unit-output-path /Loon.build/Debug/LoonBrowserTests-p.build/Objects-normal/arm64/BoostPresetLiveTests.o -index-unit-output-path /Loon.build/Debug/LoonBrowserTests-p.build/Objects-normal/arm64/BoostPresetTests.o -index-unit-output-path /Loon.build/Debug/LoonBrowserTests-p.build/Objects-normal/arm64/BoostSharingTests.o -index-unit-output-path /Loon.build/Debug/LoonBrowserTests-p.build/Objects-normal/arm64/BuildHygieneTests.o -index-unit-output-path /Loon.build/Debug/LoonBrowserTests-p.build/Objects-normal/arm64/BuildNewsTests.o -index-unit-output-path /Loon.build/Debug/LoonBrowserTests-p.build/Objects-normal/arm64/CardShadowTests.o -index-unit-output-path /Loon.build/Debug/LoonBrowserTests-p.build/Objects-normal/arm64/CheckProxy.o -index-unit-output-path /Loon.build/Debug/LoonBrowserTests-p.build/Objects-normal/arm64/ChromiumExtensionTests.o -index-unit-output-path /Loon.build/Debug/LoonBrowserTests-p.build/Objects-normal/arm64/ClearBrowsingDataTests.o -index-store-path /Users/runner/work/loon/loon/macOS/.build/out -index-system-modules
+error: Build failed
+error: fatalError
+loon test receipts: /var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T//loon-test.RLt2Og (exit 1, 0 test cases)

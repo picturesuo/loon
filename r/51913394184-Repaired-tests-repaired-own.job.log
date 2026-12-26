@@ -1,0 +1,239 @@
+﻿2026-12-26T07:47:13.1311800Z Current runner version: '2.338.2'
+2026-12-26T07:47:13.1328130Z ##[group]Runner Image Provisioner
+2026-12-26T07:47:13.1328660Z Hosted Compute Agent
+2026-12-26T07:47:13.1329030Z Version: 20261207.648
+2026-12-26T07:47:13.1329470Z Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5
+2026-12-26T07:47:13.1329960Z Build Date: 2026-12-07T12:11:09Z
+2026-12-26T07:47:13.1330430Z Worker ID: {51bd7675-8edb-4334-841d-64d838fc1662}
+2026-12-26T07:47:13.1330890Z Region: westus
+2026-12-26T07:47:13.1331230Z Cloud: MacCloud
+2026-12-26T07:47:13.1331610Z ##[endgroup]
+2026-12-26T07:47:13.1332700Z ##[group]Operating System
+2026-12-26T07:47:13.1333140Z macOS
+2026-12-26T07:47:13.1333480Z 27.0.1
+2026-12-26T07:47:13.1333850Z 26A434
+2026-12-26T07:47:13.1334220Z ##[endgroup]
+2026-12-26T07:47:13.1334600Z ##[group]Runner Image
+2026-12-26T07:47:13.1335020Z Image: xcode-27-arm64
+2026-12-26T07:47:13.1335450Z Version: 20261216.0451.1
+2026-12-26T07:47:13.1336410Z Included Software: https://github.com/actions/runner-images/blob/xcode-27-arm64/20261216.0451/images/macos/xcode-27-arm64-Readme.md
+2026-12-26T07:47:13.1337490Z Image Release: https://github.com/actions/runner-images/releases/tag/xcode-27-arm64%2F20261216.0451
+2026-12-26T07:47:13.1338160Z ##[endgroup]
+2026-12-26T07:47:13.1338980Z ##[group]GITHUB_TOKEN Permissions
+2026-12-26T07:47:13.1340480Z Contents: read
+2026-12-26T07:47:13.1340940Z Metadata: read
+2026-12-26T07:47:13.1341330Z ##[endgroup]
+2026-12-26T07:47:13.1342920Z Secret source: Actions
+2026-12-26T07:47:13.1343500Z Cache mode: write
+2026-12-26T07:47:13.1344050Z Prepare workflow directory
+2026-12-26T07:47:13.1673560Z Prepare all required actions
+2026-12-26T07:47:13.1729720Z Getting action download info
+2026-12-26T07:47:13.5726280Z Download action repository 'actions/checkout@v4' (SHA:11d5960a326750d5838078e36cf38b85af677262)
+2026-12-26T07:47:13.8456360Z Download action repository 'actions/cache@v4' (SHA:0057852bfaa89a56745cba8c7296529d2fc39830)
+2026-12-26T07:47:13.9910640Z Download action repository 'actions/upload-artifact@v4' (SHA:ea165f8d65b6e75b540449e92b4886f43607fa02)
+2026-12-26T07:47:14.2648070Z Complete job name: Repaired tests repaired-own
+2026-12-26T07:47:14.3240460Z ##[group]Run actions/checkout@v4
+2026-12-26T07:47:14.3241030Z with:
+2026-12-26T07:47:14.3241370Z   persist-credentials: false
+2026-12-26T07:47:14.3241760Z   repository: picturesuo/loon
+2026-12-26T07:47:14.3244660Z   token: ***
+2026-12-26T07:47:14.3245030Z   ssh-strict: true
+2026-12-26T07:47:14.3245360Z   ssh-user: git
+2026-12-26T07:47:14.3245670Z   clean: true
+2026-12-26T07:47:14.3246000Z   sparse-checkout-cone-mode: true
+2026-12-26T07:47:14.3246380Z   fetch-depth: 1
+2026-12-26T07:47:14.3246700Z   fetch-tags: false
+2026-12-26T07:47:14.3247030Z   show-progress: true
+2026-12-26T07:47:14.3247360Z   lfs: false
+2026-12-26T07:47:14.3247660Z   submodules: false
+2026-12-26T07:47:14.3248350Z   set-safe-directory: true
+2026-12-26T07:47:14.3248920Z   allow-unsafe-pr-checkout: false
+2026-12-26T07:47:14.3249700Z ##[endgroup]
+2026-12-26T07:47:14.5716320Z Syncing repository: picturesuo/loon
+2026-12-26T07:47:14.5717960Z ##[group]Getting Git version info
+2026-12-26T07:47:14.5718530Z Working directory is '/Users/runner/work/loon/loon'
+2026-12-26T07:47:14.5719240Z [command]/opt/homebrew/bin/git version
+2026-12-26T07:47:14.6374470Z git version 2.56.1
+2026-12-26T07:47:14.6425740Z ##[endgroup]
+2026-12-26T07:47:14.6432050Z Copying '/Users/runner/.gitconfig' to '/Users/runner/work/_temp/53b7bded-76fb-4053-b6a6-da2375e8dea5/.gitconfig'
+2026-12-26T07:47:14.6435400Z Temporarily overriding HOME='/Users/runner/work/_temp/53b7bded-76fb-4053-b6a6-da2375e8dea5' before making global git config changes
+2026-12-26T07:47:14.6438580Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-26T07:47:14.6440910Z [command]/opt/homebrew/bin/git config --global --add safe.directory /Users/runner/work/loon/loon
+2026-12-26T07:47:14.6643600Z Deleting the contents of '/Users/runner/work/loon/loon'
+2026-12-26T07:47:14.6645390Z ##[group]Initializing the repository
+2026-12-26T07:47:14.6662090Z [command]/opt/homebrew/bin/git init /Users/runner/work/loon/loon
+2026-12-26T07:47:14.6969950Z hint: Using 'master' as the name for the initial branch. This default branch name
+2026-12-26T07:47:14.6971980Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+2026-12-26T07:47:14.6972710Z hint: to use in all of your new repositories, which will suppress this warning,
+2026-12-26T07:47:14.6973280Z hint: call:
+2026-12-26T07:47:14.6973690Z hint:
+2026-12-26T07:47:14.6974180Z hint: 	git config --global init.defaultBranch <name>
+2026-12-26T07:47:14.6974670Z hint:
+2026-12-26T07:47:14.6975130Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+2026-12-26T07:47:14.6975840Z hint: 'development'. The just-created branch can be renamed via this command:
+2026-12-26T07:47:14.6976420Z hint:
+2026-12-26T07:47:14.6976790Z hint: 	git branch -m <name>
+2026-12-26T07:47:14.6977160Z hint:
+2026-12-26T07:47:14.6977650Z hint: Disable this message with "git config set advice.defaultBranchName false"
+2026-12-26T07:47:14.6979380Z Initialized empty Git repository in /Users/runner/work/loon/loon/.git/
+2026-12-26T07:47:14.6992090Z [command]/opt/homebrew/bin/git remote add origin https://github.com/picturesuo/loon
+2026-12-26T07:47:14.7083310Z ##[endgroup]
+2026-12-26T07:47:14.7085170Z ##[group]Disabling automatic garbage collection
+2026-12-26T07:47:14.7086740Z [command]/opt/homebrew/bin/git config --local gc.auto 0
+2026-12-26T07:47:14.7163910Z ##[endgroup]
+2026-12-26T07:47:14.7164610Z ##[group]Setting up auth
+2026-12-26T07:47:14.7167230Z [command]/opt/homebrew/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-26T07:47:14.7242250Z [command]/opt/homebrew/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-26T07:47:14.8237180Z [command]/opt/homebrew/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-26T07:47:14.8308820Z [command]/opt/homebrew/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-26T07:47:14.9764080Z [command]/opt/homebrew/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-26T07:47:15.0071690Z [command]/opt/homebrew/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-26T07:47:15.1323010Z [command]/opt/homebrew/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***
+2026-12-26T07:47:15.1411690Z ##[endgroup]
+2026-12-26T07:47:15.1415760Z ##[group]Fetching the repository
+2026-12-26T07:47:15.1419240Z [command]/opt/homebrew/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +a72749e378877bca776efb73891f8da927b38d79:refs/remotes/origin/tmp/next-version-d
+2026-12-26T07:47:15.9847220Z From https://github.com/picturesuo/loon
+2026-12-26T07:47:15.9851680Z  * [new ref]         a72749e378877bca776efb73891f8da927b38d79 -> origin/tmp/next-version-d
+2026-12-26T07:47:15.9977330Z ##[endgroup]
+2026-12-26T07:47:16.0003200Z ##[group]Determining the checkout info
+2026-12-26T07:47:16.0058680Z ##[endgroup]
+2026-12-26T07:47:16.0061070Z [command]/opt/homebrew/bin/git sparse-checkout disable
+2026-12-26T07:47:16.0066090Z [command]/opt/homebrew/bin/git config --local --unset-all extensions.worktreeConfig
+2026-12-26T07:47:16.0086540Z ##[group]Checking out the ref
+2026-12-26T07:47:16.0095680Z [command]/opt/homebrew/bin/git checkout --progress --force -B tmp/next-version-d refs/remotes/origin/tmp/next-version-d
+2026-12-26T07:47:16.1393930Z Switched to a new branch 'tmp/next-version-d'
+2026-12-26T07:47:16.1397470Z branch 'tmp/next-version-d' set up to track 'origin/tmp/next-version-d'.
+2026-12-26T07:47:16.1402310Z ##[endgroup]
+2026-12-26T07:47:16.1502880Z [command]/opt/homebrew/bin/git log -1 --format=%H
+2026-12-26T07:47:16.1585370Z a72749e378877bca776efb73891f8da927b38d79
+2026-12-26T07:47:16.1593080Z ##[group]Removing auth
+2026-12-26T07:47:16.1597270Z [command]/opt/homebrew/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-26T07:47:16.1675070Z [command]/opt/homebrew/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-26T07:47:16.2909900Z [command]/opt/homebrew/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-26T07:47:16.3018080Z http.https://github.com/.extraheader
+2026-12-26T07:47:16.3160240Z [command]/opt/homebrew/bin/git config --local --unset-all http.https://github.com/.extraheader
+2026-12-26T07:47:16.3193490Z [command]/opt/homebrew/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-26T07:47:16.4275600Z [command]/opt/homebrew/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-26T07:47:16.4590520Z [command]/opt/homebrew/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-26T07:47:16.6132260Z ##[endgroup]
+2026-12-26T07:47:16.6328680Z ##[group]Run newest="$(ls -d /Applications/Xcode_*.app | sort -V | tail -n 1)"
+2026-12-26T07:47:16.6329940Z [36;1mnewest="$(ls -d /Applications/Xcode_*.app | sort -V | tail -n 1)"[0m
+2026-12-26T07:47:16.6331150Z [36;1mecho "DEVELOPER_DIR=$newest/Contents/Developer" >> "$GITHUB_ENV"[0m
+2026-12-26T07:47:16.6390380Z shell: /bin/bash -e {0}
+2026-12-26T07:47:16.6392160Z ##[endgroup]
+2026-12-26T07:47:16.8223980Z ##[group]Run actions/cache@v4
+2026-12-26T07:47:16.8224720Z with:
+2026-12-26T07:47:16.8225310Z   path: ~/Library/Caches/loon-build/cef
+2026-12-26T07:47:16.8226630Z   key: cef-macOS-ARM64-/Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer-b1b9d65732ad1730043870c558d3230453d45100023acb62cae35b42f42d2052
+2026-12-26T07:47:16.8228390Z   enableCrossOsArchive: false
+2026-12-26T07:47:16.8229000Z   fail-on-cache-miss: false
+2026-12-26T07:47:16.8229610Z   lookup-only: false
+2026-12-26T07:47:16.8230210Z   save-always: false
+2026-12-26T07:47:16.8230790Z env:
+2026-12-26T07:47:16.8231520Z   DEVELOPER_DIR: /Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer
+2026-12-26T07:47:16.8232480Z ##[endgroup]
+2026-12-26T07:47:16.9489220Z (node:1351) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-12-26T07:47:16.9492710Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-12-26T07:47:17.1069080Z Cache not found for input keys: cef-macOS-ARM64-/Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer-b1b9d65732ad1730043870c558d3230453d45100023acb62cae35b42f42d2052
+2026-12-26T07:47:17.1162680Z ##[group]Run bash .github/next-version/d.sh repaired-own
+2026-12-26T07:47:17.1163560Z [36;1mbash .github/next-version/d.sh repaired-own[0m
+2026-12-26T07:47:17.1199820Z shell: /bin/bash -e {0}
+2026-12-26T07:47:17.1200180Z env:
+2026-12-26T07:47:17.1200630Z   DEVELOPER_DIR: /Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer
+2026-12-26T07:47:17.1201120Z ##[endgroup]
+2026-12-26T07:47:23.2788460Z RESULT 07:47:23 tree 81ad78c18a5fad36f99363da070704a4d66edb31 on 27.0.1, Apple Swift version 6.4.4 (swiftlang-6.4.4.3.6 clang-2100.5.3.3)
+2026-12-26T07:57:16.8057890Z RESULT 07:57:16 repaired: exit 0 after 593 s, 104 passed, 0 failed, 0 skipped; Executed 104 tests, with 0 failures (0 unexpected) in 309.190 (309.225) seconds
+2026-12-26T07:57:54.2587460Z RESULT 07:57:54 drift-1: exit 0 after 38 s, 3 passed, 0 failed, 0 skipped; Executed 3 tests, with 0 failures (0 unexpected) in 23.643 (23.647) seconds
+2026-12-26T07:58:26.9886020Z RESULT 07:58:26 drift-2: exit 0 after 32 s, 3 passed, 0 failed, 0 skipped; Executed 3 tests, with 0 failures (0 unexpected) in 23.568 (23.570) seconds
+2026-12-26T07:58:59.9377850Z RESULT 07:58:59 drift-3: exit 0 after 32 s, 3 passed, 0 failed, 0 skipped; Executed 3 tests, with 0 failures (0 unexpected) in 23.320 (23.323) seconds
+2026-12-26T07:59:31.0769890Z RESULT 07:59:31 drift-4: exit 0 after 32 s, 3 passed, 0 failed, 0 skipped; Executed 3 tests, with 0 failures (0 unexpected) in 23.201 (23.203) seconds
+2026-12-26T08:00:06.9645660Z RESULT 08:00:06 drift-5: exit 1 after 35 s, 2 passed, 1 failed, 0 skipped; Executed 3 tests, with 1 failure (0 unexpected) in 25.665 (25.668) seconds
+2026-12-26T08:00:06.9744360Z RESULT     Test Case '-[LoonBrowserTests.SidebarComesOutTests testHidingStaysHiddenThroughAHandsDriftInFullScreen]' failed (12.703 seconds).
+2026-12-26T08:00:07.0105690Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SidebarComesOutTests.swift:186: error: -[LoonBrowserTests.SidebarComesOutTests testHidingStaysHiddenThroughAHandsDriftInFullScreen] : XCTAssertGreaterThanOrEqual failed: ("4") is less than ("5") - it slides rather than jumps
+2026-12-26T08:00:40.0437890Z RESULT 08:00:40 drift-6: exit 0 after 33 s, 3 passed, 0 failed, 0 skipped; Executed 3 tests, with 0 failures (0 unexpected) in 23.386 (23.389) seconds
+2026-12-26T08:01:13.3484240Z RESULT 08:01:13 drift-7: exit 0 after 33 s, 3 passed, 0 failed, 0 skipped; Executed 3 tests, with 0 failures (0 unexpected) in 23.432 (23.435) seconds
+2026-12-26T08:01:46.5831210Z RESULT 08:01:46 drift-8: exit 0 after 33 s, 3 passed, 0 failed, 0 skipped; Executed 3 tests, with 0 failures (0 unexpected) in 23.429 (23.432) seconds
+2026-12-26T08:02:23.6943690Z RESULT 08:02:23 drift-9: exit 1 after 37 s, 2 passed, 1 failed, 0 skipped; Executed 3 tests, with 1 failure (0 unexpected) in 24.240 (24.243) seconds
+2026-12-26T08:02:23.6953950Z RESULT     Test Case '-[LoonBrowserTests.SidebarComesOutTests testHidingStaysHiddenThroughAHandsDriftInFullScreen]' failed (10.647 seconds).
+2026-12-26T08:02:23.6955940Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SidebarComesOutTests.swift:186: error: -[LoonBrowserTests.SidebarComesOutTests testHidingStaysHiddenThroughAHandsDriftInFullScreen] : XCTAssertGreaterThanOrEqual failed: ("4") is less than ("5") - it slides rather than jumps
+2026-12-26T08:02:55.5878940Z RESULT 08:02:55 drift-10: exit 0 after 32 s, 3 passed, 0 failed, 0 skipped; Executed 3 tests, with 0 failures (0 unexpected) in 23.314 (23.316) seconds
+2026-12-26T08:03:34.1087400Z RESULT 08:03:34 drift-11: exit 0 after 39 s, 3 passed, 0 failed, 0 skipped; Executed 3 tests, with 0 failures (0 unexpected) in 23.993 (24.000) seconds
+2026-12-26T08:04:07.0887460Z RESULT 08:04:07 drift-12: exit 0 after 33 s, 3 passed, 0 failed, 0 skipped; Executed 3 tests, with 0 failures (0 unexpected) in 23.355 (23.357) seconds
+2026-12-26T08:04:41.1733970Z RESULT 08:04:41 drift-13: exit 1 after 34 s, 2 passed, 1 failed, 0 skipped; Executed 3 tests, with 1 failure (0 unexpected) in 24.225 (24.229) seconds
+2026-12-26T08:04:41.2171280Z RESULT     Test Case '-[LoonBrowserTests.SidebarComesOutTests testHidingStaysHiddenThroughAHandsDriftInFullScreen]' failed (10.827 seconds).
+2026-12-26T08:04:41.2348690Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SidebarComesOutTests.swift:186: error: -[LoonBrowserTests.SidebarComesOutTests testHidingStaysHiddenThroughAHandsDriftInFullScreen] : XCTAssertGreaterThanOrEqual failed: ("4") is less than ("5") - it slides rather than jumps
+2026-12-26T08:05:17.8440260Z RESULT 08:05:17 drift-14: exit 0 after 36 s, 3 passed, 0 failed, 0 skipped; Executed 3 tests, with 0 failures (0 unexpected) in 23.800 (23.803) seconds
+2026-12-26T08:05:50.9930500Z RESULT 08:05:50 drift-15: exit 0 after 33 s, 3 passed, 0 failed, 0 skipped; Executed 3 tests, with 0 failures (0 unexpected) in 23.482 (23.485) seconds
+2026-12-26T08:06:22.5769150Z RESULT 08:06:22 drift-16: exit 0 after 31 s, 3 passed, 0 failed, 0 skipped; Executed 3 tests, with 0 failures (0 unexpected) in 23.167 (23.169) seconds
+2026-12-26T08:06:55.8214670Z RESULT 08:06:55 drift-17: exit 0 after 33 s, 3 passed, 0 failed, 0 skipped; Executed 3 tests, with 0 failures (0 unexpected) in 23.482 (23.484) seconds
+2026-12-26T08:07:28.8532140Z RESULT 08:07:28 drift-18: exit 0 after 33 s, 3 passed, 0 failed, 0 skipped; Executed 3 tests, with 0 failures (0 unexpected) in 23.474 (23.479) seconds
+2026-12-26T08:08:03.4148480Z RESULT 08:08:03 drift-19: exit 0 after 35 s, 3 passed, 0 failed, 0 skipped; Executed 3 tests, with 0 failures (0 unexpected) in 23.821 (23.825) seconds
+2026-12-26T08:08:37.2660550Z RESULT 08:08:37 drift-20: exit 0 after 34 s, 3 passed, 0 failed, 0 skipped; Executed 3 tests, with 0 failures (0 unexpected) in 23.440 (23.442) seconds
+2026-12-26T08:09:09.5755330Z RESULT 08:09:09 drift-21: exit 0 after 32 s, 3 passed, 0 failed, 0 skipped; Executed 3 tests, with 0 failures (0 unexpected) in 23.248 (23.250) seconds
+2026-12-26T08:09:41.9011360Z RESULT 08:09:41 drift-22: exit 0 after 32 s, 3 passed, 0 failed, 0 skipped; Executed 3 tests, with 0 failures (0 unexpected) in 23.565 (23.568) seconds
+2026-12-26T08:10:13.6095070Z RESULT 08:10:13 drift-23: exit 0 after 32 s, 3 passed, 0 failed, 0 skipped; Executed 3 tests, with 0 failures (0 unexpected) in 23.474 (23.476) seconds
+2026-12-26T08:10:45.0214960Z RESULT 08:10:45 drift-24: exit 0 after 31 s, 3 passed, 0 failed, 0 skipped; Executed 3 tests, with 0 failures (0 unexpected) in 23.391 (23.393) seconds
+2026-12-26T08:11:16.0843310Z RESULT 08:11:16 drift-25: exit 0 after 31 s, 3 passed, 0 failed, 0 skipped; Executed 3 tests, with 0 failures (0 unexpected) in 23.296 (23.298) seconds
+2026-12-26T08:11:49.2478400Z RESULT 08:11:49 drift-26: exit 1 after 33 s, 2 passed, 1 failed, 0 skipped; Executed 3 tests, with 1 failure (0 unexpected) in 23.794 (23.797) seconds
+2026-12-26T08:11:49.2647200Z RESULT     Test Case '-[LoonBrowserTests.SidebarComesOutTests testHidingStaysHiddenThroughAHandsDriftInFullScreen]' failed (10.678 seconds).
+2026-12-26T08:11:49.2844560Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SidebarComesOutTests.swift:186: error: -[LoonBrowserTests.SidebarComesOutTests testHidingStaysHiddenThroughAHandsDriftInFullScreen] : XCTAssertGreaterThanOrEqual failed: ("4") is less than ("5") - it slides rather than jumps
+2026-12-26T08:12:21.4577050Z RESULT 08:12:21 drift-27: exit 0 after 32 s, 3 passed, 0 failed, 0 skipped; Executed 3 tests, with 0 failures (0 unexpected) in 23.240 (23.243) seconds
+2026-12-26T08:12:56.3201340Z RESULT 08:12:56 drift-28: exit 0 after 35 s, 3 passed, 0 failed, 0 skipped; Executed 3 tests, with 0 failures (0 unexpected) in 23.740 (23.743) seconds
+2026-12-26T08:13:30.0441710Z RESULT 08:13:30 drift-29: exit 0 after 34 s, 3 passed, 0 failed, 0 skipped; Executed 3 tests, with 0 failures (0 unexpected) in 23.510 (23.512) seconds
+2026-12-26T08:14:04.0588760Z RESULT 08:14:04 drift-30: exit 0 after 34 s, 3 passed, 0 failed, 0 skipped; Executed 3 tests, with 0 failures (0 unexpected) in 23.507 (23.509) seconds
+2026-12-26T08:14:04.0723220Z RESULT 08:14:04 drift, all 30 rounds by test:
+2026-12-26T08:14:04.1177950Z RESULT       30 SidebarComesOutTests testHidingStaysHiddenThroughAHandsDrift passed
+2026-12-26T08:14:04.1179180Z RESULT        4 SidebarComesOutTests testHidingStaysHiddenThroughAHandsDriftInFullScreen failed
+2026-12-26T08:14:04.1179860Z RESULT       26 SidebarComesOutTests testHidingStaysHiddenThroughAHandsDriftInFullScreen passed
+2026-12-26T08:14:04.1180510Z RESULT       30 SidebarComesOutTests testHidingUnderAPointerAtTheEdgeStaysHiddenUntilItComesBack passed
+2026-12-26T08:14:04.1267260Z RESULT 08:14:04 job repaired-own ended
+2026-12-26T08:14:04.1926850Z ##[group]Run actions/upload-artifact@v4
+2026-12-26T08:14:04.1927210Z with:
+2026-12-26T08:14:04.1927480Z   name: d-repaired-own
+2026-12-26T08:14:04.1927830Z   path: /Users/runner/work/_temp/results
+2026-12-26T08:14:04.1928150Z   retention-days: 7
+2026-12-26T08:14:04.1928450Z   if-no-files-found: warn
+2026-12-26T08:14:04.1928670Z   compression-level: 6
+2026-12-26T08:14:04.1928910Z   overwrite: false
+2026-12-26T08:14:04.1929150Z   include-hidden-files: false
+2026-12-26T08:14:04.1929450Z env:
+2026-12-26T08:14:04.1930310Z   DEVELOPER_DIR: /Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer
+2026-12-26T08:14:04.1930770Z ##[endgroup]
+2026-12-26T08:14:04.8320040Z (node:71537) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-12-26T08:14:04.8321410Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-12-26T08:14:04.8336360Z With the provided path, there will be 58 files uploaded
+2026-12-26T08:14:04.8337020Z Artifact name is valid!
+2026-12-26T08:14:04.8337360Z Root directory input is valid!
+2026-12-26T08:14:05.0875530Z Beginning upload of artifact content to blob storage
+2026-12-26T08:14:05.1626830Z (node:71537) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+2026-12-26T08:14:05.4686950Z Uploaded bytes 667546
+2026-12-26T08:14:05.5076760Z Finished uploading artifact content to blob storage!
+2026-12-26T08:14:05.5077550Z SHA256 digest of uploaded artifact zip is 30f0ea5ad85fa791cb78c960cb038fc767f430edf2e6aa970deca0bf4687cb22
+2026-12-26T08:14:05.5079430Z Finalizing artifact upload
+2026-12-26T08:14:05.8131260Z Artifact d-repaired-own.zip successfully finalized. Artifact ID 17901183038
+2026-12-26T08:14:05.8132640Z Artifact d-repaired-own has been successfully uploaded! Final size is 667546 bytes. Artifact ID is 17901183038
+2026-12-26T08:14:05.8147920Z Artifact download URL: https://github.com/picturesuo/loon/actions/runs/51913394184/artifacts/17901183038
+2026-12-26T08:14:05.9488880Z Post job cleanup.
+2026-12-26T08:14:06.0471460Z (node:71553) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-12-26T08:14:06.0472100Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-12-26T08:14:06.1039180Z [command]/opt/homebrew/bin/gtar --posix -cf cache.tzst --exclude cache.tzst -P -C /Users/runner/work/loon/loon --files-from manifest.txt --delay-directory-restore --use-compress-program zstdmt
+2026-12-26T08:14:08.0179000Z (node:71553) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+2026-12-26T08:14:09.0114100Z Sent 21278231 of 155495959 (13.7%), 20.3 MBs/sec
+2026-12-26T08:14:10.0171790Z Sent 88387095 of 155495959 (56.8%), 42.0 MBs/sec
+2026-12-26T08:14:10.0903050Z Sent 155495959 of 155495959 (100.0%), 71.3 MBs/sec
+2026-12-26T08:14:10.1998300Z Cache saved with key: cef-macOS-ARM64-/Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer-b1b9d65732ad1730043870c558d3230453d45100023acb62cae35b42f42d2052
+2026-12-26T08:14:10.2115180Z Post job cleanup.
+2026-12-26T08:14:10.3255780Z [command]/opt/homebrew/bin/git version
+2026-12-26T08:14:10.3460070Z git version 2.56.1
+2026-12-26T08:14:10.3479640Z Copying '/Users/runner/.gitconfig' to '/Users/runner/work/_temp/98cb33e6-b496-43d3-b99b-4f2a158429cf/.gitconfig'
+2026-12-26T08:14:10.3487970Z Temporarily overriding HOME='/Users/runner/work/_temp/98cb33e6-b496-43d3-b99b-4f2a158429cf' before making global git config changes
+2026-12-26T08:14:10.3489130Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-26T08:14:10.3491350Z [command]/opt/homebrew/bin/git config --global --add safe.directory /Users/runner/work/loon/loon
+2026-12-26T08:14:10.3605310Z [command]/opt/homebrew/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-26T08:14:10.3678450Z [command]/opt/homebrew/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-26T08:14:10.4648150Z [command]/opt/homebrew/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-26T08:14:10.4718780Z [command]/opt/homebrew/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-26T08:14:10.5525400Z [command]/opt/homebrew/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-26T08:14:10.5594830Z [command]/opt/homebrew/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-26T08:14:10.6567830Z Cleaning up orphan processes
+2026-12-26T08:14:14.0331850Z ##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/cache@v4, actions/checkout@v4, actions/upload-artifact@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/

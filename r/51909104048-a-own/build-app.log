@@ -1,0 +1,35 @@
+fetch-cef.sh: ready: macOS/.cef -> /Users/runner/Library/Caches/loon-build/cef/cef_binary_160.1.0+g2ac1e63+chromium-160.0.8195.19_macosarm64_beta_minimal
+Building for debugging...
+[Computing dependencies]
+[Pre-planning 1 / 224]
+[Planning deferred tasks]
+[1 / 19]
+Build complete! (1.29 sec)
+Building for debugging...
+[Planning deferred tasks]
+Build complete! (0.44 sec)
+EasyList version 202612082021: /Users/runner/work/loon/loon/macOS/App/FilterLists/easylist.txt
+EasyPrivacy version 202612082026: /Users/runner/work/loon/loon/macOS/App/FilterLists/easyprivacy.txt
+111821 block and 1451 exception rules (113272 of WebKit's 150000)
+  left out 564: option document
+  left out 166: element hiding exception
+  left out 30: regular expression
+  left out 29: option redirect
+  left out 8: option rewrite
+  left out 3: document exception with other options
+  left out 3: domain WebKit cannot match
+  left out 2: option csp
+  left out 2: plug-in requests only
+  left out 1: option method
+  left out 1: option redirect-rule
+/Users/runner/work/_temp/app/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework/Versions/A/Libraries/libcef_sandbox.dylib: replacing existing signature
+/Users/runner/work/_temp/app/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework/Versions/A/Libraries/libvk_swiftshader.dylib: replacing existing signature
+/Users/runner/work/_temp/app/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework/Versions/A/Libraries/libvulkan.dylib: replacing existing signature
+/Users/runner/work/_temp/app/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework: replacing existing signature
+/Users/runner/work/_temp/app/Loon.app/Contents/Frameworks/Loon Helper.app: replacing existing signature
+/Users/runner/work/_temp/app/Loon.app/Contents/Frameworks/Loon Helper (GPU).app: replacing existing signature
+/Users/runner/work/_temp/app/Loon.app/Contents/Frameworks/Loon Helper (Renderer).app: replacing existing signature
+/Users/runner/work/_temp/app/Loon.app/Contents/Frameworks/Loon Helper (Plugin).app: replacing existing signature
+/Users/runner/work/_temp/app/Loon.app/Contents/Frameworks/Loon Helper (Alerts).app: replacing existing signature
+/Users/runner/work/_temp/app/Loon.app: replacing existing signature
+/Users/runner/work/_temp/app/Loon.app

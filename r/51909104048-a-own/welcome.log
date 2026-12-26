@@ -1,0 +1,128 @@
+fetch-cef.sh: ready: macOS/.cef -> /Users/runner/Library/Caches/loon-build/cef/cef_binary_160.1.0+g2ac1e63+chromium-160.0.8195.19_macosarm64_beta_minimal
+Building for debugging...
+[1 / 1]
+Build complete! (0.35 sec)
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework/Versions/A/Libraries/libcef_sandbox.dylib: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework/Versions/A/Libraries/libvk_swiftshader.dylib: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework/Versions/A/Libraries/libvulkan.dylib: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper.app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (GPU).app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (Renderer).app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (Plugin).app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (Alerts).app: replacing existing signature
+loon test run: /var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T//loon-test.mU8RIl
+Test Suite 'Selected tests' started at 2026-12-26 06:52:12.513.
+Test Suite 'LoonBrowserTests.xctest' started at 2026-12-26 06:52:12.514.
+Test Suite 'ArcExtensionsImportTests' started at 2026-12-26 06:52:12.514.
+Test Case '-[LoonBrowserTests.ArcExtensionsImportTests testAnExtensionFromArcOpensTheSameReviewInLoonExtensions]' started.
+Test Case '-[LoonBrowserTests.ArcExtensionsImportTests testAnExtensionFromArcOpensTheSameReviewInLoonExtensions]' passed (2.317 seconds).
+Test Case '-[LoonBrowserTests.ArcExtensionsImportTests testArcsExtensionsForAChromiumProfileComeOverAsTheyAreTurnedOff]' started.
+Test Case '-[LoonBrowserTests.ArcExtensionsImportTests testArcsExtensionsForAChromiumProfileComeOverAsTheyAreTurnedOff]' passed (0.409 seconds).
+Test Case '-[LoonBrowserTests.ArcExtensionsImportTests testARepeatSkipsWhatCameOverAndOffersANewerVersionAsAnUpdateInPlace]' started.
+Test Case '-[LoonBrowserTests.ArcExtensionsImportTests testARepeatSkipsWhatCameOverAndOffersANewerVersionAsAnUpdateInPlace]' passed (1.431 seconds).
+Test Case '-[LoonBrowserTests.ArcExtensionsImportTests testTheSummaryOffersArcsExtensionsAndBringOverCopiesTheTickedOnesTurnedOff]' started.
+Test Case '-[LoonBrowserTests.ArcExtensionsImportTests testTheSummaryOffersArcsExtensionsAndBringOverCopiesTheTickedOnesTurnedOff]' passed (0.402 seconds).
+Test Case '-[LoonBrowserTests.ArcExtensionsImportTests testTheWelcomesArcResultReviewsTheExtensionsItFoundUntilTheyComeOver]' started.
+Test Case '-[LoonBrowserTests.ArcExtensionsImportTests testTheWelcomesArcResultReviewsTheExtensionsItFoundUntilTheyComeOver]' passed (0.404 seconds).
+Test Suite 'ArcExtensionsImportTests' passed at 2026-12-26 06:52:17.479.
+	 Executed 5 tests, with 0 failures (0 unexpected) in 4.963 (4.965) seconds
+Test Suite 'ArcFolderImportTests' started at 2026-12-26 06:52:17.479.
+Test Case '-[LoonBrowserTests.ArcFolderImportTests testAHiddenRunNeverReachesTheRealKeychain]' started.
+Test Case '-[LoonBrowserTests.ArcFolderImportTests testAHiddenRunNeverReachesTheRealKeychain]' passed (0.231 seconds).
+Test Case '-[LoonBrowserTests.ArcFolderImportTests testAnImportedSpaceDrawsItsArcColor]' started.
+Test Case '-[LoonBrowserTests.ArcFolderImportTests testAnImportedSpaceDrawsItsArcColor]' passed (0.245 seconds).
+Test Case '-[LoonBrowserTests.ArcFolderImportTests testArcSignInsForAChromiumProfileStayInArcWithoutAKeychainRequest]' started.
+Test Case '-[LoonBrowserTests.ArcFolderImportTests testArcSignInsForAChromiumProfileStayInArcWithoutAKeychainRequest]' passed (0.229 seconds).
+Test Case '-[LoonBrowserTests.ArcFolderImportTests testArcsSymbolIconsComeOverAndReachALibraryImportedBefore]' started.
+Test Case '-[LoonBrowserTests.ArcFolderImportTests testArcsSymbolIconsComeOverAndReachALibraryImportedBefore]' passed (0.722 seconds).
+Test Case '-[LoonBrowserTests.ArcFolderImportTests testARepeatImportSaysOnlyThatTheSignInsWereAlreadyThere]' started.
+Test Case '-[LoonBrowserTests.ArcFolderImportTests testARepeatImportSaysOnlyThatTheSignInsWereAlreadyThere]' passed (0.153 seconds).
+Test Case '-[LoonBrowserTests.ArcFolderImportTests testASidebarArcIsSavingIsReadAgainOnceThenRefused]' started.
+Test Case '-[LoonBrowserTests.ArcFolderImportTests testASidebarArcIsSavingIsReadAgainOnceThenRefused]' passed (0.366 seconds).
+Test Case '-[LoonBrowserTests.ArcFolderImportTests testBringOverImportsAndTheOfferNeverReturns]' started.
+Test Case '-[LoonBrowserTests.ArcFolderImportTests testBringOverImportsAndTheOfferNeverReturns]' passed (0.549 seconds).
+Test Case '-[LoonBrowserTests.ArcFolderImportTests testCancelKeepsNoReminderAndCopiesNothing]' started.
+Test Case '-[LoonBrowserTests.ArcFolderImportTests testCancelKeepsNoReminderAndCopiesNothing]' passed (0.209 seconds).
+Test Case '-[LoonBrowserTests.ArcFolderImportTests testCopyingWithTheBoxUntickedKeepsNoReminder]' started.
+Test Case '-[LoonBrowserTests.ArcFolderImportTests testCopyingWithTheBoxUntickedKeepsNoReminder]' passed (0.349 seconds).
+Test Case '-[LoonBrowserTests.ArcFolderImportTests testDenyImportsTheRestAndAnotherImportBringsOnlyTheSignIns]' started.
+Test Case '-[LoonBrowserTests.ArcFolderImportTests testDenyImportsTheRestAndAnotherImportBringsOnlyTheSignIns]' passed (0.552 seconds).
+Test Case '-[LoonBrowserTests.ArcFolderImportTests testEachSameSiteValueBecomesWebKitsOwn]' started.
+Test Case '-[LoonBrowserTests.ArcFolderImportTests testEachSameSiteValueBecomesWebKitsOwn]' passed (0.147 seconds).
+Test Case '-[LoonBrowserTests.ArcFolderImportTests testEveryIconInArcsPickerIsDrawnAsAPicture]' started.
+Test Case '-[LoonBrowserTests.ArcFolderImportTests testEveryIconInArcsPickerIsDrawnAsAPicture]' passed (0.227 seconds).
+Test Case '-[LoonBrowserTests.ArcFolderImportTests testFileMenuBringsProfilesSpacesAndItemsOverWithASummaryAndUndo]' started.
+Test Case '-[LoonBrowserTests.ArcFolderImportTests testFileMenuBringsProfilesSpacesAndItemsOverWithASummaryAndUndo]' passed (0.428 seconds).
+Test Case '-[LoonBrowserTests.ArcFolderImportTests testHowDidItGoShowsTheSummarysCountsAndHandsOverOnlyWhatThePersonCopies]' started.
+Test Case '-[LoonBrowserTests.ArcFolderImportTests testHowDidItGoShowsTheSummarysCountsAndHandsOverOnlyWhatThePersonCopies]' passed (0.262 seconds).
+Test Case '-[LoonBrowserTests.ArcFolderImportTests testImportingAgainAddsOnlyWhatIsNewAndSaysSo]' started.
+Test Case '-[LoonBrowserTests.ArcFolderImportTests testImportingAgainAddsOnlyWhatIsNewAndSaysSo]' passed (0.257 seconds).
+Test Case '-[LoonBrowserTests.ArcFolderImportTests testNoCookieFilesAskNothing]' started.
+Test Case '-[LoonBrowserTests.ArcFolderImportTests testNoCookieFilesAskNothing]' passed (0.204 seconds).
+Test Case '-[LoonBrowserTests.ArcFolderImportTests testOnlyThePersonsOwnLibraryHasAnArcFolder]' started.
+Test Case '-[LoonBrowserTests.ArcFolderImportTests testOnlyThePersonsOwnLibraryHasAnArcFolder]' passed (0.163 seconds).
+Test Case '-[LoonBrowserTests.ArcFolderImportTests testOpenInMailHandsTheMessageToTheMailAppAddressedToSupport]' started.
+Test Case '-[LoonBrowserTests.ArcFolderImportTests testOpenInMailHandsTheMessageToTheMailAppAddressedToSupport]' passed (0.204 seconds).
+Test Case '-[LoonBrowserTests.ArcFolderImportTests testSignInsComeOverAfterOneKeychainRequestAndUndoRemovesExactlyThem]' started.
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ArcFolderImportTests.swift:473: error: -[LoonBrowserTests.ArcFolderImportTests testSignInsComeOverAfterOneKeychainRequestAndUndoRemovesExactlyThem] : XCTAssertNil failed: "NSHTTPCookieStringPolicy(_rawValue: none)" - SameSite=None goes without the attribute
+Test Case '-[LoonBrowserTests.ArcFolderImportTests testSignInsComeOverAfterOneKeychainRequestAndUndoRemovesExactlyThem]' failed (4.055 seconds).
+Test Case '-[LoonBrowserTests.ArcFolderImportTests testStartFreshInTheWelcomeAnswersTheArcOffer]' started.
+Test Case '-[LoonBrowserTests.ArcFolderImportTests testStartFreshInTheWelcomeAnswersTheArcOffer]' passed (0.405 seconds).
+Test Case '-[LoonBrowserTests.ArcFolderImportTests testTheLauncherCommandImports]' started.
+Test Case '-[LoonBrowserTests.ArcFolderImportTests testTheLauncherCommandImports]' passed (0.228 seconds).
+Test Case '-[LoonBrowserTests.ArcFolderImportTests testTheMailLinkCarriesTheMessageWordForWord]' started.
+Test Case '-[LoonBrowserTests.ArcFolderImportTests testTheMailLinkCarriesTheMessageWordForWord]' passed (0.168 seconds).
+Test Case '-[LoonBrowserTests.ArcFolderImportTests testTheOfferShowsOnceAndStaysDismissedAcrossARelaunch]' started.
+Test Case '-[LoonBrowserTests.ArcFolderImportTests testTheOfferShowsOnceAndStaysDismissedAcrossARelaunch]' passed (0.792 seconds).
+Test Case '-[LoonBrowserTests.ArcFolderImportTests testTheReminderAsksOnceSevenDaysLaterAndNeverAgain]' started.
+Test Case '-[LoonBrowserTests.ArcFolderImportTests testTheReminderAsksOnceSevenDaysLaterAndNeverAgain]' passed (0.764 seconds).
+Test Case '-[LoonBrowserTests.ArcFolderImportTests testTheWelcomeBringsArcOverAndShowsWhatCameInPlaceOfTheChoices]' started.
+Test Case '-[LoonBrowserTests.ArcFolderImportTests testTheWelcomeBringsArcOverAndShowsWhatCameInPlaceOfTheChoices]' passed (0.499 seconds).
+Test Case '-[LoonBrowserTests.ArcFolderImportTests testTheWelcomesUndoGoesOnceItsTimeEnds]' started.
+Test Case '-[LoonBrowserTests.ArcFolderImportTests testTheWelcomesUndoGoesOnceItsTimeEnds]' passed (1.573 seconds).
+Test Case '-[LoonBrowserTests.ArcFolderImportTests testWithoutArcsFolderTheImportPointsToTheExportFile]' started.
+Test Case '-[LoonBrowserTests.ArcFolderImportTests testWithoutArcsFolderTheImportPointsToTheExportFile]' passed (0.246 seconds).
+Test Suite 'ArcFolderImportTests' failed at 2026-12-26 06:52:31.711.
+	 Executed 27 tests, with 1 failure (0 unexpected) in 14.225 (14.232) seconds
+Test Suite 'DefaultBrowserTests' started at 2026-12-26 06:52:31.711.
+Test Case '-[LoonBrowserTests.DefaultBrowserTests testAcceptingTheOfferAsksMacOSAndTheOfferDoesNotReturn]' started.
+Test Case '-[LoonBrowserTests.DefaultBrowserTests testAcceptingTheOfferAsksMacOSAndTheOfferDoesNotReturn]' passed (0.443 seconds).
+Test Case '-[LoonBrowserTests.DefaultBrowserTests testAHiddenRunNeverAsksMacOS]' started.
+Test Case '-[LoonBrowserTests.DefaultBrowserTests testAHiddenRunNeverAsksMacOS]' passed (0.186 seconds).
+Test Case '-[LoonBrowserTests.DefaultBrowserTests testAMacStillChoosingTheEarlierIdentifierIsOfferedOnceMore]' started.
+Test Case '-[LoonBrowserTests.DefaultBrowserTests testAMacStillChoosingTheEarlierIdentifierIsOfferedOnceMore]' passed (0.483 seconds).
+Test Case '-[LoonBrowserTests.DefaultBrowserTests testMakingLoonTheDefaultAsksMacOSForEachSchemeAndSaysWhenItDid]' started.
+Test Case '-[LoonBrowserTests.DefaultBrowserTests testMakingLoonTheDefaultAsksMacOSForEachSchemeAndSaysWhenItDid]' passed (0.446 seconds).
+Test Case '-[LoonBrowserTests.DefaultBrowserTests testNothingIsOfferedWhenLoonIsTheDefaultOrCannotBeChosen]' started.
+Test Case '-[LoonBrowserTests.DefaultBrowserTests testNothingIsOfferedWhenLoonIsTheDefaultOrCannotBeChosen]' passed (0.165 seconds).
+Test Case '-[LoonBrowserTests.DefaultBrowserTests testTheMenuItemFollowsWhichAppMacOSOpensWebLinksWith]' started.
+Test Case '-[LoonBrowserTests.DefaultBrowserTests testTheMenuItemFollowsWhichAppMacOSOpensWebLinksWith]' passed (0.155 seconds).
+Test Case '-[LoonBrowserTests.DefaultBrowserTests testTheOfferShowsOnceAndStaysDismissedAcrossARelaunch]' started.
+Test Case '-[LoonBrowserTests.DefaultBrowserTests testTheOfferShowsOnceAndStaysDismissedAcrossARelaunch]' passed (0.390 seconds).
+Test Case '-[LoonBrowserTests.DefaultBrowserTests testTheOfferSitsAboveWhatsNewAndTheSpaceBarAtEveryWidth]' started.
+Test Case '-[LoonBrowserTests.DefaultBrowserTests testTheOfferSitsAboveWhatsNewAndTheSpaceBarAtEveryWidth]' passed (0.608 seconds).
+Test Suite 'DefaultBrowserTests' passed at 2026-12-26 06:52:34.590.
+	 Executed 8 tests, with 0 failures (0 unexpected) in 2.877 (2.879) seconds
+Test Suite 'FirstLaunchTests' started at 2026-12-26 06:52:34.590.
+Test Case '-[LoonBrowserTests.FirstLaunchTests testAnotherBrowsersBookmarksComeOverFromTheFirstStep]' started.
+Test Case '-[LoonBrowserTests.FirstLaunchTests testAnotherBrowsersBookmarksComeOverFromTheFirstStep]' passed (0.317 seconds).
+Test Case '-[LoonBrowserTests.FirstLaunchTests testEachStepFollowsInOrderAndTheLastAsksMacOSToMakeLoonTheDefault]' started.
+Test Case '-[LoonBrowserTests.FirstLaunchTests testEachStepFollowsInOrderAndTheLastAsksMacOSToMakeLoonTheDefault]' passed (0.487 seconds).
+Test Case '-[LoonBrowserTests.FirstLaunchTests testMakeItYoursSetsTheSidebarColorSizeAndSpaces]' started.
+Test Case '-[LoonBrowserTests.FirstLaunchTests testMakeItYoursSetsTheSidebarColorSizeAndSpaces]' passed (0.469 seconds).
+Test Case '-[LoonBrowserTests.FirstLaunchTests testNotNowOnTheLastStepIsTheAnswerToTheSidebarsOfferToo]' started.
+Test Case '-[LoonBrowserTests.FirstLaunchTests testNotNowOnTheLastStepIsTheAnswerToTheSidebarsOfferToo]' passed (0.446 seconds).
+Test Case '-[LoonBrowserTests.FirstLaunchTests testTheIconStepStartsOnBeanieAndKeepsThePersonsChoice]' started.
+Test Case '-[LoonBrowserTests.FirstLaunchTests testTheIconStepStartsOnBeanieAndKeepsThePersonsChoice]' passed (0.329 seconds).
+Test Case '-[LoonBrowserTests.FirstLaunchTests testTheWelcomeShowsOncePerLibraryAndHoldsTheSidebarOffersUntilItCloses]' started.
+Test Case '-[LoonBrowserTests.FirstLaunchTests testTheWelcomeShowsOncePerLibraryAndHoldsTheSidebarOffersUntilItCloses]' passed (0.242 seconds).
+Test Suite 'FirstLaunchTests' passed at 2026-12-26 06:52:36.883.
+	 Executed 6 tests, with 0 failures (0 unexpected) in 2.290 (2.293) seconds
+Test Suite 'LoonBrowserTests.xctest' failed at 2026-12-26 06:52:36.883.
+	 Executed 46 tests, with 1 failure (0 unexpected) in 24.356 (24.370) seconds
+Test Suite 'Selected tests' failed at 2026-12-26 06:52:36.884.
+	 Executed 46 tests, with 1 failure (0 unexpected) in 24.356 (24.371) seconds
+Note: Some test targets reported failures:
+  - LoonBrowserTests (XCTest)
+loon test receipts: /var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T//loon-test.mU8RIl (exit 1, 46 test cases)

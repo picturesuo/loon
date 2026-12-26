@@ -1,0 +1,52 @@
+fetch-cef.sh: ready: macOS/.cef -> /Users/runner/Library/Caches/loon-build/cef/cef_binary_160.1.0+g2ac1e63+chromium-160.0.8195.19_macosarm64_beta_minimal
+Building for debugging...
+[1 / 1]
+Build complete! (0.50 sec)
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework/Versions/A/Libraries/libcef_sandbox.dylib: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework/Versions/A/Libraries/libvk_swiftshader.dylib: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework/Versions/A/Libraries/libvulkan.dylib: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper.app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (GPU).app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (Renderer).app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (Plugin).app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (Alerts).app: replacing existing signature
+loon test run: /var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T//loon-test.Dx9jDH
+Test Suite 'Selected tests' started at 2026-12-26 06:59:14.464.
+Test Suite 'LoonBrowserTests.xctest' started at 2026-12-26 06:59:14.465.
+Test Suite 'PageContextMenuTests' started at 2026-12-26 06:59:14.465.
+Test Case '-[LoonBrowserTests.PageContextMenuTests testAnExtensionsLinkItemAppearsAndFiresOnClicked]' started.
+Test Case '-[LoonBrowserTests.PageContextMenuTests testAnExtensionsLinkItemAppearsAndFiresOnClicked]' passed (2.859 seconds).
+Test Case '-[LoonBrowserTests.PageContextMenuTests testAnExtensionsTabItemAppearsInTheTabsMenuAndFiresOnClicked]' started.
+Test Case '-[LoonBrowserTests.PageContextMenuTests testAnExtensionsTabItemAppearsInTheTabsMenuAndFiresOnClicked]' passed (1.913 seconds).
+Test Case '-[LoonBrowserTests.PageContextMenuTests testAPasswordFieldsTextIsNeverSearched]' started.
+Test Case '-[LoonBrowserTests.PageContextMenuTests testAPasswordFieldsTextIsNeverSearched]' passed (1.477 seconds).
+Test Case '-[LoonBrowserTests.PageContextMenuTests testARightClickedLinkOffersTabsSplitViewAndPeekInPlaceOfANewWindow]' started.
+Test Case '-[LoonBrowserTests.PageContextMenuTests testARightClickedLinkOffersTabsSplitViewAndPeekInPlaceOfANewWindow]' passed (1.418 seconds).
+Test Case '-[LoonBrowserTests.PageContextMenuTests testEachPlaceOpensTheLinkInThisSpaceAndProfile]' started.
+Test Case '-[LoonBrowserTests.PageContextMenuTests testEachPlaceOpensTheLinkInThisSpaceAndProfile]' passed (2.493 seconds).
+Test Case '-[LoonBrowserTests.PageContextMenuTests testNewTabComesFirstOnALinkedPicture]' started.
+Test Case '-[LoonBrowserTests.PageContextMenuTests testNewTabComesFirstOnALinkedPicture]' passed (1.517 seconds).
+Test Case '-[LoonBrowserTests.PageContextMenuTests testOnlyExtensionsOptedIntoPrivateWindowsAddToAPrivateTabsMenu]' started.
+Test Case '-[LoonBrowserTests.PageContextMenuTests testOnlyExtensionsOptedIntoPrivateWindowsAddToAPrivateTabsMenu]' passed (2.504 seconds).
+Test Case '-[LoonBrowserTests.PageContextMenuTests testPictureItemsSayNewTabAndTheMenuHasNoEmptyLines]' started.
+Test Case '-[LoonBrowserTests.PageContextMenuTests testPictureItemsSayNewTabAndTheMenuHasNoEmptyLines]' passed (1.947 seconds).
+Test Case '-[LoonBrowserTests.PageContextMenuTests testSelectedWordsSearchWithTheProfilesEngineInANewTab]' started.
+Test Case '-[LoonBrowserTests.PageContextMenuTests testSelectedWordsSearchWithTheProfilesEngineInANewTab]' passed (1.928 seconds).
+Test Case '-[LoonBrowserTests.PageContextMenuTests testTheMenuForgetsTheLinkWhenItCloses]' started.
+Test Case '-[LoonBrowserTests.PageContextMenuTests testTheMenuForgetsTheLinkWhenItCloses]' passed (1.498 seconds).
+Test Case '-[LoonBrowserTests.PageContextMenuTests testThePageCannotChooseTheLinkTheMenuOpens]' started.
+Test Case '-[LoonBrowserTests.PageContextMenuTests testThePageCannotChooseTheLinkTheMenuOpens]' passed (1.732 seconds).
+Test Case '-[LoonBrowserTests.PageContextMenuTests testWebKitStillNamesTheItemLoonReplaces]' started.
+Test Case '-[LoonBrowserTests.PageContextMenuTests testWebKitStillNamesTheItemLoonReplaces]' passed (1.482 seconds).
+Test Case '-[LoonBrowserTests.PageContextMenuTests testWebKitStillNamesTheSearchAndPictureItems]' started.
+Test Case '-[LoonBrowserTests.PageContextMenuTests testWebKitStillNamesTheSearchAndPictureItems]' passed (0.208 seconds).
+Test Case '-[LoonBrowserTests.PageContextMenuTests testWithoutWebKitsItemTheMenuStaysAsWebKitMadeIt]' started.
+Test Case '-[LoonBrowserTests.PageContextMenuTests testWithoutWebKitsItemTheMenuStaysAsWebKitMadeIt]' passed (1.467 seconds).
+Test Suite 'PageContextMenuTests' passed at 2026-12-26 06:59:38.912.
+	 Executed 14 tests, with 0 failures (0 unexpected) in 24.443 (24.447) seconds
+Test Suite 'LoonBrowserTests.xctest' passed at 2026-12-26 06:59:38.912.
+	 Executed 14 tests, with 0 failures (0 unexpected) in 24.443 (24.447) seconds
+Test Suite 'Selected tests' passed at 2026-12-26 06:59:38.912.
+	 Executed 14 tests, with 0 failures (0 unexpected) in 24.443 (24.448) seconds
+loon test receipts: /var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T//loon-test.Dx9jDH (exit 0, 14 test cases)

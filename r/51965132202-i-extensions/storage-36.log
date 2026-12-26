@@ -1,0 +1,16 @@
+loon test run: /var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T//loon-test.JWAsFy
+Test Suite 'Selected tests' started at 2026-12-26 15:09:03.010.
+Test Suite 'LoonExtensionsTests.xctest' started at 2026-12-26 15:09:03.013.
+Test Suite 'ExtensionEngineTests' started at 2026-12-26 15:09:03.013.
+Test Case '-[LoonExtensionsTests.ExtensionEngineTests testDisableAndReenableKeepStorageAndUninstallRemovesIt]' started.
+/Users/runner/work/loon/loon/Packages/LoonExtensions/Tests/LoonExtensionsTests/ExtensionEngineTests.swift:513: error: -[LoonExtensionsTests.ExtensionEngineTests testDisableAndReenableKeepStorageAndUninstallRemovesIt] : XCTAssertEqual failed: ("Optional(2)") is not equal to ("Optional(1)") - a reinstall starts with empty storage
+Test Case '-[LoonExtensionsTests.ExtensionEngineTests testDisableAndReenableKeepStorageAndUninstallRemovesIt]' failed (4.968 seconds).
+Test Suite 'ExtensionEngineTests' failed at 2026-12-26 15:09:07.981.
+	 Executed 1 test, with 1 failure (0 unexpected) in 4.968 (4.968) seconds
+Test Suite 'LoonExtensionsTests.xctest' failed at 2026-12-26 15:09:07.981.
+	 Executed 1 test, with 1 failure (0 unexpected) in 4.968 (4.969) seconds
+Test Suite 'Selected tests' failed at 2026-12-26 15:09:07.982.
+	 Executed 1 test, with 1 failure (0 unexpected) in 4.968 (4.971) seconds
+Note: Some test targets reported failures:
+  - LoonExtensionsTests (XCTest)
+loon test receipts: /var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T//loon-test.JWAsFy (exit 1, 1 test cases)
