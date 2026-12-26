@@ -65,7 +65,7 @@ PAGE
   exit 0
 fi
 cp "$here"/*.html "$here"/style.css "$here"/site.js "$here"/*.png "$here"/*.jpg "$here"/*.mp4 "$out"/
-cp -R "$here"/fonts "$out"/
+cp -R "$here"/fonts "$here"/demo "$out"/
 page="$out/index.html"
 if [ "$release" = 1 ]; then
   sed -i.bak -e 's/data-when="release" hidden/data-when="release"/' \

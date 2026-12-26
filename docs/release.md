@@ -200,15 +200,16 @@ app. An ad hoc release is "rejected" by `spctl` too; its checksum still verifies
 
 ## The website
 
-The launch page lives in `site/`: the home page and the Arc backup guide, their stylesheet, a small script
-the demo clips (MP4 with a JPEG poster each) and one typeface, with no build tools. The look is a lake by a pine
+The launch page lives in `site/`: the home page and the Arc backup guide, their stylesheet, a small script,
+the demo clips (MP4 with a JPEG poster each), a working drawing of Loon's window (`site/demo/`) and one typeface,
+with no build tools. The look is a lake by a pine
 wood: Nunito (`site/fonts/`, under the SIL Open Font License beside it), round white cards and frames, and a
 sky-and-water wash behind the window whose colours change with the open tab, lake after dark at night, with
-rings spreading like ripples around the start tab's clip. The home page is drawn as Loon's own window: a sidebar with Back and
+rings spreading like ripples around the start tab's drawing of Loon. The home page is drawn as Loon's own window: a sidebar with Back and
 Forward, an address pill, four favourites (Download, the source, the Arc guide and the support address), the
 Loon start tab and numbered tabs 1 to 6, one per section, which open in a raised card beside it (keys 1 to 6,
 Esc for the start tab). A seventh, Sign up, shows when the build passes `--sign-up` ([below](#the-sign-up-tab)). The start tab
-shows what Loon does, the Download button with the release's version and a clip of Loon's window. On a phone the tabs become a strip of numbered keys above the card; without JavaScript
+shows what Loon does, the Download button with the release's version and the [drawing of Loon's window](#the-drawing-of-loon). On a phone the tabs become a strip of numbered keys above the card; without JavaScript
 it is one scrolling page. Each tab keeps its `#address`, and the page's earlier addresses (`#tour`, `#more`,
 `#cost`, `#install`, `#support`) still open the tab their part moved into. The script switches the tabs, plays
 each clip only while its tab is open and remembers the Dark mode choice.
@@ -236,6 +237,24 @@ site/build.sh --release --cask --sponsors --sign-up
 python3 -m http.server --directory site/_site
 ```
 
+### The drawing of Loon
+
+`site/demo/demo.js` and `demo.css` draw a window of Loon that visitors use on the start tab: favorites, kept tabs, a
+folder and today's tabs in three spaces, the launcher (T, as a page cannot take ⌘T), dragging a tab to the page's left
+or right third to split, Peek from a kept tab's link, and a web search. Five steps under it tick as each is done, and
+Show me does a step for a phone or the keyboard. It follows the page's Light or Dark, keeps still with Reduce Motion
+and shows a split in rows on a phone.
+
+- The page includes the script once, after the figure with `id="loon-demo"`. The script swaps the figure's picture for
+  the drawing once its stylesheet has loaded, so without JavaScript the picture stays.
+- Nothing is fetched until a visitor searches. The search goes to Wikipedia's search API and a chosen result to its
+  page summary, since a web page cannot read a search engine's results. A link under the results opens the same search
+  on DuckDuckGo in a new tab.
+- It is drawn by hand after the app, so a change to the look of the sidebar, launcher, split header or Peek bar is made
+  here too.
+
+`SitePageTests` search in it against a stand-in for Wikipedia.
+
 ### The Sign up tab
 
 Tab 7, `#join`, takes an email address for a message when a new Loon is out. It makes no account. The tab, the link
@@ -256,7 +275,7 @@ needs this of `https://join.loonbrowser.com`:
   for the site. Any other status, or none in 15 seconds, shows "Try again."
 - Without JavaScript the browser goes to the answer itself, so it should be a page a person can read.
 
-`SitePageTests` build the page both ways and use it in WebKit against a stand-in for the service.
+`SitePageTests` also build the page both ways and use it in WebKit against a stand-in for the service.
 `node --test site/join/worker.test.mjs` runs the service itself over SQLite.
 
 To set the service up in a new account, sign in with `npx wrangler@4.177.0 login`, then from `site/join/`:

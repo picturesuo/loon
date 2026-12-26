@@ -6,9 +6,13 @@
 import WebKit
 import XCTest
 
-/// Builds the website with `site/build.sh` and uses its Sign up tab in WebKit, against a stand-in for the service at
-/// join.loonbrowser.com on another origin. The intent is the approved plan for the tab: release emails only, no
-/// account, and nothing of it shown until the service answers.
+/// Builds the website with `site/build.sh` and uses it in WebKit.
+///
+/// The Sign up tab runs against a stand-in for the service at join.loonbrowser.com on another origin. The intent is
+/// the approved plan for the tab: release emails only, no account, and nothing of it shown until the service answers.
+///
+/// The drawing of Loon on the start tab searches a stand-in for Wikipedia. The intent is its approved plan: visitors
+/// search the web in it, nothing is fetched until they do, and without JavaScript the picture stays.
 @MainActor
 final class SitePageTests: XCTestCase {
     private var service: FixtureServer!
@@ -101,7 +105,54 @@ final class SitePageTests: XCTestCase {
         }
     }
 
+    func testTheDrawingOfLoonFetchesNothingUntilAVisitorSearchesIt() async throws {
+        try await open("", signUp: false, wikipedia: true)
+        try await expect(Self.openPage, "Field notes")
+        for step in ["space", "split", "peek"] { try await run("document.querySelector('[data-step=\(step)]').click()") }
+        try await expect("document.querySelectorAll('.ld-step.done').length", "3")
+        try await press("Escape")
+        try await press("t")
+        try await run("""
+            const words = document.querySelector('.ld-lf input'); words.value = 'common loon'
+            words.dispatchEvent(new Event('input', { bubbles: true }))
+            """)
+        XCTAssertEqual(sent, [])
+        try await expect("performance.getEntriesByType('resource').filter(e => !e.name.startsWith(location.origin)).length", "0")
+
+        try await run("document.querySelector('.ld-lf input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))")
+        try await expect("[...document.querySelectorAll('.ld-hit')].map(e => e.innerText.split('\\n')[0]).join()", "Common loon,Loon")
+        XCTAssertEqual(service.requests.map(\.path), ["/w/api.php"])
+        XCTAssertEqual(service.requests.first?.query?.contains("srsearch=common%20loon"), true)
+
+        try await run("document.querySelector('.ld-hit').click()")
+        try await expect("document.querySelector('.ld-ext')?.innerText", "The common loon or great northern diver is a large member of the loon, or diver, family of birds.")
+        XCTAssertEqual(service.requests.map(\.path), ["/w/api.php", "/api/rest_v1/page/summary/Common_loon"])
+    }
+
+    func testWithoutJavaScriptThePictureOfLoonStays() async throws {
+        try await open("", signUp: false, wikipedia: true, javaScript: false)
+        try await expect("document.querySelector('#loon-demo img').naturalWidth > 0", "true")
+        try await expect("document.querySelectorAll('.ld-win').length", "0")
+    }
+
     // MARK: The page
+
+    private static let openPage = "document.querySelector('.ld-side [aria-current=page] .ld-t')?.innerText"
+
+    /// Wikipedia's answers of December 2026 to a search for "common loon" and for its first result, shortened.
+    private nonisolated static let wikipediaAnswers = [
+        "/w/api.php": #"""
+            {"batchcomplete":"","query":{"searchinfo":{"totalhits":1473},"search":[
+            {"ns":0,"title":"Common loon","pageid":183527,"snippet":"The <span class=\"searchmatch\">common</span> <span class=\"searchmatch\">loon</span> or great northern diver (Gavia immer) is a large member of the <span class=\"searchmatch\">loon</span>, or diver, family of birds."},
+            {"ns":0,"title":"Loon","pageid":68005,"snippet":"of <span class=\"searchmatch\">loons</span> by Archibald Thorburn."}]}}
+            """#,
+        "/api/rest_v1/page/summary/Common_loon": #"""
+            {"type":"standard","title":"Common loon","description":"Species of freshwater bird",
+            "content_urls":{"desktop":{"page":"https://en.wikipedia.org/wiki/Common_loon"}},
+            "extract":"The common loon or great northern diver is a large member of the loon, or diver, family of birds."}
+            """#
+    ]
+
 
     private static let openTab = "document.querySelector('.pane.on').getAttribute('aria-labelledby')"
     private static let title = "document.getElementById('join-title').innerText"
@@ -111,11 +162,16 @@ final class SitePageTests: XCTestCase {
 
     private var sent: [String] { service.requests.map { "\($0.method) \($0.path) \($0.body)" } }
 
-    private func open(_ hash: String, signUp: Bool, answer: String = "200 OK", held: Bool = false, javaScript: Bool = true) async throws {
+    private func open(_ hash: String, signUp: Bool, answer: String = "200 OK", held: Bool = false, wikipedia: Bool = false, javaScript: Bool = true) async throws {
         site?.stop()
         service?.stop()
-        service = try FixtureServer { _ in
-            FixtureServer.Route(status: answer, headers: [("Content-Type", "text/html"), ("Access-Control-Allow-Origin", "*")],
+        service = try FixtureServer { path in
+            if wikipedia {
+                return Self.wikipediaAnswers[path].map {
+                    FixtureServer.Route(headers: [("Content-Type", "application/json"), ("Access-Control-Allow-Origin", "*")], body: Data($0.utf8))
+                }
+            }
+            return FixtureServer.Route(status: answer, headers: [("Content-Type", "text/html"), ("Access-Control-Allow-Origin", "*")],
                                 body: Data("<p>Done</p>".utf8), holdKey: held ? "post" : nil, holdsHead: held)
         }
         let folder = FileManager.default.temporaryDirectory.appending(path: "site-\(UUID().uuidString)")
@@ -131,10 +187,11 @@ final class SitePageTests: XCTestCase {
         site = try FixtureServer { path in
             let name = path == "/" ? "index.html" : String(path.dropFirst())
             guard var body = try? Data(contentsOf: folder.appending(path: name)) else { return nil }
-            if name == "index.html" {
-                body = Data(String(decoding: body, as: UTF8.self).replacingOccurrences(of: "https://join.loonbrowser.com", with: base).utf8)
+            let outside = ["index.html": "https://join.loonbrowser.com", "demo/demo.js": "https://en.wikipedia.org"]
+            if let origin = outside[name] {
+                body = Data(String(decoding: body, as: UTF8.self).replacingOccurrences(of: origin, with: base).utf8)
             }
-            let types = ["html": "text/html; charset=utf-8", "css": "text/css", "js": "text/javascript; charset=utf-8", "png": "image/png"]
+            let types = ["html": "text/html; charset=utf-8", "css": "text/css", "js": "text/javascript; charset=utf-8", "png": "image/png", "jpg": "image/jpeg"]
             return FixtureServer.Route(headers: [("Content-Type", types[(name as NSString).pathExtension] ?? "application/octet-stream")], body: body)
         }
         let configuration = WKWebViewConfiguration()
