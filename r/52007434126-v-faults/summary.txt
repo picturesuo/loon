@@ -1,0 +1,17 @@
+RESULT 21:05:08 tree 0a260082327339ed5228e07ef669d5e2a4a3a601 on 27.0.1, Apple Swift version 6.4.4 (swiftlang-6.4.4.3.6 clang-2100.5.3.3)
+RESULT 21:12:05 clean: exit 0 after 417 s, 2 passed, 0 failed, 0 skipped; Executed 2 tests, with 0 failures (0 unexpected) in 99.370 (99.373) seconds
+RESULT 21:14:33 break-1: exit 1 after 148 s, 0 passed, 2 failed, 0 skipped; Executed 2 tests, with 4 failures (2 unexpected) in 115.817 (115.820) seconds
+RESULT     Test Case '-[LoonBrowserTests.ChromiumFullScreenTests testAVideoFillsTheScreenFromAWindowAndEscapePutsEverythingBack]' failed (62.117 seconds).
+RESULT     Test Case '-[LoonBrowserTests.ChromiumFullScreenTests testAVideoFillsTheScreenOnLoonsOwnDesktopWhenLoonIsFullScreen]' failed (53.700 seconds).
+RESULT   break 1:    1 ChromiumFullScreenTests.swift:336: error: -[LoonBrowserTests.ChromiumFullScreenTests testAVideoFillsTheScreenFromAWindowAndEscapePutsEverythingBack] : failed - timed out waiting for a key the page leaves to reach the menu
+RESULT   break 1:    1 ChromiumFullScreenTests.swift:336: error: -[LoonBrowserTests.ChromiumFullScreenTests testAVideoFillsTheScreenOnLoonsOwnDesktopWhenLoonIsFullScreen] : failed - timed out waiting for a key the page leaves to reach the menu
+RESULT   break 1:    1 ShellTestCase.swift:246: error: -[LoonBrowserTests.ChromiumFullScreenTests testAVideoFillsTheScreenFromAWindowAndEscapePutsEverythingBack] : failed: caught error: "CancellationError()"
+RESULT   break 1:    1 ShellTestCase.swift:246: error: -[LoonBrowserTests.ChromiumFullScreenTests testAVideoFillsTheScreenOnLoonsOwnDesktopWhenLoonIsFullScreen] : failed: caught error: "CancellationError()"
+RESULT 21:16:48 break-2: exit 1 after 134 s, 0 passed, 2 failed, 0 skipped; Executed 2 tests, with 4 failures (2 unexpected) in 111.666 (111.668) seconds
+RESULT     Test Case '-[LoonBrowserTests.ChromiumFullScreenTests testAVideoFillsTheScreenFromAWindowAndEscapePutsEverythingBack]' failed (57.523 seconds).
+RESULT     Test Case '-[LoonBrowserTests.ChromiumFullScreenTests testAVideoFillsTheScreenOnLoonsOwnDesktopWhenLoonIsFullScreen]' failed (54.143 seconds).
+RESULT   break 2:    1 ChromiumFullScreenTests.swift:339: error: -[LoonBrowserTests.ChromiumFullScreenTests testAVideoFillsTheScreenFromAWindowAndEscapePutsEverythingBack] : failed - timed out waiting for a key from the application to reach the menu
+RESULT   break 2:    1 ChromiumFullScreenTests.swift:339: error: -[LoonBrowserTests.ChromiumFullScreenTests testAVideoFillsTheScreenOnLoonsOwnDesktopWhenLoonIsFullScreen] : failed - timed out waiting for a key from the application to reach the menu
+RESULT   break 2:    1 ShellTestCase.swift:246: error: -[LoonBrowserTests.ChromiumFullScreenTests testAVideoFillsTheScreenFromAWindowAndEscapePutsEverythingBack] : failed: caught error: "CancellationError()"
+RESULT   break 2:    1 ShellTestCase.swift:246: error: -[LoonBrowserTests.ChromiumFullScreenTests testAVideoFillsTheScreenOnLoonsOwnDesktopWhenLoonIsFullScreen] : failed: caught error: "CancellationError()"
+RESULT 21:16:49 job faults ended

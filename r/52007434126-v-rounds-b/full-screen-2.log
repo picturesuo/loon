@@ -1,0 +1,91 @@
+fetch-cef.sh: ready: macOS/.cef -> /Users/runner/Library/Caches/loon-build/cef/cef_binary_160.1.0+g2ac1e63+chromium-160.0.8195.19_macosarm64_beta_minimal
+Building for debugging...
+[1 / 1]
+Build complete! (0.50 sec)
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework/Versions/A/Libraries/libcef_sandbox.dylib: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework/Versions/A/Libraries/libvk_swiftshader.dylib: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework/Versions/A/Libraries/libvulkan.dylib: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper.app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (GPU).app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (Renderer).app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (Plugin).app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (Alerts).app: replacing existing signature
+loon test run: /var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T//loon-test.nj9Ez0
+Test Suite 'Selected tests' started at 2026-12-26 21:10:56.385.
+Test Suite 'LoonBrowserTests.xctest' started at 2026-12-26 21:10:56.388.
+Test Suite 'ChromiumFullScreenTests' started at 2026-12-26 21:10:56.388.
+Test Case '-[LoonBrowserTests.ChromiumFullScreenTests testAPageThatCrashesInFullScreenGivesTheWindowBack]' started.
+Test Case '-[LoonBrowserTests.ChromiumFullScreenTests testAPageThatCrashesInFullScreenGivesTheWindowBack]' passed (4.031 seconds).
+Test Case '-[LoonBrowserTests.ChromiumFullScreenTests testAVideoFillsTheScreenFromAWindowAndEscapePutsEverythingBack]' started.
+Chromium drew no picture for chromium-full-screen-window-2-video
+Chromium drew no picture for chromium-full-screen-window-3-sidebar
+Chromium drew no picture for chromium-full-screen-window-4-after
+Test Case '-[LoonBrowserTests.ChromiumFullScreenTests testAVideoFillsTheScreenFromAWindowAndEscapePutsEverythingBack]' passed (40.587 seconds).
+Test Case '-[LoonBrowserTests.ChromiumFullScreenTests testAVideoFillsTheScreenOnLoonsOwnDesktopWhenLoonIsFullScreen]' started.
+Chromium drew no picture for chromium-full-screen-own-desktop-2-video
+Chromium drew no picture for chromium-full-screen-own-desktop-3-sidebar
+Chromium drew no picture for chromium-full-screen-own-desktop-4-after
+Test Case '-[LoonBrowserTests.ChromiumFullScreenTests testAVideoFillsTheScreenOnLoonsOwnDesktopWhenLoonIsFullScreen]' passed (38.802 seconds).
+Test Case '-[LoonBrowserTests.ChromiumFullScreenTests testAVideoInAFrameFillsTheScreen]' started.
+Test Case '-[LoonBrowserTests.ChromiumFullScreenTests testAVideoInAFrameFillsTheScreen]' passed (2.052 seconds).
+Test Case '-[LoonBrowserTests.ChromiumFullScreenTests testAVideoInALittleWindowFillsTheScreen]' started.
+Test Case '-[LoonBrowserTests.ChromiumFullScreenTests testAVideoInALittleWindowFillsTheScreen]' passed (2.234 seconds).
+Test Case '-[LoonBrowserTests.ChromiumFullScreenTests testAVideoInAPeekComesBackToThePeek]' started.
+Test Case '-[LoonBrowserTests.ChromiumFullScreenTests testAVideoInAPeekComesBackToThePeek]' passed (2.273 seconds).
+Test Case '-[LoonBrowserTests.ChromiumFullScreenTests testAVideoInASplitCoversTheOtherPageAndComesBackBesideIt]' started.
+Test Case '-[LoonBrowserTests.ChromiumFullScreenTests testAVideoInASplitCoversTheOtherPageAndComesBackBesideIt]' passed (3.032 seconds).
+Test Case '-[LoonBrowserTests.ChromiumFullScreenTests testAVideoThatEndsOnTheWayInStillPutsTheWindowBack]' started.
+Test Case '-[LoonBrowserTests.ChromiumFullScreenTests testAVideoThatEndsOnTheWayInStillPutsTheWindowBack]' passed (1.576 seconds).
+Test Case '-[LoonBrowserTests.ChromiumFullScreenTests testChoosingAnotherTabAndClosingTheVideosTabEndFullScreen]' started.
+Test Case '-[LoonBrowserTests.ChromiumFullScreenTests testChoosingAnotherTabAndClosingTheVideosTabEndFullScreen]' passed (2.609 seconds).
+Test Case '-[LoonBrowserTests.ChromiumFullScreenTests testCommandsThatShowSomethingInLoonLeaveTheVideoFirst]' started.
+Test Case '-[LoonBrowserTests.ChromiumFullScreenTests testCommandsThatShowSomethingInLoonLeaveTheVideoFirst]' passed (3.683 seconds).
+Test Case '-[LoonBrowserTests.ChromiumFullScreenTests testLeavingMacOSFullScreenEndsTheVideoToo]' started.
+Test Case '-[LoonBrowserTests.ChromiumFullScreenTests testLeavingMacOSFullScreenEndsTheVideoToo]' passed (3.035 seconds).
+Test Suite 'ChromiumFullScreenTests' passed at 2026-12-26 21:12:40.309.
+	 Executed 11 tests, with 0 failures (0 unexpected) in 103.915 (103.921) seconds
+Test Suite 'FullScreenCoverTests' started at 2026-12-26 21:12:40.310.
+Test Case '-[LoonBrowserTests.FullScreenCoverTests testEveryOrderOfUpToSixEventsEndsWhereThePersonPutTheWindow]' started.
+full screen: 616 orders of events
+Test Case '-[LoonBrowserTests.FullScreenCoverTests testEveryOrderOfUpToSixEventsEndsWhereThePersonPutTheWindow]' passed (12.200 seconds).
+Test Suite 'FullScreenCoverTests' passed at 2026-12-26 21:12:52.511.
+	 Executed 1 test, with 0 failures (0 unexpected) in 12.200 (12.201) seconds
+Test Suite 'FullScreenVideoTests' started at 2026-12-26 21:12:52.511.
+Test Case '-[LoonBrowserTests.FullScreenVideoTests testADockedSidebarComesOutOverAFullScreenVideoAndIsThereAfterIt]' started.
+Test Case '-[LoonBrowserTests.FullScreenVideoTests testADockedSidebarComesOutOverAFullScreenVideoAndIsThereAfterIt]' passed (5.252 seconds).
+Test Case '-[LoonBrowserTests.FullScreenVideoTests testARedrawLeavesTheVideoInFullScreen]' started.
+Test Case '-[LoonBrowserTests.FullScreenVideoTests testARedrawLeavesTheVideoInFullScreen]' passed (2.726 seconds).
+Test Case '-[LoonBrowserTests.FullScreenVideoTests testAVideoFillsTheScreenOnEveryPress]' started.
+Test Case '-[LoonBrowserTests.FullScreenVideoTests testAVideoFillsTheScreenOnEveryPress]' passed (2.406 seconds).
+Test Case '-[LoonBrowserTests.FullScreenVideoTests testAVideoInALinkPeekFillsTheScreenOnEveryPress]' started.
+Test Case '-[LoonBrowserTests.FullScreenVideoTests testAVideoInALinkPeekFillsTheScreenOnEveryPress]' passed (2.438 seconds).
+Test Case '-[LoonBrowserTests.FullScreenVideoTests testChoosingAnotherPageLeavesFullScreenAndShowsIt]' started.
+Test Case '-[LoonBrowserTests.FullScreenVideoTests testChoosingAnotherPageLeavesFullScreenAndShowsIt]' passed (2.770 seconds).
+Test Case '-[LoonBrowserTests.FullScreenVideoTests testClosingTheVideosTabEndsFullScreen]' started.
+Test Case '-[LoonBrowserTests.FullScreenVideoTests testClosingTheVideosTabEndsFullScreen]' passed (2.913 seconds).
+Test Case '-[LoonBrowserTests.FullScreenVideoTests testNewTabLeavesFullScreenAndOpensTheLauncher]' started.
+Test Case '-[LoonBrowserTests.FullScreenVideoTests testNewTabLeavesFullScreenAndOpensTheLauncher]' passed (1.949 seconds).
+Test Case '-[LoonBrowserTests.FullScreenVideoTests testShowingTheSidebarAfterTouchingTheVideosEdgeDocksItWhole]' started.
+Test Case '-[LoonBrowserTests.FullScreenVideoTests testShowingTheSidebarAfterTouchingTheVideosEdgeDocksItWhole]' passed (2.022 seconds).
+Test Case '-[LoonBrowserTests.FullScreenVideoTests testTheSidebarComesOutOverAFullScreenVideoAndAfterIt]' started.
+Test Case '-[LoonBrowserTests.FullScreenVideoTests testTheSidebarComesOutOverAFullScreenVideoAndAfterIt]' passed (3.310 seconds).
+Test Suite 'FullScreenVideoTests' passed at 2026-12-26 21:13:18.300.
+	 Executed 9 tests, with 0 failures (0 unexpected) in 25.786 (25.789) seconds
+Test Suite 'ShownRowHighlightTests' started at 2026-12-26 21:13:18.300.
+Test Case '-[LoonBrowserTests.ShownRowHighlightTests testAClickBelowTheTabsLeavesTheShownTabHighlighted]' started.
+Test Case '-[LoonBrowserTests.ShownRowHighlightTests testAClickBelowTheTabsLeavesTheShownTabHighlighted]' passed (2.054 seconds).
+Test Suite 'ShownRowHighlightTests' passed at 2026-12-26 21:13:20.354.
+	 Executed 1 test, with 0 failures (0 unexpected) in 2.054 (2.055) seconds
+Test Suite 'UndoClosedTabTests' started at 2026-12-26 21:13:20.354.
+Test Case '-[LoonBrowserTests.UndoClosedTabTests testCommandZAfterAClickInTheSidebarBringsBackTheTabClosedWithItsXOrCommandW]' started.
+Test Case '-[LoonBrowserTests.UndoClosedTabTests testCommandZAfterAClickInTheSidebarBringsBackTheTabClosedWithItsXOrCommandW]' passed (3.553 seconds).
+Test Case '-[LoonBrowserTests.UndoClosedTabTests testCommandZUndoesTypingWhereverTextHasTheKeyboard]' started.
+Test Case '-[LoonBrowserTests.UndoClosedTabTests testCommandZUndoesTypingWhereverTextHasTheKeyboard]' passed (2.494 seconds).
+Test Suite 'UndoClosedTabTests' passed at 2026-12-26 21:13:26.402.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 6.047 (6.048) seconds
+Test Suite 'LoonBrowserTests.xctest' passed at 2026-12-26 21:13:26.402.
+	 Executed 24 tests, with 0 failures (0 unexpected) in 150.002 (150.014) seconds
+Test Suite 'Selected tests' passed at 2026-12-26 21:13:26.403.
+	 Executed 24 tests, with 0 failures (0 unexpected) in 150.002 (150.018) seconds
+loon test receipts: /var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T//loon-test.nj9Ez0 (exit 0, 24 test cases)

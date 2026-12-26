@@ -1,0 +1,44 @@
+RESULT 21:07:02 tree 0a260082327339ed5228e07ef669d5e2a4a3a601 on 27.0.1, Apple Swift version 6.4.4 (swiftlang-6.4.4.3.6 clang-2100.5.3.3)
+RESULT 21:12:28 build: exit 0 after 326 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 8.006 (8.009) seconds
+RESULT 21:15:13 full-screen-1: exit 0 after 165 s, 24 passed, 0 failed, 0 skipped; Executed 24 tests, with 0 failures (0 unexpected) in 150.141 (150.154) seconds
+RESULT 21:17:44 full-screen-2: exit 0 after 151 s, 24 passed, 0 failed, 0 skipped; Executed 24 tests, with 0 failures (0 unexpected) in 138.485 (138.494) seconds
+RESULT 21:20:08 full-screen-3: exit 0 after 144 s, 24 passed, 0 failed, 0 skipped; Executed 24 tests, with 0 failures (0 unexpected) in 134.261 (134.271) seconds
+RESULT 21:22:34 full-screen-4: exit 0 after 146 s, 24 passed, 0 failed, 0 skipped; Executed 24 tests, with 0 failures (0 unexpected) in 137.838 (137.849) seconds
+RESULT 21:25:10 full-screen-5: exit 0 after 156 s, 24 passed, 0 failed, 0 skipped; Executed 24 tests, with 0 failures (0 unexpected) in 144.476 (144.489) seconds
+RESULT 21:25:10 full-screen, all 5 rounds by test:
+RESULT        5 ChromiumFullScreenTests testAPageThatCrashesInFullScreenGivesTheWindowBack passed
+RESULT        5 ChromiumFullScreenTests testAVideoFillsTheScreenFromAWindowAndEscapePutsEverythingBack passed
+RESULT        5 ChromiumFullScreenTests testAVideoFillsTheScreenOnLoonsOwnDesktopWhenLoonIsFullScreen passed
+RESULT        5 ChromiumFullScreenTests testAVideoInAFrameFillsTheScreen passed
+RESULT        5 ChromiumFullScreenTests testAVideoInALittleWindowFillsTheScreen passed
+RESULT        5 ChromiumFullScreenTests testAVideoInAPeekComesBackToThePeek passed
+RESULT        5 ChromiumFullScreenTests testAVideoInASplitCoversTheOtherPageAndComesBackBesideIt passed
+RESULT        5 ChromiumFullScreenTests testAVideoThatEndsOnTheWayInStillPutsTheWindowBack passed
+RESULT        5 ChromiumFullScreenTests testChoosingAnotherTabAndClosingTheVideosTabEndFullScreen passed
+RESULT        5 ChromiumFullScreenTests testCommandsThatShowSomethingInLoonLeaveTheVideoFirst passed
+RESULT        5 ChromiumFullScreenTests testLeavingMacOSFullScreenEndsTheVideoToo passed
+RESULT        5 FullScreenCoverTests testEveryOrderOfUpToSixEventsEndsWhereThePersonPutTheWindow passed
+RESULT        5 FullScreenVideoTests testADockedSidebarComesOutOverAFullScreenVideoAndIsThereAfterIt passed
+RESULT        5 FullScreenVideoTests testARedrawLeavesTheVideoInFullScreen passed
+RESULT        5 FullScreenVideoTests testAVideoFillsTheScreenOnEveryPress passed
+RESULT        5 FullScreenVideoTests testAVideoInALinkPeekFillsTheScreenOnEveryPress passed
+RESULT        5 FullScreenVideoTests testChoosingAnotherPageLeavesFullScreenAndShowsIt passed
+RESULT        5 FullScreenVideoTests testClosingTheVideosTabEndsFullScreen passed
+RESULT        5 FullScreenVideoTests testNewTabLeavesFullScreenAndOpensTheLauncher passed
+RESULT        5 FullScreenVideoTests testShowingTheSidebarAfterTouchingTheVideosEdgeDocksItWhole passed
+RESULT        5 FullScreenVideoTests testTheSidebarComesOutOverAFullScreenVideoAndAfterIt passed
+RESULT        5 ShownRowHighlightTests testAClickBelowTheTabsLeavesTheShownTabHighlighted passed
+RESULT        5 UndoClosedTabTests testCommandZAfterAClickInTheSidebarBringsBackTheTabClosedWithItsXOrCommandW passed
+RESULT        5 UndoClosedTabTests testCommandZUndoesTypingWhereverTextHasTheKeyboard passed
+RESULT 21:25:50 page-keys-1: exit 0 after 40 s, 9 passed, 0 failed, 0 skipped; Executed 9 tests, with 0 failures (0 unexpected) in 27.176 (27.181) seconds
+RESULT 21:25:50 page-keys, all 1 rounds by test:
+RESULT        1 FullScreenCoverTests testEveryOrderOfUpToSixEventsEndsWhereThePersonPutTheWindow passed
+RESULT        1 PageCommandTests testAKeptTabsDuplicateIsATemporaryTabAtTheTopOfTheTabs passed
+RESULT        1 PageCommandTests testCopyLinkAsMarkdownGivesTheTitleAndTheAddressWithoutItsCredentials passed
+RESULT        1 PageCommandTests testDuplicateTabOpensOneTemporaryTabJustBelowAndLeavesTheOriginalLoaded passed
+RESULT        1 PageCommandTests testEachCommandHasItsKeyAndIsOffOnABlankOrFailedPage passed
+RESULT        1 PageCommandTests testPrintingAgainFromAMenuOpenAsTheLastJobEndedPrintsBoth passed
+RESULT        1 PageCommandTests testPrintPrintsThePageWithTheKeyboard passed
+RESULT        1 PageCommandTests testPrintShareAndCopyLinkAsMarkdownWorkInAWebAppWindow passed
+RESULT        1 PageCommandTests testShareOffersThePagesAddressAndTitle passed
+RESULT 21:25:50 job rounds-a ended

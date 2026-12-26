@@ -1,0 +1,45 @@
+fetch-cef.sh: ready: macOS/.cef -> /Users/runner/Library/Caches/loon-build/cef/cef_binary_160.1.0+g2ac1e63+chromium-160.0.8195.19_macosarm64_beta_minimal
+Building for debugging...
+Build complete! (0.50 sec)
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework/Versions/A/Libraries/libcef_sandbox.dylib: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework/Versions/A/Libraries/libvk_swiftshader.dylib: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework/Versions/A/Libraries/libvulkan.dylib: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper.app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (GPU).app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (Renderer).app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (Plugin).app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (Alerts).app: replacing existing signature
+loon test run: /var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T//loon-test.HBteze
+Test Suite 'Selected tests' started at 2026-12-26 21:25:22.189.
+Test Suite 'LoonBrowserTests.xctest' started at 2026-12-26 21:25:22.191.
+Test Suite 'FullScreenCoverTests' started at 2026-12-26 21:25:22.191.
+Test Case '-[LoonBrowserTests.FullScreenCoverTests testEveryOrderOfUpToSixEventsEndsWhereThePersonPutTheWindow]' started.
+full screen: 616 orders of events
+Test Case '-[LoonBrowserTests.FullScreenCoverTests testEveryOrderOfUpToSixEventsEndsWhereThePersonPutTheWindow]' passed (7.050 seconds).
+Test Suite 'FullScreenCoverTests' passed at 2026-12-26 21:25:29.241.
+	 Executed 1 test, with 0 failures (0 unexpected) in 7.050 (7.051) seconds
+Test Suite 'PageCommandTests' started at 2026-12-26 21:25:29.242.
+Test Case '-[LoonBrowserTests.PageCommandTests testAKeptTabsDuplicateIsATemporaryTabAtTheTopOfTheTabs]' started.
+Test Case '-[LoonBrowserTests.PageCommandTests testAKeptTabsDuplicateIsATemporaryTabAtTheTopOfTheTabs]' passed (2.975 seconds).
+Test Case '-[LoonBrowserTests.PageCommandTests testCopyLinkAsMarkdownGivesTheTitleAndTheAddressWithoutItsCredentials]' started.
+Test Case '-[LoonBrowserTests.PageCommandTests testCopyLinkAsMarkdownGivesTheTitleAndTheAddressWithoutItsCredentials]' passed (2.769 seconds).
+Test Case '-[LoonBrowserTests.PageCommandTests testDuplicateTabOpensOneTemporaryTabJustBelowAndLeavesTheOriginalLoaded]' started.
+Test Case '-[LoonBrowserTests.PageCommandTests testDuplicateTabOpensOneTemporaryTabJustBelowAndLeavesTheOriginalLoaded]' passed (2.417 seconds).
+Test Case '-[LoonBrowserTests.PageCommandTests testEachCommandHasItsKeyAndIsOffOnABlankOrFailedPage]' started.
+Test Case '-[LoonBrowserTests.PageCommandTests testEachCommandHasItsKeyAndIsOffOnABlankOrFailedPage]' passed (1.824 seconds).
+Test Case '-[LoonBrowserTests.PageCommandTests testPrintingAgainFromAMenuOpenAsTheLastJobEndedPrintsBoth]' started.
+Test Case '-[LoonBrowserTests.PageCommandTests testPrintingAgainFromAMenuOpenAsTheLastJobEndedPrintsBoth]' passed (2.305 seconds).
+Test Case '-[LoonBrowserTests.PageCommandTests testPrintPrintsThePageWithTheKeyboard]' started.
+Test Case '-[LoonBrowserTests.PageCommandTests testPrintPrintsThePageWithTheKeyboard]' passed (2.955 seconds).
+Test Case '-[LoonBrowserTests.PageCommandTests testPrintShareAndCopyLinkAsMarkdownWorkInAWebAppWindow]' started.
+Test Case '-[LoonBrowserTests.PageCommandTests testPrintShareAndCopyLinkAsMarkdownWorkInAWebAppWindow]' passed (2.979 seconds).
+Test Case '-[LoonBrowserTests.PageCommandTests testShareOffersThePagesAddressAndTitle]' started.
+Test Case '-[LoonBrowserTests.PageCommandTests testShareOffersThePagesAddressAndTitle]' passed (1.903 seconds).
+Test Suite 'PageCommandTests' passed at 2026-12-26 21:25:49.370.
+	 Executed 8 tests, with 0 failures (0 unexpected) in 20.126 (20.128) seconds
+Test Suite 'LoonBrowserTests.xctest' passed at 2026-12-26 21:25:49.370.
+	 Executed 9 tests, with 0 failures (0 unexpected) in 27.176 (27.180) seconds
+Test Suite 'Selected tests' passed at 2026-12-26 21:25:49.370.
+	 Executed 9 tests, with 0 failures (0 unexpected) in 27.176 (27.181) seconds
+loon test receipts: /var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T//loon-test.HBteze (exit 0, 9 test cases)

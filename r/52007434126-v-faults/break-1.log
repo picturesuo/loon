@@ -1,0 +1,59 @@
+fetch-cef.sh: ready: macOS/.cef -> /Users/runner/Library/Caches/loon-build/cef/cef_binary_160.1.0+g2ac1e63+chromium-160.0.8195.19_macosarm64_beta_minimal
+Building for debugging...
+[Using on-disk description]
+[1 / 4]
+Build complete! (0.77 sec)
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework/Versions/A/Libraries/libcef_sandbox.dylib: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework/Versions/A/Libraries/libvk_swiftshader.dylib: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework/Versions/A/Libraries/libvulkan.dylib: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper.app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (GPU).app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (Renderer).app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (Plugin).app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (Alerts).app: replacing existing signature
+loon test run: /var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T//loon-test.MrHOpG
+Building for debugging...
+[Computing dependencies]
+[Pre-planning 1 / 377]
+[Planning 1 / 377]
+[Planning 310 / 377]
+[Planning deferred tasks]
+[Starting]
+[1 / 38]
+[2 / 16] Loon_LoonBrowserTests
+[3 / 16] LoonBrowser
+[5 / 18] LoonBrowser
+[9 / 20]
+[10 / 20] LoonBrowser
+[14 / 17] LoonBrowserTests-product
+[15 / 17] Loon-product
+[15 / 17] LoonBrowserTests-product
+[17 / 17] LoonBrowserTests-product
+Build complete! (16.17 sec)
+Test Suite 'Selected tests' started at 2026-12-26 21:12:37.025.
+Test Suite 'LoonBrowserTests.xctest' started at 2026-12-26 21:12:37.026.
+Test Suite 'ChromiumFullScreenTests' started at 2026-12-26 21:12:37.026.
+Test Case '-[LoonBrowserTests.ChromiumFullScreenTests testAVideoFillsTheScreenFromAWindowAndEscapePutsEverythingBack]' started.
+Chromium drew no picture for chromium-full-screen-window-2-video
+Chromium drew no picture for chromium-full-screen-window-3-sidebar
+Chromium drew no picture for chromium-full-screen-window-4-after
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ChromiumFullScreenTests.swift:336: error: -[LoonBrowserTests.ChromiumFullScreenTests testAVideoFillsTheScreenFromAWindowAndEscapePutsEverythingBack] : failed - timed out waiting for a key the page leaves to reach the menu
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ShellTestCase.swift:246: error: -[LoonBrowserTests.ChromiumFullScreenTests testAVideoFillsTheScreenFromAWindowAndEscapePutsEverythingBack] : failed: caught error: "CancellationError()"
+Test Case '-[LoonBrowserTests.ChromiumFullScreenTests testAVideoFillsTheScreenFromAWindowAndEscapePutsEverythingBack]' failed (62.117 seconds).
+Test Case '-[LoonBrowserTests.ChromiumFullScreenTests testAVideoFillsTheScreenOnLoonsOwnDesktopWhenLoonIsFullScreen]' started.
+Chromium drew no picture for chromium-full-screen-own-desktop-2-video
+Chromium drew no picture for chromium-full-screen-own-desktop-3-sidebar
+Chromium drew no picture for chromium-full-screen-own-desktop-4-after
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ChromiumFullScreenTests.swift:336: error: -[LoonBrowserTests.ChromiumFullScreenTests testAVideoFillsTheScreenOnLoonsOwnDesktopWhenLoonIsFullScreen] : failed - timed out waiting for a key the page leaves to reach the menu
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ShellTestCase.swift:246: error: -[LoonBrowserTests.ChromiumFullScreenTests testAVideoFillsTheScreenOnLoonsOwnDesktopWhenLoonIsFullScreen] : failed: caught error: "CancellationError()"
+Test Case '-[LoonBrowserTests.ChromiumFullScreenTests testAVideoFillsTheScreenOnLoonsOwnDesktopWhenLoonIsFullScreen]' failed (53.700 seconds).
+Test Suite 'ChromiumFullScreenTests' failed at 2026-12-26 21:14:32.844.
+	 Executed 2 tests, with 4 failures (2 unexpected) in 115.817 (115.817) seconds
+Test Suite 'LoonBrowserTests.xctest' failed at 2026-12-26 21:14:32.844.
+	 Executed 2 tests, with 4 failures (2 unexpected) in 115.817 (115.818) seconds
+Test Suite 'Selected tests' failed at 2026-12-26 21:14:32.844.
+	 Executed 2 tests, with 4 failures (2 unexpected) in 115.817 (115.820) seconds
+Note: Some test targets reported failures:
+  - LoonBrowserTests (XCTest)
+loon test receipts: /var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T//loon-test.MrHOpG (exit 1, 2 test cases)

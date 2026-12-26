@@ -1,0 +1,27 @@
+RESULT 20:55:22 tree bf5c545e7764319787012e95068cf88930da4f34 on 27.0.1, Apple Swift version 6.4.4 (swiftlang-6.4.4.3.6 clang-2100.5.3.3)
+RESULT 21:00:44 build: exit 0 after 322 s, 1 passed, 0 failed, 0 skipped; Executed 1 test, with 0 failures (0 unexpected) in 6.998 (6.999) seconds
+RESULT 21:01:15 repaired-1: exit 0 after 31 s, 3 passed, 0 failed, 0 skipped; Executed 3 tests, with 0 failures (0 unexpected) in 17.787 (17.790) seconds
+RESULT 21:01:47 repaired-2: exit 0 after 32 s, 3 passed, 0 failed, 0 skipped; Executed 3 tests, with 0 failures (0 unexpected) in 16.017 (16.022) seconds
+RESULT 21:02:17 repaired-3: exit 0 after 30 s, 3 passed, 0 failed, 0 skipped; Executed 3 tests, with 0 failures (0 unexpected) in 14.936 (14.939) seconds
+RESULT 21:02:50 repaired-4: exit 0 after 33 s, 3 passed, 0 failed, 0 skipped; Executed 3 tests, with 0 failures (0 unexpected) in 17.164 (17.167) seconds
+RESULT 21:03:21 repaired-5: exit 0 after 31 s, 3 passed, 0 failed, 0 skipped; Executed 3 tests, with 0 failures (0 unexpected) in 14.708 (14.712) seconds
+RESULT 21:03:51 repaired-6: exit 0 after 30 s, 3 passed, 0 failed, 0 skipped; Executed 3 tests, with 0 failures (0 unexpected) in 14.791 (14.794) seconds
+RESULT 21:04:20 repaired-7: exit 0 after 29 s, 3 passed, 0 failed, 0 skipped; Executed 3 tests, with 0 failures (0 unexpected) in 14.257 (14.260) seconds
+RESULT 21:04:44 repaired-8: exit 0 after 24 s, 3 passed, 0 failed, 0 skipped; Executed 3 tests, with 0 failures (0 unexpected) in 11.435 (11.438) seconds
+RESULT 21:04:44 repaired, all 8 rounds by test:
+RESULT        8 FullScreenCoverTests testEveryOrderOfUpToSixEventsEndsWhereThePersonPutTheWindow passed
+RESULT        8 UndoClosedTabTests testCommandZAfterAClickInTheSidebarBringsBackTheTabClosedWithItsXOrCommandW passed
+RESULT        8 UndoClosedTabTests testCommandZUndoesTypingWhereverTextHasTheKeyboard passed
+RESULT 21:05:20 repaired-keys-1: exit 0 after 36 s, 9 passed, 0 failed, 0 skipped; Executed 9 tests, with 0 failures (0 unexpected) in 24.122 (24.126) seconds
+RESULT 21:05:55 repaired-keys-2: exit 0 after 35 s, 9 passed, 0 failed, 0 skipped; Executed 9 tests, with 0 failures (0 unexpected) in 23.153 (23.158) seconds
+RESULT 21:05:55 repaired-keys, all 2 rounds by test:
+RESULT        2 FullScreenCoverTests testEveryOrderOfUpToSixEventsEndsWhereThePersonPutTheWindow passed
+RESULT        2 PageCommandTests testAKeptTabsDuplicateIsATemporaryTabAtTheTopOfTheTabs passed
+RESULT        2 PageCommandTests testCopyLinkAsMarkdownGivesTheTitleAndTheAddressWithoutItsCredentials passed
+RESULT        2 PageCommandTests testDuplicateTabOpensOneTemporaryTabJustBelowAndLeavesTheOriginalLoaded passed
+RESULT        2 PageCommandTests testEachCommandHasItsKeyAndIsOffOnABlankOrFailedPage passed
+RESULT        2 PageCommandTests testPrintingAgainFromAMenuOpenAsTheLastJobEndedPrintsBoth passed
+RESULT        2 PageCommandTests testPrintPrintsThePageWithTheKeyboard passed
+RESULT        2 PageCommandTests testPrintShareAndCopyLinkAsMarkdownWorkInAWebAppWindow passed
+RESULT        2 PageCommandTests testShareOffersThePagesAddressAndTitle passed
+RESULT 21:05:55 job repair ended
