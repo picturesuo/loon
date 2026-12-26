@@ -1,0 +1,207 @@
+﻿2026-12-26T20:50:54.2427670Z Current runner version: '2.338.2'
+2026-12-26T20:50:54.2452930Z ##[group]Runner Image Provisioner
+2026-12-26T20:50:54.2453560Z Hosted Compute Agent
+2026-12-26T20:50:54.2454040Z Version: 20261207.648
+2026-12-26T20:50:54.2454470Z Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5
+2026-12-26T20:50:54.2455030Z Build Date: 2026-12-07T12:11:09Z
+2026-12-26T20:50:54.2455460Z Worker ID: {983e2868-8215-4838-bbcc-ad07899e9815}
+2026-12-26T20:50:54.2456000Z Region: westus
+2026-12-26T20:50:54.2456340Z Cloud: MacCloud
+2026-12-26T20:50:54.2456750Z ##[endgroup]
+2026-12-26T20:50:54.2457890Z ##[group]Operating System
+2026-12-26T20:50:54.2458360Z macOS
+2026-12-26T20:50:54.2458680Z 27.0.1
+2026-12-26T20:50:54.2459000Z 26A434
+2026-12-26T20:50:54.2459320Z ##[endgroup]
+2026-12-26T20:50:54.2459690Z ##[group]Runner Image
+2026-12-26T20:50:54.2460130Z Image: xcode-27-arm64
+2026-12-26T20:50:54.2460500Z Version: 20261216.0451.1
+2026-12-26T20:50:54.2461430Z Included Software: https://github.com/actions/runner-images/blob/xcode-27-arm64/20261216.0451/images/macos/xcode-27-arm64-Readme.md
+2026-12-26T20:50:54.2462610Z Image Release: https://github.com/actions/runner-images/releases/tag/xcode-27-arm64%2F20261216.0451
+2026-12-26T20:50:54.2463390Z ##[endgroup]
+2026-12-26T20:50:54.2464310Z ##[group]GITHUB_TOKEN Permissions
+2026-12-26T20:50:54.2465780Z Contents: read
+2026-12-26T20:50:54.2466160Z Metadata: read
+2026-12-26T20:50:54.2467760Z ##[endgroup]
+2026-12-26T20:50:54.2470140Z Secret source: Actions
+2026-12-26T20:50:54.2470880Z Cache mode: write
+2026-12-26T20:50:54.2471410Z Prepare workflow directory
+2026-12-26T20:50:54.2852200Z Prepare all required actions
+2026-12-26T20:50:54.2913600Z Getting action download info
+2026-12-26T20:50:54.8617350Z Download action repository 'actions/checkout@v4' (SHA:11d5960a326750d5838078e36cf38b85af677262)
+2026-12-26T20:50:55.1894690Z Download action repository 'actions/cache@v4' (SHA:0057852bfaa89a56745cba8c7296529d2fc39830)
+2026-12-26T20:50:55.3265080Z Download action repository 'actions/upload-artifact@v4' (SHA:ea165f8d65b6e75b540449e92b4886f43607fa02)
+2026-12-26T20:50:55.5484590Z Complete job name: Full screen
+2026-12-26T20:50:55.6055480Z ##[group]Run actions/checkout@v4
+2026-12-26T20:50:55.6056100Z with:
+2026-12-26T20:50:55.6056540Z   persist-credentials: false
+2026-12-26T20:50:55.6057020Z   repository: picturesuo/loon
+2026-12-26T20:50:55.6060300Z   token: ***
+2026-12-26T20:50:55.6060680Z   ssh-strict: true
+2026-12-26T20:50:55.6061080Z   ssh-user: git
+2026-12-26T20:50:55.6061460Z   clean: true
+2026-12-26T20:50:55.6061790Z   sparse-checkout-cone-mode: true
+2026-12-26T20:50:55.6062270Z   fetch-depth: 1
+2026-12-26T20:50:55.6062630Z   fetch-tags: false
+2026-12-26T20:50:55.6063050Z   show-progress: true
+2026-12-26T20:50:55.6063370Z   lfs: false
+2026-12-26T20:50:55.6063710Z   submodules: false
+2026-12-26T20:50:55.6064110Z   set-safe-directory: true
+2026-12-26T20:50:55.6064670Z   allow-unsafe-pr-checkout: false
+2026-12-26T20:50:55.6065190Z ##[endgroup]
+2026-12-26T20:50:56.0990520Z Syncing repository: picturesuo/loon
+2026-12-26T20:50:56.0993040Z ##[group]Getting Git version info
+2026-12-26T20:50:56.0993900Z Working directory is '/Users/runner/work/loon/loon'
+2026-12-26T20:50:56.0995140Z [command]/opt/homebrew/bin/git version
+2026-12-26T20:50:56.1559890Z git version 2.56.1
+2026-12-26T20:50:56.1577370Z ##[endgroup]
+2026-12-26T20:50:56.1585110Z Copying '/Users/runner/.gitconfig' to '/Users/runner/work/_temp/8674ee06-053f-4039-a736-15262f432f4d/.gitconfig'
+2026-12-26T20:50:56.1593950Z Temporarily overriding HOME='/Users/runner/work/_temp/8674ee06-053f-4039-a736-15262f432f4d' before making global git config changes
+2026-12-26T20:50:56.1596320Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-26T20:50:56.1598940Z [command]/opt/homebrew/bin/git config --global --add safe.directory /Users/runner/work/loon/loon
+2026-12-26T20:50:56.1748890Z Deleting the contents of '/Users/runner/work/loon/loon'
+2026-12-26T20:50:56.1755970Z ##[group]Initializing the repository
+2026-12-26T20:50:56.1765570Z [command]/opt/homebrew/bin/git init /Users/runner/work/loon/loon
+2026-12-26T20:50:56.2070160Z hint: Using 'master' as the name for the initial branch. This default branch name
+2026-12-26T20:50:56.2072260Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+2026-12-26T20:50:56.2074280Z hint: to use in all of your new repositories, which will suppress this warning,
+2026-12-26T20:50:56.2075890Z hint: call:
+2026-12-26T20:50:56.2077010Z hint:
+2026-12-26T20:50:56.2078140Z hint: 	git config --global init.defaultBranch <name>
+2026-12-26T20:50:56.2079320Z hint:
+2026-12-26T20:50:56.2080440Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+2026-12-26T20:50:56.2082430Z hint: 'development'. The just-created branch can be renamed via this command:
+2026-12-26T20:50:56.2084990Z hint:
+2026-12-26T20:50:56.2086020Z hint: 	git branch -m <name>
+2026-12-26T20:50:56.2086940Z hint:
+2026-12-26T20:50:56.2088170Z hint: Disable this message with "git config set advice.defaultBranchName false"
+2026-12-26T20:50:56.2090250Z Initialized empty Git repository in /Users/runner/work/loon/loon/.git/
+2026-12-26T20:50:56.2097940Z [command]/opt/homebrew/bin/git remote add origin https://github.com/picturesuo/loon
+2026-12-26T20:50:56.2229060Z ##[endgroup]
+2026-12-26T20:50:56.2232850Z ##[group]Disabling automatic garbage collection
+2026-12-26T20:50:56.2235630Z [command]/opt/homebrew/bin/git config --local gc.auto 0
+2026-12-26T20:50:56.2398460Z ##[endgroup]
+2026-12-26T20:50:56.2399810Z ##[group]Setting up auth
+2026-12-26T20:50:56.2403990Z [command]/opt/homebrew/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-26T20:50:56.2565230Z [command]/opt/homebrew/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-26T20:50:56.3975150Z [command]/opt/homebrew/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-26T20:50:56.4075700Z [command]/opt/homebrew/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-26T20:50:56.5827730Z [command]/opt/homebrew/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-26T20:50:56.6140490Z [command]/opt/homebrew/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-26T20:50:56.7794790Z [command]/opt/homebrew/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***
+2026-12-26T20:50:56.8309630Z ##[endgroup]
+2026-12-26T20:50:56.8424950Z ##[group]Fetching the repository
+2026-12-26T20:50:56.8535780Z [command]/opt/homebrew/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +8002ed41d45068c3436ac2e39500a912fac6b90c:refs/remotes/origin/tmp/full-screen-check
+2026-12-26T20:50:57.8127900Z From https://github.com/picturesuo/loon
+2026-12-26T20:50:57.8130630Z  * [new ref]         8002ed41d45068c3436ac2e39500a912fac6b90c -> origin/tmp/full-screen-check
+2026-12-26T20:50:57.8134220Z ##[endgroup]
+2026-12-26T20:50:57.8135730Z ##[group]Determining the checkout info
+2026-12-26T20:50:57.8137120Z ##[endgroup]
+2026-12-26T20:50:57.8138100Z [command]/opt/homebrew/bin/git sparse-checkout disable
+2026-12-26T20:50:57.8276110Z [command]/opt/homebrew/bin/git config --local --unset-all extensions.worktreeConfig
+2026-12-26T20:50:57.8513730Z ##[group]Checking out the ref
+2026-12-26T20:50:57.8516650Z [command]/opt/homebrew/bin/git checkout --progress --force -B tmp/full-screen-check refs/remotes/origin/tmp/full-screen-check
+2026-12-26T20:50:58.1056050Z Switched to a new branch 'tmp/full-screen-check'
+2026-12-26T20:50:58.1070800Z branch 'tmp/full-screen-check' set up to track 'origin/tmp/full-screen-check'.
+2026-12-26T20:50:58.1082300Z ##[endgroup]
+2026-12-26T20:50:58.1288200Z [command]/opt/homebrew/bin/git log -1 --format=%H
+2026-12-26T20:50:58.1386090Z 8002ed41d45068c3436ac2e39500a912fac6b90c
+2026-12-26T20:50:58.1394900Z ##[group]Removing auth
+2026-12-26T20:50:58.1402870Z [command]/opt/homebrew/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-26T20:50:58.1507800Z [command]/opt/homebrew/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-26T20:50:58.3272620Z [command]/opt/homebrew/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-26T20:50:58.3412500Z http.https://github.com/.extraheader
+2026-12-26T20:50:58.3419320Z [command]/opt/homebrew/bin/git config --local --unset-all http.https://github.com/.extraheader
+2026-12-26T20:50:58.3617910Z [command]/opt/homebrew/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-26T20:50:58.5256480Z [command]/opt/homebrew/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-26T20:50:58.5356100Z [command]/opt/homebrew/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-26T20:50:58.6793920Z ##[endgroup]
+2026-12-26T20:50:58.7287940Z ##[group]Run newest="$(ls -d /Applications/Xcode_*.app | sort -V | tail -n 1)"
+2026-12-26T20:50:58.7288590Z [36;1mnewest="$(ls -d /Applications/Xcode_*.app | sort -V | tail -n 1)"[0m
+2026-12-26T20:50:58.7289100Z [36;1mecho "DEVELOPER_DIR=$newest/Contents/Developer" >> "$GITHUB_ENV"[0m
+2026-12-26T20:50:58.7384470Z shell: /bin/bash -e {0}
+2026-12-26T20:50:58.7384810Z ##[endgroup]
+2026-12-26T20:50:58.9706330Z ##[group]Run actions/cache/restore@v4
+2026-12-26T20:50:58.9707390Z with:
+2026-12-26T20:50:58.9708020Z   path: ~/Library/Caches/loon-build/cef
+2026-12-26T20:50:58.9709670Z   key: cef-macOS-ARM64-/Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer-b1b9d65732ad1730043870c558d3230453d45100023acb62cae35b42f42d2052
+2026-12-26T20:50:58.9711370Z   enableCrossOsArchive: false
+2026-12-26T20:50:58.9711650Z   fail-on-cache-miss: false
+2026-12-26T20:50:58.9711850Z   lookup-only: false
+2026-12-26T20:50:58.9712040Z env:
+2026-12-26T20:50:58.9712320Z   DEVELOPER_DIR: /Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer
+2026-12-26T20:50:58.9712740Z ##[endgroup]
+2026-12-26T20:50:59.1120860Z (node:1332) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-12-26T20:50:59.1122150Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-12-26T20:50:59.4773540Z Cache not found for input keys: cef-macOS-ARM64-/Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer-b1b9d65732ad1730043870c558d3230453d45100023acb62cae35b42f42d2052
+2026-12-26T20:50:59.4850300Z ##[group]Run bash .github/full-screen-check/run.sh
+2026-12-26T20:50:59.4850820Z [36;1mbash .github/full-screen-check/run.sh[0m
+2026-12-26T20:50:59.4927190Z shell: /bin/bash -e {0}
+2026-12-26T20:50:59.4928320Z env:
+2026-12-26T20:50:59.4929400Z   DEVELOPER_DIR: /Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer
+2026-12-26T20:50:59.4930320Z ##[endgroup]
+2026-12-26T20:51:07.5272870Z RESULT macOS 27.0.1 26A434, WebKit 22625.1.29.11.28, Apple Swift version 6.4.4 (swiftlang-6.4.4.3.6 clang-2100.5.3.3)
+2026-12-26T20:54:56.3413320Z RESULT build: exit 1, 0 passed, 0 failed
+2026-12-26T20:54:56.3865770Z     [0;36m|[0;0m                                                                                                         |- [1;31merror: [1;39msending 'self' risks causing data races[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/region-isolation\RegionIsolation]8;;\::
+2026-12-26T20:54:56.3872370Z     [0;36m|[0;0m                                            |- [1;31merror: [1;39msending 'self' risks causing data races[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/region-isolation\RegionIsolation]8;;\::]8;;https://docs.swift.org/compiler/documentation/diagnostic
+2026-12-26T20:54:56.3887730Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/StuckFullScreenProbeTests.swift:135:44: [1;31merror: [1;39msending 'self' risks causing data races[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/region-isolation\RegionIsolation]8;;\::]8;;https://docs.swift.org/
+2026-12-26T20:54:56.3890350Z /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/StuckFullScreenProbeTests.swift:235:105: [1;31merror: [1;39msending 'self' risks causing data races[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/region-isolation\RegionIsolation]8;;\::]8;;https://docs.swift.org
+2026-12-26T20:54:56.3891550Z error: Build failed
+2026-12-26T20:54:56.3891790Z error: fatalError
+2026-12-26T20:54:56.3892300Z error: SwiftCompile normal arm64 failed with a nonzero exit code. Command line:     cd /Users/runner/work/loon/loon
+2026-12-26T20:54:56.3900750Z [0;36m235 |[0;0m         watch = page.observe(\.fullscreenState) { [weak self] page, _ in MainActor.assumeIsolated { self?.say("   WebKit says \(["out", "entering", "in", "exiting"][page.fullscreenState.rawValue]), page in \(Mac.name(page.window))") } }
+2026-12-26T20:54:56.3908330Z     [0;36m|[0;0m                                                                                                         |- [1;31merror: [1;39msending 'self' risks causing data races[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/region-isolation\RegionIsolation]8;;\::]8;;https://docs.swift.org/compiler/documentation/diagnostics/sending-risks-data-race\SendingRisksDataRace]8;;\]
+2026-12-26T20:54:56.3913550Z     [0;36m|[0;0m                                                                                                         `- [1;39mnote: [1;39m'self' is captured by a main actor-isolated closure. main actor-isolated uses in closure may race against code in the current isolation context[0;0m
+2026-12-26T20:54:56.3914960Z [0;36m236 |[0;0m     }
+2026-12-26T20:54:56.3916940Z [0;36m237 |[0;0m 
+2026-12-26T20:54:56.3920030Z 
+2026-12-26T20:54:56.3920650Z [#RegionIsolation]: <https://docs.swift.org/compiler/documentation/diagnostics/region-isolation>
+2026-12-26T20:54:56.3921800Z [#SendableClosureCaptures]: <https://docs.swift.org/compiler/documentation/diagnostics/sendable-closure-captures>
+2026-12-26T20:54:56.3922770Z [#SendingRisksDataRace]: <https://docs.swift.org/compiler/documentation/diagnostics/sending-risks-data-race>
+2026-12-26T20:54:56.3923460Z Failed frontend command:
+2026-12-26T20:54:56.4026170Z /Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swift-frontend -frontend -emit-module -experimental-skip-non-inlinable-function-bodies-without-types /Users/runner/work/loon/loon/macOS/.build/out/Intermediates.noindex/Loon.build/Debug/LoonBrowserTests-p.build/DerivedSources/resource_bundle_accessor.swift /Users/runner/work/loon/loon/macOS/.build/out/Intermediates.noindex/Loon.build/Debug/LoonBrowserTests-p.build/DerivedSources/test_entry_point.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/AddressSiteTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/AddressSuggestionTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/AppCopyScriptTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/AppIconShellTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ArcExtensionsImportTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ArcFolderImportTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ArcImportFlowTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ArcImportJourneyTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ArcKeysTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ArchivedTabsTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/BookmarksImportJourneyTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/BoostButtonTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/BoostFontTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/BoostPointerTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/BoostPresetLiveTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/BoostPresetTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/BoostSharingTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/BuildHygieneTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/BuildNewsTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/CardShadowTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/CheckProxy.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ChromiumExtensionTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ClearBrowsingDataTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ClearTabsTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ClickResponseTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ClosedRowClickTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/CommandBarNavigationTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/CommandBarSearchTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/CommandBarTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ContentBlockingTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/CreditsTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/CustomizationAndAppTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/DefaultBrowserTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/DialogLayoutTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/DisplayNameRowTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/DownloadCenterTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/DownloadsPanelRowTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/DownloadsPanelTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/EaselShellTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/EmptyWindowLauncherTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/EventQueueTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/EverydayAffordanceTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ExtensionActionTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ExtensionIntegrationTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/FavoriteIconTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/FavoritesGridTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/FindTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/FirstLaunchTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/FixtureCertificate.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/FixtureServer.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/FlowBenchmarkTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/FlowLogSinkTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/FlowTraceTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/FormTextTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/FullScreenVideoTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/HiddenEaselTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/HistoryWindowTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/IconMotionTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/IdentifierMoveTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/IslandShellTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/JourneySeedCountTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/KeptTabHomeTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/KnownDefectTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/LargeSidebarTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/LaunchRecoveryTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/LauncherPlacementTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/LauncherScreensTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/LauncherSearchScreensTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/LauncherSiteIconTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/LibraryOpenFailureTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/LinkPeekTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/LittleWindowTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/LogicTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/MediaControlsTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/MultiPaneSplitTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/MultiSelectTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/MultiWindowRestoreTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/NarrowSidebarTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/NavigationSafetyTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/NavigationTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/OrganizationTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PackagedAppRenameTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PackagedAppTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PageBehaviorTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PageCommandTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PageContextMenuTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PageContractTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PageFitTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PageLifecycleShellTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PageMemoryTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PageRequestTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PageSleepTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PageZoomTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PaneControlsTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PointerTrackingTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PrivateWindowTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ProfileDeletionTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ProfileRuntimeTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PromptKeyboardTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/QuietSidebarScreenGalleryTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ReadableDetailsTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/RecentTabsTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ReleaseScriptTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ReservedShortcutTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ResponsivenessTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ScreenGalleryTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ScreenshotLibraryTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SearchEngineTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SearchSuggestionsTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ShellTestCase.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ShortcutTestCase.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SidebarAlignmentTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SidebarComesOutTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SidebarEditingTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SidebarGapTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SidebarKeyboardTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SidebarLightSelectTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SidebarPeekTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SidebarPresentationTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SidebarPressureTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SidebarShortcutTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SidebarWidthCapTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SigningCertificateScriptTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SiteCompletionTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SitePageTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SitePanelTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SpaceBarTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SpaceStripTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SpaceSwipeDrawingTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SpaceSwipeTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitChangeTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitDropTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitFirstPaneTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitFirstScreensTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitRowTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitViewTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SpotlightLimitTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/StagedRestoreTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/StorageNamesTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/StuckFullScreenProbeTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/TabPresentationTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/TabTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ThemeAdaptiveColorTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ToolbarPlateTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/UndoClosedTabTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/UserAgentTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/WebKitNavigationOrderTests.swift -target arm64-apple-macos15.4 -module-can-import-version Testing 2503 0 -module-can-import-version XCTest 25517 0 -disable-cross-import-overlay-search -swift-module-cross-import Darwin /Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/Darwin.swiftcrossimport/xlocale.swiftoverlay -swift-module-cross-import Testing /Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks/Testing.framework/Modules/Testing.swiftcrossimport/AppKit.swiftoverlay -swift-module-cross-import Testing /Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks/Testing.framework/Modules/Testing.swiftcrossimport/CoreGraphics.swiftoverlay -swift-module-cross-import Testing /Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks/Testing.framework/Modules/Testing.swiftcrossimport/CoreImage.swiftoverlay -swift-module-cross-import Testing /Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks/Testing.framework/Modules/Testing.swiftcrossimport/CoreTransferable.swiftoverlay -swift-module-cross-import Testing /Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks/Testing.framework/Modules/Testing.swiftcrossimport/Foundation.swiftoverlay -swift-module-cross-import WebKit /Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Cryptexes/OS/System/Library/Frameworks/WebKit.framework/Modules/WebKit.swiftcrossimport/SwiftUI.swiftoverlay -swift-module-cross-import WebKit /Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX27.3.sdk/System/Library/Frameworks/WebKit.framework/Modules/WebKit.swiftcrossimport/SwiftUI.swiftoverlay -load-resolved-plugin /Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib/swift/host/plugins/libFoundationMacros.dylib\#/Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/bin/swift-plugin-server\#FoundationMacros -load-resolved-plugin /Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib/swift/host/plugins/libObservationMacros.dylib\#/Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/bin/swift-plugin-server\#ObservationMacros -load-resolved-plugin /Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib/swift/host/plugins/libPreviewsMacros.dylib\#/Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/bin/swift-plugin-server\#PreviewsMacros -load-resolved-plugin /Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib/swift/host/plugins/libSwiftMacros.dylib\#/Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/bin/swift-plugin-server\#SwiftMacros -load-resolved-plugin /Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib/swift/host/plugins/libSwiftUIMacros.dylib\#/Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/bin/swift-plugin-server\#SwiftUIMacros -load-resolved-plugin /Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/plugins/testing/libTestingMacros.dylib\#\#TestingMacros -disable-implicit-swift-modules -Xcc -fno-implicit-modules -Xcc -fno-implicit-module-maps -explicit-swift-module-map-file /Users/runner/work/loon/loon/macOS/.build/out/Intermediates.noindex/Loon.build/Debug/LoonBrowserTests-p.build/Objects-normal/arm64/LoonBrowserTests-dependencies-1.json -Xllvm -aarch64-use-tbi -enable-objc-interop -stack-check -sdk /Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX27.3.sdk -I /Users/runner/work/loon/loon/macOS/.build/out/Products/Debug -Isystem /Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib -F /Users/runner/work/loon/loon/macOS/.build/out/Products/Debug/PackageFrameworks -F /Users/runner/work/loon/loon/macOS/.build/out/Products/Debug -F /Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks -module-cache-path /Users/runner/work/loon/loon/macOS/.build/out/Intermediates.noindex/SwiftExplicitPrecompiledModules -color-diagnostics -Xcc -fcolor-diagnostics -enable-testing -g -debug-info-format\=dwarf -dwarf-version\=5 -swift-version 6 -Onone -D SWIFT_PACKAGE -D DEBUG -D SWIFT_MODULE_RESOURCE_BUNDLE_AVAILABLE -D Xcode -serialize-debugging-options -enable-experimental-feature DebugDescriptionMacro -empty-abi-descriptor -validate-clang-modules-once -clang-build-session-file /Users/runner/work/loon/loon/macOS/.build/out/ModuleCache.noindex/Session.modulevalidation -Xcc -working-directory -Xcc /Users/runner/work/loon/loon -enable-anonymous-context-mangled-names -file-compilation-dir /Users/runner/work/loon/loon -Xcc -fmodule-map-file\=/Users/runner/work/loon/loon/macOS/.build/out/Intermediates.noindex/GeneratedModuleMaps/LoonChromium.modulemap -Xcc -D_LIBCPP_HARDENING_MODE\=_LIBCPP_HARDENING_MODE_DEBUG -Xcc -ivfsstatcache -Xcc /Users/runner/work/loon/loon/macOS/.build/out/SDKStatCaches.noindex/macosx27.3-26C57-a0facfad118c1a7a18f0aad9463f6549545062f4d70b55d4d45e72d08e9e5b4b.sdkstatcache -Xcc -fmodules-prune-interval\=86400 -Xcc -fmodules-prune-after\=345600 -Xcc -I/Users/runner/work/loon/loon/macOS/Sources/LoonChromium/include -Xcc -I/Users/runner/work/loon/loon/macOS/.build/out/Products/Debug/include -Xcc -I/Users/runner/work/loon/loon/macOS/.build/out/Intermediates.noindex/Loon.build/Debug/LoonBrowserTests-p.build/DerivedSources-normal/arm64 -Xcc -I/Users/runner/work/loon/loon/macOS/.build/out/Intermediates.noindex/Loon.build/Debug/LoonBrowserTests-p.build/DerivedSources/arm64 -Xcc -I/Users/runner/work/loon/loon/macOS/.build/out/Intermediates.noindex/Loon.build/Debug/LoonBrowserTests-p.build/DerivedSources -Xcc -DSWIFT_PACKAGE -Xcc -DDEBUG\=1 -no-auto-bridging-header-chaining -module-name LoonBrowserTests -package-name macos -const-gather-protocols-file /Users/runner/work/loon/loon/macOS/.build/out/Intermediates.noindex/Loon.build/Debug/LoonBrowserTests-p.build/Objects-normal/arm64/LoonBrowserTests_const_extract_protocols.json -disable-clang-spi -clang-target arm64-apple-macos27.3 -target-sdk-version 27.3 -target-sdk-name macosx27.3 -in-process-plugin-server-path /Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/libSwiftInProcPluginServer.dylib -emit-module-doc-path /Users/runner/work/loon/loon/macOS/.build/out/Intermediates.noindex/Loon.build/Debug/LoonBrowserTests-p.build/Objects-normal/arm64/LoonBrowserTests.swiftdoc -emit-module-source-info-path /Users/runner/work/loon/loon/macOS/.build/out/Intermediates.noindex/Loon.build/Debug/LoonBrowserTests-p.build/Objects-normal/arm64/LoonBrowserTests.swiftsourceinfo -serialize-diagnostics-path /Users/runner/work/loon/loon/macOS/.build/out/Intermediates.noindex/Loon.build/Debug/LoonBrowserTests-p.build/Objects-normal/arm64/LoonBrowserTests-primary-emit-module.dia -emit-dependencies-path /Users/runner/work/loon/loon/macOS/.build/out/Intermediates.noindex/Loon.build/Debug/LoonBrowserTests-p.build/Objects-normal/arm64/LoonBrowserTests-primary-emit-module.d -parse-as-library -o /Users/runner/work/loon/loon/macOS/.build/out/Intermediates.noindex/Loon.build/Debug/LoonBrowserTests-p.build/Objects-normal/arm64/LoonBrowserTests.swiftmodule -emit-abi-descriptor-path /Users/runner/work/loon/loon/macOS/.build/out/Intermediates.noindex/Loon.build/Debug/LoonBrowserTests-p.build/Objects-normal/arm64/LoonBrowserTests.abi.json
+2026-12-26T20:54:56.4123530Z [291 / 307] LoonBrowserTests-product
+2026-12-26T20:54:56.4124250Z error: Build failed
+2026-12-26T20:54:56.4125360Z error: fatalError
+2026-12-26T20:54:56.4127660Z loon test receipts: /var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T//loon-test.6HOeZM (exit 1, 0 test cases)
+2026-12-26T20:54:56.4409380Z ##[group]Run actions/upload-artifact@v4
+2026-12-26T20:54:56.4409750Z with:
+2026-12-26T20:54:56.4410150Z   name: full-screen
+2026-12-26T20:54:56.4410440Z   path: /Users/runner/work/_temp/results
+2026-12-26T20:54:56.4410890Z   retention-days: 7
+2026-12-26T20:54:56.4411170Z   if-no-files-found: warn
+2026-12-26T20:54:56.4411550Z   compression-level: 6
+2026-12-26T20:54:56.4412090Z   overwrite: false
+2026-12-26T20:54:56.4412440Z   include-hidden-files: false
+2026-12-26T20:54:56.4413510Z env:
+2026-12-26T20:54:56.4413960Z   DEVELOPER_DIR: /Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer
+2026-12-26T20:54:56.4414560Z ##[endgroup]
+2026-12-26T20:54:57.2509240Z (node:7668) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-12-26T20:54:57.2510530Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-12-26T20:54:57.2553190Z With the provided path, there will be 2 files uploaded
+2026-12-26T20:54:57.2555420Z Artifact name is valid!
+2026-12-26T20:54:57.2556390Z Root directory input is valid!
+2026-12-26T20:54:57.6765830Z Beginning upload of artifact content to blob storage
+2026-12-26T20:54:57.6999880Z (node:7668) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+2026-12-26T20:54:57.9908110Z Uploaded bytes 5726
+2026-12-26T20:54:58.0679080Z Finished uploading artifact content to blob storage!
+2026-12-26T20:54:58.0683440Z SHA256 digest of uploaded artifact zip is 3eb3f75bb5dc54987c922fa1c8556be06ee0b754a3987c5a800adcf17905a0f2
+2026-12-26T20:54:58.0685050Z Finalizing artifact upload
+2026-12-26T20:54:58.4476850Z Artifact full-screen.zip successfully finalized. Artifact ID 17935375497
+2026-12-26T20:54:58.4578960Z Artifact full-screen has been successfully uploaded! Final size is 5726 bytes. Artifact ID is 17935375497
+2026-12-26T20:54:58.4680660Z Artifact download URL: https://github.com/picturesuo/loon/actions/runs/52006858157/artifacts/17935375497
+2026-12-26T20:54:58.5023070Z Post job cleanup.
+2026-12-26T20:54:58.6529120Z [command]/opt/homebrew/bin/git version
+2026-12-26T20:54:58.6845050Z git version 2.56.1
+2026-12-26T20:54:58.6890430Z Copying '/Users/runner/.gitconfig' to '/Users/runner/work/_temp/eebaf01c-0abd-447d-af99-0672cfc858b8/.gitconfig'
+2026-12-26T20:54:58.6901110Z Temporarily overriding HOME='/Users/runner/work/_temp/eebaf01c-0abd-447d-af99-0672cfc858b8' before making global git config changes
+2026-12-26T20:54:58.6902210Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-26T20:54:58.6906350Z [command]/opt/homebrew/bin/git config --global --add safe.directory /Users/runner/work/loon/loon
+2026-12-26T20:54:58.7238710Z [command]/opt/homebrew/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-26T20:54:58.7379630Z [command]/opt/homebrew/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-26T20:54:58.9278240Z [command]/opt/homebrew/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-26T20:54:58.9422990Z [command]/opt/homebrew/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-26T20:54:59.1116680Z [command]/opt/homebrew/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-26T20:54:59.1368470Z [command]/opt/homebrew/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-26T20:54:59.4383610Z Cleaning up orphan processes
+2026-12-26T20:55:04.2827990Z ##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/cache/restore@v4, actions/checkout@v4, actions/upload-artifact@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/

@@ -1,0 +1,2 @@
+RESULT macOS 27.0.1 26A434, WebKit 22625.1.29.11.28, Apple Swift version 6.4.4 (swiftlang-6.4.4.3.6 clang-2100.5.3.3)
+RESULT build: exit 1, 0 passed, 0 failed

@@ -1,0 +1,242 @@
+fetch-cef.sh: downloading CEF 160.1.0+g2ac1e63+chromium-160.0.8195.19 (about 115 MB)
+fetch-cef.sh: unpacking
+fetch-cef.sh: building the CEF C++ wrapper library
+fetch-cef.sh: ready: macOS/.cef -> /Users/runner/Library/Caches/loon-build/cef/cef_binary_160.1.0+g2ac1e63+chromium-160.0.8195.19_macosarm64_beta_minimal
+Fetching https://github.com/sparkle-project/Sparkle
+[1/45404] Fetching sparkle
+Fetched https://github.com/sparkle-project/Sparkle (5.66s)
+Computing version for https://github.com/sparkle-project/Sparkle
+Computed https://github.com/sparkle-project/Sparkle at 2.11.0 (7.91s)
+Computed https://github.com/sparkle-project/Sparkle at 2.11.0 (0.00s)
+Creating working copy for https://github.com/sparkle-project/Sparkle
+Working copy of https://github.com/sparkle-project/Sparkle resolved at 2.11.0
+Downloading binary artifact https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip
+[0/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (16 KB / 10.2 MB)
+[21/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (2.2 MB / 10.2 MB)
+[24/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (2.5 MB / 10.2 MB)
+[27/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (2.8 MB / 10.2 MB)
+[31/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (3.2 MB / 10.2 MB)
+[33/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (3.5 MB / 10.2 MB)
+[36/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (3.7 MB / 10.2 MB)
+[39/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (4 MB / 10.2 MB)
+[41/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (4.3 MB / 10.2 MB)
+[44/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (4.6 MB / 10.2 MB)
+[47/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (4.8 MB / 10.2 MB)
+[49/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (5.1 MB / 10.2 MB)
+[52/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (5.4 MB / 10.2 MB)
+[55/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (5.7 MB / 10.2 MB)
+[58/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (6 MB / 10.2 MB)
+[60/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (6.2 MB / 10.2 MB)
+[63/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (6.5 MB / 10.2 MB)
+[66/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (6.8 MB / 10.2 MB)
+[69/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (7.1 MB / 10.2 MB)
+[71/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (7.3 MB / 10.2 MB)
+[74/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (7.6 MB / 10.2 MB)
+[77/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (7.9 MB / 10.2 MB)
+[80/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (8.2 MB / 10.2 MB)
+[83/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (8.5 MB / 10.2 MB)
+[86/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (8.8 MB / 10.2 MB)
+[92/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (9.4 MB / 10.2 MB)
+[94/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (9.7 MB / 10.2 MB)
+[97/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (10 MB / 10.2 MB)
+[100/100] Downloading https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (10.2 MB / 10.2 MB)
+Downloaded https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip (0.98s)
+Building for debugging...
+[Planning deferred tasks]
+[17 / 21]
+[18 / 21] LoonHelper-product
+[19 / 21] LoonHelper-product
+Build complete! (11.12 sec)
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework/Versions/A/Libraries/libcef_sandbox.dylib: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework/Versions/A/Libraries/libvk_swiftshader.dylib: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework/Versions/A/Libraries/libvulkan.dylib: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Chromium Embedded Framework.framework: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper.app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (GPU).app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (Renderer).app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (Plugin).app: replacing existing signature
+/Users/runner/work/loon/loon/macOS/.build/chromium-runtime/Loon.app/Contents/Frameworks/Loon Helper (Alerts).app: replacing existing signature
+loon test run: /var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T//loon-test.6HOeZM
+Building for debugging...
+[Computing dependencies]
+[Constructing description]
+[Pre-planning 1 / 377]
+[Planning 1 / 377]
+[Planning deferred tasks]
+[43 / 150]
+[47 / 150]
+[66 / 149] Loon-product
+[75 / 149] LoonChromium
+[76 / 193]
+[77 / 265]
+[78 / 265]
+[79 / 265]
+[80 / 265]
+[81 / 265]
+[82 / 265]
+[83 / 265]
+[84 / 265]
+[85 / 265]
+[87 / 265]
+[88 / 265]
+[89 / 265]
+[90 / 265]
+[91 / 265]
+[92 / 265]
+[93 / 265]
+[94 / 265]
+[95 / 265]
+[96 / 265]
+[97 / 265]
+[99 / 265]
+[101 / 265]
+[102 / 265]
+[103 / 265]
+[105 / 265]
+[106 / 265]
+[108 / 265]
+[109 / 265]
+[112 / 265]
+[115 / 265]
+[117 / 265]
+[118 / 265]
+[119 / 265]
+[122 / 265]
+[124 / 265]
+[125 / 265]
+[126 / 265]
+[127 / 265]
+[130 / 265]
+[133 / 265]
+[134 / 265]
+[136 / 265]
+[138 / 265]
+[140 / 265]
+[142 / 265]
+[146 / 265] LoonChromium
+[149 / 265]
+[151 / 265]
+[154 / 265]
+[157 / 265]
+[160 / 265]
+[161 / 265]
+[163 / 265]
+[164 / 265]
+[165 / 265]
+[168 / 265] LoonCore
+[169 / 265]
+[170 / 265] LoonCore
+[172 / 265] LoonCore
+[177 / 265]
+[180 / 265]
+[181 / 265]
+[183 / 265]
+[184 / 265]
+[185 / 265]
+[186 / 265]
+[187 / 265]
+[188 / 265]
+[190 / 265]
+[191 / 265]
+[192 / 265]
+[193 / 265]
+[194 / 265]
+[194 / 265] LoonCore
+[196 / 265] LoonExtensions
+[198 / 265] LoonExtensions
+[206 / 266]
+[208 / 270] LoonRuntime
+[209 / 270] LoonRuntime
+[211 / 270] LoonRuntime
+[216 / 270] LoonRuntime
+[218 / 270] LoonWebKit
+[219 / 271]
+[221 / 272] LoonExtensions
+[224 / 277] LoonWebKit
+[225 / 277] LoonCoreTestSupport
+[227 / 277] LoonWebKit
+[240 / 278]
+[241 / 278] LoonBrowser
+[245 / 289]
+[248 / 289] LoonBrowser
+[249 / 289] LoonCore
+[252 / 289] LoonBrowser
+[257 / 289] LoonBrowserTests-product
+[258 / 289] LoonBrowserTests-product
+[260 / 289] LoonBrowser
+[260 / 289] Loon-product
+[261 / 289] LoonBrowserTests-product
+[266 / 290] LoonCoreTestSupport
+[268 / 290] LoonWebKit
+[268 / 290] Loon-product
+[270 / 292] Loon-product
+[272 / 292] LoonBrowser
+[273 / 292] LoonBrowser
+[274 / 292] LoonBrowser
+[279 / 293] LoonBrowserTests-product
+[280 / 293] LoonBrowserTests-product
+[283 / 307]
+[284 / 307]
+[285 / 307]
+[286 / 307]
+[287 / 307]
+[290 / 307] LoonBrowserTests-product
+error: SwiftCompile normal arm64 failed with a nonzero exit code. Command line:     cd /Users/runner/work/loon/loon
+    
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/StuckFullScreenProbeTests.swift:135:40: [1;33mwarning: [1;39mcapture of 'self' with non-Sendable type 'StuckFullScreenProbeTests?' in a '@Sendable' closure[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/sendable-closure-captures\SendableClosureCaptures]8;;\]
+ [0;36m14 |[0;0m /// view at a time, one key window. Every window stays off the displays and unseen.
+ [0;36m15 |[0;0m @MainActor
+ [0;36m16 |[0;0m final class StuckFullScreenProbeTests: ShellTestCase {
+    [0;36m|[0;0m             `- [1;39mnote: [1;39mclass 'StuckFullScreenProbeTests' does not conform to the 'Sendable' protocol[0;0m
+ [0;36m17 |[0;0m     @MainActor enum Mac {
+ [0;36m18 |[0;0m         static weak var key: NSWindow?
+    [0;36m:[0;0m
+[0;36m133 |[0;0m         observer = NotificationCenter.default.addObserver(forName: NSMenu.didSendActionNotification, object: nil, queue: nil) { [weak self] note in
+[0;36m134 |[0;0m             nonisolated(unsafe) let note = note
+[0;36m135 |[0;0m             MainActor.assumeIsolated { self?.menuSent.append((note.userInfo?["MenuItem"] as? NSMenuItem)?.title ?? "?") }
+    [0;36m|[0;0m                                        `- [1;33mwarning: [1;39mcapture of 'self' with non-Sendable type 'StuckFullScreenProbeTests?' in a '@Sendable' closure[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/sendable-closure-captures\SendableClosureCaptures]8;;\]
+[0;36m136 |[0;0m         }
+[0;36m137 |[0;0m         let page = Self.page
+
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/StuckFullScreenProbeTests.swift:235:101: [1;33mwarning: [1;39mcapture of 'self' with non-Sendable type 'StuckFullScreenProbeTests?' in a '@Sendable' closure[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/sendable-closure-captures\SendableClosureCaptures]8;;\]
+ [0;36m14 |[0;0m /// view at a time, one key window. Every window stays off the displays and unseen.
+ [0;36m15 |[0;0m @MainActor
+ [0;36m16 |[0;0m final class StuckFullScreenProbeTests: ShellTestCase {
+    [0;36m|[0;0m             `- [1;39mnote: [1;39mclass 'StuckFullScreenProbeTests' does not conform to the 'Sendable' protocol[0;0m
+ [0;36m17 |[0;0m     @MainActor enum Mac {
+ [0;36m18 |[0;0m         static weak var key: NSWindow?
+    [0;36m:[0;0m
+[0;36m233 |[0;0m         if title == "Video" { _ = try await js("video.play(); return null", in: a) }
+[0;36m234 |[0;0m         window.focusShownPage()
+[0;36m235 |[0;0m         watch = page.observe(\.fullscreenState) { [weak self] page, _ in MainActor.assumeIsolated { self?.say("   WebKit says \(["out", "entering", "in", "exiting"][page.fullscreenState.rawValue]), page in \(Mac.name(page.window))") } }
+    [0;36m|[0;0m                                                                                                     `- [1;33mwarning: [1;39mcapture of 'self' with non-Sendable type 'StuckFullScreenProbeTests?' in a '@Sendable' closure[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/sendable-closure-captures\SendableClosureCaptures]8;;\]
+[0;36m236 |[0;0m     }
+[0;36m237 |[0;0m 
+
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/StuckFullScreenProbeTests.swift:135:44: [1;31merror: [1;39msending 'self' risks causing data races[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/region-isolation\RegionIsolation]8;;\::]8;;https://docs.swift.org/compiler/documentation/diagnostics/sending-risks-data-race\SendingRisksDataRace]8;;\]
+[0;36m133 |[0;0m         observer = NotificationCenter.default.addObserver(forName: NSMenu.didSendActionNotification, object: nil, queue: nil) { [weak self] note in
+[0;36m134 |[0;0m             nonisolated(unsafe) let note = note
+[0;36m135 |[0;0m             MainActor.assumeIsolated { self?.menuSent.append((note.userInfo?["MenuItem"] as? NSMenuItem)?.title ?? "?") }
+    [0;36m|[0;0m                                            |- [1;31merror: [1;39msending 'self' risks causing data races[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/region-isolation\RegionIsolation]8;;\::]8;;https://docs.swift.org/compiler/documentation/diagnostics/sending-risks-data-race\SendingRisksDataRace]8;;\]
+    [0;36m|[0;0m                                            `- [1;39mnote: [1;39m'self' is captured by a main actor-isolated closure. main actor-isolated uses in closure may race against code in the current isolation context[0;0m
+[0;36m136 |[0;0m         }
+[0;36m137 |[0;0m         let page = Self.page
+
+/Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/StuckFullScreenProbeTests.swift:235:105: [1;31merror: [1;39msending 'self' risks causing data races[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/region-isolation\RegionIsolation]8;;\::]8;;https://docs.swift.org/compiler/documentation/diagnostics/sending-risks-data-race\SendingRisksDataRace]8;;\]
+[0;36m233 |[0;0m         if title == "Video" { _ = try await js("video.play(); return null", in: a) }
+[0;36m234 |[0;0m         window.focusShownPage()
+[0;36m235 |[0;0m         watch = page.observe(\.fullscreenState) { [weak self] page, _ in MainActor.assumeIsolated { self?.say("   WebKit says \(["out", "entering", "in", "exiting"][page.fullscreenState.rawValue]), page in \(Mac.name(page.window))") } }
+    [0;36m|[0;0m                                                                                                         |- [1;31merror: [1;39msending 'self' risks causing data races[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/region-isolation\RegionIsolation]8;;\::]8;;https://docs.swift.org/compiler/documentation/diagnostics/sending-risks-data-race\SendingRisksDataRace]8;;\]
+    [0;36m|[0;0m                                                                                                         `- [1;39mnote: [1;39m'self' is captured by a main actor-isolated closure. main actor-isolated uses in closure may race against code in the current isolation context[0;0m
+[0;36m236 |[0;0m     }
+[0;36m237 |[0;0m 
+
+[#RegionIsolation]: <https://docs.swift.org/compiler/documentation/diagnostics/region-isolation>
+[#SendableClosureCaptures]: <https://docs.swift.org/compiler/documentation/diagnostics/sendable-closure-captures>
+[#SendingRisksDataRace]: <https://docs.swift.org/compiler/documentation/diagnostics/sending-risks-data-race>
+Failed frontend command:
+/Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swift-frontend -frontend -emit-module -experimental-skip-non-inlinable-function-bodies-without-types /Users/runner/work/loon/loon/macOS/.build/out/Intermediates.noindex/Loon.build/Debug/LoonBrowserTests-p.build/DerivedSources/resource_bundle_accessor.swift /Users/runner/work/loon/loon/macOS/.build/out/Intermediates.noindex/Loon.build/Debug/LoonBrowserTests-p.build/DerivedSources/test_entry_point.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/AddressSiteTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/AddressSuggestionTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/AppCopyScriptTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/AppIconShellTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ArcExtensionsImportTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ArcFolderImportTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ArcImportFlowTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ArcImportJourneyTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ArcKeysTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ArchivedTabsTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/BookmarksImportJourneyTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/BoostButtonTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/BoostFontTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/BoostPointerTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/BoostPresetLiveTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/BoostPresetTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/BoostSharingTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/BuildHygieneTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/BuildNewsTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/CardShadowTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/CheckProxy.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ChromiumExtensionTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ClearBrowsingDataTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ClearTabsTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ClickResponseTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ClosedRowClickTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/CommandBarNavigationTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/CommandBarSearchTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/CommandBarTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ContentBlockingTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/CreditsTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/CustomizationAndAppTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/DefaultBrowserTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/DialogLayoutTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/DisplayNameRowTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/DownloadCenterTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/DownloadsPanelRowTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/DownloadsPanelTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/EaselShellTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/EmptyWindowLauncherTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/EventQueueTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/EverydayAffordanceTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ExtensionActionTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ExtensionIntegrationTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/FavoriteIconTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/FavoritesGridTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/FindTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/FirstLaunchTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/FixtureCertificate.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/FixtureServer.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/FlowBenchmarkTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/FlowLogSinkTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/FlowTraceTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/FormTextTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/FullScreenVideoTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/HiddenEaselTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/HistoryWindowTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/IconMotionTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/IdentifierMoveTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/IslandShellTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/JourneySeedCountTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/KeptTabHomeTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/KnownDefectTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/LargeSidebarTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/LaunchRecoveryTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/LauncherPlacementTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/LauncherScreensTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/LauncherSearchScreensTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/LauncherSiteIconTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/LibraryOpenFailureTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/LinkPeekTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/LittleWindowTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/LogicTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/MediaControlsTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/MultiPaneSplitTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/MultiSelectTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/MultiWindowRestoreTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/NarrowSidebarTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/NavigationSafetyTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/NavigationTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/OrganizationTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PackagedAppRenameTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PackagedAppTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PageBehaviorTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PageCommandTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PageContextMenuTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PageContractTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PageFitTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PageLifecycleShellTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PageMemoryTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PageRequestTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PageSleepTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PageZoomTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PaneControlsTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PointerTrackingTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PrivateWindowTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ProfileDeletionTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ProfileRuntimeTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/PromptKeyboardTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/QuietSidebarScreenGalleryTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ReadableDetailsTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/RecentTabsTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ReleaseScriptTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ReservedShortcutTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ResponsivenessTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ScreenGalleryTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ScreenshotLibraryTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SearchEngineTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SearchSuggestionsTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SettingsWindowTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ShellTestCase.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ShortcutTestCase.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SidebarAlignmentTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SidebarComesOutTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SidebarEditingTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SidebarGapTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SidebarKeyboardTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SidebarLightSelectTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SidebarPeekTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SidebarPresentationTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SidebarPressureTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SidebarShortcutTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SidebarWidthCapTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SigningCertificateScriptTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SiteCompletionTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SitePageTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SitePanelTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SpaceBarTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SpaceStripTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SpaceSwipeDrawingTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SpaceSwipeTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitChangeTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitDropTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitFirstPaneTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitFirstScreensTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitRowTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SplitViewTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/SpotlightLimitTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/StagedRestoreTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/StorageNamesTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/StuckFullScreenProbeTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/TabPresentationTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/TabTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ThemeAdaptiveColorTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/ToolbarPlateTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/UndoClosedTabTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/UserAgentTests.swift /Users/runner/work/loon/loon/macOS/Tests/LoonBrowserTests/WebKitNavigationOrderTests.swift -target arm64-apple-macos15.4 -module-can-import-version Testing 2503 0 -module-can-import-version XCTest 25517 0 -disable-cross-import-overlay-search -swift-module-cross-import Darwin /Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/Darwin.swiftcrossimport/xlocale.swiftoverlay -swift-module-cross-import Testing /Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks/Testing.framework/Modules/Testing.swiftcrossimport/AppKit.swiftoverlay -swift-module-cross-import Testing /Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks/Testing.framework/Modules/Testing.swiftcrossimport/CoreGraphics.swiftoverlay -swift-module-cross-import Testing /Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks/Testing.framework/Modules/Testing.swiftcrossimport/CoreImage.swiftoverlay -swift-module-cross-import Testing /Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks/Testing.framework/Modules/Testing.swiftcrossimport/CoreTransferable.swiftoverlay -swift-module-cross-import Testing /Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks/Testing.framework/Modules/Testing.swiftcrossimport/Foundation.swiftoverlay -swift-module-cross-import WebKit /Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Cryptexes/OS/System/Library/Frameworks/WebKit.framework/Modules/WebKit.swiftcrossimport/SwiftUI.swiftoverlay -swift-module-cross-import WebKit /Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX27.3.sdk/System/Library/Frameworks/WebKit.framework/Modules/WebKit.swiftcrossimport/SwiftUI.swiftoverlay -load-resolved-plugin /Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib/swift/host/plugins/libFoundationMacros.dylib\#/Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/bin/swift-plugin-server\#FoundationMacros -load-resolved-plugin /Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib/swift/host/plugins/libObservationMacros.dylib\#/Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/bin/swift-plugin-server\#ObservationMacros -load-resolved-plugin /Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib/swift/host/plugins/libPreviewsMacros.dylib\#/Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/bin/swift-plugin-server\#PreviewsMacros -load-resolved-plugin /Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib/swift/host/plugins/libSwiftMacros.dylib\#/Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/bin/swift-plugin-server\#SwiftMacros -load-resolved-plugin /Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib/swift/host/plugins/libSwiftUIMacros.dylib\#/Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/bin/swift-plugin-server\#SwiftUIMacros -load-resolved-plugin /Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/plugins/testing/libTestingMacros.dylib\#\#TestingMacros -disable-implicit-swift-modules -Xcc -fno-implicit-modules -Xcc -fno-implicit-module-maps -explicit-swift-module-map-file /Users/runner/work/loon/loon/macOS/.build/out/Intermediates.noindex/Loon.build/Debug/LoonBrowserTests-p.build/Objects-normal/arm64/LoonBrowserTests-dependencies-1.json -Xllvm -aarch64-use-tbi -enable-objc-interop -stack-check -sdk /Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX27.3.sdk -I /Users/runner/work/loon/loon/macOS/.build/out/Products/Debug -Isystem /Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib -F /Users/runner/work/loon/loon/macOS/.build/out/Products/Debug/PackageFrameworks -F /Users/runner/work/loon/loon/macOS/.build/out/Products/Debug -F /Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks -module-cache-path /Users/runner/work/loon/loon/macOS/.build/out/Intermediates.noindex/SwiftExplicitPrecompiledModules -color-diagnostics -Xcc -fcolor-diagnostics -enable-testing -g -debug-info-format\=dwarf -dwarf-version\=5 -swift-version 6 -Onone -D SWIFT_PACKAGE -D DEBUG -D SWIFT_MODULE_RESOURCE_BUNDLE_AVAILABLE -D Xcode -serialize-debugging-options -enable-experimental-feature DebugDescriptionMacro -empty-abi-descriptor -validate-clang-modules-once -clang-build-session-file /Users/runner/work/loon/loon/macOS/.build/out/ModuleCache.noindex/Session.modulevalidation -Xcc -working-directory -Xcc /Users/runner/work/loon/loon -enable-anonymous-context-mangled-names -file-compilation-dir /Users/runner/work/loon/loon -Xcc -fmodule-map-file\=/Users/runner/work/loon/loon/macOS/.build/out/Intermediates.noindex/GeneratedModuleMaps/LoonChromium.modulemap -Xcc -D_LIBCPP_HARDENING_MODE\=_LIBCPP_HARDENING_MODE_DEBUG -Xcc -ivfsstatcache -Xcc /Users/runner/work/loon/loon/macOS/.build/out/SDKStatCaches.noindex/macosx27.3-26C57-a0facfad118c1a7a18f0aad9463f6549545062f4d70b55d4d45e72d08e9e5b4b.sdkstatcache -Xcc -fmodules-prune-interval\=86400 -Xcc -fmodules-prune-after\=345600 -Xcc -I/Users/runner/work/loon/loon/macOS/Sources/LoonChromium/include -Xcc -I/Users/runner/work/loon/loon/macOS/.build/out/Products/Debug/include -Xcc -I/Users/runner/work/loon/loon/macOS/.build/out/Intermediates.noindex/Loon.build/Debug/LoonBrowserTests-p.build/DerivedSources-normal/arm64 -Xcc -I/Users/runner/work/loon/loon/macOS/.build/out/Intermediates.noindex/Loon.build/Debug/LoonBrowserTests-p.build/DerivedSources/arm64 -Xcc -I/Users/runner/work/loon/loon/macOS/.build/out/Intermediates.noindex/Loon.build/Debug/LoonBrowserTests-p.build/DerivedSources -Xcc -DSWIFT_PACKAGE -Xcc -DDEBUG\=1 -no-auto-bridging-header-chaining -module-name LoonBrowserTests -package-name macos -const-gather-protocols-file /Users/runner/work/loon/loon/macOS/.build/out/Intermediates.noindex/Loon.build/Debug/LoonBrowserTests-p.build/Objects-normal/arm64/LoonBrowserTests_const_extract_protocols.json -disable-clang-spi -clang-target arm64-apple-macos27.3 -target-sdk-version 27.3 -target-sdk-name macosx27.3 -in-process-plugin-server-path /Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/libSwiftInProcPluginServer.dylib -emit-module-doc-path /Users/runner/work/loon/loon/macOS/.build/out/Intermediates.noindex/Loon.build/Debug/LoonBrowserTests-p.build/Objects-normal/arm64/LoonBrowserTests.swiftdoc -emit-module-source-info-path /Users/runner/work/loon/loon/macOS/.build/out/Intermediates.noindex/Loon.build/Debug/LoonBrowserTests-p.build/Objects-normal/arm64/LoonBrowserTests.swiftsourceinfo -serialize-diagnostics-path /Users/runner/work/loon/loon/macOS/.build/out/Intermediates.noindex/Loon.build/Debug/LoonBrowserTests-p.build/Objects-normal/arm64/LoonBrowserTests-primary-emit-module.dia -emit-dependencies-path /Users/runner/work/loon/loon/macOS/.build/out/Intermediates.noindex/Loon.build/Debug/LoonBrowserTests-p.build/Objects-normal/arm64/LoonBrowserTests-primary-emit-module.d -parse-as-library -o /Users/runner/work/loon/loon/macOS/.build/out/Intermediates.noindex/Loon.build/Debug/LoonBrowserTests-p.build/Objects-normal/arm64/LoonBrowserTests.swiftmodule -emit-abi-descriptor-path /Users/runner/work/loon/loon/macOS/.build/out/Intermediates.noindex/Loon.build/Debug/LoonBrowserTests-p.build/Objects-normal/arm64/LoonBrowserTests.abi.json
+[291 / 307] LoonBrowserTests-product
+error: Build failed
+error: fatalError
+loon test receipts: /var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T//loon-test.6HOeZM (exit 1, 0 test cases)
