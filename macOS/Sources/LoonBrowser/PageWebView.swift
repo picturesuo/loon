@@ -1,0 +1,304 @@
+// SPDX-License-Identifier: MPL-2.0
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+import AppKit
+import LoonCore
+import WebKit
+
+/// The web view every page is shown in.
+///
+/// A focused `WKWebView` shows each key equivalent to the page before the menu bar sees it, and
+/// passes it on only if the page did not handle it, so a page that cancels Command keys could keep a
+/// person from closing its tab (or Peek), opening a new one, typing an address, focusing the sidebar or searching their tabs. Those
+/// commands belong to the browser: their shortcuts are declined here and go on, the usual AppKit way,
+/// to the menu bar, which validates and performs them once. Every other key, such as find, zoom and
+/// editing shortcuts, still goes to the page first, as do these in a window where their command
+/// does not apply (a web app window has none of them).
+@MainActor
+final class PageWebView: WKWebView {
+    /// The menu bar commands a page may not take over.
+    static let browserActions: Set<Selector> = [
+        #selector(BrowserWindowController.focusSidebar(_:)),
+        #selector(BrowserWindowController.closeTab(_:)),
+        #selector(BrowserWindowController.newTab(_:)),
+        #selector(BrowserWindowController.openLocation(_:)),
+        #selector(BrowserWindowController.showCommandBar(_:)),
+    ]
+
+    /// Set by the page area showing this view. A page waiting on its own alert, confirm or prompt would
+    /// get a key press only after that dialog is answered, so a Return or Escape that reaches it now
+    /// answers the dialog instead. The auto-repeats and release of a press that answered a dialog are
+    /// dropped too: WebKit never saw that press go down. Returns whether it took the event.
+    var dialogKeyHandler: ((NSEvent) -> Bool)?
+    /// Set by a Peek showing this view: Escape closes the Peek before the page sees it. Returns whether it did.
+    var escapeHandler: (() -> Bool)?
+    static let escapeKeyCode: UInt16 = 53
+    /// Set by the page area showing this view: a click into the page, or the page taking the keyboard,
+    /// gives its side of a split view the focus before the page handles the click.
+    var onFocusRequest: (() -> Void)?
+    /// Set by the page's tab: a key press or key command reached the page, so it may hold typed text that
+    /// WebKit's saved state would not bring back.
+    var onKeyInput: (() -> Void)?
+    /// Set by the page's tab: one of the page's documents received text input (`PageSleep.textInputScript`).
+    var onTextInput: (() -> Void)?
+    /// The latest `runWaitingScript`, and who hears its answer.
+    var waitingScript = 0
+    var onWaitingScriptAnswer: (@MainActor (Any?) -> Void)?
+
+    func waitingScriptAnswered(_ script: Int, with answer: Any?) {
+        guard script == waitingScript, let completion = onWaitingScriptAnswer else { return }
+        onWaitingScriptAnswer = nil
+        completion(answer is NSNull ? nil : answer)
+    }
+
+    /// Routes the answers of `runWaitingScript` to the page's own view.
+    final class WaitingScriptMessages: NSObject, WKScriptMessageHandler {
+        static let name = "loonWaitingScript"
+
+        func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+            MainActor.assumeIsolated {
+                guard let body = message.body as? [Any], body.count == 2, let script = body[0] as? Int else { return }
+                (message.webView as? PageWebView)?.waitingScriptAnswered(script, with: body[1])
+            }
+        }
+    }
+    /// Set by the page's tab: a frame's `PageMedia.script` reported, by its own identifier. Returns the reply to a
+    /// greeting.
+    var onMediaMessage: ((String, [String: Any], WKFrameInfo) -> Any?)?
+
+    /// Holds the page to the window WebKit has just moved it to. The constraints that held it in Loon's ended with the move,
+    /// and WebKit brings them back after. Without its own the page shrinks to nothing as soon as anything in WebKit's window
+    /// is laid out by constraints, as the sidebar's edge is, also from an earlier time: WebKit keeps the window.
+    func fillFullScreenWindow() {
+        guard let superview else { return }
+        NSLayoutConstraint.activate([
+            topAnchor.constraint(equalTo: superview.topAnchor),
+            leadingAnchor.constraint(equalTo: superview.leadingAnchor),
+            trailingAnchor.constraint(equalTo: superview.trailingAnchor),
+            bottomAnchor.constraint(equalTo: superview.bottomAnchor),
+        ])
+    }
+
+    private var fullScreenEnd: NSKeyValueObservation?
+
+    /// Takes the page out of its window for good. A page taken from WebKit's full screen window would leave that window
+    /// on the screen, empty, so it leaves full screen first.
+    func removeOnceOutOfFullScreen() {
+        guard isShowingFullScreen else { return removeFromSuperview() }
+        // WebKit says it is out twice: before it puts the page back, and after.
+        fullScreenEnd = observe(\.fullscreenState) { [weak fullScreenWindow = window] page, _ in
+            MainActor.assumeIsolated {
+                guard !page.isShowingFullScreen, page.window !== fullScreenWindow else { return }
+                DispatchQueue.main.async {
+                    page.fullScreenEnd = nil
+                    page.removeFromSuperview()
+                }
+            }
+        }
+        leaveFullScreen()
+    }
+
+    /// Set by the page's tab: the view got another width.
+    var onWidthChange: (() -> Void)?
+
+    override func setFrameSize(_ newSize: NSSize) {
+        let width = frame.width
+        super.setFrameSize(newSize)
+        if frame.width != width { onWidthChange?() }
+    }
+
+    // MARK: The right-click menu
+
+    /// The link under the latest right-click, as `PageContextMenu.script` reported it; nil when that click was on no
+    /// link Loon opens in a tab. Forgotten as a right-click goes down and when the menu closes, so a menu never offers
+    /// the link of an earlier click.
+    var contextMenuLink: URL?
+    /// The text selected under the latest right-click, as `PageContextMenu.script` reported it; forgotten with the link.
+    var contextMenuText: String?
+    /// Set by the page's tab: what the profile searches with, for the menu's Search with item.
+    var searchInput: (() -> AddressInput?)?
+    /// Set by the page's tab: the places its link menu offers, in order.
+    var linkMenuPlaces: (() -> [PageContextMenu.Place])?
+    /// Set by the page's tab: the person chose to open `link` in `place` from the menu.
+    var onOpenLink: ((URL, PageContextMenu.Place) -> Void)?
+
+    override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
+        super.willOpenMenu(menu, with: event)
+        PageContextMenu.offer(linkMenuPlaces?() ?? [], for: contextMenuLink, in: menu, target: self,
+                              action: #selector(openContextMenuLink(_:)))
+        PageContextMenu.offerSearch(contextMenuText, engineName: searchInput?()?.searchEngineName, in: menu, target: self,
+                                    action: #selector(searchContextMenuText(_:)))
+        PageContextMenu.tidy(menu)
+    }
+
+    override func didCloseMenu(_ menu: NSMenu, with event: NSEvent?) {
+        super.didCloseMenu(menu, with: event)
+        contextMenuLink = nil
+        contextMenuText = nil
+    }
+
+    @objc func openContextMenuLink(_ sender: NSMenuItem) {
+        guard let choice = sender.representedObject as? PageContextMenu.Choice else { return }
+        onOpenLink?(choice.link, choice.place)
+    }
+
+    /// Search with: the words in a new tab in front, beside the page, with the engine the profile searches with.
+    @objc func searchContextMenuText(_ sender: NSMenuItem) {
+        guard let text = sender.representedObject as? String, let input = searchInput?(),
+              case .search(_, let url) = input.search(text) else { return }
+        onOpenLink?(url, .newTab)
+    }
+
+    // MARK: Printing
+
+    /// Draws only on the main thread. WebKit's print thread has this view draw before a job if the window draws by
+    /// itself, and the views it asks on the way up belong to the main thread, so Swift would stop the app. The drawing
+    /// can wait: the window draws again once the job ends. Turning the window's own drawing off before a job is no
+    /// substitute, since the end of an earlier job turns it back on at any time.
+    override nonisolated func displayIfNeeded() {
+        guard Thread.isMainThread else { return }
+        MainActor.assumeIsolated { super.displayIfNeeded() }
+    }
+
+    // MARK: Dropping a page to split
+
+    /// Whether the drag over this view is at one of the page area's drop places (or is a sidebar page), which the
+    /// page area answers; WebKit, which never heard of it, gets the drag back when it moves on to the page.
+    private var dragIsSplitDrop = false
+
+    private var splitDropTarget: PageAreaController? { PageAreaController.splitDropTarget(of: self) }
+
+    override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        if let operation = splitDropTarget?.dragUpdated(sender) {
+            dragIsSplitDrop = true
+            return operation
+        }
+        dragIsSplitDrop = false
+        return super.draggingEntered(sender)
+    }
+
+    override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        if let operation = splitDropTarget?.dragUpdated(sender) {
+            if !dragIsSplitDrop { super.draggingExited(sender) }
+            dragIsSplitDrop = true
+            return operation
+        }
+        if dragIsSplitDrop {
+            dragIsSplitDrop = false
+            return super.draggingEntered(sender)
+        }
+        return super.draggingUpdated(sender)
+    }
+
+    override func draggingExited(_ sender: (any NSDraggingInfo)?) {
+        if dragIsSplitDrop {
+            dragIsSplitDrop = false
+            splitDropTarget?.endDropFeedback()
+        } else {
+            super.draggingExited(sender)
+        }
+    }
+
+    override func prepareForDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        dragIsSplitDrop ? true : super.prepareForDragOperation(sender)
+    }
+
+    override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        guard dragIsSplitDrop else { return super.performDragOperation(sender) }
+        return splitDropTarget?.performDrop(sender) ?? false
+    }
+
+    override func concludeDragOperation(_ sender: (any NSDraggingInfo)?) {
+        guard dragIsSplitDrop else { return super.concludeDragOperation(sender) }
+        dragIsSplitDrop = false
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        onFocusRequest?()
+        // A Control-click opens the right-click menu.
+        if event.modifierFlags.contains(.control) { contextMenuLink = nil; contextMenuText = nil }
+        super.mouseDown(with: event)
+    }
+
+    override func rightMouseDown(with event: NSEvent) {
+        onFocusRequest?()
+        contextMenuLink = nil
+        contextMenuText = nil
+        super.rightMouseDown(with: event)
+    }
+
+    override func otherMouseDown(with event: NSEvent) {
+        onFocusRequest?()
+        super.otherMouseDown(with: event)
+    }
+
+    override func becomeFirstResponder() -> Bool {
+        let became = super.becomeFirstResponder()
+        if became { onFocusRequest?() }
+        return became
+    }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        // Declining lets the window offer the key to the menu bar next; the page never sees it.
+        if Self.browserCommand(for: event, in: self, menu: NSApp.mainMenu) != nil { return false }
+        // WebKit claims every key offered here while the view has the keyboard, and only then.
+        if window?.firstResponder === self, dialogKeyHandler?(event) == true { return true }
+        if window?.firstResponder === self { onKeyInput?() }
+        return super.performKeyEquivalent(with: event)
+    }
+
+    override func keyDown(with event: NSEvent) {
+        if dialogKeyHandler?(event) == true { return }
+        if event.keyCode == Self.escapeKeyCode, event.modifierFlags.intersection(.deviceIndependentFlagsMask).isEmpty,
+           escapeHandler?() == true { return }
+        onKeyInput?()
+        super.keyDown(with: event)
+    }
+
+    override func keyUp(with event: NSEvent) {
+        if dialogKeyHandler?(event) == true { return }
+        super.keyUp(with: event)
+    }
+
+    /// The menu item of a browser command whose shortcut `event` is, when the window showing `view`
+    /// can perform it now; nil for every other key.
+    static func browserCommand(for event: NSEvent, in view: NSView, menu: NSMenu?) -> NSMenuItem? {
+        guard event.type == .keyDown, let menu else { return nil }
+        let modifiers: NSEvent.ModifierFlags = [.command, .shift, .option, .control]
+        let pressed = event.modifierFlags.intersection(modifiers)
+        guard pressed.contains(.command) else { return nil }
+        // On a non-Latin layout the Command variant of the key is the Latin letter the menu bar matches.
+        let keys = Set([event.charactersIgnoringModifiers, event.characters, event.characters(byApplyingModifiers: .command)]
+            .compactMap { $0?.lowercased() }.filter { !$0.isEmpty })
+        guard let item = items(in: menu).first(where: { item in
+            guard let action = item.action, browserActions.contains(action), !item.keyEquivalent.isEmpty else { return false }
+            var mask = item.keyEquivalentModifierMask.intersection(modifiers)
+            // An upper-case key equivalent implies Shift.
+            if item.keyEquivalent != item.keyEquivalent.lowercased() { mask.insert(.shift) }
+            return mask == pressed && keys.contains(item.keyEquivalent.lowercased())
+        }), let action = item.action else { return nil }
+        // Only a command this window performs now: elsewhere the key stays the page's, as before.
+        guard let target = item.target ?? responder(to: action, from: view) else { return nil }
+        if let validating = target as? NSMenuItemValidation, !validating.validateMenuItem(item) { return nil }
+        return item
+    }
+
+    /// Every item of `menu` and its submenus.
+    private static func items(in menu: NSMenu) -> [NSMenuItem] {
+        menu.items.flatMap { item in [item] + (item.submenu.map(items(in:)) ?? []) }
+    }
+
+    /// What the menu bar would send `action` to from `view`: the first object in its responder chain,
+    /// or its window's delegate, that handles it.
+    static func responder(to action: Selector, from view: NSView) -> AnyObject? {
+        var responder: NSResponder? = view
+        while let current = responder {
+            if current.responds(to: action) { return current }
+            responder = current.nextResponder
+        }
+        if let delegate = view.window?.delegate, delegate.responds(to: action) { return delegate }
+        return nil
+    }
+}

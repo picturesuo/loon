@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "Loon Fixture Blocker",
+  "version": "1.0.0",
+  "description": "Synthetic test fixture: one static declarativeNetRequest block rule.",
+  "permissions": ["declarativeNetRequest"],
+  "declarative_net_request": {
+    "rule_resources": [{ "id": "loon_block", "enabled": true, "path": "rules.json" }]
+  }
+}

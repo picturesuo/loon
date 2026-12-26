@@ -1,0 +1,204 @@
+# Privacy: what Loon connects to on its own
+
+Loon loads the pages you open, as any browser does. This page lists every connection it makes besides
+those, and what it keeps on your Mac. It describes the code in this repository; where WebKit, Chromium or
+macOS connect on their own behalf, it says so.
+
+## No telemetry or crash upload
+
+Loon has no analytics, usage statistics, accounts or sync. It uploads no crash reports. The one message about Loon it can fill in for you, after an Arc
+import, is one you read and send yourself ([below](#how-did-it-go-after-an-arc-import)). If Loon crashes,
+macOS writes a report on your Mac and shares it only as your **Analytics & Improvements** settings say. The ad and tracker lists and the What's New notes
+are built into the app. The update feed also includes the next release’s notes.
+
+## Connections Loon makes
+
+| When | Where it connects | What it sends |
+|---|---|---|
+| Daily in a signed release, or when you choose **Loon > Check for Updates…** | GitHub Releases and its download hosts | Requests for the signed feed and, for a new version, the ZIP. GitHub sees your IP address and a user agent identifying Loon and Sparkle. |
+| An HTTPS page you open has no saved icon | The page's own site, from inside the page | Up to two icons the page names there, then `/favicon.ico` |
+| An HTTPS page you open names its icon on another HTTPS host | That host | One request for each such icon, at most two per page |
+| Once per launch, for each kept tab, web app and favorite whose site has no saved icon | The row's own HTTPS site | Its home page (up to 256 KB) for the icons it names, else `/favicon.ico`; four sites at a time |
+| An Arc or bookmarks import adds rows | The same, for the new rows' sites | The same as the launch pass |
+| You open a page in a WebKit profile | Safe Browsing (Google and Apple; Tencent in some regions), through WebKit | Information calculated from the page's address, never the address itself |
+| You press Return on text that is not an address | The search engine you chose for the window's profile in Settings > General; Google until you choose | What you typed, as a search |
+| You type text that is not an address in the launcher, with Settings > Privacy > Show search suggestions on (the default) | That same engine's suggestion address, over https | What you have typed so far, once for each change, to get searches to suggest |
+| An extension you added runs | Whatever its granted permissions allow | Whatever the extension's own code sends |
+
+**Updates.** Turn off **Update Loon automatically** in **Settings > General** to stop scheduled checks and
+downloads. You can still check manually. Sparkle verifies the feed and ZIP using the update key built into
+Loon. System profiling is off. Loon sends no browsing history, profile or tab contents with these requests.
+Source builds, tests and hidden background checks do not start the updater.
+
+**Site icons.** An icon on the page's own site is fetched by the page itself, under its site's rules and
+with no cookies. An icon the page names on another host is fetched by Loon (`SiteIconFetcher`), because a
+page usually may not read another site's files. Those requests, and the launch pass's, use an ephemeral
+session (`URLSessionConfiguration.ephemeral`) shared with no profile: they send and keep no cookies, use no
+saved password or certificate, keep no cache, send no referrer, go only to HTTPS addresses (redirects
+included) and stop at 128 KB per icon. A page opened over plain HTTP gets no icon reads at all. In a profile
+with an enabled extension allowed to block requests (`declarativeNetRequest` or
+`declarativeNetRequestWithHostAccess`), Loon makes none of these requests, so the extension's rules still
+apply to every icon read. Loon asks no icon service, such as a favicon proxy, for any site.
+
+**The launch pass** asks each site at most once per launch, only for rows whose site has no icon saved yet.
+Other unopened pages and sites you never visited are not contacted. At launch Loon loads only the page each
+window shows; other tabs load when you select them.
+
+**Safe Browsing.** Loon turns on WebKit's fraudulent website warning, the same check Safari uses. Apple
+describes it in [Safari & Privacy](https://www.apple.com/legal/privacy/data/en/safari/): before a site
+opens, information calculated from its address may be sent to Google Safe Browsing and Apple (and, with
+the region set to China mainland or Hong Kong, Tencent Safe Browsing); the address itself is never shared,
+and Google or Tencent may log your IP address. WebKit and macOS make these requests, not Loon's own code,
+and Loon has no setting to turn the warning off.
+
+**Chromium's own requests.** Chromium, the engine a Chromium profile runs on, has services of its own that
+reach Google with no page asking: component updates, Safe Browsing, network time, translation, autofill's form
+lookups, search features and a connection kept open for the next search. Loon starts Chromium with all of them
+off, and with its cast-device search off, so it does not look for devices on your local network. Its address
+lookups stay on the DNS servers macOS uses. A Chromium profile therefore has no fraudulent website warning, and
+its downloads are not sent to Google for checking. In a hidden check of almost seven minutes, and in the page
+tests, a Chromium profile showing a page served on the same Mac contacted no other host. To learn whether IPv6
+works, Chromium points a socket at a Google DNS address, which sends nothing.
+
+**Searches.** Text you type in the address field goes nowhere until you press Return. Its suggestions, and
+site completion in it and in the launcher, come from your own profile's tabs and visited sites in its
+library, and nothing is fetched for them. In the launcher, while what you type is a search and not an
+address, Loon asks the profile's search engine for searches to suggest, as Arc does, sending what you have
+typed so far each time it changes ([command-bar.md](command-bar.md#search-suggestions)). The request goes
+over https to the engine's suggestion address (for Google, `https://www.google.com/complete/search?…`) from
+an ephemeral session shared with no profile: no cookies sent or kept, no saved password or certificate, no
+cache, no redirect followed. An address you type, and anything typed with **Settings > Privacy > Show search
+suggestions** off, is never sent; Perplexity, a custom search address and `--search-template` name no
+suggestion address, so nothing is sent for them. When what you typed is not an address, Return opens a search for it
+with the search engine of the window's profile, and only that engine receives it. Each profile chooses its own
+in **Settings > General** (Google, DuckDuckGo, Bing, Brave Search, Ecosia, Kagi, Startpage or Perplexity, or an
+https address of your own); one that never chose searches with Google (`https://www.google.com/search?q=…`). A
+private window searches with the engine of the profile it was opened from. The `--search-template` launch option
+([macos.md](macos.md#build-and-run)) sends every profile's searches to the address it gives instead.
+
+**Extensions** run their own code, including background pages at launch, and can make requests to the
+sites the permissions you granted allow. Loon adds extensions only from a folder or ZIP you choose; it has
+no extension store and never downloads or updates an extension ([extensions.md](extensions.md)).
+
+**Pages** you open connect wherever they point, as in any browser, with each profile's own cookies and
+sign-ins. Ad and tracker blocking, on by default, stops requests named by EasyList and EasyPrivacy in WebKit
+profiles; Chromium profiles do not block yet.
+
+## How Did It Go? after an Arc import
+
+The summary after File > Import from Arc offers one optional button, **How Did It Go?**. Pressing it opens
+a window showing a message Loon fills in. The message holds exactly three things:
+
+- the summary's counts: how many profiles, spaces, favorites, tabs, folders and archived tabs came over,
+  how many items were already in Loon and how many were skipped, with no space, tab, profile or site
+  name and no address;
+- which reason brought you, as you pick it: A, keeping a project intact; B, picking up where you left
+  off; C, being able to export again; something else; or not picked;
+- whether you asked for one reminder in 7 days asking whether you still use Loon (the box starts
+  unticked).
+
+A last line says Loon filled the message in and sent nothing.
+
+It holds no identifier: no name, email or account, no Loon version, Mac model or system version, and no
+device, install or tracking ID. Loon sends nothing. **Copy Message** puts the message on your clipboard,
+for you to paste and send where you choose; **Open in Mail** opens it in your own mail app, addressed to
+support@loonbrowser.com, where you can change it and must press Send yourself. Whoever receives it sees
+what you sent and the address you sent it from. Cancel, or closing the window, hands nothing over and
+keeps nothing.
+
+If you tick the reminder and then copy or open the message, Loon keeps one date, 7 days on, in its library
+on your Mac (and so in the library's backup copies), and nothing else about the move. The first window
+opened after that date, if its sidebar shows no other notice, asks once whether you still use Loon, with
+**Yes** and **No**; Loon forgets the date as it asks, so it never asks again. Yes or No opens a one-line
+message ("Still using Loon a week after moving from Arc: yes", or no) in your mail app, addressed the
+same way, which you send yourself. The reminder is a notice inside Loon: no macOS notification, nothing
+running while Loon is closed, and nothing sent when it shows.
+
+## What stays on your Mac
+
+Everything Loon keeps is on your Mac, in the folders [install.md](install.md#remove-loon) lists:
+
+- the library in `~/Library/Application Support/Loon`: profiles, spaces, folders, tabs and their back and
+  forward history, archived tabs, History (the pages each profile visited in the last 90 days; History >
+  Clear Browsing Data… and the History window's Clear History… remove them), up to 500 visited sites per
+  profile for completion, with their icons (History > Clear Browsing Data… with Site suggestions ticked forgets
+  them and deletes the icons of sites no tab, favorite or app names), site zoom levels, the camera and microphone answers you chose to keep for
+  sites (Allow or Block, changed in the site panel that the lock in the address field opens), site icons,
+  easels made in earlier builds, settings, extension folders and, only if you asked for it, the date of the one reminder
+  after an Arc import. History > Clear Browsing Data… (⇧⌘⌫) clears one profile's History,
+  visited sites, archived tabs, cookies, site data and cached files for the last hour, today, today and
+  yesterday or all time ([library.md](library.md#clearing-browsing-data));
+- up to three copies of the library made before upgrades and three daily ones, in its `Backups` folder. They
+  leave out History and site suggestions, so clearing those clears them from the copies too. A deleted
+  profile's spaces, tabs, favorites and archived tabs stay in copies made before the deletion until newer
+  copies replace them, as do archived tabs deleted in the Library or by Clear Browsing Data;
+- each WebKit profile's cookies, sign-ins and site data, kept by WebKit in
+  `~/Library/WebKit/io.github.picturesuo.loon`, and each Chromium profile's, kept by Chromium in the library
+  folder's `Chromium` folder, one folder for each profile beside what Chromium keeps for all of them. In a
+  WebKit profile, the site panel's Clear removes one site's cookies and data, and Clear Browsing Data clears
+  the profile's with its cached files; a Chromium profile's go when the profile is deleted;
+- the update switch and last check time in Loon’s preferences, and downloaded updates in
+  `~/Library/Caches/io.github.picturesuo.loon` while Sparkle prepares them;
+- your downloads and page captures. Capture Page writes to the screenshot folder, normally the Desktop. The File Library's list of downloads,
+  captures and screenshots is not kept after Loon quits.
+
+Loon reads another browser's files only when you ask: File > Import from Arc reads Arc's own folder on this
+Mac, `~/Library/Application Support/Arc`, File > Import Arc Export File… reads the export file you
+choose, and File > Import Bookmarks… reads the bookmarks file you choose ([import.md](import.md)). To offer
+the Arc import once, Loon looks only at whether Arc's sidebar file is there. If you brought Arc over with an
+earlier Loon that left out Arc's space icons, Loon reads that one file once more at launch to fill them in
+([import.md](import.md#spaces-an-earlier-loon-brought-over)). An import sends nothing
+anywhere; the rows it adds get their icons as the table above says. It watches the screenshots folder, once macOS has asked you, only to list the
+screenshots taken while it runs, and lists no other folder. Other files it reads are ones you choose, such
+as an extension, a bookmarks file or a shared Boost. A shared Boost's link carries the Boost itself after its
+`#`, so opening one fetches nothing. Loon takes only shared Boosts that use the looks on its own list, none of
+which names an address, uses a web font the page had not loaded or depends on what a field holds. Like a resized
+window, a Boost that changes a page's layout can still make the page itself load what it loads for that layout.
+
+## The website
+
+[loonbrowser.com](https://loonbrowser.com) is a set of plain files served by GitHub Pages, which sees your IP
+address as any web host does. It has no analytics, sets no cookies and loads nothing from another site until you
+search in it. A search sends the words you typed to Wikipedia, and opening a result asks Wikipedia for that page's
+summary and picture, so Wikipedia then sees your IP address too. Until you close the tab, your browser keeps your place
+in the page's own Back and Forward. What you write on the Email support page goes only into a draft in your own email app.
+
+The Sign up page takes an email address for a message when a new Loon is out. It is not an account, and Loon itself
+never uses it. Pressing Sign up sends the address you typed to `join.loonbrowser.com`, and Undo or Leave any time sends
+it once more to have it deleted.
+
+- **What is kept:** your email address, in a database in the Loon maker's Cloudflare account. No name, date, IP address,
+  cookie or browser is kept with it. Beside the list is one count of the sign-ups on the last day there were any,
+  which limits how many a day can bring.
+- **What Cloudflare sees:** your IP address as the request passes, as any web host does. The service logs no requests.
+- **What leaving does:** it deletes the address from that database at once. For 7 days after that, Cloudflare can still
+  restore the database to an earlier moment, as it can for every database it holds; then the address is gone from there too.
+- **Release emails:** none has gone out yet, and the list is only in that database.
+  [Buttondown](https://buttondown.com/legal/privacy) will send them, each to one person. It gets the list just before the
+  first one goes out and keeps an address until that person leaves. From then on, leaving on the site or through the link
+  in an email deletes the address from both. Buttondown's backups can hold it for 2 more days. Once Buttondown
+  is set up, leaving on the site also sends the address there to be deleted, even if Buttondown never had it. Its log of
+  requests keeps the address, [by its own account](https://buttondown.com/blog/the-great-pruning) for around 90 days. Loon
+  will keep Buttondown's open and click tracking off.
+- **No email confirms a sign-up,** so someone else could type your address. Leave any time removes it, whoever added it.
+
+Cloudflare forwards mail you send to support@loonbrowser.com to the Loon maker's Gmail, so both handle it. Answers go out
+from Gmail, and will go through [Resend](https://resend.com/legal/privacy-policy) once that is set up.
+
+## Checking it yourself
+
+`scripts/background-check.sh --allow-host HOST` runs a hidden copy of the app from a throwaway home and
+sends the checked profile's pages and Loon's own icon reads through a proxy that records every connection
+and refuses hosts not named ([macos.md](macos.md#hidden-background-check)). For example, with a page served
+on this Mac:
+
+```sh
+scripts/background-check.sh --allow-host loon-fixture.test --resolve loon-fixture.test=127.0.0.1 \
+  macOS/.build/app/Loon.app /tmp/receipt.json -- http://loon-fixture.test:8000/
+```
+
+It prints each tunnel it opened and each host it refused; opening that page records one tunnel, to the
+page's own host. Connections that macOS and WebKit's helper processes make for themselves, such as Safe
+Browsing, do not pass through the proxy, and a hidden check does not run the launch icon pass; the browser
+tests cover that pass (`FavoriteIconTests`). The proxy covers WebKit profiles only: a Chromium profile's pages
+do not go through it.

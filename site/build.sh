@@ -1,0 +1,121 @@
+#!/bin/sh
+# SPDX-License-Identifier: MPL-2.0
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+#
+# Builds the launch site into OUT (default site/_site) from site/.
+#   site/build.sh [OUT] [--release [--version X]] [--cask] [--sponsors] [--sign-up] [--christmas] [--forward-to URL]
+# --release shows the Download button in place of Coming soon; pass it once the repository has a published release.
+# What the page says of that release - its version, the disk image's address and size, the oldest macOS it runs on, and
+# whether macOS stops its first opening - is read from the release itself through gh, which the Pages workflows give a
+# token. What cannot be read is left out, the button then goes to releases/latest, and the page keeps its warnings.
+# --version X is for a copy to look at: it names X and reads nothing. --cask shows the Homebrew line; pass it once
+# picturesuo/homebrew-tap has Casks/loon.rb. --sponsors shows the Sponsor on GitHub button; pass it once the
+# repository has .github/FUNDING.yml, which is added only when the GitHub Sponsors profile exists. --sign-up shows the
+# Sign up tab and the link that goes with it; pass it once the service at join.loonbrowser.com answers. Without them the
+# page promises nothing that would fail. --christmas dresses the page for Christmas: the loon in a Santa hat, the lake's
+# tree and snow, and the headline; stop passing it one month after it went on (docs/release.md). --forward-to URL builds
+# only a forwarding page for each page, sending visitors to the same page under URL, for an address the site has moved
+# from.
+#
+# icon.png, favicon.png and apple-touch-icon.png are the winter loon in a hat (the app's Beanie icon) for
+# the season; plain/ keeps the plain loon's files, which are not published. To switch back, copy them
+# over the three files here. scripts/icons/draw-app-icons.py draws all six.
+set -eu
+here="$(cd "$(dirname "$0")" && pwd)"
+out="$here/_site"
+release=0 cask=0 sponsors=0 signup=0 christmas=0 forward="" version=""
+for arg in "$@"; do
+  if [ "$version" = next ]; then version="$arg"; continue; fi
+  case "$arg" in
+    --release) release=1 ;;
+    --version) version=next ;;
+    --cask) cask=1 ;;
+    --sponsors) sponsors=1 ;;
+    --sign-up) signup=1 ;;
+    --christmas) christmas=1 ;;
+    --forward-to) forward=next ;;
+    -*) echo "unknown option: $arg" >&2; exit 2 ;;
+    *) if [ "$forward" = next ]; then forward="${arg%/}"; else out="$arg"; fi ;;
+  esac
+done
+if [ "$forward" = next ]; then echo "--forward-to needs a URL" >&2; exit 2; fi
+if [ "$version" = next ]; then echo "--version needs a version" >&2; exit 2; fi
+rm -rf "$out"
+mkdir -p "$out"
+if [ -n "$forward" ]; then
+  # GitHub Pages cannot send a redirect status, so each page refreshes to its new address; the script
+  # keeps the #section a link aimed at.
+  for path in "$here"/*.html; do
+    name="$(basename "$path")"
+    target="$forward/$name"
+    [ "$name" = index.html ] && target="$forward/"
+    cat > "$out/$name" <<PAGE
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Loon has moved</title>
+<link rel="canonical" href="$target">
+<meta http-equiv="refresh" content="0; url=$target">
+<script>location.replace("$target" + location.hash)</script>
+<p>Loon's page has moved to <a href="$target">$target</a>.</p>
+</html>
+PAGE
+  done
+  echo "built $out (forwarding to $forward)"
+  exit 0
+fi
+cp "$here"/*.html "$here"/style.css "$here"/site.js "$here"/*.png "$here"/*.jpg "$here"/*.mp4 "$out"/
+page="$out/index.html"
+edit() { sed -i.bak "$@" "$page"; }
+# Shows the parts named first and hides the ones named second.
+turn() { edit -e "s/data-when=\"$1\" hidden/data-when=\"$1\"/g" -e "s/data-when=\"$2\"/data-when=\"$2\" hidden/g"; }
+size=""
+if [ "$release" = 1 ]; then
+  turn release no-release
+  if [ -z "$version" ] && command -v gh >/dev/null 2>&1; then
+    read_release() { gh api repos/picturesuo/loon/releases/latest --jq "$1" 2>/dev/null || true; }
+    version="$(read_release .tag_name)"
+    dmg="$(read_release '[.assets[] | select(.name | endswith(".dmg"))][0] | "\(.browser_download_url) \(.size)"')"
+    # Only an address inside this project's own releases becomes the button's, and every value is matched whole before
+    # it reaches the page, which also keeps it safe inside the sed patterns below.
+    if printf '%s' "$dmg" | grep -Eqx 'https://github\.com/picturesuo/loon/releases/download/[0-9A-Za-z._/+-]+\.dmg [0-9]+'; then
+      size="$(( (${dmg##* } + 500000) / 1000000 )) MB"
+      edit -e "s|id=\"get\" href=\"[^\"]*\"|id=\"get\" href=\"${dmg% *}\"|" -e "s|<small class=\"size\"></small>|<small class=\"size\">$size</small>|"
+    fi
+    about="$(read_release '[.assets[] | select(.name == "release.json")][0].url')"
+    if printf '%s' "$about" | grep -Eqx 'https://api\.github\.com/repos/picturesuo/loon/releases/assets/[0-9]+'; then
+      about="$(gh api -H 'Accept: application/octet-stream' "$about" --jq '"\(.minimumSystemVersion) \(.notarized)"' 2>/dev/null || true)"
+      if printf '%s' "${about% *}" | grep -Eqx '[0-9]+(\.[0-9]+)*'; then
+        edit -e "s|<span class=\"macos\">[^<]*</span>|<span class=\"macos\">${about% *}</span>|g"
+      fi
+      [ "${about##* }" != true ] || turn notarized first-open
+    fi
+    # The release's own notes say when its Chromium engine is behind (scripts/release-notes.sh writes the line).
+    notes="$(read_release '"read " + .body')"
+    case "$notes" in
+      *"Chromium engine in this release predates"*) ;;
+      read*) edit -e 's/data-when="old-chromium"/data-when="old-chromium" hidden/' ;;
+    esac
+  fi
+  version="${version#v}"
+  if printf '%s' "$version" | grep -Eqx '[0-9][0-9A-Za-z.+-]*'; then
+    edit -e "s/data-when=\"version\" hidden>Version <span class=\"version\"><\/span>/data-when=\"version\">Version <span class=\"version\">$version<\/span>/"
+  else
+    version=""
+  fi
+fi
+[ "$cask" = 0 ] || turn cask no-cask
+[ "$sponsors" = 0 ] || turn sponsors no-sponsors
+[ "$signup" = 0 ] || turn sign-up no-sign-up
+if [ "$christmas" = 1 ]; then
+  turn christmas no-christmas
+  for each in "$out"/*.html; do
+    sed -i.bak -E 's/(rel="(icon|apple-touch-icon)"[^>]*href=")[a-z-]+\.png/\1christmas.png/' "$each"
+    rm -f "$each.bak"
+  done
+fi
+rm -f "$page.bak"
+[ "$release" = 1 ] || version=""
+echo "built $out (release=$release version=${version:-none} size=${size:-none} cask=$cask sponsors=$sponsors sign-up=$signup christmas=$christmas)"

@@ -1,0 +1,12 @@
+{
+  "about" : "Hides Stack Overflow’s side menus so the question and its answers fill the page.",
+  "by" : "Loon",
+  "css" : "#mainbar { width: 100% !important; float: none !important; }",
+  "hidden" : [
+    "#left-sidebar",
+    "#sidebar"
+  ],
+  "loonBoost" : 1,
+  "name" : "Just the Answers",
+  "site" : "stackoverflow.com"
+}

@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "Loon Fixture Capabilities",
+  "version": "2.1.0",
+  "description": "Synthetic test fixture: a mix of supported, unsupported, withheld and made-up requests.",
+  "permissions": ["storage", "tabs", "offscreen", "userScripts", "sidePanel", "nativeMessaging", "loonMadeUpPermission"],
+  "optional_permissions": ["downloads", "cookies"],
+  "host_permissions": ["https://example.invalid/*", "not a pattern"],
+  "optional_host_permissions": ["<all_urls>"],
+  "background": { "service_worker": "sw.js" }
+}

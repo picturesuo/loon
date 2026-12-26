@@ -1,0 +1,16 @@
+// SPDX-License-Identifier: MPL-2.0
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+{
+  "name": "loon-join",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-17",
+  "routes": [{ "pattern": "join.loonbrowser.com", "custom_domain": true }],
+  // The custom domain is the only way in.
+  "workers_dev": false,
+  "preview_urls": false,
+  // Cloudflare turns logs on for a new Worker unless this says no.
+  "observability": { "enabled": false },
+  "d1_databases": [{ "binding": "DB", "database_name": "loon-join" }]
+}

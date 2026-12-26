@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arc has shut down: what still works, what's gone, and how to get your tabs out</title>
+<meta name="description" content="Arc stopped working on December 22, 2026, but what it saved is still on your computer. What you can still get out, what's gone, and what to do first.">
+<meta property="og:title" content="Arc has shut down: how to get your tabs out">
+<meta property="og:description" content="What still works from the Arc left on your computer, what's gone, and what to do first, from Arc's own help pages.">
+<meta property="og:type" content="article">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#f6f6f7">
+<link rel="canonical" href="https://loonbrowser.com/arc-backup.html">
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="reading">
+<header>
+  <a class="brand" href="./"><img src="icon.png" alt="" width="32" height="32">Loon</a>
+  <nav aria-label="Main">
+    <a href="arc-backup.html" aria-current="page">Arc guide</a>
+    <a href="https://github.com/picturesuo/loon">GitHub</a>
+  </nav>
+</header>
+
+<!-- This page has no scripts, analytics or cookies; keep it that way. -->
+<main class="guide">
+  <h1>Arc has shut down: what still works, what's gone, and how to get your tabs out</h1>
+
+  <p>Arc for macOS and Windows stopped working on <strong>December 22, 2026</strong>. You can't browse or sign in, and
+  you can't download it again. But if you haven't deleted Arc, what it saved is still on your computer, and you can
+  still get most of it out.</p>
+
+  <p class="note"><em>I make Loon, a Mac browser that imports from Arc. The first three steps below don't need Loon.</em></p>
+
+  <h2 id="today">What to do now</h2>
+  <ol>
+    <li><strong>Keep Arc.</strong> Don't delete the app, or let a cleanup tool remove its files, until your tabs are
+    somewhere else.</li>
+    <li><strong>Copy Arc's folder</strong> (Mac). Quit Arc. In Finder, choose <strong>Go &gt; Go to Folder</strong>, enter
+    <code>~/Library/Application Support/Arc</code> and copy the whole folder to a backup drive. If you made Boosts, also
+    copy <code>~/Library/Application Support/firestore/Arc/bcny-arc-server/main</code>. Keep the copies private: they
+    hold your browsing data.</li>
+    <li><strong>Save your links.</strong> Open Arc. It shows a signed-out screen, where you can still export your data as
+    a list of links. Any text editor opens the file.</li>
+    <li><strong>Import into your next browser.</strong> <a href="#where">Dia and Loon</a> read what Arc left on your
+    computer, which brings over more than the links.</li>
+  </ol>
+
+  <h2 id="exports">What you can still get out</h2>
+  <div class="table">
+  <table>
+    <thead><tr><th scope="col">What</th><th scope="col">How</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Spaces, Favorites, pinned tabs and folders</th><td>Import into Dia or Loon, or export the links from Arc's signed-out screen.</td></tr>
+      <tr><th scope="row">History and website sign-ins</th><td>Import into Dia. Loon brings most sign-ins and your most-visited sites, not your full history.</td></tr>
+      <tr><th scope="row">Passwords</th><td>Import into Dia, or into <a href="https://bitwarden.com/download/">Bitwarden's Mac app</a> from its own website:
+      <strong>File &gt; Import data</strong>, choose Arc, then <strong>Import directly from browser</strong>. Loon doesn't read or fill saved passwords, and they aren't in the exported links.</td></tr>
+      <tr><th scope="row">Boosts</th><td>Neither Dia nor Loon imports them. On a Mac, <a href="https://github.com/jag-k/arc-to-zen">jag-k/arc-to-zen</a> and
+      <a href="https://github.com/NosefU/arc-to-zen">NosefU/arc-to-zen</a> can read the ones in the second folder of step 2, which may not hold them all.</td></tr>
+      <tr><th scope="row">Arc Search on iPhone</th><td>Still works. Tab Switcher (bottom left) <strong>&gt; Settings &gt; Export Open Tabs…</strong></td></tr>
+      <tr><th scope="row">Arc Search on Android</th><td>Still works if it's installed. <strong>Settings &gt; Storage &gt; Export data</strong></td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h2 id="cant-export">What's gone</h2>
+  <ul>
+    <li><strong>Easels</strong> you didn't export. They were stored with your Arc account.</li>
+    <li><strong>Your Arc account.</strong> All accounts were deactivated on December 22, and their data is deleted within
+    30 days. The last day to ask for a copy was December&nbsp;15.</li>
+  </ul>
+
+  <h2 id="where">Where to import</h2>
+  <h3>Dia (Mac and Windows), from Arc's makers</h3>
+  <p>Dia imports Spaces, Favorites, pinned tabs, folders, bookmarks, history, passwords, cookies, extensions and open
+  tabs, as long as Arc is still on your computer. It doesn't import saved payment methods or autofill.</p>
+
+  <h3 id="loon">Loon (Mac), from the person writing this</h3>
+  <p>Loon is a free Mac browser with Arc's sidebar. It reads Arc's folder itself, so Arc doesn't need to open.</p>
+  <ul>
+    <li><strong>File &gt; Import from Arc</strong> brings over profiles, Spaces with
+    their emoji and color, Favorites, pinned tabs and folders nested to any depth, Today tabs, split
+    views, your 2,000 newest archived tabs, each profile's 500 most-visited sites for address
+    completion, and, after one macOS Keychain prompt you can refuse, website sign-ins. <strong>Undo</strong>
+    removes it all for 30 seconds.</li>
+    <li><strong>File &gt; Import Arc Export File…</strong> reads the links you exported, on a Mac without Arc's folder,
+    after showing what it will add.</li>
+  </ul>
+  <p>Loon does <strong>not</strong> bring saved passwords, Google and YouTube sign-ins (sign in again once), Easels,
+  Boosts or notes. Extensions come over turned off until you allow each one.</p>
+
+  <p><a href="./">Loon's page</a></p>
+
+  <h2 id="sources">Sources</h2>
+  <ul>
+    <li><a href="https://resources.arc.net/hc/en-us/articles/44412972248471-Arc-Sunset-Key-Dates-and-What-to-Expect">Arc Sunset: Key Dates and What to Expect</a>, Arc Help Center</li>
+    <li><a href="https://resources.arc.net/hc/en-us/articles/44413577819159-Arc-Sunset-Frequently-Asked-Questions">Arc Sunset: Frequently Asked Questions</a>, Arc Help Center</li>
+    <li><a href="https://resources.arc.net/hc/en-us/articles/44413129117591-Move-from-Arc-to-Dia">Move from Arc to Dia</a>, Arc Help Center</li>
+    <li><a href="https://bitwarden.com/help/import-from-chrome/">Import from Chrome, Edge, &amp; Chromium Browsers</a>, Bitwarden Help Center</li>
+  </ul>
+</main>
+
+<footer>
+  <p><img src="icon.png" alt="" width="20" height="20"> Loon · Free and open source · <a href="https://github.com/picturesuo/loon/blob/main/LICENSE">MPL 2.0</a> · Not affiliated with Arc or The Browser Company</p>
+  <p><a href="https://github.com/picturesuo/loon">Source on GitHub</a> · <a href="https://github.com/picturesuo/loon/blob/main/docs/privacy.md">Privacy</a> · <a href="mailto:support@loonbrowser.com">support@loonbrowser.com</a></p>
+</footer>
+</body>
+</html>

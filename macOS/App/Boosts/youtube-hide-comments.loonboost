@@ -1,0 +1,10 @@
+{
+  "about" : "Hides the comments under every YouTube video.",
+  "by" : "Loon",
+  "hidden" : [
+    "ytd-comments#comments"
+  ],
+  "loonBoost" : 1,
+  "name" : "Hide Comments",
+  "site" : "youtube.com"
+}

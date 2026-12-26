@@ -1,0 +1,7 @@
+{
+  "manifest_version": 3,
+  "name": "Loon Fixture Broken Worker",
+  "version": "1.0.0",
+  "description": "Synthetic test fixture: a service worker that throws while starting.",
+  "background": { "service_worker": "sw.js" }
+}

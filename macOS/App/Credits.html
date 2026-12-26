@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<!--
+SPDX-License-Identifier: MPL-2.0
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. If a copy of the MPL was not distributed with this
+file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+The standard About panel shows this file, read by AppKit's HTML import rather than a browser: it keeps
+fonts, bold, paragraphs and links, and ignores most other CSS. Text sets no colour and links inherit
+that, so links take the panel's own link colour, and in dark appearance the panel's adaptive colour
+mapping turns the default black text light (NSAboutPanelOptionCredits in NSApplication.h). The licence
+texts are copied word for word from the notices the app carries; CreditsTests and PackagedAppTests
+compare them.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Loon credits</title>
+<style>
+body { font: 11px -apple-system, "Helvetica Neue", sans-serif; }
+h2 { font-size: 12px; font-weight: bold; margin: 12px 0 4px; }
+p { margin: 0 0 6px; }
+a { color: inherit; }
+</style>
+</head>
+<body>
+
+<h2>Loon</h2>
+<p>Loon’s source code is licensed under the Mozilla Public License 2.0. Its full text is inside the app as LICENSE, and at <a href="https://mozilla.org/MPL/2.0/">mozilla.org/MPL/2.0</a>. The Loon name and its app icons are not covered by that license.</p>
+<p>Loon is not affiliated with Arc or The Browser Company.</p>
+
+<h2>Lucide</h2>
+<p>Loon’s window controls draw these icons from Lucide (<a href="https://lucide.dev/">lucide.dev</a>), licensed under the ISC License, with the portions Lucide takes from Feather under the MIT License.</p>
+<p>Glyphs: panel-left, chevron-left, chevron-right, arrow-left, arrow-right, rotate-cw, download, plus, x, presentation, palette</p>
+<p>ISC License</p>
+<p>Copyright (c) for portions of Lucide are held by Cole Bemis 2013-2022 as part of Feather (MIT). All other copyright (c) for Lucide are held by Lucide Contributors 2022.</p>
+<p>Permission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby granted, provided that the above copyright notice and this permission notice appear in all copies.</p>
+<p>THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.</p>
+<p>Feather portions:<br>The MIT License (MIT)</p>
+<p>Copyright (c) 2013-2023 Cole Bemis</p>
+<p>Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:</p>
+<p>The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.</p>
+<p>THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.</p>
+
+<h2>EasyList and EasyPrivacy</h2>
+<p>Loon’s ad and tracker blocker is made from EasyList and EasyPrivacy by the EasyList authors (<a href="https://easylist.to/">easylist.to</a>). The EasyList authors license both lists under the GNU General Public License version 3 or later and under the Creative Commons Attribution-ShareAlike 3.0 Unported license or later. Loon uses them under the Creative Commons Attribution-ShareAlike 3.0 Unported license (<a href="https://creativecommons.org/licenses/by-sa/3.0/">creativecommons.org/licenses/by-sa/3.0</a>).</p>
+<p>Loon’s blocking rules are an adaptation of the two lists: their network filters, converted to WebKit’s content rule format, without element hiding and the filters WebKit cannot express. The adaptation is licensed under the same Creative Commons license, not under the Mozilla Public License. The lists’ notice is inside the app as FilterLists-NOTICE.txt.</p>
+
+<h2>Chromium Embedded Framework and Chromium</h2>
+<p>Chromium profiles run on the Chromium Embedded Framework (CEF), licensed under the license below, which is inside the app as CEF-LICENSE.txt. CEF includes Chromium and other software under their own licenses, listed in full inside the app as Chromium-CREDITS.html.</p>
+<p>Copyright (c) 2008-2020 Marshall A. Greenblatt. Portions Copyright (c) 2006-2009 Google Inc. All rights reserved.</p>
+<p>Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:</p>
+<p>* Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.</p>
+<p>* Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.</p>
+<p>* Neither the name of Google Inc. nor the name Chromium Embedded Framework nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.</p>
+<p>THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.</p>
+
+</body>
+</html>

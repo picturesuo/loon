@@ -1,0 +1,16 @@
+<!-- The Christmas ad's loon: a Santa hat drawn over the app's plain icon, cropped to its tile.
+     site/christmas.png is this file as a browser draws it at 408 by 408. The square fills the icon's clear corners,
+     because the page rounds them differently. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="100 100 824 824">
+  <path d="M100 100H924V924H100Z" fill="#fdf1e3"/>
+  <image href="../../macOS/App/Icons/classic.png" width="1024" height="1024"/>
+  <!-- Hat -->
+  <g transform="translate(-36 -58) scale(1.07)">
+  <path d="M640 568C624 516 606 470 600 424 690 404 782 486 800 576Z" fill="#bd4845"/>
+  <path d="M644 462C692 466 738 506 760 554" fill="none" stroke="#8c2e2d" stroke-width="7" stroke-linecap="round" opacity=".5"/>
+  <path d="M650 568 790 574" stroke="#e6d2bc" stroke-width="58" stroke-linecap="round"/>
+  <path d="M650 568 790 574" stroke="#fffdf9" stroke-width="48" stroke-linecap="round"/>
+  <circle cx="596" cy="416" r="36" fill="#e6d2bc"/>
+  <circle cx="596" cy="416" r="31" fill="#fffdf9"/>
+  </g>
+</svg>

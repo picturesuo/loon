@@ -1,0 +1,39 @@
+name: Check motion
+# Temporary: tests one change, then this branch is deleted. Jobs end as passed; the RESULT lines hold the results.
+on:
+  push:
+    branches: ['tmp/check-smooth-motion']
+permissions:
+  contents: read
+jobs:
+  mac:
+    name: Motion ${{ matrix.part }}
+    runs-on: xcode-27
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [tests once, profile]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Select the newest Xcode
+        run: |
+          newest="$(ls -d /Applications/Xcode_*.app | sort -V | tail -n 1)"
+          echo "DEVELOPER_DIR=$newest/Contents/Developer" >> "$GITHUB_ENV"
+      - name: Restore the Chromium Embedded Framework
+        uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/loon-build/cef
+          key: cef-${{ runner.os }}-${{ runner.arch }}-${{ env.DEVELOPER_DIR }}-${{ hashFiles('scripts/fetch-cef.sh') }}
+      - name: Test
+        continue-on-error: true
+        run: bash .github/check-motion/run.sh ${{ matrix.part }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        continue-on-error: true
+        with:
+          name: motion-${{ matrix.part }}
+          path: ${{ runner.temp }}/results
+          retention-days: 7

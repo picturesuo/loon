@@ -1,0 +1,15 @@
+{
+  "about" : "Takes Shorts out of YouTube’s search results, home page and side menu.",
+  "by" : "Loon",
+  "hidden" : [
+    "grid-shelf-view-model:has(ytm-shorts-lockup-view-model)",
+    "ytd-rich-shelf-renderer[is-shorts]",
+    "ytd-reel-shelf-renderer",
+    "ytd-video-renderer:has(a[href^=\"/shorts/\"])",
+    "ytd-mini-guide-entry-renderer:has(a[href^=\"/shorts\"], a[title=\"Shorts\"])",
+    "ytd-guide-entry-renderer:has(a[href^=\"/shorts\"], a[title=\"Shorts\"])"
+  ],
+  "loonBoost" : 1,
+  "name" : "Hide Shorts",
+  "site" : "youtube.com"
+}

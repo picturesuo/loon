@@ -1,0 +1,16 @@
+Loon's ad and tracker blocker is made from two filter lists by the EasyList authors (https://easylist.to/):
+
+  EasyList     https://easylist.to/easylist/easylist.txt
+  EasyPrivacy  https://easylist.to/easylist/easyprivacy.txt
+
+The EasyList authors state that EasyList and EasyPrivacy are dual licensed under the GNU General Public
+License version 3 or (at your option) any later version, and under the Creative Commons
+Attribution-ShareAlike 3.0 Unported license or (at your option) any later version
+(https://easylist.to/pages/licence.html). Loon uses them under the Creative Commons
+Attribution-ShareAlike 3.0 Unported license: https://creativecommons.org/licenses/by-sa/3.0/
+
+Loon ships an adaptation of these lists: ContentRules/<digest>.json.xz, the lists' network filters
+converted to WebKit's content rule format by scripts/filter-lists-to-content-rules.py, which leaves
+out element hiding and the filters WebKit cannot express, and compressed with LZMA (xz). That adaptation is licensed under the same Creative
+Commons Attribution-ShareAlike 3.0 Unported license. It is not covered by Loon's Mozilla Public License.
+The unmodified lists are kept in the source as macOS/App/FilterLists/easylist.txt and easyprivacy.txt.

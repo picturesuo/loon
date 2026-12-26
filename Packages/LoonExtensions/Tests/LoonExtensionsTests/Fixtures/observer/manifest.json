@@ -1,0 +1,8 @@
+{
+  "manifest_version": 3,
+  "name": "Loon Fixture Observer",
+  "version": "1.0.0",
+  "description": "Synthetic test fixture: records tab and window events in storage.",
+  "permissions": ["tabs", "storage"],
+  "background": { "service_worker": "sw.js" }
+}
