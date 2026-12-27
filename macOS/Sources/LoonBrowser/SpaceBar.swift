@@ -49,7 +49,7 @@ final class SpaceBar: NSView {
         chipStrip.identifier = NSUserInterfaceItemIdentifier("spaces.chips")
         buttonFill.isHidden = true
         trayButton.target = self
-        trayButton.action = #selector(showDownloads)
+        trayButton.action = #selector(toggleLibrary)
         trayButton.pressed = { [weak self, unowned trayButton] down in self?.press(trayButton, down) }
         trayButton.onHover = { [weak self] entered in
             guard let browser = self?.browser else { return }
@@ -94,7 +94,7 @@ final class SpaceBar: NSView {
             for (view, next) in zip(loop, loop.dropFirst()) { view.nextKeyView = next }
         }
         for (chip, space) in zip(chips, spaces) {
-            chip.configure(space, selected: space.id == browser.spaceID, compact: browser.space.settings.compactMode,
+            chip.configure(space, selected: space.id == browser.spaceID, compact: state.sidebar.isCompact,
                            quiet: chrome?.secondary ?? .secondaryLabelColor)
         }
         needsLayout = true
@@ -185,11 +185,11 @@ final class SpaceBar: NSView {
         panel.onClose = { [weak self, weak panel] in
             guard let self, self.creationPanel === panel else { return }
             self.creationPanel = nil
-            self.createButton.setTurned(false, animated: !ShelfController.reduceMotion)
+            self.createButton.setTurned(false, animated: !Motion.reduced)
         }
         creationPanel = panel
         panel.show(in: root, above: createButton)
-        createButton.setTurned(true, animated: !ShelfController.reduceMotion)
+        createButton.setTurned(true, animated: !Motion.reduced)
     }
 
     /// The + panel's entries, in groups from the top: a space or folder, a split or tab. Each acts on
@@ -216,10 +216,10 @@ final class SpaceBar: NSView {
 
     /// A click opens the File Library (or returns to the tabs), never the recent files, which only the pointer's
     /// rest shows.
-    @objc func showDownloads() {
+    @objc func toggleLibrary() {
         browser?.recentFiles?.hide()
-        browser?.showDownloads(nil)
-        // The button shows whether the panel is open, not its own toggling.
+        browser?.toggleLibrary(nil)
+        // The button shows whether the Library is open, not its own toggling.
         trayButton.state = browser?.shelf?.isOpen == true ? .on : .off
     }
 }
@@ -427,11 +427,12 @@ final class SpaceChip: NSButton {
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
     func configure(_ space: Space, selected: Bool, compact: Bool, quiet: NSColor) {
-        if selected, !isSelectedSpace, hasShownSpace, !ShelfController.reduceMotion {
+        if selected, !isSelectedSpace, hasShownSpace, !Motion.reduced {
             hop()
         } else if !selected {
             endHop()
         }
+        if hasShownSpace, selected != isSelectedSpace { Motion.crossfade(self) }
         hasShownSpace = true
         isSelectedSpace = selected
         updateStrength()
@@ -582,15 +583,23 @@ final class SpaceChip: NSButton {
 
     // MARK: Drop target
 
-    /// Where a drop on this chip lands: temporary tabs at the top of the space's tabs,
-    /// anything else at the end of its kept items.
+    /// Where a drop on this chip lands: temporary tabs at the top of the space's tabs, anything else at the end of its
+    /// profile's kept items.
     func dropLocation(for ids: [NodeID]) -> Location? {
-        guard let state = bar?.browser?.state, !ids.isEmpty else { return nil }
+        guard let state = bar?.browser?.state, let space = state.spaces[spaceID], !ids.isEmpty else { return nil }
         let allTemporary = ids.allSatisfy { id in
             if case .temporary = state.nodes[id]?.container { return true }
             return false
         }
-        return allTemporary ? Location(.temporary(spaceID), index: 0) : Location(.kept(spaceID))
+        return allTemporary ? Location(.temporary(spaceID), index: 0) : Location(.kept(space.profileID))
+    }
+
+    /// Every space of a profile shows the same kept items and favorites, so one of them dropped on a space has nowhere
+    /// to go.
+    private func isHereAlready(_ ids: [NodeID], at location: Location) -> Bool {
+        guard case .kept = location.container, let state = bar?.browser?.state else { return false }
+        let profile = state.profileID(of: location.container)
+        return ids.contains { state.nodes[$0]?.isKept == true && state.profileID(ofNode: $0) == profile }
     }
 
     override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
@@ -619,6 +628,10 @@ final class SpaceChip: NSButton {
     func validate(_ sender: any NSDraggingInfo) -> NSDragOperation {
         let ids = SidebarViewController.draggedNodeIDs(sender.draggingPasteboard)
         guard let browser = bar?.browser, let location = dropLocation(for: ids) else { return [] }
+        guard !isHereAlready(ids, at: location) else {
+            bar?.sidebar?.showDropHint("Already in every space.", style: .refusal)
+            return []
+        }
         switch browser.validateMove(ids, to: location) {
         case .success: return .move
         case .failure(let error):
@@ -631,7 +644,7 @@ final class SpaceChip: NSButton {
         dropHighlight = false
         springTimer?.invalidate()
         let ids = SidebarViewController.draggedNodeIDs(sender.draggingPasteboard)
-        guard let browser = bar?.browser, let location = dropLocation(for: ids) else { return false }
+        guard let browser = bar?.browser, let location = dropLocation(for: ids), !isHereAlready(ids, at: location) else { return false }
         return browser.moveNodes(ids, to: location, takeSelection: false)
     }
 }

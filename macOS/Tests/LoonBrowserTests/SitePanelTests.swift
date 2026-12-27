@@ -12,7 +12,7 @@ import XCTest
 /// The site panel, from the plan's site-panel part, laid out as Arc's site controls (the Arc sidebar plan's site
 /// controls part): clicking the address field's site icon or its sliders glyph shows one panel for the shown page's
 /// site in the window's profile, with Share, Capture Page, Copy Link as Markdown and Print tiles, the zoom with Reset,
-/// Allow Ads in step with the address field's menu item, Camera and Microphone as Ask, Allow or Block remembered per
+/// Allow Ads, Camera and Microphone as Ask, Allow or Block remembered per
 /// site (Block never prompts, Allow skips Loon's prompt, and the prompt offers Remember for This Site), and the site's
 /// cookies and data with Clear, which removes only that site's data in that profile. Each setting is a row whose
 /// click opens its choices in place. Every tile and row is reachable by keyboard and labelled for VoiceOver.
@@ -190,15 +190,9 @@ final class SitePanelTests: ShellTestCase {
 
     // MARK: Allow Ads
 
-    func testAllowAdsAndTheAddressFieldsMenuItemStayInStep() async throws {
+    func testAllowAdsTurnsOnAndOffAndIsUnavailableWithBlockingOff() async throws {
         await browser.contentBlocking.prepare().value
         let tab = try await openTab("/page/one", title: "Page one")
-        let menuItem = try XCTUnwrap(field.restingMenu.item(withTitle: "Allow Ads on This Site"))
-        func menuState() -> NSControl.StateValue {
-            _ = window.validateMenuItem(menuItem)
-            return menuItem.state
-        }
-
         var panel = try openPanel()
         XCTAssertEqual(panel.adsRow.stateText, "Off")
         XCTAssertFalse(panel.adsRow.isLit)
@@ -208,23 +202,21 @@ final class SitePanelTests: ShellTestCase {
         XCTAssertEqual(panel.adsRow.stateText, "On")
         XCTAssertTrue(panel.adsRow.isLit, "an allowed setting is drawn lit, as Arc draws it")
         XCTAssertTrue(browser.store.adsAllowed(onSite: site, in: window.profileID))
-        XCTAssertEqual(menuState(), .on, "the menu item follows the switch")
         try await wait("the reload") { !tab.isLoading && tab.committedNavigationCount > commits }
 
-        // The menu item turns it off again, and the panel shows that.
         panel.close()
-        commits = tab.committedNavigationCount
-        XCTAssertTrue(NSApp.sendAction(try XCTUnwrap(menuItem.action), to: window, from: menuItem))
-        XCTAssertEqual(menuState(), .off)
-        try await wait("the reload") { !tab.isLoading && tab.committedNavigationCount > commits }
         panel = try openPanel()
-        XCTAssertEqual(panel.adsRow.stateText, "Off", "the row follows the menu item")
+        XCTAssertEqual(panel.adsRow.stateText, "On", "a panel opened later shows the choice")
+        commits = tab.committedNavigationCount
+        choose("Off", in: panel.adsRow)
+        XCTAssertEqual(panel.adsRow.stateText, "Off")
+        XCTAssertFalse(browser.store.adsAllowed(onSite: site, in: window.profileID))
+        try await wait("the reload") { !tab.isLoading && tab.committedNavigationCount > commits }
 
-        // With blocking off for every profile there is nothing to allow, in either place.
+        // With blocking off for every profile there is nothing to allow.
         browser.setBlocksAdsAndTrackers(false)
         panel.refresh()
         XCTAssertFalse(panel.adsRow.isEnabled)
-        XCTAssertFalse(window.validateMenuItem(menuItem))
     }
 
     // MARK: Camera and microphone
@@ -397,6 +389,33 @@ final class SitePanelTests: ShellTestCase {
         XCTAssertEqual(firstLeft, ["127.0.0.1 first"], "another profile keeps its own")
     }
 
+    /// A page just shown holds what it loaded in its own process, which is not data the site keeps: the row says
+    /// None and offers no Clear, and once Clear has removed the site's cookies and storage it says None again,
+    /// with the page still open.
+    func testAPageJustShownKeepsNoDataAndClearLeavesNone() async throws {
+        let tab = try await openTab("/page/one", title: "Page one")
+        let panel = try openPanel()
+        try await wait("the site's data") { panel.dataRecords != nil }
+        XCTAssertEqual(panel.dataRow.stateText, "None")
+        XCTAssertFalse(offers("Clear Cookies and Site Data", in: panel.dataRow))
+
+        try await js("document.cookie = 'kept=1; max-age=3600; path=/'; localStorage.setItem('kept', '1')", in: tab)
+        func readState() async throws -> String {
+            panel.readData()
+            try await wait("read") { panel.dataRecords != nil }
+            return panel.dataRow.stateText
+        }
+        try await waitAsync("the cookie and storage are read") { (try? await readState()) == "Cookies and local storage" }
+        XCTAssertEqual(panel.dataRow.toolTip, "Cookies and local storage")
+        try savePanelPictures(panel, name: "after-site-data-kept")
+
+        choose("Clear Cookies and Site Data", in: panel.dataRow)
+        try await wait("cleared") { panel.dataRecords != nil }
+        XCTAssertEqual(panel.dataRow.stateText, "None", "the open page's own cache is not counted")
+        XCTAssertFalse(offers("Clear Cookies and Site Data", in: panel.dataRow))
+        try savePanelPictures(panel, name: "after-site-data-cleared")
+    }
+
     /// The panel's pictures for the change's story, saved when LOON_TEST_ARTIFACTS is set.
     func saveAfterPictures(of panel: SitePanelController) async throws {
         guard artifactsDirectory() != nil else { return }
@@ -445,14 +464,14 @@ final class SitePanelTests: ShellTestCase {
         let panel = try openPanel()
         let tiles: [NSView] = [panel.shareTile, panel.captureTile, panel.markdownTile, panel.printTile]
         let rows: [NSView] = [panel.zoomRow, panel.adsRow, panel.boostRow, panel.cameraRow, panel.microphoneRow, panel.dataRow]
-        let expected = tiles + [try XCTUnwrap(panel.extensionBar?.addButton)] + rows + [panel.moreButton]
-        XCTAssertEqual(panel.keyViewLoop, expected, "every tile, then the settings rows, then the ... button")
-        XCTAssertTrue(panel.moreButton.nextKeyView === panel.shareTile, "and comes back round")
+        let expected = tiles + [try XCTUnwrap(panel.extensionBar?.addButton)] + rows
+        XCTAssertEqual(panel.keyViewLoop, expected, "every tile, then the settings rows")
+        XCTAssertTrue(panel.dataRow.nextKeyView === panel.shareTile, "and comes back round")
         let host = "http://127.0.0.1:\(server.port)"
         XCTAssertEqual(panel.keyViewLoop.map { $0.accessibilityLabel() ?? "" }, [
             "Share", "Capture Page", "Copy Link as Markdown", "Print", "Extension settings",
             "Zoom for \(host)", "Allow ads on \(host)", "Boosts for \(host)", "Camera for \(host)", "Microphone for \(host)",
-            "Site data for 127.0.0.1", "More for \(host)",
+            "Site data for 127.0.0.1",
         ])
         XCTAssertEqual(rows.map { $0.accessibilityRole() }, Array(repeating: .button, count: rows.count))
         XCTAssertEqual(rows.map { $0.accessibilityValue() as? String }, ["100%", "Off", "New Boost", "Ask", "Ask", panel.dataRow.stateText])
@@ -477,7 +496,7 @@ final class SitePanelTests: ShellTestCase {
         try tab()
         XCTAssertTrue(panelWindow.firstResponder === panel.shareTile, "Tab comes back round")
         try tab(.shift)
-        XCTAssertTrue(panelWindow.firstResponder === panel.moreButton, "Shift-Tab goes back")
+        XCTAssertTrue(panelWindow.firstResponder === panel.dataRow, "Shift-Tab goes back")
 
         panel.cancelOperation(nil)
         XCTAssertNil(window.sitePanel, "Escape closes the panel")
@@ -772,7 +791,7 @@ extension SitePanelTests {
         var boost = try XCTUnwrap(Boost(name: "Large type", url: url))
         boost.css = "body { font-size: 31px !important }"
         let appID = NodeID()
-        try browser.tryPerform([.addBoost(boost), .addWebApp(id: appID, url: url, title: "Article", at: Location(.kept(window.spaceID)))])
+        try browser.tryPerform([.addBoost(boost), .addWebApp(id: appID, url: url, title: "Article", at: Location(.kept(window.profileID)))])
         func check(_ tab: BrowserTab) async throws {
             try await waitForLoad(tab, title: "Page article")
             let size = try await js("return getComputedStyle(document.body).fontSize", in: tab)
@@ -809,7 +828,7 @@ extension SitePanelTests {
         func editor() -> BoostEditor? { window.focusedPane.boostEditor }
         XCTAssertFalse(button.isHidden, "it shows without the pointer over the field")
         XCTAssertEqual(button.accessibilityLabel(), "Boost This Site")
-        XCTAssertEqual(button.contentTintColor, .secondaryLabelColor)
+        XCTAssertEqual(button.contentTintColor, field.glyphColor)
 
         // Opened and closed untouched, a new Boost leaves nothing, whichever way it was opened.
         for (way, open) in [("the button", { try self.clickBoostButton() }),
@@ -833,7 +852,7 @@ extension SitePanelTests {
         try await waitAsync("the Boost on the page") {
             (try? await self.js("return getComputedStyle(document.querySelector('p')).fontSize", in: tab)) as? String == "20px"
         }
-        XCTAssertEqual(button.contentTintColor, .controlAccentColor, "lit while a Boost is on")
+        XCTAssertEqual(button.contentTintColor, field.litGlyphColor, "lit while a Boost is on")
         XCTAssertEqual(button.accessibilityLabel(), "Edit Boost New Boost")
         try await saveScreenshot("boost-button-lit", appearance: .aqua)
         try await saveScreenshot("boost-button-lit-dark", appearance: .darkAqua)
@@ -843,7 +862,7 @@ extension SitePanelTests {
         let other = try XCTUnwrap(URL(string: "http://localhost:\(server.port)/page/two"))
         tab.load(other)
         try await waitForLoad(tab, title: "Page two")
-        XCTAssertEqual(button.contentTintColor, .secondaryLabelColor)
+        XCTAssertEqual(button.contentTintColor, field.glyphColor)
         try clickBoostButton()
         XCTAssertNotEqual(try XCTUnwrap(editor()).id, own.id)
         try clickBoostButton()
@@ -860,14 +879,16 @@ extension SitePanelTests {
         try browser.tryPerform([.switchBoost(own.id, enabled: false)])
         XCTAssertEqual(button.accessibilityLabel(), "Edit Boost Readable")
         try browser.tryPerform([.switchBoost(preset.id, enabled: false)])
-        XCTAssertEqual(button.contentTintColor, .secondaryLabelColor, "no Boost is on")
+        XCTAssertEqual(button.contentTintColor, field.glyphColor, "no Boost is on")
         try clickBoostButton()
         XCTAssertEqual(editor()?.id, own.id, "their own opens, off, rather than a new one")
     }
 
-    /// The person asked for a simpler Boost icon, which was "doing too much": one joined shape in the address
-    /// field, the site panel and the launcher, where the system's wand is a stick and three loose stars.
-    func testTheBoostIconIsOneJoinedShape() async throws {
+    /// The person asked three times for a Boost icon that is not a wand, and a single stick still read as one. The
+    /// icon is a paint palette, Lucide's on its 24-unit grid: a round outline as wide as it is high with four wells
+    /// of paint in it, and no handle. The address field, at 17 points, the site panel, the launcher and Settings' list
+    /// all draw it.
+    func testTheBoostIconIsAPaintPalette() async throws {
         _ = try await openTab("/field-notes", title: "Atlas field notes")
         let panel = try openPanel()
         try saveViewScreenshot("boost-icon-site-panel", view: panel.view)
@@ -879,14 +900,27 @@ extension SitePanelTests {
         bar.setQuery("new boost")
         XCTAssertEqual(bar.selectedEntry?.title, "New Boost")
         try await saveScreenshot("boost-icon-launcher", appearance: .aqua)
+        XCTAssertEqual(field.boostButton.image?.size, NSSize(width: 17, height: 17))
         for (place, image) in [("the address field", field.boostButton.image), ("the site panel", panel.boostRow.iconView.image),
-                               ("the launcher", Theme.symbol(LauncherCommand.newBoost.symbol, "New Boost"))] {
-            XCTAssertEqual(try shapes(in: XCTUnwrap(image, place)), 1, place)
+                               ("the launcher", Theme.symbol(LauncherCommand.newBoost.symbol, "New Boost")),
+                               ("Settings", Theme.symbol(SettingsPane.boosts.symbol, SettingsPane.boosts.title))] {
+            let pieces = try pieces(of: XCTUnwrap(image, place))
+            XCTAssertEqual(pieces.count, 5, "the outline and its four wells: \(place)")
+            guard let outline = pieces.first else { continue }
+            XCTAssertEqual(outline.frame.width, 22, accuracy: 0.5, place)
+            XCTAssertEqual(outline.frame.height, 22, accuracy: 0.5, place)
+            let wells = pieces.dropFirst().map(\.frame).sorted { $0.midX < $1.midX }
+            for (well, middle) in zip(wells, [(6.5, 12.5), (8.5, 7.5), (13.5, 6.5), (17.5, 10.5)]) {
+                XCTAssertEqual(well.midX, middle.0, accuracy: 0.25, place)
+                XCTAssertEqual(well.midY, middle.1, accuracy: 0.25, place)
+                XCTAssertEqual(well.width, 3, accuracy: 0.5, place)
+            }
         }
     }
 
-    /// How many separate shapes a glyph draws: groups of touching inked pixels, at 8 pixels a point.
-    private func shapes(in image: NSImage) throws -> Int {
+    /// The separate pieces a glyph draws, most ink first: groups of touching inked pixels at 8 pixels a point, each with
+    /// how many there are and the box around them on the glyph's 24-unit grid, y down.
+    private func pieces(of image: NSImage) throws -> [(ink: Int, frame: CGRect)] {
         let wide = Int(image.size.width * 8), high = Int(image.size.height * 8)
         let rep = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: wide, pixelsHigh: high, bitsPerSample: 8,
                                                  samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
@@ -899,15 +933,20 @@ extension SitePanelTests {
         for y in 0..<high {
             for x in 0..<wide where (rep.colorAt(x: x, y: y)?.alphaComponent ?? 0) > 0.5 { inked.insert(y * wide + x) }
         }
-        var count = 0
+        let unit = Double(wide) / 24
+        var pieces: [(ink: Int, frame: CGRect)] = []
         while let first = inked.popFirst() {
-            count += 1
-            var edge = [first]
+            var edge = [first], pixels = [first]
             while let pixel = edge.popLast() {
-                for next in [pixel - 1, pixel + 1, pixel - wide, pixel + wide] where inked.remove(next) != nil { edge.append(next) }
+                for next in [pixel - 1, pixel + 1, pixel - wide, pixel + wide] where inked.remove(next) != nil {
+                    edge.append(next)
+                    pixels.append(next)
+                }
             }
+            let frame = pixels.reduce(CGRect.null) { $0.union(CGRect(x: $1 % wide, y: $1 / wide, width: 1, height: 1)) }
+            pieces.append((pixels.count, frame.applying(CGAffineTransform(scaleX: 1 / unit, y: 1 / unit))))
         }
-        return count
+        return pieces.sorted { $0.ink > $1.ink }
     }
 
     /// The approved plan shows the Boosts button only where a Boost can apply; elsewhere the other buttons keep the

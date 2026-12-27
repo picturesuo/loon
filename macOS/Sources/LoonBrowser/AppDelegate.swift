@@ -20,18 +20,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private(set) var heldLinks: [URL] = []
     /// Why the library did not open, while the error window says so.
     private(set) var libraryProblem: LibraryOpenProblem?
-    /// The copy of the library the error window offers, if any.
-    private var offeredBackup: LibraryBackup.Copy?
-    /// The copies in the Backups folder when this launch first tried to open the library. A copy saved after this is of
-    /// the very library that did not open, such as one LoonCore made before an upgrade that failed and could not then
-    /// remove, and is never offered.
-    private var copiesBeforeLaunch: [LibraryBackup.Copy]?
     /// Test seam: stands in for opening the library, to give errors a scratch folder cannot, such as a full disk.
     var openBrowserOverride: (() throws -> BrowserApplication)?
     /// Finds another running copy of Loon for Switch to Loon. Tests stand one in.
     var findRunningCopy: () -> RunningCopy? = { NSRunningApplication.otherCopyOfThisApp() }
     /// Ends the app; tests record it instead.
     var quit: () -> Void = { NSApp.terminate(nil) }
+    /// Tells AppKit whether a quit it was asked to wait for goes on; tests record it instead.
+    var replyToTerminate: (Bool) -> Void = { NSApp.reply(toApplicationShouldTerminate: $0) }
     /// The date a file set aside is named after; tests fix it.
     var now: () -> Date = Date.init
 
@@ -50,14 +46,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         AppIconController.shared.start()
     }
 
-    func openLibrary() {
-        if copiesBeforeLaunch == nil { copiesBeforeLaunch = LibraryBackup.copies(of: database) }
+    /// `startingNew` is the person's word that a new library may open although copies of an earlier one are there.
+    func openLibrary(startingNew: Bool = false) {
         do {
             let browser = try openBrowserOverride?() ?? BrowserApplication(
                 dataDirectory: options.dataDirectory, earlierLibraries: options.earlierLibraries,
                 identifierMove: options.identifierMove,
                 downloadsDirectory: options.downloadsDirectory, searchTemplateOverride: options.searchTemplate,
-                hidden: hidden, arcDirectory: options.arcDirectory)
+                hidden: hidden, arcDirectory: options.arcDirectory, startsNewLibrary: startingNew)
             self.browser = browser
             // Set before the first window opens, so its sidebar holds the offers the welcome makes itself.
             browser.welcomeDue = !hidden && !browser.store.seenWelcome
@@ -74,7 +70,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             errorWindow?.close()
             errorWindow = nil
             libraryProblem = nil
-            offeredBackup = nil
             let links = heldLinks
             heldLinks = []
             openFromOtherApp(links, in: browser)
@@ -85,25 +80,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private var database: URL { options.dataDirectory.appending(path: StorageNames.database) }
 
-    /// The folders where profiles keep files in a folder named by their id: the library's own, and Chromium's, which a
-    /// launch that failed may not have set yet.
-    private var profileFolders: [URL] {
-        [options.dataDirectory.appending(path: StorageNames.profiles, directoryHint: .isDirectory),
-         ChromiumEngine.rootFolder ?? ChromiumEngine.rootFolder(in: options.dataDirectory)]
-    }
-
     /// The library could not be opened. Say why and offer what can put it right; the file that did not open is only
     /// ever renamed beside it, never deleted, repaired or changed.
     private func showLibraryError(_ error: Error) {
         let problem = LibraryOpenProblem(error)
-        let earlier = LibraryBackup.copies(of: database).filter { (copiesBeforeLaunch ?? []).contains($0) }
-        let backup = problem.backupToOffer(in: earlier)
+        let copies = problem.offersCopies ? LibraryCopy.all(of: database) : []
         let runningCopy = problem == .inUse && findRunningCopy() != nil
         libraryProblem = problem
-        offeredBackup = backup
-        let view = LibraryErrorView(message: problem.message(backup: backup, runningCopy: runningCopy),
-                                    location: options.dataDirectory.path(percentEncoded: false),
-                                    actions: problem.actions(backup: backup, runningCopy: runningCopy))
+        let view = LibraryErrorView(message: problem.message(copies: copies, runningCopy: runningCopy), copies: copies,
+                                    actions: problem.actions(copies: copies, runningCopy: runningCopy))
         view.onAction = { [weak self] action in self?.perform(action) }
         let window = errorWindow ?? NSWindow(contentRect: view.frame, styleMask: [.titled, .closable], backing: .buffered, defer: false)
         window.title = "Loon"
@@ -125,15 +110,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func perform(_ action: LibraryErrorView.Action) {
         switch action {
         case .quit: quit()
-        case .showInFinder: NSWorkspace.shared.activateFileViewerSelecting([database])
+        case .showInFinder:
+            let isThere = FileManager.default.fileExists(atPath: database.path(percentEncoded: false))
+            NSWorkspace.shared.activateFileViewerSelecting([isThere ? database : options.dataDirectory])
         case .tryAgain: openLibrary()
         case .startNew:
-            recover { try LibraryRecovery.setAside(database, as: .damaged, on: now(), keepingProfilesIn: profileFolders) }
-        case .openBackup:
-            guard let backup = offeredBackup else { return openLibrary() }
-            let kind: LibraryRecovery.SetAside = if case .tooNew = libraryProblem { .newer } else { .damaged }
+            recover(startingNew: true) { try LibraryRecovery.setAside(database, as: libraryProblem?.setAside ?? .damaged, on: now()) }
+        case .openCopy:
+            guard let copy = (errorWindow?.contentView as? LibraryErrorView)?.selectedCopy else { return }
             recover {
-                try LibraryRecovery.restore(backup, to: database, settingAsideAs: kind, on: now(), keepingProfilesIn: profileFolders)
+                try LibraryRecovery.putBack(copy, to: database, settingAsideAs: libraryProblem?.setAside ?? .damaged, on: now())
             }
         case .switchToRunningCopy:
             // A copy that has quit since the window showed leaves the library free to open here.
@@ -144,13 +130,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Changes the library's files as `change` does, then opens the library; says why when the change fails.
-    private func recover(_ change: () throws -> Void) {
+    private func recover(startingNew: Bool = false, _ change: () throws -> Void) {
         do {
             try change()
         } catch {
             return showLibraryError(error)
         }
-        openLibrary()
+        openLibrary(startingNew: startingNew)
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
@@ -158,8 +144,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Cancel in any window keeps every window's text, so nothing is dropped until the quit is certain.
         let easels = browser?.windows.compactMap(\.easel) ?? []
         guard easels.allSatisfy({ $0.saveTextOrAskToDiscard() }) else { return .terminateCancel }
+        // A quit ends every download, so it asks first; asked before any note text is dropped, so its Cancel keeps
+        // that too.
+        let downloads = browser?.downloads.running ?? []
+        if let browser, !downloads.isEmpty,
+           !browser.confirm(.quit(stopping: downloads.map(\.filename)), in: browser.frontWindow) {
+            return .terminateCancel
+        }
         easels.forEach { $0.discardUnsavedText() }
-        return .terminateNow
+        // The quit goes on once every download has stopped and every sign-in is kept, whichever ends last. Neither is
+        // done before this returns.
+        var waits = 0
+        let goOn: @MainActor () -> Void = { [replyToTerminate] in
+            waits -= 1
+            if waits == 0 { replyToTerminate(true) }
+        }
+        if let browser {
+            if browser.keepSignIns(then: goOn) { waits += 1 }
+            if !downloads.isEmpty {
+                waits += 1
+                browser.downloads.cancelAll(then: goOn)
+            }
+        }
+        return waits > 0 ? .terminateLater : .terminateNow
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {

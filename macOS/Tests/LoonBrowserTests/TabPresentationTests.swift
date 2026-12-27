@@ -41,7 +41,7 @@ final class TabPresentationTests: ShellTestCase {
         let tab = try await openTab("/page/one", title: "Page one")
         try browser.tryPerform([
             .addWebApp(id: appID, url: server.url("/app?\(server.port)"), title: "Fixture App", displayMode: .window,
-                       at: Location(.kept(home))),
+                       at: Location(.kept(window.profileID))),
             .createSpace(id: other, profileID: window.profileID, name: "Other"),
         ])
         window.select(node: appID)
@@ -60,7 +60,7 @@ final class TabPresentationTests: ShellTestCase {
     func testANewWindowShowsTheSpacesSelectedNode() async throws {
         let kept = NodeID()
         try browser.tryPerform([
-            .openTab(id: kept, url: server.url("/page/kept"), title: "Page kept", at: Location(.kept(window.spaceID))),
+            .openTab(id: kept, url: server.url("/page/kept"), title: "Page kept", at: Location(.kept(window.profileID))),
             .activate(kept),
         ])
         XCTAssertNil(browser.liveTabs[kept], "no window shows it yet")
@@ -116,7 +116,7 @@ final class TabPresentationTests: ShellTestCase {
         try browser.tryPerform([
             .createSpace(id: away, profileID: window.profileID, name: "Away \(seed)"),
             .addWebApp(id: app, url: server.url("/app?\(server.port)"), title: "Fixture App", displayMode: .window,
-                       at: Location(.kept(home))),
+                       at: Location(.kept(window.profileID))),
         ])
         for space in [home, away] {
             var settings = try XCTUnwrap(browser.state.spaces[space]).settings

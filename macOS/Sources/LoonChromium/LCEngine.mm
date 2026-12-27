@@ -251,6 +251,9 @@ NSError *EngineError(NSString *description) {
             return NO;
         }
         loaded = YES;
+        if (!LCLimitChromiumSpotlightCalls(library.fileSystemRepresentation)) {
+            LOG(WARNING) << "Chromium's Spotlight call has no time limit: the framework does not make it as expected.";
+        }
     }
 
     NSArray<NSString *> *arguments = NSProcessInfo.processInfo.arguments;

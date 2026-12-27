@@ -218,7 +218,9 @@ extension ExtensionCoordinator: ExtensionHostDelegate {
     }
 
     func extensionHost(_ host: ExtensionHost, openOptionsPageFor extensionID: ExtensionID, url: URL) async throws {
-        _ = try openPage(url, in: browserWindow(for: nil), index: nil, activate: true)
+        guard ExtensionOptionsWindowController.show(extensionID, profile: profileID, in: application) != nil else {
+            throw ExtensionHostError.unsupportedByBrowser("options pages")
+        }
     }
 }
 

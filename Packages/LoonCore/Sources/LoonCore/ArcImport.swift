@@ -22,8 +22,6 @@ public enum ArcImport {
     /// Leading columns (a tab counts four) past which a list item is refused as nested too deeply:
     /// eight levels of four-space indentation.
     public static let maximumIndent = 32
-    /// Name of the space an import of Arc's export creates.
-    public static let spaceName = Source.arc.spaceName
     /// Name given to a folder whose heading has no text.
     public static let untitledFolderName = "Untitled"
 
@@ -105,20 +103,12 @@ public enum ArcImport {
         case nestedTooDeeply(line: Int)
     }
 
-    /// Where an export came from. Each source imports into a space of its own, under IDs of its own.
+    /// Where an export came from. Each source gives what it adds IDs of its own.
     public enum Source: Hashable, Sendable {
         /// Arc's export file, read by `ArcImport.parse`.
         case arc
         /// A bookmarks file another browser exported, read by `BookmarksHTML.parse`.
         case bookmarks
-
-        /// Name of the space an import from this source creates.
-        public var spaceName: String {
-            switch self {
-            case .arc: "Arc"
-            case .bookmarks: "Bookmarks"
-            }
-        }
 
         /// The first part hashed into every ID an import from this source gives. Libraries hold those IDs and a
         /// repeated import finds what an earlier one added by them, so neither seed may change. Arc's keeps the name
@@ -394,11 +384,8 @@ extension ArcImport {
     public struct Plan: Sendable {
         public var source: Source
         public var profileID: ProfileID
-        /// The import space: created by this plan, or kept from an earlier import into the profile.
-        public var spaceID: SpaceID
-        public var createsSpace: Bool
-        /// One atomic batch for `LoonStore.perform(_:)`: the space if it is new, then every folder
-        /// and tab in one `appendNodes`. Empty when there is nothing new to add.
+        /// One atomic batch for `LoonStore.perform(_:)`: every folder and tab in one `appendNodes`. Empty when there
+        /// is nothing new to add.
         public var commands: [Command]
         public var linksToAdd = 0
         public var foldersToAdd = 0
@@ -414,22 +401,17 @@ extension ArcImport {
         public var isEmpty: Bool { commands.isEmpty }
     }
 
-    /// Plans adding `export` to `profile`: the outline goes into one space named after `source`,
-    /// headings as nested kept folders and links as kept tabs, in file order. Every node gets an ID
+    /// Plans adding `export` to `profile`: the outline goes at the end of its kept items, headings as
+    /// nested folders and links as kept tabs, in file order. It joins none of the folders already there, so what a
+    /// file added can be deleted again by hand. Every node gets an ID
     /// derived from the source, the profile and its place in the outline, so importing the same file again adds
     /// nothing, and a newer export adds only what is new, appended to the folder an earlier import
     /// made wherever it now is in the profile. An item whose ID is still in the library or its
-    /// archive is not added again; one that was deleted is. `spaceIcon` and `spaceSettings` dress a
-    /// space the plan creates.
-    public static func plan(_ export: Export, into profile: ProfileID, state: BrowserState, source: Source = .arc,
-                            spaceIcon: String? = nil, spaceSettings: SpaceSettings = SpaceSettings()) throws(CoreError) -> Plan {
+    /// archive is not added again; one that was deleted is.
+    public static func plan(_ export: Export, into profile: ProfileID, state: BrowserState,
+                            source: Source = .arc) throws(CoreError) -> Plan {
         guard state.profiles[profile] != nil else { throw .notFound("profile \(profile)") }
-        let spaceID = Self.spaceID(in: profile, source: source)
-        if let space = state.spaces[spaceID], space.profileID != profile {
-            throw .invalidState("import space \(spaceID) belongs to another profile")
-        }
-        let createsSpace = state.spaces[spaceID] == nil
-        var plan = Plan(source: source, profileID: profile, spaceID: spaceID, createsSpace: createsSpace, commands: [])
+        var plan = Plan(source: source, profileID: profile, commands: [])
         // A file without links imports nothing, not even its headings.
         guard export.linkCount > 0 else { return plan }
         var nodes: [NewNode] = []
@@ -481,18 +463,14 @@ extension ArcImport {
             }
             addLinks(upTo: links.count)
         }
-        add(export.links, export.folders, linksBefore: export.linksBeforeEachFolder, path: [], at: Location(.kept(spaceID)))
+        add(export.links, export.folders, linksBefore: export.linksBeforeEachFolder, path: [], at: Location(.kept(profile)))
 
         guard !nodes.isEmpty else { return plan }
-        if createsSpace {
-            plan.commands.append(.createSpace(id: spaceID, profileID: profile, name: source.spaceName, icon: spaceIcon,
-                                              settings: spaceSettings))
-        }
         plan.commands.append(.appendNodes(nodes))
         return plan
     }
 
-    /// The space an export-file import from `source` into `profile` creates, the same for every such import into it.
+    /// The space builds before shared kept items made for an export-file import from `source` into `profile`.
     public static func spaceID(in profile: ProfileID, source: Source = .arc) -> SpaceID {
         SpaceID(stableID(["space", profile.description], seed: source.idSeed))
     }

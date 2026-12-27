@@ -43,9 +43,7 @@ final class LauncherPlacementTests: ShellTestCase {
     var content: CGSize { bar.overlay.bounds.size }
 
     func setSidebar(_ width: Double) throws {
-        var settings = try XCTUnwrap(state.spaces[window.spaceID]).settings
-        settings.sidebarWidth = width
-        try browser.tryPerform([.updateSpaceSettings(window.spaceID, settings)])
+        try browser.tryPerform([.setSidebarWidth(width)])
         layout()
     }
 

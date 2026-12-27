@@ -397,7 +397,7 @@ final class NoticeView: NSView {
         icon.image = Theme.symbol(symbol, "Notice", pointSize: 14, weight: .medium)
         icon.contentTintColor = tint
         collapsed.isActive = false
-        isHidden = false
+        Motion.set(self, hidden: false)
         needsDisplay = true
     }
 
@@ -406,8 +406,9 @@ final class NoticeView: NSView {
         hideTimer?.invalidate()
         hideDate = nil
         action = nil
+        // Before the button goes, as the picture that fades shows it.
+        Motion.set(self, hidden: true)
         actionButton.isHidden = true
-        isHidden = true
         collapsed.isActive = true
     }
 
@@ -517,14 +518,14 @@ final class SafeModeNoticeView: NSView {
         setAccessibilityHelp(text)
         self.onContinue = onContinue
         collapsed.isActive = false
-        isHidden = false
+        Motion.set(self, hidden: false)
         spacingBelow?.constant = 6
         needsDisplay = true
     }
 
     func hide() {
         onContinue = nil
-        isHidden = true
+        Motion.set(self, hidden: true)
         collapsed.isActive = true
         spacingBelow?.constant = 0
     }

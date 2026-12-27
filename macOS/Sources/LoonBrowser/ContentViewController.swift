@@ -34,7 +34,7 @@ final class ContentViewController: NSViewController {
     func showEditor(_ editor: BoostEditor?) {
         defer { (presenter as? BrowserWindowController)?.sidebar.refreshBoostButton() }
         boostEditor?.stopZap()
-        boostEditor?.view.removeFromSuperview()
+        if let boostEditor { Motion.remove(boostEditor.view) }
         boostEditor?.removeFromParent()
         boostEditor = editor
         guard let editor else { return }
@@ -52,6 +52,7 @@ final class ContentViewController: NSViewController {
             panel.bottomAnchor.constraint(lessThanOrEqualTo: webContainer.bottomAnchor, constant: -12).withPriority(.init(999)),
             panel.leadingAnchor.constraint(greaterThanOrEqualTo: webContainer.leadingAnchor, constant: 12)
         ])
+        Motion.fadeIn(panel)
     }
 
     let webContainer = NSView()
@@ -264,23 +265,45 @@ final class ContentViewController: NSViewController {
         if let name = tab?.appName, !name.isEmpty {
             startView.show(title: name, hint: "Its address gives a file to download, not a page. Go to Home Page in its sidebar menu downloads it again.")
         }
+        // Read before the page is made: a new one has nothing drawn yet to put in the old one's place.
+        let isDrawn = tab.map { $0.hasPageView && !$0.isLoading } ?? false
         let webView = tab.flatMap { $0.isBlank ? nil : createsPage ? $0.ensurePage() : $0.pageView }
-        // A redraw leaves a full screen page in WebKit's window; taking it back here would leave that window empty.
-        let staysInFullScreen = hostedPage === webView && webView?.isFullScreen(outside: view.window) == true
+        // A full screen page stays in WebKit's window, which puts it back here itself; taking it would leave that window empty.
+        let staysInFullScreen = webView?.isFullScreen(outside: view.window) == true
         if hostedPage !== webView || (webView?.superview !== webContainer && !staysInFullScreen) {
             // Another page is shown here, so the full screen one must not keep covering it.
             if let hostedPage, hostedPage !== webView, hostedPage.isFullScreen(outside: view.window) { hostedPage.leaveFullScreen() }
             // In a split view the other side may already have taken this area's last page; leave it there.
-            if hostedPage?.superview === webContainer { hostedPage?.removeFromSuperview() }
+            let leaving = hostedPage?.superview === webContainer ? hostedPage : nil
+            // Back before it was taken out: its constraints from last time go.
+            if webView?.superview === webContainer { webView?.removeFromSuperview() }
+            if let leaving, leaving !== webView {
+                // A page put back in the window can miss its first frame, which would show the empty page area. The
+                // page before it lies behind it for that long.
+                if isDrawn, Motion.plays(in: webContainer) {
+                    // Taken out, it would have let go of the keyboard.
+                    if let window = view.window, let keyboard = window.firstResponder as? NSView, keyboard.isDescendant(of: leaving) {
+                        window.makeFirstResponder(nil)
+                    }
+                    Motion.after(0.05) { [weak self, weak leaving] in
+                        guard let self, let leaving, leaving !== hostedPage, leaving.superview === webContainer else { return }
+                        leaving.removeFromSuperview()
+                    }
+                } else {
+                    leaving.removeFromSuperview()
+                }
+            }
             if let webView {
-                webView.translatesAutoresizingMaskIntoConstraints = false
-                webContainer.addSubview(webView)
-                NSLayoutConstraint.activate([
-                    webView.topAnchor.constraint(equalTo: webContainer.topAnchor),
-                    webView.leadingAnchor.constraint(equalTo: webContainer.leadingAnchor),
-                    webView.trailingAnchor.constraint(equalTo: webContainer.trailingAnchor),
-                    webView.bottomAnchor.constraint(equalTo: webContainer.bottomAnchor),
-                ])
+                if !staysInFullScreen {
+                    webView.translatesAutoresizingMaskIntoConstraints = false
+                    webContainer.addSubview(webView)
+                    NSLayoutConstraint.activate([
+                        webView.topAnchor.constraint(equalTo: webContainer.topAnchor),
+                        webView.leadingAnchor.constraint(equalTo: webContainer.leadingAnchor),
+                        webView.trailingAnchor.constraint(equalTo: webContainer.trailingAnchor),
+                        webView.bottomAnchor.constraint(equalTo: webContainer.bottomAnchor),
+                    ])
+                }
                 // A Return or Escape the page gets while it waits on its dialog answers the dialog instead,
                 // and the rest of a press that answered a dialog never reaches the page.
                 webView.dialogKeyHandler = { [weak self, weak webView] event in
@@ -327,7 +350,7 @@ final class ContentViewController: NSViewController {
 
     func refreshProgress(_ tab: BrowserTab?) {
         guard tab === shownTab else { return }
-        progressBar.set(progress: tab?.estimatedProgress ?? 0, visible: tab?.isLoading ?? false)
+        progressBar.set(progress: tab?.estimatedProgress ?? 0, visible: tab?.isLoading ?? false, of: tab)
     }
 
     /// The page the extension toolbar acts on.
@@ -354,28 +377,10 @@ final class ContentViewController: NSViewController {
         refreshProgress(tab)
         startView.isHidden = !(tab?.isBlank ?? true) && tab?.hasNoPage != true
 
-        if let tab, tab.isCrashed {
-            problemView.configure(symbol: "bolt.horizontal.circle", title: "This page stopped working",
-                                  detail: "Its web content process ended. Other tabs were not affected.",
-                                  action: "Reload Page")
-            problemView.isHidden = false
-        } else if let tab, case .navigationFailed(let url, _, _, let description) = tab.pageError {
-            problemView.configure(symbol: "wifi.exclamationmark", title: "Can’t open this page",
-                                  detail: [url?.removingUserInfo.absoluteString, description].compactMap { $0 }.joined(separator: "\n"),
-                                  action: "Try Again")
-            problemView.isHidden = false
-        } else if let tab, tab.isStalledBlank {
-            let seconds = BrowserTab.stallLimit.components.seconds
-            problemView.configure(symbol: "wifi.exclamationmark", title: "This page didn’t finish loading",
-                                  detail: [tab.url?.removingUserInfo.absoluteString,
-                                           "It waited \(seconds) seconds for part of the page that never arrived."]
-                                      .compactMap { $0 }.joined(separator: "\n"),
-                                  action: "Reload")
-            problemView.isHidden = false
-        } else {
-            problemView.isHidden = true
-        }
-        hostedPage?.isHidden = !problemView.isHidden
+        // Shown first, on its own line: `hostedPage?.isHidden = ` skips its right side while there is no page view, and
+        // an address that fails before one is made still has to say so.
+        let hasProblem = problemView.show(problemOf: tab)
+        hostedPage?.isHidden = hasProblem
         if foundNavigation != nil, tab?.committedNavigationCount != foundNavigation { forgetFindResult() }
         if !canFind, isFindOpen { closeFind() }
 
@@ -383,13 +388,13 @@ final class ContentViewController: NSViewController {
         if let prompt = tab?.prompts.first {
             let isNew = promptBar.prompt !== prompt
             promptBar.configure(with: prompt, icon: tab?.context.favoriteIcons.artwork(for: prompt.origin?.url))
-            promptBar.isHidden = false
+            Motion.set(promptBar, hidden: false)
             // A page waiting on its own dialog would get a key only after the answer, so a dialog that
             // appears over the focused page (or follows one that had the keyboard) takes the keyboard.
             if isNew, prompt.blocksPage, promptHadKeyboard || keyboardIsOnPage { promptBar.takeKeyboard() }
         } else {
             promptBar.clear()
-            promptBar.isHidden = true
+            Motion.set(promptBar, hidden: true)
             if promptHadKeyboard { focusPage() }
         }
         findBelowPrompt.isActive = !promptBar.isHidden
@@ -495,24 +500,48 @@ final class ContentViewController: NSViewController {
 @MainActor
 final class ProgressLine: NSView {
     private var progress: Double = 0
-    private var visible = false
-    var color = NSColor.controlAccentColor { didSet { needsDisplay = true } }
+    private let fill = TintedView()
+    private weak var tab: BrowserTab?
+    var color: NSColor {
+        get { fill.tint }
+        set { fill.tint = newValue }
+    }
 
-    func set(progress: Double, visible: Bool) {
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        fill.wantsLayer = true
+        fill.tint = .controlAccentColor
+        addSubview(fill)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    /// Shows how far `tab` has loaded. The line glides on as its load does and fades when it ends; the line of another
+    /// tab is simply there, as its page is.
+    func set(progress: Double, visible: Bool, of tab: BrowserTab?) {
+        let goesOn = tab === self.tab, wasHidden = isHidden
+        let drawn = fill.layer?.presentation()?.bounds.width ?? fill.frame.width
+        self.tab = tab
         self.progress = max(0.05, min(progress, 1))
-        self.visible = visible
-        isHidden = !visible
-        needsDisplay = true
+        if goesOn { Motion.set(self, hidden: !visible) } else { isHidden = !visible }
+        placeFill()
+        if !goesOn {
+            fill.layer?.removeAllAnimations()
+        } else if fill.frame.width > drawn, !wasHidden, !Motion.reduced, Motion.plays(in: self) {
+            fill.layer?.add(Motion.slide("bounds.size.width", from: drawn, to: fill.frame.width), forKey: "glide")
+        }
         setAccessibilityElement(visible)
         setAccessibilityRole(.progressIndicator)
         setAccessibilityLabel("Loading")
         setAccessibilityValue(NSNumber(value: progress))
     }
 
-    override func draw(_ dirtyRect: NSRect) {
-        guard visible else { return }
-        color.setFill()
-        NSRect(x: 0, y: 0, width: bounds.width * progress, height: bounds.height).fill()
+    private func placeFill() { fill.frame = NSRect(x: 0, y: 0, width: bounds.width * progress, height: bounds.height) }
+
+    override func layout() {
+        super.layout()
+        placeFill()
     }
 }
 
@@ -539,6 +568,27 @@ class TintedView: NSView {
     var tint: NSColor = .clear { didSet { needsDisplay = true } }
     override var wantsUpdateLayer: Bool { true }
     override func updateLayer() { layer?.backgroundColor = tint.cgColor }
+}
+
+/// Full screen's title bar in the sidebar's color. macOS keeps that bar in a window of its own, slides it down over the
+/// browser window's top, and paints it one way over the sidebar and another over the page.
+@MainActor
+final class FullScreenBarView: TintedView {
+    /// Called with the bar's window at every step of its slide, and when it comes into sight or goes out of it.
+    var onMove: ((NSWindow) -> Void)?
+
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        super.viewWillMove(toWindow: newWindow)
+        let center = NotificationCenter.default
+        for name in [NSWindow.didMoveNotification, NSWindow.didChangeOcclusionStateNotification] {
+            if let window { center.removeObserver(self, name: name, object: window) }
+            if let newWindow { center.addObserver(self, selector: #selector(barMoved), name: name, object: newWindow) }
+        }
+    }
+
+    @objc private func barMoved(_ notification: Notification) {
+        if let window { onMove?(window) }
+    }
 }
 
 extension NSColor {

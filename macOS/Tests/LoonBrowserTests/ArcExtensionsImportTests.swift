@@ -185,6 +185,47 @@ final class ArcExtensionsImportTests: ShellTestCase {
         try await saveScreenshot("arc-extensions-brought-over")
     }
 
+    /// Intent: the welcome said how many extensions it found, while the only way to them was a card in the sidebar that
+    /// leaves after 30 seconds.
+    func testTheWelcomesArcResultReviewsTheExtensionsItFoundUntilTheyComeOver() async throws {
+        try writeArcFolder()
+        let welcome = browser.showWelcome(in: window, appIcon: AppIconController(defaults: nil, iconsDirectory: nil))
+        defer { welcome.close() }
+        await welcome.bringArcOver(in: window)
+        profileIDs.insert(try workProfile().rawValue)
+        window.sidebar.noticeView.hide()
+        welcome.toggleDetails()
+        XCTAssertTrue(welcome.resultDetails.stringValue.hasSuffix("4 extensions found."), welcome.resultDetails.stringValue)
+        try saveViewScreenshot("welcome-1-arc-extensions", view: try XCTUnwrap(welcome.window?.contentView))
+
+        welcome.reviewButton.performClick(nil)
+        let cancelled = try XCTUnwrap(ArcExtensionsReviewController.current)
+        XCTAssertEqual(cancelled.rows.map(\.offer.found.name), ["Notepad", "Quiet Pages", "Vault Keeper", "App Bridge"])
+        cancelled.cancelButton.performClick(nil)
+        XCTAssertNil(ArcExtensionsReviewController.current)
+        XCTAssertFalse(welcome.reviewButton.isHidden, "cancelling the list keeps the way back to it")
+
+        welcome.reviewButton.performClick(nil)
+        let review = try XCTUnwrap(ArcExtensionsReviewController.current)
+        let outcome = await review.bringOver()
+        XCTAssertEqual(outcome.installed.count, 4)
+        XCTAssertTrue(welcome.reviewButton.isHidden, "nothing is left to review")
+
+        // The next result in the same welcome is not Arc's.
+        let bookmarks = dataDirectory.appending(path: "bookmarks.html")
+        try """
+        <!DOCTYPE NETSCAPE-Bookmark-file-1>
+        <DL><p>
+        <DT><A HREF="\(server.url("/page/one").absoluteString)">One</A>
+        </DL><p>
+        """.write(to: bookmarks, atomically: true, encoding: .utf8)
+        ArcImportController.previewHandler = { _ in true }
+        defer { ArcImportController.previewHandler = nil }
+        welcome.importBookmarks(at: bookmarks, in: window)
+        XCTAssertEqual(welcome.resultTitle.stringValue, "Your bookmarks are here")
+        XCTAssertTrue(welcome.reviewButton.isHidden, "a bookmarks file holds no extensions")
+    }
+
     // MARK: Importing again
 
     /// Importing Arc into a Chromium profile's window brings Arc's extensions into that profile as Arc ran them, with
@@ -290,18 +331,18 @@ final class ArcExtensionsImportTests: ShellTestCase {
 
         let settings = ExtensionsSettingsController.show(for: browser, profile: home)
         await settings.refreshTask?.value
-        XCTAssertEqual(settings.selectedID, vault.id)
+        try XCTUnwrap(settings.rows.first).reviewButton.performClick(nil)
         XCTAssertEqual(settings.reviewingID, vault.id, "an extension from Arc that is off with nothing decided waits for its review")
         try saveViewScreenshot("arc-extension-in-settings", view: try XCTUnwrap(settings.window?.contentView))
-        let storage = try XCTUnwrap(settings.reviewCheckboxes["storage"])
-        XCTAssertEqual(storage.state, .off, "nothing is pre-ticked")
+        let storage = try XCTUnwrap(settings.reviewSwitches["storage"])
+        XCTAssertEqual(storage.state, .off, "nothing is switched on for the person")
         XCTAssertEqual(try host(home).installedExtension(vault.id)?.isEnabled, false)
         storage.performClick(nil)
         await settings.approveReview()
         XCTAssertNil(settings.lastError)
         let report = try await host(home).capabilityReport(for: vault.id)
         XCTAssertEqual(report.permissions.first { $0.name == "storage" }?.status, .granted)
-        XCTAssertEqual(report.hostAccess.first?.status, .notDecided, "only what was ticked")
+        XCTAssertEqual(report.hostAccess.first?.status, .notDecided, "only what was switched on")
         XCTAssertEqual(try host(home).installedExtension(vault.id)?.isEnabled, true, "on once the person turns it on")
     }
 }

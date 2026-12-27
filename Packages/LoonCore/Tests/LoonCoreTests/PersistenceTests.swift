@@ -18,7 +18,7 @@ import Testing
     func seed() throws -> BrowserState {
         let store = try LoonStore(url: dir.database)
         let folder = try store.folder("Folder")
-        try store.openTab("kept", in: .kept(store.space), parent: folder)
+        try store.openTab("kept", in: .kept(store.profile), parent: folder)
         try store.openTab("temp")
         let state = store.state
         store.close()
@@ -166,9 +166,9 @@ import Testing
     @Test func aWriteFailingMidTransactionChangesNothing() throws {
         let store = try LoonStore(url: dir.database)
         let folder = try store.folder("Folder")
-        for i in 0..<5 { try store.openTab("tab\(i)", in: .kept(store.space), parent: folder) }
-        let other = SpaceID()
-        try store.perform(.createSpace(id: other, profileID: store.profile, name: "Other"))
+        for i in 0..<5 { try store.openTab("tab\(i)", in: .kept(store.profile), parent: folder) }
+        let other = ProfileID()
+        try store.perform(.createProfile(id: other, name: "Other"))
         let before = store.state
 
         // Moving the folder rewrites six node rows; fail after the third.
@@ -178,19 +178,19 @@ import Testing
             return writes == 3 ? .database(code: SQLITE_FULL, message: "disk full (simulated)") : nil
         }
         expectError(.database(code: SQLITE_FULL, message: "disk full (simulated)")) { () throws(CoreError) in
-            try store.perform(.move([folder], to: Location(.kept(other))))
+            try store.perform(.move([folder], to: Location(.kept(other)), crossProfile: .confirmed))
         }
         #expect(writes == 3)
         #expect(store.state == before, "published state is unchanged")
         store.afterEachWrite = nil
 
         // The store keeps working and the file holds only committed state.
-        try store.perform(.renameSpace(other, name: "Renamed"))
+        try store.perform(.renameProfile(other, name: "Renamed"))
         let committed = store.state
         store.close()
         let fresh = try LoonStore(url: dir.database)
         #expect(fresh.state == committed)
-        #expect(fresh.state.nodes[folder]?.container == .kept(before.selectedSpaceID))
+        #expect(fresh.state.nodes[folder]?.container == .kept(before.selectedProfile.id))
         fresh.close()
     }
 
@@ -231,7 +231,7 @@ import Testing
             Node(id: id, kind: kind, container: container, position: position, title: "\(kind)", url: url, homeURL: homeURL,
                  displayMode: displayMode, createdAt: start, lastActiveAt: start)
         }
-        var tabNode = node(tab, .tab, .kept(home), at: 0, url: page("tab"))
+        var tabNode = node(tab, .tab, .kept(personal), at: 0, url: page("tab"))
         tabNode.parentID = folder
         tabNode.isExpanded = false
         let before = BrowserState(
@@ -245,12 +245,12 @@ import Testing
                 office: Space(id: office, profileID: work, name: "Office", position: 0),
             ],
             nodes: [
-                folder: node(folder, .folder, .kept(home), at: 0),
+                folder: node(folder, .folder, .kept(personal), at: 0),
                 tab: tabNode,
                 temporary: node(temporary, .tab, .temporary(home), at: 0, url: page("temporary")),
-                app: node(app, .webApp, .kept(reading), at: 0, url: page("app"), homeURL: page("app"), displayMode: .tab),
-                easel: node(easel, .easel, .kept(office), at: 0),
-                otherEasel: node(otherEasel, .easel, .kept(office), at: 1),
+                app: node(app, .webApp, .kept(personal), at: 1, url: page("app"), homeURL: page("app"), displayMode: .tab),
+                easel: node(easel, .easel, .kept(work), at: 0),
+                otherEasel: node(otherEasel, .easel, .kept(work), at: 1),
             ],
             archive: [
                 archived: ArchiveEntry(id: archived, profileID: personal, spaceID: home, url: page("archived"),
@@ -271,10 +271,11 @@ import Testing
         after.spaces[home] = Space(
             id: home, profileID: work, name: "Home 2", icon: "star", position: 1,
             settings: SpaceSettings(accent: RGBAColor(red: 0.1, green: 0.2, blue: 0.3, alpha: 0.4),
-                                    tint: RGBAColor(red: 0.5, green: 0.6, blue: 0.7, alpha: 0.8), sidebarWidth: 321.5,
-                                    compactMode: true, archiveTemporaryTabsAfter: 7200),
+                                    tint: RGBAColor(red: 0.5, green: 0.6, blue: 0.7, alpha: 0.8),
+                                    archiveTemporaryTabsAfter: 7200),
             selectedNodeID: temporary)
-        after.setNode(Node(id: tab, kind: .webApp, container: .kept(reading), parentID: nil, position: 1, title: "Tab 2",
+        after.sidebar = SidebarLayout(width: 321.5, isCompact: true, hidesKeptItems: true)
+        after.setNode(Node(id: tab, kind: .webApp, container: .kept(work), parentID: nil, position: 2, title: "Tab 2",
                            customTitle: "Custom", url: page("tab-2"), homeURL: page("home-2"), isExpanded: true,
                            displayMode: .window, createdAt: later, lastActiveAt: later.addingTimeInterval(60)), for: tab)
         after.updateNode(temporary) { $0.container = .favorites(work) }

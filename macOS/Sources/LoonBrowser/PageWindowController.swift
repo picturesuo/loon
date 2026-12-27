@@ -16,7 +16,7 @@ public class PageWindowController: NSWindowController {
     unowned let application: BrowserApplication
     public let nodeID: NodeID
     let content = ContentViewController()
-    let bar = TintedView()
+    let bar = PageWindowBar()
     let backButton: NSButton
     let forwardButton: NSButton
     let reloadButton: NSButton
@@ -24,6 +24,9 @@ public class PageWindowController: NSWindowController {
     private var extensionProfile: ProfileID?
     /// Set when the page went elsewhere or was unloaded, so closing the window does not close it again.
     private(set) var released = false
+
+    /// Where a Chromium page in full screen fills this window.
+    private(set) lazy var fullScreenCover = FullScreenCover(window: window!)
 
     /// `id` prefixes the bar buttons' identifiers, such as `little` for `little.back`.
     init(application: BrowserApplication, nodeID: NodeID, size: NSSize, minSize: NSSize, id: String) {
@@ -52,8 +55,9 @@ public class PageWindowController: NSWindowController {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
-    /// Makes the window's content: the bar, `height` points tall with the back, forward and reload buttons clear of
-    /// the window buttons, above the page. `constraints` place the subclass's own views, already added to the bar.
+    /// Makes the window's content: the bar, `height` points tall with the back, forward and reload buttons beside the
+    /// window buttons and on one line with them, above the page. `constraints` place the subclass's own views, already
+    /// added to the bar.
     func installBar(height: CGFloat, constraints: (_ buttons: NSView) -> [NSLayoutConstraint]) {
         bar.translatesAutoresizingMaskIntoConstraints = false
         let buttons = NSStackView(views: [backButton, forwardButton, reloadButton])
@@ -79,6 +83,14 @@ public class PageWindowController: NSWindowController {
             contentView.bottomAnchor.constraint(equalTo: root.bottomAnchor),
         ] + constraints(buttons))
         window?.contentView = root
+        bar.line = height / 2
+        bar.windowButtons.placeBeforeDrawing = { [weak bar] in bar?.needsLayout = true }
+        placeWindowButtons(inFullScreen: false)
+    }
+
+    private func placeWindowButtons(inFullScreen: Bool) {
+        guard let window else { return }
+        bar.windowButtons.place(in: window, inset: inFullScreen ? nil : 0, line: bar.line)
     }
 
     var node: Node? { application.state.nodes[nodeID] }
@@ -130,6 +142,10 @@ public class PageWindowController: NSWindowController {
         return window
     }
 
+    @objc func findInPage(_ sender: Any?) {
+        fullScreenCover.leave()
+        content.showFind()
+    }
     @objc private func backPressed() { tab?.goBack() }
     @objc private func forwardPressed() { tab?.goForward() }
     @objc private func reloadPressed() { tab?.reload() }
@@ -139,10 +155,16 @@ public class PageWindowController: NSWindowController {
     func tabDidChange(_ tab: BrowserTab) {
         application.scheduleSessionSaveIfIdle(of: tab)
         content.refresh(tab)
+        // The question shows in the page's place, under the cover.
+        if !tab.prompts.isEmpty { fullScreenCover.leave() }
         refresh()
     }
 
     func tabProgressDidChange(_ tab: BrowserTab) { content.refreshProgress(tab) }
+
+    func tabFullScreenDidChange(_ tab: BrowserTab) {
+        if let page = tab.chromiumView { fullScreenCover.follow(page, isFullScreen: page.isShowingFullScreen) }
+    }
 
     func tabDidCreateWebView(_ tab: BrowserTab) {
         guard let extensionTab = tab.extensionTab, let host = tab.context.profile.extensions else { return }
@@ -178,6 +200,15 @@ public class PageWindowController: NSWindowController {
 
     // MARK: NSWindowDelegate
 
+    // Full screen has its own title bar, which macOS lays out from the start of the way in.
+    public func windowWillEnterFullScreen(_ notification: Notification) { placeWindowButtons(inFullScreen: true) }
+    public func windowDidExitFullScreen(_ notification: Notification) { placeWindowButtons(inFullScreen: false) }
+    public func windowDidFailToEnterFullScreen(_ window: NSWindow) {
+        placeWindowButtons(inFullScreen: false)
+        fullScreenCover.changeFailed()
+    }
+    public func windowDidFailToExitFullScreen(_ window: NSWindow) { fullScreenCover.changeFailed() }
+
     /// Closes the window the profile's extensions saw; a subclass closes or keeps its page first.
     public func windowWillClose(_ notification: Notification) {
         if let extensionWindow, let profile = extensionProfile {
@@ -193,6 +224,20 @@ public class PageWindowController: NSWindowController {
 }
 
 extension PageWindowController: TabHost, TabPresenting, NSWindowDelegate {}
+
+/// The tinted bar of a page window. Its layout, which runs before the window is drawn, puts the window buttons back on
+/// the bar's line after AppKit moved them.
+@MainActor
+final class PageWindowBar: TintedView {
+    let windowButtons = WindowButtonPlacement(centers: nil)
+    /// How far below the window's top the bar's controls and the window buttons are centered.
+    var line: CGFloat = 0
+
+    override func layout() {
+        super.layout()
+        windowButtons.place()
+    }
+}
 
 extension OpenPanelOptions {
     /// Asks for files with a sheet on `window`, or answers nil at once when it is not on screen.

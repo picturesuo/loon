@@ -36,7 +36,7 @@ final class ReadableDetailsTests: ShellTestCase {
         browser.perform([
             .openTab(id: NodeID(), url: URL(string: "https://mail.example/")!, title: "Mail", at: Location(.favorites(profile))),
             .openTab(id: NodeID(), url: URL(string: "https://food.example/")!, title: "Recipe: lentil soup", at: Location(.temporary(window.spaceID))),
-            .openTab(id: NodeID(), url: URL(string: "https://design.example/")!, title: "Design review", at: Location(.kept(window.spaceID))),
+            .openTab(id: NodeID(), url: URL(string: "https://design.example/")!, title: "Design review", at: Location(.kept(window.profileID))),
         ], in: window)
     }
 

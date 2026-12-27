@@ -152,9 +152,9 @@ final class SplitDropTests: ShellTestCase {
         let b = try await livePage("b", typed: "b")
         let c = try await livePage("c", typed: "c")
         let d = try await livePage("d", typed: "d")
-        XCTAssertTrue(window.moveNodes([c.tab.nodeID], to: Location(.kept(space)), takeSelection: false))
+        XCTAssertTrue(window.moveNodes([c.tab.nodeID], to: Location(.kept(window.profileID)), takeSelection: false))
         XCTAssertTrue(window.moveNodes([d.tab.nodeID], to: Location(.favorites(window.profileID)), takeSelection: false))
-        XCTAssertEqual(state.nodes[c.tab.nodeID]?.container, .kept(space))
+        XCTAssertEqual(state.nodes[c.tab.nodeID]?.container, .kept(window.profileID))
         XCTAssertEqual(state.nodes[d.tab.nodeID]?.container, .favorites(window.profileID))
         window.select(a.tab)
         XCTAssertTrue(pageArea.performDrop(moved(try dragPasteboard(for: [b.tab.nodeID]), to: point(x: 0.9))))
@@ -229,8 +229,8 @@ final class SplitDropTests: ShellTestCase {
         let e = try await livePage("e", typed: "e")
         let folder = NodeID(), easel = NodeID()
         let profile = ProfileID(), otherSpace = SpaceID(), foreign = NodeID()
-        browser.perform([.createFolder(id: folder, title: "Reading", at: Location(.kept(space))),
-                         .createEasel(id: easel, title: "Board", at: Location(.kept(space))),
+        browser.perform([.createFolder(id: folder, title: "Reading", at: Location(.kept(window.profileID))),
+                         .createEasel(id: easel, title: "Board", at: Location(.kept(window.profileID))),
                          .createProfile(id: profile, name: "Work", firstSpaceID: otherSpace),
                          .openTab(id: foreign, url: server.url("/page/work"), title: "Work", at: Location(.temporary(otherSpace)))],
                         in: window)

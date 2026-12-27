@@ -8,64 +8,44 @@ import LoonCoreTestSupport
 import Testing
 @testable import LoonCore
 
-/// A space's kept items can be hidden under its heading, as Arc's caret hides pinned tabs (asked for as "should be able
-/// to collapse this as well" about the kept tabs under a space's name). Each space remembers its own choice across
-/// reopening, without a schema change, and what is put into hidden kept items shows them again.
+/// The kept items can be hidden under the space's heading, as Arc's caret hides pinned tabs (asked for as "should be
+/// able to collapse this as well" about the kept tabs under a space's name). Every space shows the same kept items, so
+/// they hide and show together, and the choice is kept across reopening. What is put into hidden kept items shows them.
 @MainActor
 @Suite struct KeptCollapseTests {
     let dir: TempDirectory
 
     init() throws { dir = try TempDirectory() }
 
-    func collapsedRows(_ raw: RawDatabase) -> Int { raw.scalar("SELECT count(*) FROM meta WHERE key LIKE 'kept_collapsed:%'") }
-
-    @Test func eachSpaceRemembersItsHiddenKeptItemsAcrossReopeningWithoutASchemaChange() throws {
+    @Test func hiddenKeptItemsStayHiddenAcrossReopeningAndDeletingTheSpaceTheyWereHiddenIn() throws {
         let store = try LoonStore(url: dir.database)
-        _ = try store.openTab("docs", in: .kept(store.space))
-        let home = store.space, other = SpaceID()
-        try store.perform(.createSpace(id: other, profileID: store.profile, name: "Research"))
-        let schemaBefore = try logicalDump(dir.database).split(separator: "\n").filter { $0.hasPrefix("CREATE") }
-        try store.perform(.setKeptCollapsed(home, true))
+        _ = try store.openTab("docs", in: .kept(store.profile))
+        let home = store.space
+        try store.perform(.createSpace(profileID: store.profile, name: "Research"))
+        try store.perform(.setHidesKeptItems(true))
         store.close()
 
         let reopened = try LoonStore(url: dir.database)
-        #expect(reopened.state.spaces[home]?.keptCollapsed == true, "the hidden list stays hidden after reopening")
-        #expect(reopened.state.spaces[other]?.keptCollapsed == false, "another space keeps its own list shown")
+        #expect(reopened.state.sidebar.hidesKeptItems, "the hidden list stays hidden after reopening")
+        try reopened.perform(.deleteSpace(home))
+        #expect(reopened.state.sidebar.hidesKeptItems, "the choice belongs to no one space")
+        try reopened.perform(.setHidesKeptItems(false))
         reopened.close()
-        let raw = try RawDatabase(dir.database)
-        #expect(collapsedRows(raw) == 1)
-        #expect(raw.scalar("PRAGMA user_version") == currentSchemaVersion, "earlier builds of this schema still open the file")
-        let schemaAfter = try logicalDump(dir.database).split(separator: "\n").filter { $0.hasPrefix("CREATE") }
-        #expect(schemaAfter == schemaBefore, "no table, column or index was added")
 
-        let again = try LoonStore(url: dir.database)
-        try again.perform(.setKeptCollapsed(home, false))
-        again.close()
-        #expect(collapsedRows(raw) == 0, "showing the list again removes its row")
         let last = try LoonStore(url: dir.database)
-        #expect(last.state.spaces[home]?.keptCollapsed == false)
+        #expect(!last.state.sidebar.hidesKeptItems)
         last.close()
-    }
-
-    @Test func deletingASpaceRemovesItsRow() throws {
-        let store = try LoonStore(url: dir.database)
-        let other = SpaceID()
-        try store.perform(.createSpace(id: other, profileID: store.profile, name: "Research"))
-        try store.perform(.setKeptCollapsed(other, true))
-        try store.perform(.deleteSpace(other))
-        store.close()
-        #expect(collapsedRows(try RawDatabase(dir.database)) == 0)
     }
 
     /// Keeping a tab, making a folder there, moving a tab in or restoring one shows the hidden list, so the item does not
     /// vanish; changes inside the list, and items going elsewhere, leave it hidden.
     @Test func whatEntersHiddenKeptItemsShowsThem() throws {
         let store = try LoonStore(url: dir.database)
-        let space = store.space
-        let kept = try store.openTab("docs", in: .kept(space))
+        let list = Container.kept(store.profile)
+        let kept = try store.openTab("docs", in: list)
         let tab = try store.openTab("mail")
-        func hide() throws { try store.perform(.setKeptCollapsed(space, true)) }
-        var hidden: Bool { store.state.spaces[space]?.keptCollapsed == true }
+        func hide() throws { try store.perform(.setHidesKeptItems(true)) }
+        var hidden: Bool { store.state.sidebar.hidesKeptItems }
 
         try hide()
         try store.perform(.updatePage(kept, url: page("docs/2"), title: "Docs 2"))
@@ -77,19 +57,19 @@ import Testing
         #expect(!hidden, "keeping a tab shows the list")
 
         try hide()
-        _ = try store.folder("Reading", in: .kept(space))
+        _ = try store.folder("Reading", in: list)
         #expect(!hidden, "a new folder there shows the list")
 
         try hide()
         try store.perform(.unkeepTab(kept))
         #expect(hidden, "a tab leaving the list leaves it hidden")
-        try store.perform(.move([kept], to: Location(.kept(space))))
+        try store.perform(.move([kept], to: Location(list)))
         #expect(!hidden, "a tab moved in shows the list")
 
         try hide()
         try store.perform(.closeTab(try store.openTab("old")))
         let archived = try #require(store.state.archive.keys.first)
-        try store.perform(.restoreArchived(archived, at: Location(.kept(space))))
+        try store.perform(.restoreArchived(archived, at: Location(list)))
         #expect(!hidden, "a tab restored into the list shows it")
         store.close()
     }

@@ -182,7 +182,7 @@ final class EaselShellTests: ShellTestCase {
 
         let easel = try newEasel()
         let node = try XCTUnwrap(state.nodes[easel])
-        XCTAssertEqual(node.container, .kept(window.spaceID))
+        XCTAssertEqual(node.container, .kept(window.profileID))
         XCTAssertEqual(node.displayTitle, "Easel")
         XCTAssertEqual(window.selectedNodeID, easel)
         XCTAssertNil(window.selectedTab)
@@ -323,7 +323,7 @@ final class EaselShellTests: ShellTestCase {
         let drag = try dragPasteboard(for: [easel])
         XCTAssertEqual(validateDrop(drag, item: window.sidebar.item(.section(.favorites)), index: 0), [])
         XCTAssertFalse(acceptDrop(drag, item: window.sidebar.item(.section(.temporary)), index: 0))
-        XCTAssertEqual(state.nodes[easel]?.container, .kept(window.spaceID))
+        XCTAssertEqual(state.nodes[easel]?.container, .kept(window.profileID))
         // Tab shortcuts name tabs: with the easel above the one page, there is no next tab and ⌘1 is the page.
         let next = NSMenuItem(title: "Next Tab", action: #selector(BrowserWindowController.selectNextTab(_:)), keyEquivalent: "")
         XCTAssertFalse(window.validateMenuItem(next), "one tab has no next tab, whatever easels there are")
@@ -337,9 +337,10 @@ final class EaselShellTests: ShellTestCase {
         XCTAssertNotNil(state.nodes[easel])
         XCTAssertEqual(window.selectedNodeID, page.nodeID)
         XCTAssertNil(window.content.shownEasel, "a page took the easel's place")
-        // Its menu offers what fits an easel; with no folder in the space there is no Move to Folder.
+        // Its menu offers what fits an easel: with no folder kept there is no Move to Folder, and every space shows it
+        // already, so there is no Move to Space.
         let titles = window.contextMenuItems(for: easel).map(\.title).filter { !$0.isEmpty }
-        XCTAssertEqual(titles, ["Open", "Rename…", "Move to Space", "New Folder with Item", "Delete…"])
+        XCTAssertEqual(titles, ["Open", "Rename…", "New Folder with Item", "Delete…"])
         // Rename… keeps the name you set on the easel's row, as it does for a page.
         window.rename(easel, to: "Garden plan")
         window.window?.contentView?.layoutSubtreeIfNeeded()
@@ -371,15 +372,17 @@ final class EaselShellTests: ShellTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: folder.path(percentEncoded: false)))
         XCTAssertEqual(files(in: easelFolder(other)), ["\(kept.rawValue.uuidString).png"])
 
-        // A space holding an easel asks before it goes, and takes the easel's pictures.
+        // An easel belongs to the profile, so deleting the space it was made in asks nothing and leaves its pictures.
         let second2 = try XCTUnwrap(window.createSpace(in: window.profileID, name: "Trips"))
         window.show(space: second2)
         let inSpace = try newEasel()
         canvas.add(image: image)
         let asked = browser.confirmationsAsked.count
-        browser.performWithConsent(in: window) { discard, _ in [.deleteSpace(second2, discardKeptItems: discard)] }
-        XCTAssertEqual(browser.confirmationsAsked.count, asked + 1)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: easelFolder(inSpace).path(percentEncoded: false)))
+        window.deleteSpace(second2)
+        XCTAssertNil(state.spaces[second2])
+        XCTAssertEqual(browser.confirmationsAsked.count, asked)
+        XCTAssertNotNil(state.nodes[inSpace])
+        XCTAssertEqual(files(in: easelFolder(inSpace)).count, 1)
 
         // Pictures the library no longer names are swept at launch: a leftover folder's, whose easel is gone (the
         // folder goes once empty), and one beside a kept picture. A file Loon never names as a picture stays, and
@@ -674,13 +677,14 @@ final class EaselShellTests: ShellTestCase {
         // Quit, answered the same way: Loon stays open.
         let delegate = AppDelegate(options: LaunchOptions.defaults(home: dataDirectory))
         delegate.browser = browser
+        delegate.replyToTerminate = { _ in }
         let asked = browser.confirmationsAsked.count
         XCTAssertEqual(delegate.applicationShouldTerminate(NSApp), .terminateCancel)
         XCTAssertEqual(browser.confirmationsAsked.count, asked + 1)
 
         // Once the lock is gone, closing saves the text without asking.
         releaseWriteLock(handle)
-        XCTAssertEqual(delegate.applicationShouldTerminate(NSApp), .terminateNow)
+        XCTAssertNotEqual(delegate.applicationShouldTerminate(NSApp), .terminateCancel)
         XCTAssertEqual(browser.confirmationsAsked.count, asked + 1)
         XCTAssertEqual(state.easelItems[noteID]?.text, "Kept draft")
     }
@@ -735,7 +739,7 @@ final class EaselShellTests: ShellTestCase {
         let firstNote = try XCTUnwrap(canvas.canvas.selectedItem)
         let other = browser.openWindow(space: window.spaceID)
         let otherEasel = NodeID()
-        browser.perform([.createEasel(id: otherEasel, at: Location(.kept(other.spaceID)))], in: other)
+        browser.perform([.createEasel(id: otherEasel, at: Location(.kept(other.profileID)))], in: other)
         other.select(node: otherEasel)
         let otherCanvas = try XCTUnwrap(other.easel)
         otherCanvas.noteButton.performClick(nil)
@@ -752,12 +756,13 @@ final class EaselShellTests: ShellTestCase {
         browser.confirmationHandler = { [unowned self] _ in browser.confirmationsAsked.count == asked + 1 }
         let delegate = AppDelegate(options: LaunchOptions.defaults(home: dataDirectory))
         delegate.browser = browser
+        delegate.replyToTerminate = { _ in }
         XCTAssertEqual(delegate.applicationShouldTerminate(NSApp), .terminateCancel)
         XCTAssertEqual(browser.confirmationsAsked.count, asked + 2, "both windows were asked")
 
         // Loon stays open, so neither window's text is lost: both are saved once the lock goes.
         releaseWriteLock(handle)
-        XCTAssertEqual(delegate.applicationShouldTerminate(NSApp), .terminateNow)
+        XCTAssertNotEqual(delegate.applicationShouldTerminate(NSApp), .terminateCancel)
         XCTAssertEqual(state.easelItems[firstNote]?.text, "First window")
         XCTAssertEqual(state.easelItems[secondNote]?.text, "Second window")
     }

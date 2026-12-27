@@ -42,21 +42,21 @@ final class LargeSidebarTests: ShellTestCase {
         var commands: [Command] = []
         for index in 0..<folders {
             let folder = NodeID()
-            commands.append(.createFolder(id: folder, title: "Folder \(index + 1)", at: Location(.kept(space))))
+            commands.append(.createFolder(id: folder, title: "Folder \(index + 1)", at: Location(.kept(window.profileID))))
             library.folders.append(folder)
             for tab in 0..<tabsPerFolder {
                 let id = NodeID()
                 commands.append(.openTab(id: id, url: server.url("/page/kept-\(index)-\(tab)"), title: "Kept \(index)-\(tab)",
-                                         at: Location(.kept(space), parent: folder)))
+                                         at: Location(.kept(window.profileID), parent: folder)))
                 library.kept.append(id)
             }
             let subfolder = NodeID()
-            commands.append(.createFolder(id: subfolder, title: "Folder \(index + 1).1", at: Location(.kept(space), parent: folder)))
+            commands.append(.createFolder(id: subfolder, title: "Folder \(index + 1).1", at: Location(.kept(window.profileID), parent: folder)))
             library.subfolders.append(subfolder)
             for tab in 0..<2 {
                 let id = NodeID()
                 commands.append(.openTab(id: id, url: server.url("/page/sub-\(index)-\(tab)"), title: "Sub \(index)-\(tab)",
-                                         at: Location(.kept(space), parent: subfolder)))
+                                         at: Location(.kept(window.profileID), parent: subfolder)))
                 library.kept.append(id)
             }
             if index % 3 == 2 { commands.append(.setFolderExpanded(folder, false)) }
@@ -143,7 +143,7 @@ final class LargeSidebarTests: ShellTestCase {
         let space = window.spaceID
         let silentChanges: [(String, Command)] = [
             ("reordering two temporary tabs", .move([library.temporary[3]], to: Location(.temporary(space), index: 0))),
-            ("moving a kept tab to another folder", .move([library.kept[0]], to: Location(.kept(space), parent: library.folders[5]))),
+            ("moving a kept tab to another folder", .move([library.kept[0]], to: Location(.kept(window.profileID), parent: library.folders[5]))),
             ("closing a folder", .setFolderExpanded(library.folders[0], false)),
             ("deleting the last tab of a subfolder", .deleteNode(library.kept[13], discardKeptItems: true)),
             ("adding a favorite", .openTab(url: server.url("/page/favorite"), title: "Favorite", at: Location(.favorites(window.profileID)))),
@@ -175,9 +175,9 @@ final class LargeSidebarTests: ShellTestCase {
 
         let folder = NodeID(), inner = NodeID(), tab = NodeID()
         try browser.tryPerform([
-            .createFolder(id: folder, title: "Outer", at: Location(.kept(empty))),
-            .createFolder(id: inner, title: "Inner", at: Location(.kept(empty), parent: folder)),
-            .openTab(id: tab, url: server.url("/page/deep"), title: "Deep", at: Location(.kept(empty), parent: inner)),
+            .createFolder(id: folder, title: "Outer", at: Location(.kept(window.profileID))),
+            .createFolder(id: inner, title: "Inner", at: Location(.kept(window.profileID), parent: folder)),
+            .openTab(id: tab, url: server.url("/page/deep"), title: "Deep", at: Location(.kept(window.profileID), parent: inner)),
             .setFolderExpanded(folder, false),
         ])
         check("a kept tab inside a closed folder")
@@ -201,7 +201,6 @@ final class LargeSidebarTests: ShellTestCase {
         }
         try browser.tryPerform(commands)
         let tabs = state.children(of: .temporary(space)).map(\.id)
-        let outline = sidebar.outlineView
         // The last tab scrolls the sidebar down; going back to the first must bring the space's heading and
         // the New Tab row back with it, not stop with the first tab at the top edge.
         window.select(node: try XCTUnwrap(tabs.last))

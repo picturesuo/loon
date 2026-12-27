@@ -76,7 +76,7 @@ final class ScreenGalleryTests: ShellTestCase {
     /// only a seam holds; `after` runs once both are taken.
     private func windowPair(_ sheet: GallerySheet, _ state: String, view: String, note: String? = nil,
                             appearances: [(name: NSAppearance.Name, suffix: String, label: String)]? = nil,
-                            before: () throws -> Void = {}, after: () -> Void = {},
+                            before: () throws -> Void = {}, waitForFiles: Bool = false, after: () -> Void = {},
                             rect: () throws -> NSRect) async throws {
         defer {
             after()
@@ -85,6 +85,7 @@ final class ScreenGalleryTests: ShellTestCase {
         var made: [GallerySheet.Cell] = []
         for appearance in appearances ?? self.appearances {
             try before()
+            if waitForFiles { try await filesSettled() }
             let data = try await WindowSnapshot.png(of: window, appearance: NSAppearance(named: appearance.name))
             guard let rep = NSBitmapImageRep(data: data) else { throw Unavailable("the window snapshot did not decode") }
             let target = try rect()
@@ -183,6 +184,23 @@ final class ScreenGalleryTests: ShellTestCase {
         guard await poll(timeout, until: condition) else { throw Unavailable("timed out waiting for \(description)") }
     }
 
+    /// Waits for the Library's files in view to show the pictures and short names that are worked out after they are listed.
+    private func filesSettled() async throws {
+        let shelf = try need(window.shelf, "no Library"), view = shelf.view
+        try await expect("the files' pictures and names") {
+            view.layoutSubtreeIfNeeded()
+            if shelf.section == .media {
+                return view.grid.visibleItems().allSatisfy { ($0 as? LibraryTile)?.tileView.showsPicture == true }
+            }
+            let list = view.downloads, rows = list.rows(in: list.visibleRect)
+            return (rows.location..<NSMaxRange(rows)).allSatisfy { row in
+                guard let cell = list.view(atColumn: 0, row: row, makeIfNecessary: false) as? ShelfRowView,
+                      let item = cell.item else { return true }
+                return cell.nameLabel.stringValue == item.shortName(from: window.context.displayNames, exists: item.fileExists)
+            }
+        }
+    }
+
     private func settled(_ tab: BrowserTab) async throws {
         try await expect("the page to load") { !tab.isLoading && tab.committedNavigationCount > 0 }
     }
@@ -207,12 +225,8 @@ final class ScreenGalleryTests: ShellTestCase {
         root.layoutSubtreeIfNeeded()
     }
 
-    private func setSidebar(_ width: Double, compact: Bool = false, space: SpaceID? = nil) throws {
-        let id = space ?? window.spaceID
-        var settings = try need(browser.state.spaces[id], "no space").settings
-        settings.sidebarWidth = width
-        settings.compactMode = compact
-        browser.perform([.updateSpaceSettings(id, settings)], in: window)
+    private func setSidebar(_ width: Double, compact: Bool = false) {
+        browser.perform([.setSidebarWidth(width), .setCompactSidebar(compact)], in: window)
         root.layoutSubtreeIfNeeded()
     }
 
@@ -280,20 +294,20 @@ final class ScreenGalleryTests: ShellTestCase {
         var lib = Library()
         lib.favorites = (0..<count).map { _ in NodeID() }
         let space = window.spaceID
-        let kept = Location(.kept(space)), temporary = Location(.temporary(space))
+        let kept = Location(.kept(window.profileID)), temporary = Location(.temporary(space))
         func tab(_ id: NodeID, _ title: String, _ location: Location) -> [Command] {
             [.openTab(id: id, url: server.url("/page/\(slug(title))"), title: title, at: location), .setCustomTitle(id, title)]
         }
         let long = "A very long kept tab title that must truncate with an ellipsis at the end"
         var commands = favoriteCommands(Array(Self.favoriteTitles.prefix(count)), ids: lib.favorites)
         commands += [.createFolder(id: lib.research, title: "Research", at: kept)]
-        commands += tab(lib.fieldNotes, "Field notes", Location(.kept(space), parent: lib.research))
-        commands += tab(lib.readingList, "Reading list", Location(.kept(space), parent: lib.research))
-        commands += [.createFolder(id: lib.archive, title: "Archive", at: Location(.kept(space), parent: lib.research))]
-        commands += tab(lib.oldDraft, "Old draft", Location(.kept(space), parent: lib.archive))
+        commands += tab(lib.fieldNotes, "Field notes", Location(.kept(window.profileID), parent: lib.research))
+        commands += tab(lib.readingList, "Reading list", Location(.kept(window.profileID), parent: lib.research))
+        commands += [.createFolder(id: lib.archive, title: "Archive", at: Location(.kept(window.profileID), parent: lib.research))]
+        commands += tab(lib.oldDraft, "Old draft", Location(.kept(window.profileID), parent: lib.archive))
         commands += [.createFolder(id: lib.planning, title: "Planning", at: kept)]
-        commands += tab(lib.roadmap, "Roadmap", Location(.kept(space), parent: lib.planning))
-        commands += tab(lib.budget, "Budget", Location(.kept(space), parent: lib.planning))
+        commands += tab(lib.roadmap, "Roadmap", Location(.kept(window.profileID), parent: lib.planning))
+        commands += tab(lib.budget, "Budget", Location(.kept(window.profileID), parent: lib.planning))
         commands += tab(lib.teamCalendar, "Team calendar", kept)
         commands += [.openTab(id: lib.longTitle, url: server.url("/page/long-title"), title: long, at: kept), .setCustomTitle(lib.longTitle, long)]
         commands += [.addWebApp(id: lib.tracker, url: server.url("/page/tracker"), title: "Tracker", displayMode: .tab, at: kept)]
@@ -346,12 +360,12 @@ final class ScreenGalleryTests: ShellTestCase {
         let view = "BrowserWindowController (WindowSnapshot)"
         for (state, width, compact) in [("s260", 260.0, false), ("s180", 180, false), ("s320", 320, false), ("s260-compact", 260, true)] {
             await attempt(sheet, state) {
-                try setSidebar(width, compact: compact)
+                setSidebar(width, compact: compact)
                 try await windowPair(sheet, state, view: view) { self.root.bounds }
             }
         }
         await attempt(sheet, "small-s180") {
-            try setSidebar(180)
+            setSidebar(180)
             setWindow(760, 460)
             try await windowPair(sheet, "small-s180", view: view) { self.root.bounds }
         }
@@ -359,7 +373,7 @@ final class ScreenGalleryTests: ShellTestCase {
         await attempt(sheet, "empty-s260") {
             let empty = try need(window.createSpace(in: window.profileID, name: "Empty"), "no new space")
             window.show(space: empty)
-            try setSidebar(260)
+            setSidebar(260)
             dismissOfferedLauncher()
             try await windowPair(sheet, "empty-s260", view: view) { self.root.bounds }
         }
@@ -373,7 +387,7 @@ final class ScreenGalleryTests: ShellTestCase {
         let sheet = GallerySheet(id: "02-rows")
         let lib = try populate()
         setWindow(1280, 820)
-        try setSidebar(260)
+        setSidebar(260)
         try await selectAndLoad(lib.searchResults)
         try await selectAndLoad(lib.weather)
         try await selectAndLoad(lib.releaseChecklist)
@@ -463,12 +477,12 @@ final class ScreenGalleryTests: ShellTestCase {
                                  after: { (try? self.newTabRowView()).map { self.hover($0, false) } }) { newTabRowRect() }
         }
         await attempt(sheet, "compact-tab") {
-            try setSidebar(260, compact: true)
+            setSidebar(260, compact: true)
             try await windowPair(sheet, "compact-tab", view: view) { try rowRect(lib.readingList) }
         }
         await row("compact-selected", lib.fieldNotes)
         await attempt(sheet, "deepest-nested-180") {
-            try setSidebar(180)
+            setSidebar(180)
             window.setFolder(lib.archive, expanded: true)
             root.layoutSubtreeIfNeeded()
             try await windowPair(sheet, "deepest-nested-180", view: view) { try rowRect(lib.oldDraft) }
@@ -485,7 +499,7 @@ final class ScreenGalleryTests: ShellTestCase {
         let sheet = GallerySheet(id: "03-favorites")
         let lib = try populate(favorites: 0)
         setWindow(1280, 820)
-        try setSidebar(260)
+        setSidebar(260)
         try await selectAndLoad(lib.fieldNotes)
         let grid = window.sidebar.favoritesGrid
         let view = "FavoritesGridView (crop)"
@@ -505,10 +519,10 @@ final class ScreenGalleryTests: ShellTestCase {
         await pair("1-tile")
         try browser.tryPerform(favoriteCommands(Array(Self.favoriteTitles.dropFirst()), ids: Array(favorites.dropFirst())))
         for width in [180.0, 260, 320] {
-            await attempt(sheet, "7-tiles-\(Int(width))") { try setSidebar(width) }
+            await attempt(sheet, "7-tiles-\(Int(width))") { setSidebar(width) }
             await pair("7-tiles-\(Int(width))")
         }
-        try setSidebar(260)
+        setSidebar(260)
         // Each favorite's page opens, so the tiles read as open; then the states one at a time.
         for id in favorites { _ = try? await selectAndLoad(id) }
         window.select(node: favorites[0])
@@ -538,7 +552,7 @@ final class ScreenGalleryTests: ShellTestCase {
         }
         server.release("slow-gallery-favorite")
         if let chat = browser.liveTabs[favorites[3]] { _ = await poll { !chat.isLoading } }
-        await attempt(sheet, "compact-7-tiles-260") { try setSidebar(260, compact: true) }
+        await attempt(sheet, "compact-7-tiles-260") { setSidebar(260, compact: true) }
         await pair("compact-7-tiles-260")
         try finish(sheet, in: directory)
     }
@@ -550,7 +564,7 @@ final class ScreenGalleryTests: ShellTestCase {
         let sheet = GallerySheet(id: "04-address")
         let lib = try populate()
         setWindow(1280, 820)
-        try setSidebar(260)
+        setSidebar(260)
         let fieldNotes = try await selectAndLoad(lib.fieldNotes)
         let sidebar = window.sidebar
         let field = sidebar.addressField
@@ -656,11 +670,11 @@ final class ScreenGalleryTests: ShellTestCase {
             try await windowPair(sheet, "blank-placeholder", view: view) { rect() }
         }
         window.select(node: lib.fieldNotes)
-        try setSidebar(180, compact: true)
+        setSidebar(180, compact: true)
         await pair("idle-180-compact")
         await suggestions("suggestions-180-compact")
         for width in [180.0, 260.0, 320.0] {
-            try setSidebar(width)
+            setSidebar(width)
             await pair("secure-www-\(Int(width))", before: { show("https://www.docs.example/field-notes/coastal-birds") },
                        after: { sidebar.refreshNavigation() })
             await pair("hover-copy-\(Int(width))", before: { show("https://www.docs.example/field-notes/coastal-birds"); self.hover(field, true) },
@@ -677,7 +691,7 @@ final class ScreenGalleryTests: ShellTestCase {
         // No page is loaded here, so a render never waits on WebKit and no timer fires between a drag's start and its end.
         let lib = try populate()
         setWindow(1280, 820)
-        try setSidebar(260)
+        setSidebar(260)
         let bar = window.sidebar.spaceBar
         let view = "SpaceBar (crop)"
         func pair(_ state: String, before: () throws -> Void = {}, after: () -> Void = {}) async {
@@ -714,7 +728,7 @@ final class ScreenGalleryTests: ShellTestCase {
         let work = try need(window.createSpace(in: window.profileID, name: "Work"), "no space")
         let reading = try need(window.createSpace(in: window.profileID, name: "Reading"), "no space")
         window.show(space: work)
-        try setSidebar(260)
+        setSidebar(260)
         await pair("3-spaces-second-current")
         await attempt(sheet, "chip-drop-highlight") {
             let drag = try dragPasteboard(for: [lib.searchResults])
@@ -726,7 +740,7 @@ final class ScreenGalleryTests: ShellTestCase {
         var spaces = [home, work, reading]
         for index in 4...9 { spaces.append(try need(window.createSpace(in: window.profileID, name: "Space \(index)"), "no space")) }
         window.show(space: spaces[4])
-        try setSidebar(180)
+        setSidebar(180)
         await pair("9-spaces-180-current-middle")
         try finish(sheet, in: directory)
     }
@@ -737,7 +751,7 @@ final class ScreenGalleryTests: ShellTestCase {
         let directory = try galleryDirectory()
         let sheet = GallerySheet(id: "06-page-states")
         setWindow(1000, 640)
-        try setSidebar(180)
+        setSidebar(180)
         let home = window.spaceID
         let page = window.pageArea.view
         func pair(_ state: String, view: String) async throws {
@@ -751,7 +765,7 @@ final class ScreenGalleryTests: ShellTestCase {
                 .openTab(id: NodeID(), url: server.url("/page/pharmacy"), title: "Pharmacy", at: Location(.temporary(errands))),
             ])
             window.show(space: errands)
-            try setSidebar(180)
+            setSidebar(180)
             guard window.selectedNodeID == nil, window.placeholder == .nothingSelected else {
                 throw Unavailable("the space selected a tab (\(window.placeholder))")
             }
@@ -761,16 +775,16 @@ final class ScreenGalleryTests: ShellTestCase {
         await attempt(sheet, "empty-space") {
             let empty = try need(window.createSpace(in: window.profileID, name: "Empty"), "no space")
             window.show(space: empty)
-            try setSidebar(180)
+            setSidebar(180)
             dismissOfferedLauncher()
             try await pair("empty-space", view: "StartView (page area crop)")
         }
         window.show(space: home)
-        try setSidebar(180)
+        setSidebar(180)
         await attempt(sheet, "unloaded-kept-open-again") {
             let kept = NodeID()
             try browser.tryPerform([.openTab(id: kept, url: server.url("/page/team-calendar"), title: "Team calendar",
-                                             at: Location(.kept(home))), .setCustomTitle(kept, "Team calendar")])
+                                             at: Location(.kept(window.profileID))), .setCustomTitle(kept, "Team calendar")])
             try await selectAndLoad(kept)
             window.closeNode(kept)
             guard window.selectedNodeID == kept, !window.content.startView.actionButton.isHidden else {
@@ -782,7 +796,7 @@ final class ScreenGalleryTests: ShellTestCase {
         await attempt(sheet, "web-app-download") {
             let app = NodeID()
             try browser.tryPerform([.addWebApp(id: app, url: server.url("/file?name=ledger.pdf"), title: "Ledger", displayMode: .tab,
-                                               at: Location(.kept(home)))])
+                                               at: Location(.kept(window.profileID)))])
             window.select(node: app)
             let downloads = window.context.downloads
             try await expect("the download") { downloads.items.contains { $0.filename == "ledger.pdf" && $0.state == .finished } }
@@ -843,7 +857,7 @@ final class ScreenGalleryTests: ShellTestCase {
         let confirmText = "Delete the draft “Weekly plan”? This can’t be undone."
         // The narrowest window Loon allows, a wide one, and the narrow left side of a three-page split, where the
         // sheet is narrower than 400 pt. `window.content` is the split's left pane, which shows the prompts' page.
-        try setSidebar(180)
+        setSidebar(180)
         let narrowest = BrowserWindowController.minimumWindowSize.width
         for (size, width, inSplit) in [("narrow", narrowest, false), ("wide", 1440, false), ("split-side", 1440, true)] {
             setWindow(width, 640)
@@ -923,7 +937,7 @@ final class ScreenGalleryTests: ShellTestCase {
             let thumb = try need(artwork.cgImage(forProposedRect: nil, context: nil, hints: nil), "no fixture tile")
             window.context.favoriteIcons.store(thumb, origin: try need(FavoriteIcons.origin(url), "no site"), persistent: true)
             if index >= 3 { commands.append(.openTab(url: url, title: name, at: Location(.favorites(profile)))) }
-            commands.append(.openTab(url: url.appending(path: "notes"), title: titles[index], at: Location(.kept(space))))
+            commands.append(.openTab(url: url.appending(path: "notes"), title: titles[index], at: Location(.kept(window.profileID))))
         }
         commands += zip(tabs, ["Reading for the weekend", "Expedition packing checklist", "Trip budget", "Shared itinerary"]).map {
             .setCustomTitle($0.0.nodeID, $0.1)
@@ -935,7 +949,7 @@ final class ScreenGalleryTests: ShellTestCase {
         let directory = try galleryDirectory()
         let sheet = GallerySheet(id: "08-split")
         setWindow(1280, 820)
-        try setSidebar(180)
+        setSidebar(180)
         var tabs: [BrowserTab] = []
         for name in ["split-a", "split-b", "split-c", "split-d"] { tabs.append(try await openTab("/page/\(name)", title: "Page \(name)")) }
         let space = window.spaceID
@@ -970,7 +984,7 @@ final class ScreenGalleryTests: ShellTestCase {
         try split([notes, chat])
         window.select(notes)
         for width in [180.0, 260, 320] {
-            try setSidebar(width)
+            setSidebar(width)
             try await windowPair(workspace, "split-\(Int(width))", view: "BrowserWindowController") { root.bounds }
         }
         // Journey after opening the tray in a split. Only the cached preview artwork is seeded;
@@ -980,7 +994,7 @@ final class ScreenGalleryTests: ShellTestCase {
         window.context.favoriteIcons.store(try need(FavoriteIcons.thumbnail(picture), "no fixture artwork"),
                                            origin: try need(FavoriteIcons.origin(atlas), "no fixture origin"), persistent: true)
         window.sidebar.favoritesGrid.reload()
-        try setSidebar(260)
+        setSidebar(260)
         let center = browser.downloads, profile = window.profileID
         let webView = try need(notes.webView, "no document")
         webView.startDownload(using: URLRequest(url: server.url("/picture"))) { download in
@@ -990,13 +1004,13 @@ final class ScreenGalleryTests: ShellTestCase {
         window.sidebar.spaceBar.trayButton.performClick(nil)
         let shelf = try need(window.shelf, "no tray")
         browser.captureFolderOverride = dataDirectory
-        shelf.overlay.captureButton.performClick(nil)
+        shelf.view.captureButton.performClick(nil)
         try await expect("the document screenshot") { self.browser.captures.count == 1 }
         try await windowPair(workspace, "split-with-tray-260", view: "BrowserWindowController") { root.bounds }
         shelf.close(restoringFocus: true)
         try populateStudio(tabs)
         for width in [180.0, 260] {
-            try setSidebar(width)
+            setSidebar(width)
             try await windowPair(workspace, "studio-\(Int(width))", view: "BrowserWindowController") { root.bounds }
         }
         window.sidebar.spaceBar.trayButton.performClick(nil)
@@ -1029,7 +1043,7 @@ final class ScreenGalleryTests: ShellTestCase {
         try await windowPair(workspace, "studio-two-panes-tucked", view: "BrowserWindowController") { root.bounds }
         window.sidebarItem.isCollapsed = false
         try finish(workspace, in: directory)
-        try setSidebar(180)
+        setSidebar(180)
         await pair("3-panes-focus-middle", members: Array(tabs.prefix(3)), focus: tabs[1], panes: 3)
         await pair("4-panes-focus-top-right", members: tabs, focus: tabs[1], panes: 4)
 
@@ -1080,7 +1094,7 @@ final class ScreenGalleryTests: ShellTestCase {
         let directory = try galleryDirectory()
         let sheet = GallerySheet(id: "09-launcher", onePerFile: true)
         let lib = try populate()
-        try setSidebar(260)
+        setSidebar(260)
         try await selectAndLoad(lib.fieldNotes)
         let view = "CommandBarView over the window (WindowSnapshot)"
         for (width, height) in [(1280.0, 820.0), (760, 460)] {
@@ -1122,7 +1136,7 @@ final class ScreenGalleryTests: ShellTestCase {
         let work = SpaceID(), studio = SpaceID(), tides = NodeID(), closed = NodeID()
         try browser.tryPerform([.createSpace(id: work, profileID: window.profileID, name: "Work"),
                                 .createSpace(id: studio, profileID: window.profileID, name: "Studio")])
-        for (title, location) in [("Standup notes", Location(.temporary(work))), ("Trip budget", Location(.kept(work)))] {
+        for (title, location) in [("Standup notes", Location(.temporary(work))), ("Trip budget", Location(.kept(window.profileID)))] {
             try browser.tryPerform([.openTab(url: URL(string: "https://docs.example/\(slug(title))")!, title: title, at: location)])
         }
         try browser.tryPerform([.openTab(id: tides, url: URL(string: "https://tides.example/stations/9415020")!,
@@ -1197,30 +1211,23 @@ final class ScreenGalleryTests: ShellTestCase {
         let sheet = GallerySheet(id: "10-downloads")
         setWindow(1280, 820)
         let downloads = browser.downloads
-        let view = "ShelfOverlayView panel (crop)"
+        let view = "LibraryView (crop)"
 
-        /// The Library in one state at all three sidebar widths. `selectRow` chooses a tile of the first day;
-        /// otherwise none is chosen.
-        func panel(_ state: String, selectRow: Int? = nil, before: () throws -> Void = {}) async {
-            for width in [260.0, 180, 320] {
-                let name = "\(state)-\(Int(width))"
-                await attempt(sheet, name) {
-                    try setSidebar(width)
-                    if window.shelf?.isOpen != true { window.showDownloads(nil) }
-                    let shelf = try need(window.shelf, "no Library")
-                    guard shelf.isOpen else { throw Unavailable("the Library did not open") }
-                    defer { shelf.close(restoringFocus: false) }
-                    shelf.reload()
-                    try await windowPair(sheet, name, view: view, before: {
-                        try before()
-                        if let selectRow {
-                            shelf.select(IndexPath(item: selectRow, section: 0))
-                        } else {
-                            shelf.overlay.grid.selectionIndexPaths = []
-                        }
-                        self.root.layoutSubtreeIfNeeded()
-                    }) { around(shelf.overlay.panel) }
-                }
+        /// Media or Downloads in one state. The Library is as wide whatever the sidebar's own width, so one picture
+        /// shows it. `selectRow` chooses a file of the first day in place of the one the app chose.
+        func panel(_ state: String, _ section: LibrarySection = .downloads, selectRow: Int? = nil,
+                   before: () throws -> Void = {}) async {
+            await attempt(sheet, state) {
+                let shelf = window.library
+                shelf.show(section)
+                guard shelf.isOpen, shelf.section == section else { throw Unavailable("the Library did not open") }
+                defer { shelf.close(restoringFocus: false) }
+                shelf.reload()
+                try await windowPair(sheet, state, view: view, before: {
+                    try before()
+                    if let selectRow { shelf.select(IndexPath(item: selectRow, section: 0)) }
+                    self.root.layoutSubtreeIfNeeded()
+                }, waitForFiles: true) { around(shelf.view) }
             }
         }
         /// The recent files at all three sidebar widths, as the pointer's rest on the File Library button shows them.
@@ -1228,7 +1235,7 @@ final class ScreenGalleryTests: ShellTestCase {
             for width in [260.0, 180, 320] {
                 let name = "\(state)-\(Int(width))"
                 await attempt(sheet, name) {
-                    try setSidebar(width)
+                    setSidebar(width)
                     let list = window.recentFilesList
                     list.show()
                     guard list.isOpen else { throw Unavailable("the recent files did not show") }
@@ -1252,6 +1259,7 @@ final class ScreenGalleryTests: ShellTestCase {
 
         var host = try await openTab("/page/downloads", title: "Page downloads")
         await panel("empty")
+        await panel("media-empty", .media)
         await recent("recent-empty")
         await attempt(sheet, "one-finished") {
             download("field-notes.pdf", from: host)
@@ -1260,7 +1268,7 @@ final class ScreenGalleryTests: ShellTestCase {
         await panel("one-finished")
         await panel("no-matching", before: {
             let shelf = try need(self.window.shelf, "no panel")
-            shelf.overlay.search.stringValue = "quarterly"
+            shelf.view.search.stringValue = "quarterly"
             shelf.reload()
         })
         await attempt(sheet, "moved-or-deleted") {
@@ -1286,7 +1294,7 @@ final class ScreenGalleryTests: ShellTestCase {
             downloads.cancel(running)
             await panel("cancelled")
         } else {
-            for name in ["in-progress-40", "cancelled"] { for width in [260, 180, 320] { sheet.miss("\(name)-\(width)", "the held download did not start") } }
+            for name in ["in-progress-40", "cancelled"] { sheet.miss(name, "the held download did not start") }
         }
         server.release("draft-report.pdf")
 
@@ -1308,7 +1316,7 @@ final class ScreenGalleryTests: ShellTestCase {
             try data.write(to: file)
             browser.captures.append(PageCapture(profileID: window.profileID, file: file, savedAt: Date()))
         }
-        await panel("capture")
+        await panel("media-capture", .media)
 
         host = try await freshProfile()
         let names = ["agenda.pdf", "budget-2026.xlsx", "field-notes.pdf", "map-tiles.zip", "meeting-notes.txt", "photo-set.zip", "team-calendar.ics"]
@@ -1318,28 +1326,30 @@ final class ScreenGalleryTests: ShellTestCase {
                 try await expect("the download of \(name)") { item(name)?.state == .finished }
             }
         }
-        // An older screenshot would be offscreen in a single mixed list of these eight files.
+        // The older screenshot is Media's alone.
         let screenshot = dataDirectory.appending(path: "Project notes.png")
         try await WindowSnapshot.png(of: window).write(to: screenshot)
         browser.captures.append(PageCapture(profileID: window.profileID, file: screenshot, savedAt: .distantPast))
         XCTAssertEqual(downloads.items(for: window.profileID).count, 7)
-        await panel("mixed-seven-downloads-one-screenshot")
+        await panel("seven-downloads")
+        await panel("media-beside-seven-downloads", .media)
         await recent("recent-mixed")
         await panel("selected-row", selectRow: 1)
         // The search pill holding a query, and the date pill once it filters.
         await panel("search-and-today", before: {
             let shelf = try need(self.window.shelf, "no panel")
-            shelf.overlay.search.stringValue = "notes"
-            shelf.overlay.dateFilter.selectItem(withTitle: "Today")
+            shelf.view.search.stringValue = "notes"
+            shelf.view.dateFilter.selectItem(withTitle: "Today")
             shelf.reload()
         })
-        // A screenshot macOS saved joins the same list, newest first.
+        // A screenshot macOS saved joins Media, newest first.
         await attempt(sheet, "macos-screenshot") {
             let file = dataDirectory.appending(path: "Screenshot 2026-12-07 at 5.22.19 PM.png")
             try await WindowSnapshot.png(of: window).write(to: file)
             browser.screenshots.append(Screenshot(file: file, takenAt: Date()))
         }
-        await panel("macos-screenshot")
+        await panel("media-macos-screenshot", .media)
+        await panel("media-selected", .media, selectRow: 0)
         await recent("recent-macos-screenshot")
         try finish(sheet, in: directory)
     }
@@ -1359,7 +1369,7 @@ final class ScreenGalleryTests: ShellTestCase {
             panel.compactCheckbox.performClick(nil)
             panel.accentWell.color = NSColor(srgbRed: 0.82, green: 0.33, blue: 0.55, alpha: 1)
             panel.accentWellChanged()
-            guard browser.state.spaces[window.spaceID]?.settings.compactMode == true else { throw Unavailable("compact did not turn on") }
+            guard browser.state.sidebar.isCompact == true else { throw Unavailable("compact did not turn on") }
             try viewPair(sheet, "compact-custom-accent", view: view)
         }
         await attempt(sheet, "emoji-icon") {
@@ -1426,10 +1436,8 @@ final class ScreenGalleryTests: ShellTestCase {
         let view = try XCTUnwrap(settings.window?.contentView)
         func fixture(_ name: String) -> URL { Self.extensionFixtures.appending(path: name, directoryHint: .isDirectory) }
         func select(_ id: ExtensionID) async throws {
-            let host = try need(window.context.profile.extensions, "no extension host")
-            let row = try need(host.installedExtensions.firstIndex { $0.id == id }, "the extension is not listed")
             settings.select(profile: window.profileID)
-            settings.table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+            settings.open(id)
             await settings.refreshTask?.value
         }
         await attempt(sheet, "empty") {
@@ -1460,18 +1468,24 @@ final class ScreenGalleryTests: ShellTestCase {
             try await select(id)
             try viewPair(sheet, "startup-error", view: view)
         }
+        await attempt(sheet, "list") {
+            settings.showList()
+            let host = try need(window.context.profile.extensions, "no extension host")
+            guard settings.rows.count == host.installedExtensions.count else { throw Unavailable("the list is short") }
+            try viewPair(sheet, "list", view: view)
+        }
         try finish(sheet, in: directory)
     }
 
     // MARK: 14 Library
 
-    /// Archived tabs in the sidebar Library with 0, 5 and 500 archived tabs, as the approved redesign asks, and
-    /// its search, no-match, stale and deleted-space states, at the default sidebar width.
+    /// The Library's rail with each section chosen, in the whole window and in a short one, then Archived Tabs with 0, 5
+    /// and 500 archived tabs and its search, no-match, stale and deleted-space states.
     func test14Library() async throws {
         let directory = try galleryDirectory()
         let sheet = GallerySheet(id: "14-library")
         setWindow(1280, 820)
-        let view = "ShelfOverlayView panel (crop)"
+        let view = "LibraryView (crop)"
         let profile = window.profileID
         let work = SpaceID()
         try browser.tryPerform([.renameSpace(window.spaceID, name: "Studio"),
@@ -1480,12 +1494,12 @@ final class ScreenGalleryTests: ShellTestCase {
 
         func panel(_ state: String, before: @escaping () throws -> Void = {}) async {
             await attempt(sheet, state) {
-                if window.shelf?.isOpen != true || window.shelf?.category != .archived { window.showLibrary(nil) }
+                if window.shelf?.isOpen != true || window.shelf?.section != .archived { window.showLibrary(nil) }
                 let shelf = try need(window.shelf, "no Library")
                 guard shelf.isOpen else { throw Unavailable("the Library did not open") }
                 try before()
                 try await windowPair(sheet, state, view: view, before: { self.root.layoutSubtreeIfNeeded() }) {
-                    around(shelf.overlay.panel)
+                    around(shelf.view)
                 }
             }
         }
@@ -1527,37 +1541,64 @@ final class ScreenGalleryTests: ShellTestCase {
                       ("Birding hotspots", "fieldguide.example", ago(days: 0, hours: 0.2), home)])
         }
         await panel("archive-5")
-        await panel("archive-5-second-selected", before: { self.window.shelf?.overlay.archive.moveSelection(by: 1) })
-        // The switch on Files: the files' own grid, with the archive's count beside it.
-        await panel("files-beside-5-archived", before: { self.window.shelf?.choose(.files) })
+        await panel("archive-5-second-selected", before: { self.window.shelf?.view.archive.moveSelection(by: 1) })
+        await attempt(sheet, "seed-files") {
+            let host = try await openTab("/page/downloads", title: "Page downloads")
+            let files = ["/file?name=field-notes.pdf", "/picture", "/file?name=map-tiles.zip"]
+            for (index, path) in files.enumerated() {
+                host.load(server.url(path))
+                try await expect("the download of \(path)") {
+                    let items = self.browser.downloads.items(for: self.window.profileID)
+                    return items.count == index + 1 && items.allSatisfy { $0.state == .finished }
+                }
+            }
+            for (name, days) in [("Field notes.png", 0), ("Ferry timetable.png", 1), ("Trail map.png", 1)] {
+                let file = dataDirectory.appending(path: name)
+                try await WindowSnapshot.png(of: window).write(to: file)
+                browser.captures.append(PageCapture(profileID: profile, file: file, savedAt: ago(days: days, hours: 1)))
+            }
+            window.window?.appearance = nil
+        }
+        /// The whole window, so the page beside the Library shows too.
+        func whole(_ state: String, _ section: LibrarySection) async {
+            await attempt(sheet, state) {
+                window.library.show(section)
+                try await windowPair(sheet, state, view: "BrowserWindowController", before: { self.root.layoutSubtreeIfNeeded() },
+                                     waitForFiles: section.isFiles) { root.bounds }
+            }
+        }
+        for section in LibrarySection.allCases { await whole("window-\(section)", section) }
+        setWindow(1000, 400)
+        await whole("short-window", .media)
+        setWindow(1280, 820)
         await panel("archive-5-search", before: {
             let shelf = try self.need(self.window.shelf, "no Library")
-            shelf.overlay.archive.search.stringValue = "ferry"
+            shelf.view.archive.search.stringValue = "ferry"
             shelf.reload()
         })
         await panel("archive-5-no-match", before: {
             let shelf = try self.need(self.window.shelf, "no Library")
-            shelf.overlay.archive.search.stringValue = "quarterly report"
+            shelf.view.archive.search.stringValue = "quarterly report"
             shelf.reload()
         })
         await panel("archive-5-stale", before: {
             let shelf = try self.need(self.window.shelf, "no Library")
-            shelf.overlay.archive.search.stringValue = ""
+            shelf.view.archive.search.stringValue = ""
             shelf.reload()
-            let tab = try self.need(shelf.overlay.archive.tabs.first { $0.title == "Ferry schedule" }, "no Ferry schedule")
+            let tab = try self.need(shelf.view.archive.tabs.first { $0.title == "Ferry schedule" }, "no Ferry schedule")
             try self.browser.tryPerform([.deleteArchived([tab.id])], refresh: false)
             _ = shelf.restore(tab)
         })
         await panel("archive-5-stale-long-title", before: {
             let shelf = try self.need(self.window.shelf, "no Library")
-            let tab = try self.need(shelf.overlay.archive.tabs.first { $0.title.hasPrefix("Gear checklist") }, "no Gear checklist")
+            let tab = try self.need(shelf.view.archive.tabs.first { $0.title.hasPrefix("Gear checklist") }, "no Gear checklist")
             try self.browser.tryPerform([.deleteArchived([tab.id])], refresh: false)
             _ = shelf.restore(tab)
         })
-        await panel("archive-5-message-cleared", before: { self.window.shelf?.overlay.archive.moveSelection(by: 1) })
+        await panel("archive-5-message-cleared", before: { self.window.shelf?.view.archive.moveSelection(by: 1) })
         await panel("archive-5-space-deleted", before: {
             self.window.shelf?.close(restoringFocus: false)
-            try self.browser.tryPerform([.deleteSpace(work, discardKeptItems: true)])
+            try self.browser.tryPerform([.deleteSpace(work)])
             self.window.showLibrary(nil)
         })
         await attempt(sheet, "seed-500") {
@@ -1571,7 +1612,7 @@ final class ScreenGalleryTests: ShellTestCase {
         }
         await panel("archive-500")
         await panel("archive-500-scrolled", before: {
-            let archive = try self.need(self.window.shelf?.overlay.archive, "no Library")
+            let archive = try self.need(self.window.shelf?.view.archive, "no Library")
             archive.select(row: archive.rows.count - 1, scroll: true)
         })
         try finish(sheet, in: directory)
@@ -1619,8 +1660,8 @@ final class ScreenGalleryTests: ShellTestCase {
         let directory = try galleryDirectory()
         let sheet = GallerySheet(id: "16-library-error")
         let problem = LibraryOpenProblem(CoreError.database(code: 11, message: "database disk image is malformed"))
-        let view = LibraryErrorView(message: problem.message(backup: nil, runningCopy: false),
-                                    location: "~/Library/Application Support/Loon", actions: problem.actions(backup: nil, runningCopy: false))
+        let view = LibraryErrorView(message: problem.message(copies: [], runningCopy: false), copies: [],
+                                    actions: problem.actions(copies: [], runningCopy: false))
         let host = NSWindow(contentRect: NSRect(origin: .zero, size: view.fittingSize), styleMask: [.titled, .closable],
                             backing: .buffered, defer: false)
         host.isReleasedWhenClosed = false
@@ -1637,7 +1678,7 @@ final class ScreenGalleryTests: ShellTestCase {
         let sheet = GallerySheet(id: "17-webapp-window")
         let id = NodeID()
         try browser.tryPerform([.addWebApp(id: id, url: server.url("/page/tracker"), title: "Tracker", displayMode: .window,
-                                           at: Location(.kept(window.spaceID)))])
+                                           at: Location(.kept(window.profileID)))])
         let appWindow = try XCTUnwrap(browser.openAppWindow(id))
         defer { appWindow.window?.close() }
         await attempt(sheet, "tracker") {
@@ -1665,9 +1706,9 @@ final class ScreenGalleryTests: ShellTestCase {
             ("hint", .info, true, "Moves to “Work” and reloads there.", []),
             ("arc-offer", .info, false, ArcImportController.offerText, ["Bring Over", "Not Now"]),
             ("arc-summary", .info, false, "Brought over 1 profile, 3 spaces, 2 favorites, 4 tabs and 1 folder, and 1 archived tab from Arc. "
-                + "Skipped 1 easel. Save easels in Arc with Library > Easels > Export All Easels.", ["Undo", ArcMoveCheckIn.buttonTitle]),
+                + "Skipped 1 easel.", ["Undo", ArcMoveCheckIn.buttonTitle]),
             ("arc-summary-extensions", .info, false, "Brought over 1 profile, 3 spaces, 2 favorites, 4 tabs and 1 folder, and 1 archived tab "
-                + "from Arc. Skipped 1 easel. Save easels in Arc with Library > Easels > Export All Easels. 4 extensions found.",
+                + "from Arc. Skipped 1 easel. 4 extensions found.",
              ["Undo", "Review…", ArcMoveCheckIn.buttonTitle]),
             ("arc-move-reminder", .info, false, ArcMoveCheckIn.reminderText, ["Yes", "No"]),
             ("arc-summary-sign-ins", .info, false, "Brought over 1 profile, 3 spaces, 2 favorites, 4 tabs and 1 folder, and 1 archived tab "
@@ -1682,7 +1723,7 @@ final class ScreenGalleryTests: ShellTestCase {
             for (name, style, isHint, text, actions) in notices {
                 let state = "\(name)-\(Int(width))"
                 await attempt(sheet, state) {
-                    try setSidebar(width)
+                    setSidebar(width)
                     if isHint {
                         notice.showHint(text, style: style)
                     } else {
@@ -1713,7 +1754,6 @@ final class ScreenGalleryTests: ShellTestCase {
         let directory = try galleryDirectory()
         let sheet = GallerySheet(id: "19-short-names")
         setWindow(1280, 820)
-        let space = window.spaceID
         let pages: [(String, String)] = [
             ("lofi beats - YouTube", "https://www.youtube.com/results?search_query=lofi+beats"),
             ("GitHub · Build software better, together", "https://github.com/"),
@@ -1726,7 +1766,7 @@ final class ScreenGalleryTests: ShellTestCase {
         var ids: [NodeID] = []
         for (title, address) in pages {
             let id = NodeID()
-            try browser.tryPerform([.openTab(id: id, url: URL(string: address)!, title: title, at: Location(.kept(space)))])
+            try browser.tryPerform([.openTab(id: id, url: URL(string: address)!, title: title, at: Location(.kept(window.profileID)))])
             ids.append(id)
         }
         let outline = window.sidebar.outlineView
@@ -1742,7 +1782,7 @@ final class ScreenGalleryTests: ShellTestCase {
         for width in [260.0, 180] {
             let state = "sidebar-\(Int(width))"
             await attempt(sheet, state) {
-                try setSidebar(width)
+                setSidebar(width)
                 try await expect("short names in the rows") {
                     self.root.layoutSubtreeIfNeeded()
                     return ids.allSatisfy { id in cell(id).map { !$0.awaitsName } ?? false }
@@ -1767,24 +1807,21 @@ final class ScreenGalleryTests: ShellTestCase {
                 self.browser.downloads.items(for: self.window.profileID).contains { $0.filename == name && $0.state == .finished }
             }
         }
-        for width in [260.0, 180] {
-            let state = "file-library-\(Int(width))"
-            await attempt(sheet, state) {
-                try setSidebar(width)
-                if window.shelf?.isOpen != true { window.showDownloads(nil) }
-                let shelf = try need(window.shelf, "no panel")
-                defer { shelf.close(restoringFocus: false) }
-                shelf.reload()
-                try await expect("the files' short names", timeout: 30) {
-                    let names = Set(shelf.tileStates().map(\.name))
-                    return names.contains("Q3 Report FINAL v2") && names.contains("Lease Agreement – 14 Elm St")
-                        && names.contains("team-calendar") && names.contains { $0.hasPrefix("Photo, ") }
-                }
-                try await windowPair(sheet, state, view: "ShelfOverlayView panel (crop)", before: {
-                    shelf.overlay.grid.selectionIndexPaths = []
-                    self.root.layoutSubtreeIfNeeded()
-                }) { around(shelf.overlay.panel) }
+        let state = "file-library"
+        await attempt(sheet, state) {
+            let shelf = window.library
+            shelf.show(.downloads)
+            defer { shelf.close(restoringFocus: false) }
+            shelf.reload()
+            try await expect("the files' short names", timeout: 30) {
+                let names = Set(shelf.downloadRowStates().map(\.name))
+                return names.contains("Q3 Report FINAL v2") && names.contains("Lease Agreement – 14 Elm St")
+                    && names.contains("team-calendar") && names.contains { $0.hasPrefix("Photo, ") }
             }
+            try await windowPair(sheet, state, view: "LibraryView (crop)", before: {
+                shelf.view.downloads.deselectAll(nil)
+                self.root.layoutSubtreeIfNeeded()
+            }) { around(shelf.view) }
         }
         try finish(sheet, in: directory)
     }
@@ -1799,7 +1836,7 @@ final class ScreenGalleryTests: ShellTestCase {
         let sheet = GallerySheet(id: "20-selection-plate", onePerFile: true)
         let lib = try populate()
         setWindow(1280, 820)
-        try setSidebar(260)
+        setSidebar(260)
         for id in [lib.searchResults, lib.releaseChecklist, lib.weather, lib.favorites[0]] { try await selectAndLoad(id) }
         let sidebar = window.sidebar
         let space = window.spaceID
@@ -1823,8 +1860,7 @@ final class ScreenGalleryTests: ShellTestCase {
             ("increase-contrast", .neutral, RGBAColor(sidebarHue: 232, alpha: 0.18), false, true, highContrast),
         ]
         for (surface, glass, tint, reduce, contrast, looks) in surfaces {
-            browser.setSidebarGlass(glass, in: window)
-            if glass == .tinted { _ = browser.setSidebarTint(tint, in: window) }
+            if glass == .tinted { drawSidebar(with: tint) } else { browser.setSidebarGlass(glass, in: window) }
             try await setDisplay(reduceTransparency: reduce, increaseContrast: contrast)
             let sidebarRect = { sidebar.view.convert(sidebar.view.bounds, to: self.root) }
             await attempt(sheet, "\(surface)-rows") {

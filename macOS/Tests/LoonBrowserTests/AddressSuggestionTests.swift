@@ -34,7 +34,7 @@ final class AddressSuggestionTests: ShellTestCase {
     }
 
     /// Home: a temporary tab, a kept tab in the Research folder, a favorite, a window web app.
-    /// Work: a kept tab. A second profile holds a tab that must never be suggested here.
+    /// Work: a temporary tab. A second profile holds a tab that must never be suggested here.
     func makeLibrary() throws -> Library {
         let home = window.spaceID
         let work = try XCTUnwrap(window.createSpace(in: window.profileID, name: "Work"))
@@ -43,12 +43,12 @@ final class AddressSuggestionTests: ShellTestCase {
         let other = ProfileID(), otherSpace = SpaceID()
         try browser.tryPerform([
             .openTab(id: alpha, url: server.url("/page/alpha"), title: "Page alpha", at: Location(.temporary(home), index: 0)),
-            .createFolder(id: research, title: "Research pages", at: Location(.kept(home))),
-            .openTab(id: form, url: server.url("/form"), title: "Form", at: Location(.kept(home), parent: research)),
+            .createFolder(id: research, title: "Research pages", at: Location(.kept(window.profileID))),
+            .openTab(id: form, url: server.url("/form"), title: "Form", at: Location(.kept(window.profileID), parent: research)),
             .openTab(id: favorite, url: server.url("/page/fav"), title: "Page fav", at: Location(.favorites(window.profileID))),
             .addWebApp(id: app, url: server.url("/app?\(server.port)"), title: "Fixture App", displayMode: .window,
-                       at: Location(.kept(home))),
-            .openTab(id: workPage, url: server.url("/page/work"), title: "Page work", at: Location(.kept(work))),
+                       at: Location(.kept(window.profileID))),
+            .openTab(id: workPage, url: server.url("/page/work"), title: "Page work", at: Location(.temporary(work))),
             .createProfile(id: other, name: "Other", firstSpaceID: otherSpace, firstSpaceName: "Elsewhere"),
             .openTab(id: foreign, url: server.url("/page/alpha-other"), title: "Page alpha other",
                      at: Location(.temporary(otherSpace))),
@@ -181,7 +181,7 @@ final class AddressSuggestionTests: ShellTestCase {
             commands.append(.openTab(id: NodeID(), url: server.url("/page/many\(index)"), title: "Many \(index)",
                                      at: Location(.temporary(library.home), index: 0)))
         }
-        commands.append(.createFolder(id: NodeID(), title: "Many folder", at: Location(.kept(library.home))))
+        commands.append(.createFolder(id: NodeID(), title: "Many folder", at: Location(.kept(window.profileID))))
         try browser.tryPerform(commands)
         let many = titles("many")
         XCTAssertEqual(many.count, CommandBarSearch.addressSuggestionLimit)
@@ -197,7 +197,7 @@ final class AddressSuggestionTests: ShellTestCase {
         // An address with a user name and password is kept by the store; the list shows it without them.
         try browser.tryPerform([
             .openTab(id: secret, url: URL(string: "http://user:hunter2@127.0.0.1:\(server.port)/page/secret")!,
-                     title: "Secret page", at: Location(.kept(library.home))),
+                     title: "Secret page", at: Location(.kept(window.profileID))),
         ])
         let entries = CommandBarSearch.addressSuggestions(in: state, profile: window.profileID, currentSpace: library.home,
                                                           query: "secret")
@@ -251,6 +251,38 @@ final class AddressSuggestionTests: ShellTestCase {
         XCTAssertEqual(server.requests.count, requests, "typing and choosing made no request")
         XCTAssertEqual(Set(browser.liveTabs.keys), liveBefore, "no page was created or loaded")
         XCTAssertNil(browser.liveTabs[library.workPage])
+    }
+
+    /// Intent: the owner's "There's a bit of lag, choppy still throughout", and the plan they approved for it: the
+    /// launcher and the address field search one reading of the library, made at the first typed letter, made again
+    /// only once the library changed, and let go when both have closed.
+    func testTypedLettersSearchOneReadingOfTheLibrary() throws {
+        let library = try makeLibrary()
+        window.showCommandBar(nil)
+        let bar = try XCTUnwrap(window.commandBar)
+        let read = window.searchListsRead
+        bar.setQuery("p")
+        XCTAssertEqual(window.searchListsRead, read + 1, "the first letter reads the library once")
+        bar.setQuery("pa")
+        bar.setQuery("pag")
+        XCTAssertEqual(window.searchListsRead, read + 1, "a later letter reads the library zero times")
+
+        // ⌘L beside the open launcher.
+        try focusAddress()
+        try type("pa")
+        XCTAssertEqual(shownTitles, ["Page fav", "Page alpha", "Page work"])
+        XCTAssertEqual(window.searchListsRead, read + 1, "the address field searches the launcher's reading")
+
+        browser.perform([.openTab(url: server.url("/page/late"), title: "Page late", at: Location(.temporary(library.home)))],
+                        in: window)
+        XCTAssertEqual(Set(shownTitles), ["Page fav", "Page alpha", "Page work", "Page late"], "the list follows the library")
+        XCTAssertEqual(window.searchListsRead, read + 2, "a changed library is read once for the two of them")
+
+        bar.close(restoringFocus: false)
+        XCTAssertTrue(window.holdsSearchList, "the address field still searches it")
+        try escapeKey()
+        XCTAssertFalse(suggestions.isShown)
+        XCTAssertFalse(window.holdsSearchList, "with both closed, the reading is let go")
     }
 
     func testReturnWithoutAChoiceOpensWhatIsTyped() async throws {
@@ -378,20 +410,20 @@ final class AddressSuggestionTests: ShellTestCase {
 
     // MARK: Clicking
 
-    func testClickReopensAKeptPageInAnotherSpaceAndKeepsEditingUntilThen() async throws {
+    func testClickReopensAPageInAnotherSpaceAndKeepsEditingUntilThen() async throws {
         let library = try makeLibrary()
         try focusAddress()
         try type("work")
         let row = try XCTUnwrap(suggestions.view.shownRows.first)
         XCTAssertEqual(row.titleLabel.stringValue, "Page work")
-        XCTAssertEqual(row.detailLabel.stringValue, "Kept tab · 127.0.0.1:\(server.port)/page/work")
+        XCTAssertEqual(row.detailLabel.stringValue, "Tab · 127.0.0.1:\(server.port)/page/work")
         XCTAssertFalse(row.acceptsFirstResponder, "a row never takes the keyboard from the field")
         try click(row)
         XCTAssertEqual(window.spaceID, library.work, "the page's space is shown")
         let tab = try XCTUnwrap(window.selectedTab)
         XCTAssertEqual(tab.nodeID, library.workPage)
         try await waitForLoad(tab, title: "Page work")
-        XCTAssertEqual(server.count("/page/work"), 1, "the kept page reopened once")
+        XCTAssertEqual(server.count("/page/work"), 1, "the page reopened once")
         XCTAssertFalse(suggestions.isShown)
         XCTAssertFalse(field.isEditing)
     }
@@ -540,13 +572,10 @@ final class AddressSuggestionTests: ShellTestCase {
         try browser.tryPerform([
             .openTab(id: long, url: server.url("/page/a-very-long-address-that-will-not-fit-in-a-narrow-sidebar-at-all"),
                      title: "A page with a title much longer than any narrow sidebar can show",
-                     at: Location(.kept(window.spaceID))),
+                     at: Location(.kept(window.profileID))),
         ])
         for (name, compact, width) in [("compact-200", true, 200.0), ("compact-160", true, 160.0), ("normal", false, 300.0)] {
-            var settings = try XCTUnwrap(state.spaces[window.spaceID]).settings
-            settings.compactMode = compact
-            settings.sidebarWidth = width
-            browser.perform([.updateSpaceSettings(window.spaceID, settings)], in: window)
+            browser.perform([.setCompactSidebar(compact), .setSidebarWidth(width)], in: window)
             try focusAddress()
             try type("page")
             window.window?.contentView?.layoutSubtreeIfNeeded()
@@ -572,10 +601,56 @@ final class AddressSuggestionTests: ShellTestCase {
                                         "\(name): the tabs move down instead of being covered")
             try arrow(down: true)
             try arrow(down: true)
-            try await saveScreenshot("address-suggestions-\(name)")
+            try await saveScreenshot("address-suggestions-\(name)", appearance: .aqua)
             try await saveScreenshot("address-suggestions-\(name)-dark", appearance: .darkAqua)
             try escapeKey()
             try escapeKey()
+        }
+    }
+
+    /// Intent: "really nitpick". The list has the corner and fill of the field above it, its titles start where the
+    /// titles of the rows below do, and its chosen row looks like the launcher's.
+    func testListMatchesTheFieldTheRowsBelowAndTheLaunchersChosenRow() async throws {
+        let library = try makeLibrary()
+        let content = try XCTUnwrap(window.window?.contentView)
+        for name in [NSAppearance.Name.aqua, .darkAqua] {
+            window.window?.appearance = NSAppearance(named: name)
+            try focusAddress()
+            try type("page")
+            try arrow(down: true)
+            content.superview?.layoutSubtreeIfNeeded()
+            // Drawing is what fills the layers of a hidden window.
+            _ = try await WindowSnapshot.png(of: window)
+
+            let list = suggestions.view
+            let card = try XCTUnwrap(list.subviews.first?.layer)
+            XCTAssertEqual(card.cornerRadius, field.layer?.cornerRadius, "\(name.rawValue): the field's corner")
+            XCTAssertEqual(card.backgroundColor, field.layer?.backgroundColor, "\(name.rawValue): the field's fill")
+
+            let chosen = try XCTUnwrap(list.shownRows.first), other = try XCTUnwrap(list.shownRows.last)
+            let tab = try XCTUnwrap(cell(of: library.alpha))
+            func left(_ label: NSView) -> CGFloat { label.convert(label.bounds, to: nil).minX }
+            XCTAssertEqual(left(other.titleLabel), left(tab.titleLabel), accuracy: 0.5, "\(name.rawValue): titles share an edge")
+
+            let fill = try XCTUnwrap(chosen.layer?.backgroundColor)
+            XCTAssertEqual(chosen.titleLabel.textColor, .white)
+            XCTAssertEqual(chosen.detailLabel.textColor, .white)
+            XCTAssertEqual(other.titleLabel.textColor, .labelColor)
+            XCTAssertEqual(other.detailLabel.textColor, window.sidebar.chrome.fieldHint)
+            try arrow(down: false)
+            XCTAssertEqual(chosen.detailLabel.textColor, window.sidebar.chrome.fieldHint, "a row no longer chosen is quiet again")
+            try escapeKey()
+            try escapeKey()
+
+            window.showCommandBar(nil)
+            let bar = try XCTUnwrap(window.commandBar)
+            bar.setQuery("page")
+            content.superview?.layoutSubtreeIfNeeded()
+            let table = bar.overlay.table
+            let launcherRow = try XCTUnwrap(table.rowView(atRow: table.selectedRow, makeIfNecessary: true) as? CommandBarRowView)
+            XCTAssertEqual(NSColor(cgColor: fill)?.usingColorSpace(.sRGB)?.description,
+                           launcherRow.accent.usingColorSpace(.sRGB)?.description, "\(name.rawValue): the launcher's fill")
+            bar.close(restoringFocus: false)
         }
     }
 }

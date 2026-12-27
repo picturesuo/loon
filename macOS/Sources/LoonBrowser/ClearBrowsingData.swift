@@ -66,7 +66,7 @@ final class ClearBrowsingDataPrompt: NSObject {
         super.init()
         alert.messageText = "Clear Browsing Data"
         var text = "Removes what you tick from the profile “\(name)”, from the start of the time you choose until now. "
-            + "Other profiles keep theirs."
+            + "Other profiles keep theirs, and your passkeys stay."
         if !clearsWebsiteData {
             text += " This profile runs on Chromium, so Loon can’t clear its cookies, site data or cached files yet."
         }

@@ -106,12 +106,24 @@ public final class PagePrompt: Identifiable {
         case confirm
         case textInput(defaultText: String?)
         case externalApp(scheme: String)
+        /// Which of these accounts' passkeys to sign in with.
+        case passkeyAccount([String])
+        case passkeyNotice(PasskeyNotice)
+    }
+
+    /// Why a passkey request ends with nothing made or used.
+    public enum PasskeyNotice: Equatable, Sendable {
+        /// None for the site here; `takesKeys` offers the engine's own window for a USB key.
+        case none(takesKeys: Bool)
+        case alreadyMade(account: String)
     }
 
     public enum Response: Equatable, Sendable {
         case allow, deny
         case ok, cancel
         case text(String?)
+        /// The account chosen, by its place in the list.
+        case account(Int)
         /// Resolved without the person's answer: the page navigated, crashed or closed.
         case dismissed
     }
@@ -154,7 +166,9 @@ public final class PagePrompt: Identifiable {
         switch kind {
         case .permission: .deny
         case .alert, .externalApp: .ok
-        case .confirm: .cancel
+        case .confirm, .passkeyAccount: .cancel
+        // Not OK: the site learns nothing from a notice nobody saw.
+        case .passkeyNotice: .cancel
         case .textInput: .text(nil)
         }
     }
@@ -163,7 +177,7 @@ public final class PagePrompt: Identifiable {
     public var blocksPage: Bool {
         switch kind {
         case .alert, .confirm, .textInput: true
-        case .permission, .externalApp: false
+        case .permission, .externalApp, .passkeyAccount, .passkeyNotice: false
         }
     }
 
@@ -190,6 +204,10 @@ public final class PagePrompt: Identifiable {
         case .permission(let permission): "wants to \(permission.phrase)"
         case .alert, .confirm, .textInput: "says"
         case .externalApp(let scheme): "tried to open a “\(scheme):” link. Loon does not open other apps."
+        case .passkeyAccount: "wants you to sign in. Choose an account:"
+        case .passkeyNotice(.none):
+            "has no passkey in this Loon profile. If yours is in another browser, add another way to sign in there, such as a code. Then sign in here and add a passkey."
+        case .passkeyNotice(.alreadyMade(let account)): "already has a passkey for “\(account)” in this profile."
         }
     }
 

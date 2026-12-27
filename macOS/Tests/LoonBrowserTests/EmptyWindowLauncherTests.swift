@@ -80,7 +80,7 @@ final class EmptyWindowLauncherTests: ShellTestCase {
         try await settle()
         XCTAssertFalse(isOpen(), "not on a later turn")
         let folder = NodeID()
-        try browser.tryPerform([.createFolder(id: folder, title: "Later", at: Location(.kept(window.spaceID)))])
+        try browser.tryPerform([.createFolder(id: folder, title: "Later", at: Location(.kept(window.profileID)))])
         window.window?.setContentSize(NSSize(width: 1000, height: 700))
         window.syncWithState()
         try await settle()
@@ -196,9 +196,8 @@ final class EmptyWindowLauncherTests: ShellTestCase {
         try await settle()
         XCTAssertFalse(isOpen())
 
-        // Close All Tabs archives it.
-        let closeAll = try XCTUnwrap(window.contextMenuItems(for: .temporary).first { $0.title == "Close All Tabs" })
-        XCTAssertTrue(NSApp.sendAction(try XCTUnwrap(closeAll.action), to: closeAll.target, from: closeAll))
+        // Closing it archives it.
+        try performMenu("File", "Close Tab")
         XCTAssertNil(state.nodes[page.nodeID])
         XCTAssertEqual(state.archiveEntries(in: window.profileID).count, 1)
         try await waitForLauncher("after the last tab was archived")

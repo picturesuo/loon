@@ -5,15 +5,15 @@
 
 import AppKit
 
-/// Keeps the window's close, minimize and zoom buttons where Arc draws its own: centered on the sidebar's top row
-/// (`SidebarViewController.topRowCenter` below the window's top), 20, 43 and 66 pt from its left edge. AppKit
-/// centers them 14 pt down and 20 pt apart, and puts them back there whenever it lays the title bar out again (a
-/// resize, a title change), so their moves are followed and undone.
+/// Keeps a window's close, minimize and zoom buttons on the line of the controls beside them. Unless told otherwise
+/// that is where Arc draws its own: centered on the sidebar's top row (`SidebarViewController.topRowCenter` below the
+/// window's top), 20, 43 and 66 pt from its left edge. AppKit centers them 14 pt down and 20 pt apart, and puts them
+/// back there whenever it lays the title bar out again (a resize, a title change), so their moves are followed and
+/// undone.
 @MainActor
 final class WindowButtonPlacement: NSObject {
-    /// The buttons' centers from the window's left edge: close, minimize, zoom.
-    static let centers: [CGFloat] = [20, 43, 66]
-
+    /// The buttons' centers from the window's left edge: close, minimize, zoom. Nil leaves them where AppKit has them.
+    private let centers: [CGFloat]?
     private weak var window: NSWindow?
     private var titleObservation: NSKeyValueObservation?
     /// How far in from the window's top-left corner the buttons sit: nothing on the docked sidebar, the peek's inset
@@ -27,6 +27,10 @@ final class WindowButtonPlacement: NSObject {
     private var isPlacing = false
     /// Asks its owner to call `place()` before the window is next drawn.
     var placeBeforeDrawing: () -> Void = {}
+
+    init(centers: [CGFloat]? = [20, 43, 66]) {
+        self.centers = centers
+    }
 
     func place(in window: NSWindow, inset: CGFloat?, line: CGFloat = SidebarViewController.topRowCenter) {
         self.line = line
@@ -45,7 +49,7 @@ final class WindowButtonPlacement: NSObject {
         guard let window, !isPlacing else { return }
         let buttons = [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].compactMap { window.standardWindowButton($0) }
         // The buttons share the title bar's view, which fills its container in the window's frame view.
-        guard let inset, buttons.count == Self.centers.count, let titleBar = buttons[0].superview,
+        guard let inset, buttons.count == 3, let titleBar = buttons[0].superview,
               let container = titleBar.superview, let frameView = container.superview else { return follow([]) }
         follow([container] + buttons)
         isPlacing = true
@@ -56,10 +60,10 @@ final class WindowButtonPlacement: NSObject {
         if !frameView.isFlipped { bar.origin.y = bar.maxY - 2 * line }
         bar.size.height = 2 * line
         if container.frame != bar { container.frame = bar }
-        for (button, center) in zip(buttons, Self.centers) {
+        for (index, button) in buttons.enumerated() {
             let size = button.frame.size
             let top = line + inset - size.height / 2
-            let place = NSRect(x: center + inset - size.width / 2,
+            let place = NSRect(x: centers.map { $0[index] + inset - size.width / 2 } ?? button.frame.minX,
                                y: frameView.isFlipped ? top : frameView.bounds.maxY - top - size.height,
                                width: size.width, height: size.height)
             let origin = titleBar.convert(place, from: frameView).origin

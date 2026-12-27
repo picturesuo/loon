@@ -21,9 +21,9 @@ Loon is not affiliated with Arc or The Browser Company.
   Ad and tracker blocking, H.264, AAC and DRM playback are not available there; see the
   [Chromium profile guide](docs/macos.md#using-loon) for other differences.
 - **Organization**: profiles (each with its own sign-ins, site data and extensions), spaces,
-  favorites shared across a profile's spaces, kept tabs and nested folders that survive closing,
-  and temporary tabs that archive, idle or all at once with Clear (undoable for ten seconds). Drag tabs and folders anywhere in the sidebar, onto another
-  space or into another window; the page keeps running without a reload. Every drag has a menu
+  favorites, kept tabs and nested folders that survive closing and are the same in every space of a profile,
+  and temporary tabs that archive, idle or all at once with Clear (undoable for ten seconds). Drag tabs and folders anywhere in the sidebar, open tabs onto another
+  space, or either into another window; the page keeps running without a reload. Every drag has a menu
   and keyboard equivalent.
 - **Recent tabs** (⌃⇥): a tap goes back to the tab shown before; holding ⌃ shows up to nine recent tabs as
   pictures of their pages, to pick from without a reload ([docs/macos.md](docs/macos.md#keyboard)).
@@ -31,9 +31,9 @@ Loon is not affiliated with Arc or The Browser Company.
   (extensions, space settings, library, split view), or open a typed address or search the web, with the
   search engine's suggestions as you type (Settings > Privacy turns them off).
 - **Spaces**: swipe left or right over the sidebar to switch, or push a mouse's horizontal wheel (or
-  Shift and an ordinary one). Drag the gap beside the page to resize it; each space remembers its width,
-  along with its name, icon, accent and compact mode. The sidebar look, Neutral or Tinted Glass with
-  one hue and strength, is one setting for every space.
+  Shift and an ordinary one). Drag the gap beside the page to resize it; every space shows the same width
+  and compact mode, and has its own name, icon and color. The sidebar look, Neutral or Tinted Glass with
+  one strength, is one setting for every space; Tinted Glass draws each space in its own color.
 - **Favorite icons**: a visited site can supply its own artwork, from any HTTPS host the page names,
   fetched without cookies. In a profile with an enabled extension allowed to block requests
   (`declarativeNetRequest` or `declarativeNetRequestWithHostAccess`), only artwork on the page's own
@@ -44,7 +44,7 @@ Loon is not affiliated with Arc or The Browser Company.
   launch it fetches, without cookies and four sites at a time, the icon each kept tab and favorite with
   none declares on its home page, or its `/favicon.ico`, and does the same for rows an Arc or bookmarks
   import adds.
-- **Boosts**: click the wand at the end of the address on a WebKit page to restyle a site from a
+- **Boosts**: click the Boost button at the end of the address on a WebKit page to restyle a site from a
   small panel over the page: a tint, a font, text size and letter case, Zap to hide parts of the page, your
   own CSS under Code, and Reset to put the page back. It changes as you go. Manage your library's Boosts in
   Settings > Boosts, where six ready-made Boosts for sites such as YouTube and Hacker News wait off until you
@@ -52,7 +52,7 @@ Loon is not affiliated with Arc or The Browser Company.
   changes before you add it, and Loon refuses one that could load anything.
 - **Ad and tracker blocking**, on from the start: requests named by EasyList and EasyPrivacy are blocked in every
   WebKit profile (Chromium profiles do not block yet), with View > Block Ads and Trackers to turn it off and
-  Allow Ads on This Site in the address field's menu or its site panel.
+  Allow Ads in the site panel to let one site's ads load.
   The lists are built into the app; Loon fetches nothing while it runs.
 - **Peek**: a link to another site from a favorite or kept tab, or any ⇧-click, opens over the page;
   open it as a tab or beside the page in a split view, or close it with Escape.
@@ -69,12 +69,13 @@ Loon is not affiliated with Arc or The Browser Company.
   with search; History > Clear History… removes them. History > Clear Browsing Data… (⇧⌘⌫) clears a profile's
   History, cookies and site data, cached files, archived tabs or site suggestions for a time range.
 - **Private windows** (File > New Private Window, ⇧⌘N) keep cookies, site data and tabs only in memory and
-  leave nothing behind when they close.
-- **Sound, camera and microphone** in the sidebar: a row whose page makes sound shows a speaker that mutes it,
-  and a page using the camera or microphone shows it there.
+  drop them when they close. A file you download there stays, marked as from the web without its address.
+- **Sound, camera and microphone** in the sidebar: a row shows a speaker, which mutes its page, only while
+  the page plays sound, and a page using the camera or microphone shows it there.
 - **Site completion**: typing the start of a site the profile visited completes it in the address field and
   the launcher, from the profile's own visited sites; nothing is fetched for it.
-- **Page zoom** from 30% to 500%, remembered per site in each profile.
+- **Page zoom** from 30% to 500%, remembered per site in each profile. A page that is too wide for the room
+  beside the sidebar shrinks to fit, down to 75%.
 - **Site panel**: the address field's site controls (or its lock) open Arc's site controls: Share, Capture
   Page, Copy Link as Markdown and Print, the window's extension buttons, and the site's zoom, Allow Ads, Camera
   and Microphone as Ask, Allow or Block kept per site in each profile, and the kinds of data the profile keeps
@@ -94,18 +95,18 @@ Loon is not affiliated with Arc or The Browser Company.
   Arc Export File… still reads the links in the file Arc saves with Export Data. See
   [docs/import.md](docs/import.md).
 - **Import bookmarks** from Chrome, Brave, Edge, Vivaldi, Safari or Firefox: File > Import Bookmarks… reads the
-  bookmarks file that browser exports into a "Bookmarks" space, folders and all, after a preview. See
+  bookmarks file that browser exports into the profile's kept tabs, folders and all, after a preview. See
   [docs/import.md](docs/import.md#importing-another-browsers-bookmarks).
 - **Extensions** from a folder or ZIP you choose, with explicit permission grants, toolbar
   actions and popups.
 - **App icon**: a loon that follows the seasons (Spring, Summer, Autumn, Winter) while Loon runs, or any of
   eight loons pinned from Loon > App Icon. Finder shows Beanie. See [docs/macos.md](docs/macos.md#app-icon).
 - Everything is saved as it changes and restored after a quit or crash. Loon copies the library before an
-  upgrade changes its format and once a day, keeping the three newest of each in a `Backups` folder beside it.
+  upgrade changes its format and once a day, keeping each library's three newest of each in a `Backups` folder beside it.
   If two launches in a row crash while restoring, or Shift is held at launch, Loon opens in safe mode: tabs
   load only when clicked and extensions wait, so the tab or extension at fault can be closed or turned off first.
-  A library that cannot be opened says why and offers a way out: a new library with the damaged file kept,
-  the last backup, or the copy of Loon already running.
+  A library that is missing or cannot be opened says why and offers a way out: any copy that still loads, a new
+  library with the old file kept, or the copy of Loon already running.
 
 ```sh
 scripts/run-macos.sh          # build Loon.app and open it

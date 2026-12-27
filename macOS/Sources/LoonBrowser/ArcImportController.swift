@@ -12,7 +12,7 @@ import UniformTypeIdentifiers
 /// after the person agrees adds it to the window's profile in one change. It reads only the file the person picks:
 /// for a Mac without Arc's own folder (File > Import from Arc reads that folder: `ArcFolderImport.swift`), or for
 /// someone coming from Chrome, Brave, Edge, Vivaldi, Safari or Firefox. Nothing in it is opened or loaded. Both
-/// files go through the same plan, preview and limits, each into its own space. See docs/import.md.
+/// files go through the same plan, preview and limits, into the profile's kept tabs. See docs/import.md.
 @MainActor
 enum ArcImportController {
     /// What one import attempt came to, for tests and receipts.
@@ -145,13 +145,9 @@ enum ArcImportController {
         do {
             // Planned again against the library as it is now, in case anything changed meanwhile.
             let current = try makePlan(export, in: window, source: source)
-            try window.application.tryPerform(current.commands)
+            try window.application.tryPerform(current.commands, in: window)
             window.application.fetchIconsOfAddedRows(in: window.context)
-            // A newer export can add only to folders the person moved to other spaces: show where most went.
-            var shown = current.spaceID, most = 0
-            for (space, count) in spaces(receiving: current) where count > most { (shown, most) = (space, count) }
-            window.show(space: shown)
-            window.sidebar.showNotice(result(of: current, export: export, state: window.state), style: .info)
+            window.sidebar.showNotice(result(of: current, export: export), style: .info)
             return .imported(links: current.linksToAdd, folders: current.foldersToAdd)
         } catch {
             window.application.report(error, in: window)
@@ -180,20 +176,9 @@ enum ArcImportController {
         }
     }
 
-    /// A new import space gets the next accent, as File > New Space does, and its source's symbol.
     private static func makePlan(_ export: ArcImport.Export, in window: BrowserWindowController,
                                  source: ArcImport.Source) throws(CoreError) -> ArcImport.Plan {
-        let count = window.state.spaces(in: window.profileID).count
-        var settings = SpaceSettings()
-        let accent = Theme.accentPresets[count % Theme.accentPresets.count]
-        settings.accent = accent
-        settings.tint = RGBAColor(red: accent.red, green: accent.green, blue: accent.blue, alpha: 0)
-        let icon = switch source {
-        case .arc: "square.and.arrow.down"
-        case .bookmarks: "bookmark"
-        }
-        return try ArcImport.plan(export, into: window.profileID, state: window.state, source: source,
-                                  spaceIcon: icon, spaceSettings: settings)
+        try ArcImport.plan(export, into: window.profileID, state: window.state, source: source)
     }
 
     // MARK: Text
@@ -216,11 +201,10 @@ enum ArcImportController {
 
         var paragraphs: [String] = []
         let profile = state.profiles[plan.profileID]?.name ?? "this"
-        if plan.createsSpace {
-            paragraphs.append("Loon will add \(added) to a new space named “\(plan.source.spaceName)” in the “\(profile)” profile.")
+        if plan.alreadyImported == 0 {
+            paragraphs.append("Loon will add \(added) to the kept tabs of the “\(profile)” profile, which every space of it shows.")
         } else {
-            let space = state.spaces[plan.spaceID]?.name ?? plan.source.spaceName
-            paragraphs.append("Loon will add \(added) next to what an earlier import from Arc added, in “\(space)” or wherever you moved its folders.")
+            paragraphs.append("Loon will add \(added) to the kept tabs of the “\(profile)” profile, next to what an earlier import from Arc added.")
         }
         var notes: [String] = []
         if plan.alreadyImported > 0 {
@@ -243,10 +227,8 @@ enum ArcImportController {
         paragraphs.append("Arc’s export holds only links: passwords, history, cookies, sign-ins, Easels and Boosts aren’t in it. File > Import from Arc brings more over from Arc’s own folder on this Mac.")
         if let skipped = skippedText(export.skipped) { paragraphs.append(skipped) }
         paragraphs.append("Arc doesn’t publish this file’s exact layout, so Loon reads it as a Markdown list of links. Check the result.")
-        // Deleting the Arc space is no undo: its folders may have moved elsewhere, and it may hold other items.
-        paragraphs.append("There’s no automatic undo: to remove what Loon adds, delete the imported folders and tabs where they are. "
-                          + "Deleting a space deletes everything in it.")
-        let title = plan.createsSpace ? "Import \(added) from Arc?" : "Import \(added) more from Arc?"
+        paragraphs.append("There’s no automatic undo: to remove what Loon adds, delete the imported folders and tabs.")
+        let title = plan.alreadyImported == 0 ? "Import \(added) from Arc?" : "Import \(added) more from Arc?"
         return Preview(title: title, message: paragraphs.joined(separator: "\n\n"), canImport: true)
     }
 
@@ -270,11 +252,10 @@ enum ArcImportController {
 
         var paragraphs: [String] = []
         let profile = state.profiles[plan.profileID]?.name ?? "this"
-        let space = state.spaces[plan.spaceID]?.name ?? plan.source.spaceName
-        if plan.createsSpace {
-            paragraphs.append("Loon will add \(added) to a new space named “\(plan.source.spaceName)” in the “\(profile)” profile.")
+        if plan.alreadyImported == 0 {
+            paragraphs.append("Loon will add \(added) to the kept tabs of the “\(profile)” profile, which every space of it shows.")
         } else {
-            paragraphs.append("Loon will add \(added) next to what an earlier bookmarks import added, in “\(space)” or wherever you moved its folders.")
+            paragraphs.append("Loon will add \(added) to the kept tabs of the “\(profile)” profile, next to what an earlier bookmarks import added.")
         }
         var notes: [String] = []
         if plan.alreadyImported > 0 {
@@ -296,30 +277,16 @@ enum ArcImportController {
         paragraphs.append("Each folder stays a folder and each bookmark becomes a kept tab, in the file’s order, so the bookmarks bar stays a folder rather than becoming Loon favorites. No page opens until you click it.")
         paragraphs.append("Only folders, titles and addresses are imported: icons, tags, keywords and descriptions are left out, and a bookmarks file holds no passwords, history or cookies.")
         if let skipped = skippedBookmarksText(export.skipped) { paragraphs.append(skipped) }
-        paragraphs.append("There’s no automatic undo: to remove what Loon adds, delete the imported folders and tabs where they are. "
-                          + "Deleting a space deletes everything in it.")
-        let title = plan.createsSpace ? "Import \(added)?" : "Add \(added) to “\(space)”?"
+        paragraphs.append("There’s no automatic undo: to remove what Loon adds, delete the imported folders and tabs.")
+        let title = plan.alreadyImported == 0 ? "Import \(added)?" : "Import \(added) more?"
         return Preview(title: title, message: paragraphs.joined(separator: "\n\n"), canImport: true)
     }
 
-    /// The spaces a plan adds to, in the order of the file, with how many folders and tabs each receives.
-    static func spaces(receiving plan: ArcImport.Plan) -> [(space: SpaceID, count: Int)] {
-        var spaces: [(space: SpaceID, count: Int)] = []
-        for case let .appendNodes(nodes) in plan.commands {
-            for node in nodes {
-                guard let space = node.location.container.spaceID else { continue }
-                if let index = spaces.firstIndex(where: { $0.space == space }) { spaces[index].count += 1 } else { spaces.append((space, 1)) }
-            }
-        }
-        return spaces
-    }
-
-    static func result(of plan: ArcImport.Plan, export: ArcImport.Export, state: BrowserState) -> String {
-        let spaces = spaces(receiving: plan).map { "“\(state.spaces[$0.space]?.name ?? plan.source.spaceName)”" }
+    static func result(of plan: ArcImport.Plan, export: ArcImport.Export) -> String {
         let bookmarks = plan.source == .bookmarks
         let links = bookmarks ? ("bookmark", "bookmarks") : ("link", "links")
         var text = "Imported \(phrase(plan.linksToAdd, links.0, links.1, plan.foldersToAdd, "folder", "folders"))"
-            + "\(bookmarks ? "" : " from Arc") into \(ListFormatter.localizedString(byJoining: spaces))."
+            + "\(bookmarks ? "" : " from Arc") into your kept tabs, which every space shows."
         if plan.alreadyImported > 0 {
             text += " \(phrase(plan.alreadyImported, "\(links.0) or folder", "\(links.1) and folders")) \(plan.alreadyImported == 1 ? "was" : "were") already in Loon."
         }

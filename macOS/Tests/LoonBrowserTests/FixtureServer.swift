@@ -417,6 +417,16 @@ final class FixtureServer: Sendable {
             let name = String(path.dropFirst("/media-loop/".count))
             return Route(body: page("Media \(name)", "<button id=\"play\" onclick=\"document.getElementById('clip').play()\">Play</button>"
                                     + "<audio id=\"clip\" src=\"/silence.wav\" loop></audio>"))
+        case let path where path.hasPrefix("/reported-clip/"):
+            // The silent clip, asking for /playing/NAME?<ms since 1970> every 20 ms while it plays. A worker keeps the
+            // time, because a page out of view runs its own timers late.
+            let name = String(path.dropFirst("/reported-clip/".count))
+            return Route(body: page("Clip \(name)", "<button id=\"play\" onclick=\"document.getElementById('clip').play()\">Play</button>"
+                                    + "<audio id=\"clip\" src=\"/silence.wav\" loop></audio>", script: """
+                const clip = document.getElementById('clip');
+                const clock = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 20)'])));
+                clock.onmessage = () => { if (!clip.paused) fetch('/playing/\(name)?' + Date.now()); };
+                """))
         case "/web-audio":
             // An oscillator through Web Audio, far below hearing, started on a click; no media element plays.
             return Route(body: page("Web Audio", "<button id=\"play\">Play</button>", script: """
@@ -430,6 +440,28 @@ final class FixtureServer: Sendable {
                   context.resume();
                   window.audioContext = context;
                 };
+                """))
+        case "/quiet-player":
+            // What feeds and results pages do while they play no sound, started on a click: a muted clip loops in a web
+            // component, and a Web Audio context runs with nothing playing through it. `sound()` plays the tone of
+            // /web-audio through that context, and `hush()` stops it.
+            return Route(body: page("Quiet player", "<button id=\"play\">Play</button><div id=\"player\"></div>", script: """
+                document.getElementById('play').onclick = () => {
+                  const clip = new Audio('/silence.wav');
+                  clip.loop = clip.muted = true;
+                  document.getElementById('player').attachShadow({mode: 'closed'}).append(clip);
+                  clip.play();
+                  window.audioContext = new AudioContext();
+                  window.audioContext.resume();
+                };
+                window.sound = () => {
+                  const gain = window.audioContext.createGain();
+                  gain.gain.value = 0.0005;
+                  window.tone = window.audioContext.createOscillator();
+                  window.tone.connect(gain).connect(window.audioContext.destination);
+                  window.tone.start();
+                };
+                window.hush = () => window.tone.stop();
                 """))
         case let path where path.hasPrefix("/page/"):
             let name = String(path.dropFirst("/page/".count))
@@ -550,6 +582,17 @@ final class FixtureServer: Sendable {
         case "/form":
             return Route(body: page("Form", "<input id=\"field\" style=\"font-size:20px\">",
                                     script: "window.__token = String(Math.random());"))
+        case "/sign-in":
+            // A sign-in form and a public note, sent by POST to a page that answers without redirecting.
+            return Route(body: page("Sign in", """
+                <form method="post" action="/signed-in" autocomplete="on">
+                <input id="name" name="name"><input id="secret" name="secret" type="password">
+                <textarea id="note" name="note"></textarea><button id="send" style="height:40px">Sign in</button></form>
+                """))
+        case "/signed-in":
+            return Route(body: page("Signed in", "<a id=\"next\" href=\"/long/account\">Account</a>"))
+        case "/framed-sign-in":
+            return Route(body: page("Framed sign in", "<iframe name=\"inner\" src=\"/sign-in\" width=\"600\" height=\"300\"></iframe>"))
         case "/context-menu":
             // A link to right-click.
             return Route(body: page("Context Menu", """
@@ -637,6 +680,38 @@ final class FixtureServer: Sendable {
         case "/file-link":
             let target = "/file?" + (query ?? "")
             return Route(body: page("File Link", "<a class=\"big\" id=\"dl\" href=\"\(target)\">Get the file</a>"))
+        case let path where path.hasPrefix("/raw/"):
+            // /raw/NAME: bytes of a kind no page can show, with no Content-Disposition, so only their type says
+            // they are a file. /raw/NAME?error, ?none and ?empty answer with that type and no file: a 404, a 204 and
+            // a body of no bytes.
+            var route = Route(body: Data(repeating: 0x42, count: 2_048))
+            route.headers = [("Content-Type", "application/octet-stream")]
+            switch query {
+            case "error": route.status = "404 Not Found"
+            case "none": (route.status, route.body, route.sendsLength) = ("204 No Content", Data(), false)
+            case "empty": route.body = Data()
+            default: break
+            }
+            return route
+        case "/frame-export":
+            // /frame-export?TARGET: an Export button that asks for TARGET in a hidden frame, the way a site hands
+            // over a file without leaving its page.
+            return Route(body: page("Frame Export", """
+                <button id="export" onclick="document.getElementById('sink').src = '\(query?.removingPercentEncoding ?? "")'">Export</button>
+                <iframe id="sink" style="display:none"></iframe>
+                """))
+        case "/sign-in-opener":
+            // A page with a draft and a "Sign in with" button: the sign-in opens as a popup and reports back to this
+            // page, which says so in its title.
+            return Route(body: page("Comment", """
+                <input id="draft" style="font-size:20px">
+                <button id="sign-in" style="height:40px" onclick="window.open('/sign-in-popup')">Sign in with Fixture</button>
+                """, script: "window.addEventListener('message', (event) => { document.title = 'Signed in as ' + event.data; });"))
+        case "/sign-in-popup":
+            // The sign-in popup: Continue tells the page that opened it who signed in, then closes itself.
+            return Route(body: page("Sign in", """
+                <button id="continue" style="height:40px" onclick="window.opener.postMessage('ana', '*'); window.close();">Continue as Ana</button>
+                """))
         case "/auth":
             // Basic auth: "Authorized <user>" only when the request carries credentials.
             guard let authorization, authorization.hasPrefix("Basic "),

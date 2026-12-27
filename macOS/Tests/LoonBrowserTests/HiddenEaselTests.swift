@@ -53,13 +53,13 @@ final class HiddenEaselTests: ShortcutTestCase {
         library.pictureFile = pictureFile(profile: profile, easel: library.moodboard, item: library.picture)
         library.sketchFile = pictureFile(profile: profile, easel: library.sketch, item: library.sketchPicture)
         try browser.tryPerform([
-            .openTab(id: library.maps, url: server.url("/page/maps"), title: "Trail maps", at: Location(.kept(home))),
-            .createEasel(id: library.moodboard, title: "Moodboard", at: Location(.kept(home))),
-            .createFolder(id: library.trip, title: "Trip", at: Location(.kept(home))),
-            .createEasel(id: library.sketch, title: "Itinerary sketch", at: Location(.kept(home), parent: library.trip)),
+            .openTab(id: library.maps, url: server.url("/page/maps"), title: "Trail maps", at: Location(.kept(window.profileID))),
+            .createEasel(id: library.moodboard, title: "Moodboard", at: Location(.kept(window.profileID))),
+            .createFolder(id: library.trip, title: "Trip", at: Location(.kept(window.profileID))),
+            .createEasel(id: library.sketch, title: "Itinerary sketch", at: Location(.kept(window.profileID), parent: library.trip)),
             .openTab(id: library.ferry, url: server.url("/page/ferry"), title: "Ferry times",
-                     at: Location(.kept(home), parent: library.trip)),
-            .openTab(id: library.bread, url: server.url("/page/bread"), title: "Bread recipe", at: Location(.kept(home))),
+                     at: Location(.kept(window.profileID), parent: library.trip)),
+            .openTab(id: library.bread, url: server.url("/page/bread"), title: "Bread recipe", at: Location(.kept(window.profileID))),
             .openTab(id: library.weather, url: server.url("/page/weather"), title: "Weather", at: Location(.temporary(home))),
             .addEaselItem(id: library.note, easel: library.moodboard, content: .note(text: "Paint the hallway green"),
                           frame: EaselFrame(x: 40, y: 60, width: 240, height: 160)),
@@ -128,7 +128,7 @@ final class HiddenEaselTests: ShortcutTestCase {
         let moodboard = state.nodes[library.moodboard], sketch = state.nodes[library.sketch]
         XCTAssertEqual(moodboard?.kind, .easel, "\(when): the Moodboard's row is in the library", file: file, line: line)
         XCTAssertEqual(moodboard?.title, "Moodboard", when, file: file, line: line)
-        XCTAssertEqual(moodboard?.container, .kept(library.home), when, file: file, line: line)
+        XCTAssertEqual(moodboard?.container, .kept(window.profileID), when, file: file, line: line)
         XCTAssertNil(moodboard?.parentID, when, file: file, line: line)
         XCTAssertEqual(moodboard?.position, 1, "\(when): second of Home's kept items", file: file, line: line)
         XCTAssertEqual(sketch?.kind, .easel, "\(when): the Itinerary sketch's row is in the library", file: file, line: line)
@@ -243,11 +243,10 @@ final class HiddenEaselTests: ShortcutTestCase {
 
     /// A window whose remembered easel is the last of its kept items, with no tab below it, shows the tab above.
     func testAWindowThatShowedTheLastEaselShowsTheTabAboveIt() async throws {
-        let home = window.spaceID
         let maps = NodeID(), whiteboard = NodeID()
         try browser.tryPerform([
-            .openTab(id: maps, url: server.url("/page/maps"), title: "Trail maps", at: Location(.kept(home))),
-            .createEasel(id: whiteboard, title: "Whiteboard", at: Location(.kept(home))),
+            .openTab(id: maps, url: server.url("/page/maps"), title: "Trail maps", at: Location(.kept(window.profileID))),
+            .createEasel(id: whiteboard, title: "Whiteboard", at: Location(.kept(window.profileID))),
             .activate(whiteboard),
         ])
         try relaunch()
@@ -258,12 +257,11 @@ final class HiddenEaselTests: ShortcutTestCase {
 
     /// Move Up and Move Down step over an easel, which has no row, so one press always moves the row one row.
     func testMovingARowUpOrDownStepsOverAnEasel() throws {
-        let home = window.spaceID
         let maps = NodeID(), whiteboard = NodeID(), bread = NodeID()
         try browser.tryPerform([
-            .openTab(id: maps, url: server.url("/page/maps"), title: "Trail maps", at: Location(.kept(home))),
-            .createEasel(id: whiteboard, title: "Whiteboard", at: Location(.kept(home))),
-            .openTab(id: bread, url: server.url("/page/bread"), title: "Bread recipe", at: Location(.kept(home))),
+            .openTab(id: maps, url: server.url("/page/maps"), title: "Trail maps", at: Location(.kept(window.profileID))),
+            .createEasel(id: whiteboard, title: "Whiteboard", at: Location(.kept(window.profileID))),
+            .openTab(id: bread, url: server.url("/page/bread"), title: "Bread recipe", at: Location(.kept(window.profileID))),
         ])
         XCTAssertEqual(sidebarRows(), [maps, bread])
 
@@ -272,7 +270,7 @@ final class HiddenEaselTests: ShortcutTestCase {
         window.moveNode(bread, by: 1)
         XCTAssertEqual(sidebarRows(), [maps, bread])
         XCTAssertEqual(state.nodes[whiteboard]?.kind, .easel)
-        XCTAssertEqual(state.nodes[whiteboard]?.container, .kept(home))
+        XCTAssertEqual(state.nodes[whiteboard]?.container, .kept(window.profileID))
     }
 
     // MARK: Folder and space changes
@@ -293,7 +291,7 @@ final class HiddenEaselTests: ShortcutTestCase {
         let sketch = state.nodes[library.sketch]
         XCTAssertEqual(sketch?.kind, .easel)
         XCTAssertEqual(sketch?.title, "Itinerary sketch")
-        XCTAssertEqual(sketch?.container, .kept(library.home))
+        XCTAssertEqual(sketch?.container, .kept(window.profileID))
         XCTAssertNil(sketch?.parentID)
         XCTAssertEqual(sketch?.position, 2, "where the folder was: after Trail maps and the Moodboard")
         XCTAssertEqual(state.nodes[library.bread]?.position, 3)
@@ -302,15 +300,16 @@ final class HiddenEaselTests: ShortcutTestCase {
         XCTAssertEqual(bytes(of: library.pictureFile), library.pictureBytes)
     }
 
-    /// A space shows no row for its easels, so deleting it moves them to the profile's first other space.
+    /// Every space of a profile shows the same kept items, so deleting one asks nothing and leaves them, the easel
+    /// with no row among them, where they were.
     func testDeletingASpaceKeepsItsEasels() throws {
         let library = try makeLibrary()
         let work = try XCTUnwrap(window.createSpace(in: library.profile, name: "Work"))
         let plans = NodeID(), whiteboard = NodeID(), sprint = NodeID(), drawing = EaselItemID()
         try browser.tryPerform([
-            .createFolder(id: plans, title: "Plans", at: Location(.kept(work))),
-            .createEasel(id: whiteboard, title: "Whiteboard", at: Location(.kept(work), parent: plans)),
-            .openTab(id: sprint, url: server.url("/page/sprint"), title: "Sprint board", at: Location(.kept(work))),
+            .createFolder(id: plans, title: "Plans", at: Location(.kept(window.profileID))),
+            .createEasel(id: whiteboard, title: "Whiteboard", at: Location(.kept(window.profileID), parent: plans)),
+            .openTab(id: sprint, url: server.url("/page/sprint"), title: "Sprint board", at: Location(.kept(window.profileID))),
             .addEaselItem(id: drawing, easel: whiteboard, content: .picture, frame: EaselFrame(x: 10, y: 10, width: 300, height: 200)),
         ])
         let drawingFile = pictureFile(profile: library.profile, easel: whiteboard, item: drawing)
@@ -318,22 +317,19 @@ final class HiddenEaselTests: ShortcutTestCase {
         browser.confirmationHandler = { _ in true }
 
         window.deleteSpace(work)
-        XCTAssertEqual(browser.confirmationsAsked.map(\.message), [
-            "“Work” holds 1 kept tab and 1 folder. They will be deleted and can’t be restored. Open temporary tabs go to the archive.",
-        ])
+        XCTAssertEqual(browser.confirmationsAsked.map(\.message), [])
         XCTAssertNil(state.spaces[work], "the space is gone")
-        XCTAssertNil(state.nodes[plans])
-        XCTAssertNil(state.nodes[sprint])
+        XCTAssertNotNil(state.nodes[plans])
+        XCTAssertNotNil(state.nodes[sprint])
 
         let kept = state.nodes[whiteboard]
         XCTAssertEqual(kept?.kind, .easel)
         XCTAssertEqual(kept?.title, "Whiteboard")
-        XCTAssertEqual(kept?.container, .kept(library.home), "Home is the profile's other space")
-        XCTAssertNil(kept?.parentID)
-        XCTAssertEqual(kept?.position, 4, "after Home's four kept items")
+        XCTAssertEqual(kept?.container, .kept(window.profileID))
+        XCTAssertEqual(kept?.parentID, plans)
         XCTAssertEqual(state.easelItems[drawing]?.easelID, whiteboard)
         XCTAssertEqual(bytes(of: drawingFile), library.pictureBytes)
-        XCTAssertEqual(sidebarRows(), [library.maps, library.trip, library.ferry, library.bread, library.weather])
+        XCTAssertEqual(sidebarRows(), [library.maps, library.trip, library.ferry, library.bread, plans, sprint, library.weather])
     }
 
     /// An easel cannot leave its profile, where its pictures are, so a folder moved to another profile leaves the
@@ -344,7 +340,7 @@ final class HiddenEaselTests: ShortcutTestCase {
         try browser.tryPerform([.createProfile(id: personal, name: "Personal", firstSpaceID: den, firstSpaceName: "Den")])
         profileIDs.insert(personal.rawValue)
         browser.confirmationHandler = { $0.kind == .crossProfileMove }
-        let destination = Location(.kept(den))
+        let destination = Location(.kept(personal))
 
         guard case .success(let notice) = window.validateMove([library.trip], to: destination) else {
             return XCTFail("a drag of the folder to the other profile's space is accepted")
@@ -352,12 +348,12 @@ final class HiddenEaselTests: ShortcutTestCase {
         XCTAssertEqual(notice?.targetProfileID, personal, "with the notice that it changes profile")
         XCTAssertTrue(window.moveNodes([library.trip], to: destination, takeSelection: false))
 
-        XCTAssertEqual(state.nodes[library.trip]?.container, .kept(den))
-        XCTAssertEqual(state.nodes[library.ferry]?.container, .kept(den))
+        XCTAssertEqual(state.nodes[library.trip]?.container, .kept(personal))
+        XCTAssertEqual(state.nodes[library.ferry]?.container, .kept(personal))
         XCTAssertEqual(state.nodes[library.ferry]?.parentID, library.trip)
         let sketch = state.nodes[library.sketch]
         XCTAssertEqual(sketch?.kind, .easel)
-        XCTAssertEqual(sketch?.container, .kept(library.home))
+        XCTAssertEqual(sketch?.container, .kept(window.profileID))
         XCTAssertNil(sketch?.parentID)
         XCTAssertEqual(sketch?.position, 2, "where the folder was: after Trail maps and the Moodboard")
         XCTAssertEqual(state.easelItems[library.sketchPicture]?.easelID, library.sketch)

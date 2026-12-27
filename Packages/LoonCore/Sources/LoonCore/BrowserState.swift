@@ -19,6 +19,8 @@ public struct BrowserState: Hashable, Sendable {
     public internal(set) var selectedSpaceID: SpaceID
     /// The split view of each space that has one: at most one per space.
     public internal(set) var splitViews: [SpaceID: SplitView]
+    /// The sidebar's width, row height and hidden kept items, the same in every space.
+    public internal(set) var sidebar: SidebarLayout
     /// The notes, pictures and snapshots on every easel. Changed only through `setEaselItem` and
     /// `updateEaselItem`, which record each id in `touched`.
     public private(set) var easelItems: [EaselItemID: EaselItem]
@@ -38,7 +40,8 @@ public struct BrowserState: Hashable, Sendable {
     /// Compares every stored property but `touched`.
     public static func == (a: BrowserState, b: BrowserState) -> Bool {
         a.boosts == b.boosts && a.profiles == b.profiles && a.spaces == b.spaces && a.nodes == b.nodes && a.archive == b.archive
-            && a.selectedSpaceID == b.selectedSpaceID && a.splitViews == b.splitViews && a.easelItems == b.easelItems
+            && a.selectedSpaceID == b.selectedSpaceID && a.splitViews == b.splitViews && a.sidebar == b.sidebar
+            && a.easelItems == b.easelItems
     }
 
     public func hash(into hasher: inout Hasher) {
@@ -49,13 +52,14 @@ public struct BrowserState: Hashable, Sendable {
         hasher.combine(archive)
         hasher.combine(selectedSpaceID)
         hasher.combine(splitViews)
+        hasher.combine(sidebar)
         hasher.combine(easelItems)
     }
 
     init(
         profiles: [ProfileID: Profile], spaces: [SpaceID: Space], nodes: [NodeID: Node],
         archive: [NodeID: ArchiveEntry], selectedSpaceID: SpaceID, splitViews: [SpaceID: SplitView] = [:],
-        easelItems: [EaselItemID: EaselItem] = [:]
+        sidebar: SidebarLayout = SidebarLayout(), easelItems: [EaselItemID: EaselItem] = [:]
     ) {
         self.profiles = profiles
         self.spaces = spaces
@@ -63,6 +67,7 @@ public struct BrowserState: Hashable, Sendable {
         self.archive = archive
         self.selectedSpaceID = selectedSpaceID
         self.splitViews = splitViews
+        self.sidebar = sidebar
         self.easelItems = easelItems
     }
 
@@ -111,8 +116,8 @@ public struct BrowserState: Hashable, Sendable {
     /// The profile that owns a container.
     public func profileID(of container: Container) -> ProfileID? {
         switch container {
-        case .kept(let id), .temporary(let id): spaces[id]?.profileID
-        case .favorites(let id): profiles[id] == nil ? nil : id
+        case .temporary(let id): spaces[id]?.profileID
+        case .kept(let id), .favorites(let id): profiles[id] == nil ? nil : id
         }
     }
 
@@ -144,7 +149,7 @@ public struct BrowserState: Hashable, Sendable {
     }
 
     /// Why `split` cannot be the split view of the space `spaceID`, or nil when it can: two to four
-    /// different tabs or web apps the space shows (its kept and temporary items and its profile's
+    /// different tabs or web apps the space shows (its temporary tabs and its profile's kept items and
     /// favorites), no web app that opens in its own window, and shares in range (`sharesAreValid`).
     public func splitViewProblem(_ split: SplitView, in spaceID: SpaceID) -> CoreError? {
         guard spaces[spaceID] != nil else { return .notFound("space \(spaceID)") }
@@ -223,6 +228,60 @@ public struct BrowserState: Hashable, Sendable {
     mutating func updateEaselItem(_ id: EaselItemID, _ change: (inout EaselItem) -> Void) {
         change(&easelItems[id]!)
         touched.easelItems.insert(id)
+    }
+
+    /// Whether this state, which one commit made from `old` with `touched` naming what it wrote, has other rows
+    /// than `old`: other nodes, a node in another place or of another kind, a folder opened or closed, the kept items
+    /// hidden or shown, or other split views. The cost follows the commit, not the library's size.
+    func hasOtherRows(than old: BrowserState) -> Bool {
+        if splitViews != old.splitViews || sidebar.hidesKeptItems != old.sidebar.hidesKeptItems { return true }
+        return touched.nodes.contains { id in
+            let before = old.nodes[id], after = nodes[id]
+            return before?.container != after?.container || before?.parentID != after?.parentID
+                || before?.position != after?.position || before?.kind != after?.kind
+                || before?.isExpanded != after?.isExpanded
+        }
+    }
+
+    /// The spaces that a window showing them draws otherwise than in `old`, when one commit made this state from `old`
+    /// with `touched` naming what it wrote, and closed the pages of `unloaded`, whose nodes it left alone. A node
+    /// reaches the space listing it or, kept or a favorite, every space of its profile; a profile, a space, a Boost,
+    /// an easel's item and the sidebar's layout reach every space. When a node was last shown and which page a space
+    /// remembers are drawn by no window. The cost follows the commit, not the library's size.
+    func spacesDrawnOtherwise(than old: BrowserState, unloaded: Set<NodeID>) -> Set<SpaceID> {
+        func remembersNothing(_ profile: Profile) -> Profile {
+            var profile = profile
+            profile.lastSelectedSpaceID = selectedSpaceID
+            return profile
+        }
+        func remembersNothing(_ space: Space) -> Space {
+            var space = space
+            space.selectedNodeID = nil
+            return space
+        }
+        if boosts != old.boosts || sidebar != old.sidebar || !touched.easelItems.isEmpty
+            || profiles.mapValues(remembersNothing) != old.profiles.mapValues(remembersNothing)
+            || spaces.mapValues(remembersNothing) != old.spaces.mapValues(remembersNothing) {
+            return Set(spaces.keys).union(old.spaces.keys)
+        }
+        var changed = Set(spaces.keys.filter { splitViews[$0] != old.splitViews[$0] })
+        var containers = Set<Container>()
+        for id in touched.nodes.union(unloaded) {
+            let before = old.nodes[id], after = nodes[id]
+            if !unloaded.contains(id), var before, let after {
+                before.lastActiveAt = after.lastActiveAt
+                if before == after { continue }
+            }
+            containers.formUnion([before, after].compactMap { $0?.container })
+        }
+        for container in containers {
+            if let space = container.spaceID {
+                changed.insert(space)
+            } else if let profile = profileID(of: container) {
+                changed.formUnion(spaces(in: profile).map(\.id))
+            }
+        }
+        return changed
     }
 
     // MARK: Invariants
@@ -308,6 +367,7 @@ public struct BrowserState: Hashable, Sendable {
         func fail(_ reason: String) -> CoreError { .invalidState(reason) }
 
         guard !profiles.isEmpty else { throw fail("no profiles") }
+        guard SidebarLayout.widthRange.contains(sidebar.width) else { throw fail("sidebar width out of range") }
         guard spaces[selectedSpaceID] != nil else { throw fail("selected space \(selectedSpaceID) missing") }
         try checkDense(profiles.values.map(\.position), "profiles")
 
@@ -322,7 +382,6 @@ public struct BrowserState: Hashable, Sendable {
         for space in spaces.values {
             guard profiles[space.profileID] != nil else { throw fail("space \(space.id) has no profile") }
             guard space.settings.accent.isValid, space.settings.tint.isValid,
-                  SpaceSettings.sidebarWidthRange.contains(space.settings.sidebarWidth),
                   space.settings.archiveTemporaryTabsAfter.map({ $0.isFinite && $0 > 0 }) ?? true
             else { throw fail("space \(space.id) settings out of range") }
             if let selected = space.selectedNodeID {

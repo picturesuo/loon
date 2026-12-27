@@ -103,18 +103,18 @@ final class FlowBenchmarkTests: ShellTestCase {
                 let id = NodeID()
                 let number = String(format: "%04d", library.kept.count + 1)
                 commands.append(.openTab(id: id, url: server.url("/page/kept-\(number)"), title: "Kept tab \(number)",
-                                         at: Location(.kept(space), parent: folder)))
+                                         at: Location(.kept(window.profileID), parent: folder)))
                 library.kept.append(id)
             }
         }
         for index in 0..<20 {
             let folder = NodeID()
-            commands.append(.createFolder(id: folder, title: "Folder \(index + 1)", at: Location(.kept(space))))
+            commands.append(.createFolder(id: folder, title: "Folder \(index + 1)", at: Location(.kept(window.profileID))))
             addKept(to: folder)
             for sub in 0..<2 {
                 let subfolder = NodeID()
                 commands.append(.createFolder(id: subfolder, title: "Folder \(index + 1).\(sub + 1)",
-                                              at: Location(.kept(space), parent: folder)))
+                                              at: Location(.kept(window.profileID), parent: folder)))
                 addKept(to: subfolder)
             }
         }
@@ -247,9 +247,7 @@ final class FlowBenchmarkTests: ShellTestCase {
     }
 
     private func setSidebarWidth(_ width: Double) throws {
-        var settings = window.space.settings
-        settings.sidebarWidth = width
-        try browser.tryPerform([.updateSpaceSettings(window.spaceID, settings)])
+        try browser.tryPerform([.setSidebarWidth(width)])
     }
 
     /// Overflow used to grow the window on divider placement and materialize the entire imported tree.
@@ -368,17 +366,20 @@ final class FlowBenchmarkTests: ShellTestCase {
         beginMeasuring()
         for _ in 0..<iterations {
             XCTAssertNotEqual(window.shelf?.isOpen, true)
-            shows.append(measure { window.showDownloads(nil) })
+            shows.append(measure { window.library.show(.downloads) })
             XCTAssertEqual(window.shelf?.isOpen, true)
             window.shelf?.close(restoringFocus: false)
             try await turn()
         }
-        window.showDownloads(nil)
-        let shelf = try XCTUnwrap(window.shelf)
-        XCTAssertTrue(shelf.isOpen)
-        XCTAssertEqual(shelf.items.count, downloads + 20, "All lists every file")
-        XCTAssertEqual(shelf.items.first.map { if case .capture = $0 { true } else { false } }, true, "the newest file is a screenshot")
-        let tileReloads = shelf.overlay.grid.reloadDataCount
+        let shelf = window.library
+        shelf.show(.media)
+        XCTAssertEqual(shelf.items.filter { if case .capture = $0 { true } else { false } }.count, 20, "Media lists every capture")
+        let tileReloads = shelf.view.grid.reloadDataCount
+        shelf.reload()
+        XCTAssertEqual(shelf.view.grid.reloadDataCount, tileReloads, "an unchanged Media keeps its tiles")
+        shelf.show(.downloads)
+        XCTAssertEqual(shelf.items.count, downloads, "Downloads lists every download")
+        let libraryRows = shelf.view.downloads.reloadDataCount
         try await turn()
         for _ in 0..<iterations {
             reloads.append(measure { shelf.reload() })
@@ -389,7 +390,7 @@ final class FlowBenchmarkTests: ShellTestCase {
             ticks.append(measure { window.downloadDidChange(item) })
             try await turn()
         }
-        XCTAssertEqual(shelf.overlay.grid.reloadDataCount, tileReloads, "unchanged lists and progress keep their tiles")
+        XCTAssertEqual(shelf.view.downloads.reloadDataCount, libraryRows, "unchanged lists and progress keep their rows")
         shelf.close(restoringFocus: false)
 
         // The recent files the pointer's rest shows: the four newest of the same 220.
@@ -413,7 +414,7 @@ final class FlowBenchmarkTests: ShellTestCase {
                   notes: ["downloads": downloads, "captures": 20])
     }
 
-    /// Archived tabs in the sidebar Library with 500 archived tabs in two spaces: opening it from History > Show
+    /// The Library's Archived Tabs with 500 archived tabs in two spaces: opening it from History > Show
     /// Library, listing again with nothing changed (as every command does while it is open), and a search
     /// keystroke, to set beside downloads_panel's panel_show and panel_reload.
     func testArchivedTabs() async throws {
@@ -431,7 +432,7 @@ final class FlowBenchmarkTests: ShellTestCase {
             }
             try browser.tryPerform(commands)
         }
-        XCTAssertEqual(ArchivedTabs.count(in: browser.state, profile: window.profileID), archived)
+        XCTAssertEqual(browser.state.archiveEntries(in: window.profileID).count, archived)
         try await turn()
 
         var shows: [Double] = [], reloads: [Double] = [], searches: [Double] = []
@@ -444,7 +445,7 @@ final class FlowBenchmarkTests: ShellTestCase {
             try await turn()
         }
         window.showLibrary(nil)
-        let shelf = try XCTUnwrap(window.shelf), archive = shelf.overlay.archive
+        let shelf = try XCTUnwrap(window.shelf), archive = shelf.view.archive
         XCTAssertEqual(archive.tabs.count, archived)
         let rowReloads = archive.reloadDataCount
         for _ in 0..<iterations {
@@ -473,10 +474,10 @@ final class FlowBenchmarkTests: ShellTestCase {
         var commands: [Command] = []
         for folderIndex in 0..<250 {
             let folder = NodeID()
-            commands.append(.createFolder(id: folder, title: "Folder \(folderIndex + 1)", at: Location(.kept(space))))
+            commands.append(.createFolder(id: folder, title: "Folder \(folderIndex + 1)", at: Location(.kept(window.profileID))))
             for tab in 0..<20 {
                 commands.append(.openTab(url: server.url("/page/kept-\(folderIndex)-\(tab)"), title: "Kept tab \(folderIndex)-\(tab)",
-                                         at: Location(.kept(space), parent: folder)))
+                                         at: Location(.kept(window.profileID), parent: folder)))
             }
         }
         var temporary: [NodeID] = []
@@ -536,13 +537,12 @@ final class FlowBenchmarkTests: ShellTestCase {
         beginMeasuring()
         for _ in 0..<iterations {
             // Each iteration starts with no Library made in the window.
-            window.shelf?.overlay.removeFromSuperview()
             window.shelf = nil
             neverOpened.append(try measure { try activateAnother() })
             try await turn()
             window.showLibrary(nil)
             let shown = try XCTUnwrap(window.shelf)
-            XCTAssertTrue(shown.isOpen && shown.category == .archived)
+            XCTAssertTrue(shown.isOpen && shown.section == .archived)
             shown.close(restoringFocus: false)
             try await turn()
             closed.append(try measure { try activateAnother() })

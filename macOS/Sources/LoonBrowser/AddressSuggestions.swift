@@ -17,12 +17,12 @@ extension CommandBarSearch {
     static func addressSuggestions(in state: BrowserState, profile: ProfileID, currentSpace: SpaceID,
                                    query: String) -> [CommandBarEntry] {
         guard !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return [] }
-        let pages = entries(in: state, profile: profile, currentSpace: currentSpace).filter { entry in
-            guard [.tab, .keptTab, .favorite, .webApp].contains(entry.kind), case .node(let id) = entry.target,
-                  let url = state.nodes[id]?.url else { return false }
-            return AddressInput.isWebAddress(url)
-        }
-        return Array(filter(pages, query: query).prefix(addressSuggestionLimit))
+        return addressSuggestions(list(in: state, profile: profile, currentSpace: currentSpace), query: query)
+    }
+
+    /// `addressSuggestions(in:)` for a `query` that is not blank, over a library already read.
+    static func addressSuggestions(_ list: SearchList, query: String) -> [CommandBarEntry] {
+        matching(list.items.lazy.filter(\.isWebPage), words: searchWords(query), limit: addressSuggestionLimit)
     }
 }
 
@@ -39,7 +39,7 @@ final class AddressSuggestionsController {
     /// The suggestion the arrow keys or a click chose; nil while none is.
     private(set) var highlighted: NodeID?
     /// Whether the list follows the field: from an edit or Down until Escape, Tab or the end of editing.
-    private var isActive = false
+    private(set) var isActive = false
 
     init(sidebar: SidebarViewController) {
         self.sidebar = sidebar
@@ -57,8 +57,8 @@ final class AddressSuggestionsController {
     func update(iconsChanged: Bool = false) {
         guard field.isEditing, let browser = sidebar.browser else { return dismiss() }
         isActive = true
-        let fresh = CommandBarSearch.addressSuggestions(in: browser.state, profile: browser.profileID,
-                                                        currentSpace: browser.spaceID, query: field.typedText)
+        let typed = field.typedText
+        let fresh = CommandBarController.isBlank(typed) ? [] : CommandBarSearch.addressSuggestions(browser.searchList, query: typed)
         guard !fresh.isEmpty else { return hideList() }
         if iconsChanged || fresh != entries || !isShown {
             entries = fresh
@@ -77,6 +77,7 @@ final class AddressSuggestionsController {
     func dismiss() {
         isActive = false
         hideList()
+        sidebar.browser?.dropSearchListIfUnused()
     }
 
     private func hideList() {
@@ -177,14 +178,18 @@ final class AddressSuggestionsView: NSView {
     var onPress: ((NodeID) -> Void)?
     /// The details' color, readable on the card over the space's tint (the sidebar's `fieldHint`).
     var detailColor = NSColor.secondaryLabelColor {
-        didSet { for row in rows { row.detailLabel.textColor = detailColor } }
+        didSet { for row in rows { row.detailColor = detailColor } }
+    }
+    /// The address field's own fill (the sidebar's `fieldFill`).
+    var fill = NSColor.clear {
+        didSet { card.layer?.backgroundColor = fill.cgColor }
     }
 
     init() {
         super.init(frame: .zero)
         identifier = NSUserInterfaceItemIdentifier("address.suggestions")
         card.wantsLayer = true
-        card.layer?.cornerRadius = Theme.corner
+        card.layer?.cornerRadius = Theme.sidebarCorner
         card.translatesAutoresizingMaskIntoConstraints = false
         setAccessibilityElement(true)
         setAccessibilityRole(.list)
@@ -211,17 +216,6 @@ final class AddressSuggestionsView: NSView {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
-    override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        paintCard()
-    }
-
-    private func paintCard() {
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            card.layer?.backgroundColor = Theme.controlFill.cgColor
-        }
-    }
-
     /// The rows, top first.
     var shownRows: [AddressSuggestionRow] { isHidden ? [] : rows }
 
@@ -235,14 +229,13 @@ final class AddressSuggestionsView: NSView {
             let icon = url.flatMap { artwork?($0) } ?? Theme.monogram(for: url?.host(), size: Theme.siteIconSize, rounded: entry.kind == .webApp)
             row.configure(entry, icon: icon,
                           accessibilityText: accessibilityText(for: entry), accent: accent)
-            row.detailLabel.textColor = detailColor
+            row.detailColor = detailColor
             row.onPress = { [weak self] in self?.onPress?(id) }
             stack.addArrangedSubview(row)
             row.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -8).isActive = true
             return row
         }
         setAccessibilityChildren(rows)
-        paintCard()
         collapsed.isActive = false
         isHidden = false
     }
@@ -273,11 +266,12 @@ final class AddressSuggestionRow: NSView {
     let detailLabel = NSTextField(labelWithString: "")
     var onPress: (() -> Void)?
     private var accent = NSColor.controlAccentColor
+    var detailColor = NSColor.secondaryLabelColor { didSet { showSelection() } }
 
     var isHighlighted = false {
         didSet {
             guard isHighlighted != oldValue else { return }
-            needsDisplay = true
+            showSelection()
             setAccessibilitySelected(isHighlighted)
         }
     }
@@ -311,7 +305,7 @@ final class AddressSuggestionRow: NSView {
             icon.centerYAnchor.constraint(equalTo: centerYAnchor),
             icon.widthAnchor.constraint(equalToConstant: Theme.siteIconSize),
             icon.heightAnchor.constraint(equalToConstant: Theme.siteIconSize),
-            titleLabel.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 7),
+            titleLabel.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: Theme.rowIconGap),
             titleLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6),
             titleLabel.bottomAnchor.constraint(equalTo: centerYAnchor, constant: 1),
             detailLabel.leadingAnchor.constraint(equalTo: titleLabel.leadingAnchor),
@@ -329,6 +323,12 @@ final class AddressSuggestionRow: NSView {
         self.accent = accent
         setAccessibilityLabel(accessibilityText)
         toolTip = entry.address
+    }
+
+    private func showSelection() {
+        titleLabel.textColor = isHighlighted ? .white : .labelColor
+        detailLabel.textColor = isHighlighted ? .white : detailColor
+        needsDisplay = true
     }
 
     override var acceptsFirstResponder: Bool { false }
@@ -350,7 +350,7 @@ final class AddressSuggestionRow: NSView {
 
     override func updateLayer() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            layer?.backgroundColor = isHighlighted ? accent.withAlphaComponent(0.22).cgColor : NSColor.clear.cgColor
+            layer?.backgroundColor = isHighlighted ? SidebarChrome.readableUnderWhite(accent).cgColor : NSColor.clear.cgColor
         }
     }
 }

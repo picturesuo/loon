@@ -85,11 +85,11 @@ final class BookmarksImportJourneyTests: ShellTestCase {
         try performMenu("File", "Import Bookmarks…", file: file, line: line)
     }
 
-    /// A space's kept tree, depth first, as "depth|kind|title|address".
-    func outline(of space: SpaceID) -> [String] {
+    /// The profile's kept tree, depth first, as "depth|kind|title|address".
+    func outline() -> [String] {
         var lines: [String] = []
         func walk(_ parent: NodeID?, _ depth: Int) {
-            for node in state.children(of: .kept(space), parent: parent) {
+            for node in state.children(of: .kept(window.profileID), parent: parent) {
                 lines.append("\(depth)|\(node.kind.rawValue)|\(node.title)|\(node.url?.absoluteString ?? "")")
                 if node.kind == .folder { walk(node.id, depth + 1) }
             }
@@ -103,7 +103,7 @@ final class BookmarksImportJourneyTests: ShellTestCase {
     func testImportBookmarksPreviewsThenAddsTheFoldersWithoutOpeningAnyPage() async throws {
         try Data(firstExport.utf8).write(to: bookmarksFile)
         let digest = SHA256.hash(data: try Data(contentsOf: bookmarksFile))
-        let before = state
+        let before = state, space = window.spaceID, selected = window.selectedNodeID
         let requestsBefore = server.requests.count
 
         try performMenu("File", "Import Bookmarks…")
@@ -113,52 +113,46 @@ final class BookmarksImportJourneyTests: ShellTestCase {
         XCTAssertEqual(preview.title, "Import 3 bookmarks and 2 folders?")
         let profileName = try XCTUnwrap(before.profiles[window.profileID]?.name)
         XCTAssertTrue(preview.message.hasPrefix(
-            "Loon will add 3 bookmarks and 2 folders to a new space named “Bookmarks” in the “\(profileName)” profile."), preview.message)
+            "Loon will add 3 bookmarks and 2 folders to the kept tabs of the “\(profileName)” profile, which every space of it shows."), preview.message)
         XCTAssertTrue(preview.message.contains("the bookmarks bar stays a folder rather than becoming Loon favorites"))
         XCTAssertTrue(preview.message.contains("No page opens until you click it."))
         XCTAssertTrue(preview.message.contains("icons, tags, keywords and descriptions are left out"))
         XCTAssertTrue(preview.message.contains("Skipped 1 bookmark that isn’t a web page: “Dark mode” (javascript: link, line 16)."),
                       preview.message)
-        XCTAssertTrue(preview.message.contains("There’s no automatic undo: to remove what Loon adds, delete the imported folders and tabs where they are."))
+        XCTAssertTrue(preview.message.contains("There’s no automatic undo: to remove what Loon adds, delete the imported folders and tabs."))
         XCTAssertFalse(preview.message.contains("Arc"), "a bookmarks import says nothing of Arc")
         XCTAssertEqual(ArcImportController.lastOutcome, .imported(links: 3, folders: 2))
 
-        // The window shows the new space, last in its profile, with the folders and bookmarks in file order.
-        let space = try XCTUnwrap(state.spaces[window.spaceID])
-        XCTAssertEqual(space.name, "Bookmarks")
-        XCTAssertEqual(space.icon, "bookmark")
-        XCTAssertNil(before.spaces[space.id])
-        XCTAssertEqual(space.position, before.spaces(in: window.profileID).count)
-        XCTAssertEqual(outline(of: space.id), [
+        // The kept tabs show the folders and bookmarks in file order, in the space the window was showing.
+        XCTAssertEqual(window.spaceID, space)
+        XCTAssertEqual(state.spaces, before.spaces)
+        XCTAssertEqual(outline(), [
             "0|folder|Bookmarks bar|",
             "1|tab|News & weather|\(link("news"))",
             "1|folder|Recipes|",
             "2|tab|Soup|\(link("soup"))",
             "0|tab|Other page|\(link("other"))",
         ])
-        let imported = state.nodes.values.filter { $0.container == .kept(space.id) }
+        let imported = state.nodes.values.filter { $0.container == .kept(window.profileID) }
         for node in imported {
             XCTAssertGreaterThanOrEqual(window.sidebar.row(of: node.id), 0, "\(node.title) has a sidebar row")
             XCTAssertNil(browser.liveTabs[node.id], "\(node.title) was not loaded")
         }
-        XCTAssertNil(window.selectedNodeID)
+        XCTAssertEqual(window.selectedNodeID, selected)
         XCTAssertEqual(window.sidebar.noticeView.text,
-                       "Imported 3 bookmarks and 2 folders into “Bookmarks”. Skipped 1 bookmark that isn’t a web page.")
-        // Nothing outside the new space changed, no page was requested and the file is as it was.
-        // (Showing another space drops the window's untouched blank tab, as any space switch does.)
-        for (id, node) in before.nodes where !BrowserTab.isBlankURL(node.url) { XCTAssertEqual(state.nodes[id], node) }
+                       "Imported 3 bookmarks and 2 folders into your kept tabs, which every space shows. Skipped 1 bookmark that isn’t a web page.")
+        // Nothing that was there changed, no page was requested and the file is as it was.
+        for (id, node) in before.nodes { XCTAssertEqual(state.nodes[id], node) }
         XCTAssertEqual(state.archive, before.archive)
-        for (id, other) in before.spaces { XCTAssertEqual(state.spaces[id]?.name, other.name) }
         XCTAssertEqual(server.requests.count, requestsBefore, "the import requested no page")
         XCTAssertEqual(SHA256.hash(data: try Data(contentsOf: bookmarksFile)), digest)
         try saveText("bookmarks-import-preview", preview.title + "\n\n" + preview.message)
         try await saveScreenshot("bookmarks-import-sidebar")
 
         // A relaunch restores the same folders.
-        let saved = outline(of: space.id)
+        let saved = outline()
         try relaunch()
-        XCTAssertEqual(outline(of: space.id), saved)
-        XCTAssertEqual(state.spaces[space.id]?.name, "Bookmarks")
+        XCTAssertEqual(outline(), saved)
 
         // Importing the same file again adds nothing and says so.
         let afterRelaunch = state
@@ -175,13 +169,13 @@ final class BookmarksImportJourneyTests: ShellTestCase {
             of: "Soup</A>\r\n",
             with: "Soup</A>\r\n            <DT><A HREF=\"\(link("bread"))\" ADD_DATE=\"1765300600\">Bread</A>\r\n"))
         XCTAssertEqual(previews.count, 2)
-        XCTAssertEqual(previews.last?.title, "Add 1 bookmark to “Bookmarks”?")
+        XCTAssertEqual(previews.last?.title, "Import 1 bookmark more?")
         let more = try XCTUnwrap(previews.last?.message)
         XCTAssertTrue(more.hasPrefix(
-            "Loon will add 1 bookmark next to what an earlier bookmarks import added, in “Bookmarks” or wherever you moved its folders."), more)
+            "Loon will add 1 bookmark to the kept tabs of the “\(profileName)” profile, next to what an earlier bookmarks import added."), more)
         XCTAssertTrue(more.contains("5 bookmarks and folders from this file are already in Loon and won’t be added again."), more)
         XCTAssertEqual(ArcImportController.lastOutcome, .imported(links: 1, folders: 0))
-        XCTAssertEqual(outline(of: space.id), [
+        XCTAssertEqual(outline(), [
             "0|folder|Bookmarks bar|",
             "1|tab|News & weather|\(link("news"))",
             "1|folder|Recipes|",
@@ -189,37 +183,36 @@ final class BookmarksImportJourneyTests: ShellTestCase {
             "2|tab|Bread|\(link("bread"))",
             "0|tab|Other page|\(link("other"))",
         ])
-        XCTAssertEqual(state.spaces.values.filter { $0.name == "Bookmarks" }.count, 1)
+        XCTAssertEqual(Set(state.spaces.keys), Set(before.spaces.keys), "no import makes a space")
         XCTAssertEqual(window.sidebar.noticeView.text,
-                       "Imported 1 bookmark into “Bookmarks”. 5 bookmarks and folders were already in Loon. "
+                       "Imported 1 bookmark into your kept tabs, which every space shows. 5 bookmarks and folders were already in Loon. "
                        + "Skipped 1 bookmark that isn’t a web page.")
         XCTAssertEqual(server.requests.count, requestsBefore, "no import requested a page")
     }
 
-    /// Someone who used Arc and another browser imports both: each file gets its own space under its own IDs, and
-    /// neither import counts the other's rows as already there or changes them.
-    func testArcAndBookmarksImportsKeepTheirOwnSpaces() throws {
+    /// Someone who used Arc and another browser imports both: each file gets its own folders and tabs under its own
+    /// IDs, and neither import counts the other's rows as already there or changes them.
+    func testArcAndBookmarksImportsKeepTheirOwnRows() throws {
         let arcFile = dataDirectory.appending(path: "Arc Data Export.md")
         try Data("# Bookmarks bar\n- [News & weather](\(link("news")))\n".utf8).write(to: arcFile)
         ArcImportController.chooseFileOverride = { arcFile }
         try performMenu("File", "Import Arc Export File…")
         XCTAssertEqual(ArcImportController.lastOutcome, .imported(links: 1, folders: 1))
-        let arc = window.spaceID
         let arcOutline = ["0|folder|Bookmarks bar|", "1|tab|News & weather|\(link("news"))"]
-        XCTAssertEqual(state.spaces[arc]?.name, "Arc")
-        XCTAssertEqual(outline(of: arc), arcOutline)
-        let arcRows = state.nodes.filter { $0.value.container == .kept(arc) }
+        XCTAssertEqual(outline(), arcOutline)
+        let arcRows = state.nodes.filter { $0.value.container == .kept(window.profileID) }
 
         ArcImportController.chooseFileOverride = { [unowned self] in bookmarksFile }
         try importBookmarks(firstExport)
         XCTAssertEqual(ArcImportController.lastOutcome, .imported(links: 3, folders: 2))
-        let bookmarks = window.spaceID
-        XCTAssertNotEqual(bookmarks, arc)
-        XCTAssertEqual(state.spaces[bookmarks]?.name, "Bookmarks")
-        XCTAssertEqual(outline(of: bookmarks).prefix(2), arcOutline[...])
-        XCTAssertEqual(state.nodes.filter { $0.value.container == .kept(arc) }, arcRows, "the Arc space is as it was")
-        let bookmarkIDs = Set(state.nodes.values.filter { $0.container == .kept(bookmarks) }.map(\.id))
-        XCTAssertTrue(bookmarkIDs.isDisjoint(with: arcRows.keys))
+        XCTAssertEqual(outline(), arcOutline + [
+            "0|folder|Bookmarks bar|",
+            "1|tab|News & weather|\(link("news"))",
+            "1|folder|Recipes|",
+            "2|tab|Soup|\(link("soup"))",
+            "0|tab|Other page|\(link("other"))",
+        ])
+        XCTAssertEqual(state.nodes.filter { arcRows.keys.contains($0.key) }, arcRows, "Arc's rows are as they were")
 
         // Each import, repeated, still finds everything it added.
         let after = state
@@ -325,7 +318,7 @@ final class BookmarksImportJourneyTests: ShellTestCase {
         XCTAssertEqual(window.profileID, otherProfile)
         XCTAssertEqual(state.spaces[window.spaceID]?.profileID, otherProfile)
         XCTAssertEqual(state.spaces(in: firstProfile), firstSpaces)
-        XCTAssertTrue(previews.first?.message.contains("in the “Work” profile") == true)
+        XCTAssertTrue(previews.first?.message.contains("to the kept tabs of the “Work” profile") == true)
     }
 
     /// The panel File > Import Bookmarks… shows offers only HTML files, the format every browser exports bookmarks in.

@@ -150,7 +150,7 @@ final class FavoritesGridTests: ShellTestCase {
             .openTab(id: a, url: server.url("/page/a"), title: "Page a", at: Location(.favorites(window.profileID))),
             .openTab(id: b, url: server.url("/page/b"), title: "Page b", at: Location(.favorites(window.profileID))),
             .openTab(id: c, url: server.url("/page/c"), title: "Page c", at: Location(.temporary(space), index: 0)),
-            .createFolder(id: folder, title: "Folder", at: Location(.kept(space))),
+            .createFolder(id: folder, title: "Folder", at: Location(.kept(window.profileID))),
         ])
         XCTAssertEqual(grid.tiles.map(\.nodeID), [a, b])
 
@@ -182,16 +182,18 @@ final class FavoritesGridTests: ShellTestCase {
         let kept = window.sidebar.item(.section(.kept))
         XCTAssertEqual(validateDrop(out, item: kept, index: 0), .move)
         XCTAssertTrue(acceptDrop(out, item: kept, index: 0))
-        XCTAssertEqual(state.nodes[a]?.container, .kept(space))
+        XCTAssertEqual(state.nodes[a]?.container, .kept(window.profileID))
         XCTAssertEqual(grid.tiles.map(\.nodeID), [b, c])
 
-        // A tile dropped on another space's chip moves to that space's kept items.
+        // Every space of the profile shows the favorites, so a tile dropped on another space's chip is refused.
         let work = try XCTUnwrap(window.createSpace(in: window.profileID, name: "Work"))
         let chip = try XCTUnwrap(window.sidebar.spaceBar.chips.first { $0.spaceID == work })
         let toChip = try tileDrag(b)
-        XCTAssertEqual(chip.draggingEntered(toChip), .move)
-        XCTAssertTrue(chip.performDragOperation(toChip))
-        XCTAssertEqual(state.nodes[b]?.container, .kept(work))
+        let beforeChip = state
+        XCTAssertEqual(chip.draggingEntered(toChip), [])
+        XCTAssertEqual(window.sidebar.noticeView.text, "Already in every space.")
+        XCTAssertFalse(chip.performDragOperation(toChip))
+        XCTAssertEqual(state, beforeChip)
         try await saveScreenshot("favorites-tiles-after-moves")
     }
 
@@ -301,9 +303,7 @@ final class FavoritesGridTests: ShellTestCase {
         window.select(node: ids[1])
         // Three tiles to a row at every width, as in Arc; a wider sidebar makes them wider.
         for (width, columns) in [(180.0, 3), (250, 3), (320, 3)] {
-            var settings = window.space.settings
-            settings.sidebarWidth = width
-            browser.perform([.updateSpaceSettings(window.spaceID, settings)], in: window)
+            browser.perform([.setSidebarWidth(width)], in: window)
             window.window?.contentView?.layoutSubtreeIfNeeded()
             XCTAssertEqual(Set(grid.tiles.map { $0.frame.minX }).count, columns, "\(width) pt")
             let rows = Set(grid.tiles.map { $0.frame.minY }).count

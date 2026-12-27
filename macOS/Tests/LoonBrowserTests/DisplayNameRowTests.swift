@@ -4,6 +4,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 import AppKit
+import LoonChromium
 import LoonCore
 import XCTest
 @testable import LoonBrowser
@@ -29,10 +30,10 @@ final class DisplayNameRowTests: ShellTestCase {
         try cell(id).subviews.compactMap { $0 as? NSTextField }.filter { !$0.isHidden }.map(\.stringValue)
     }
 
-    private func keep(_ title: String, _ address: String, in space: SpaceID? = nil) throws -> NodeID {
+    private func keep(_ title: String, _ address: String) throws -> NodeID {
         let id = NodeID()
         try browser.tryPerform([.openTab(id: id, url: URL(string: address)!, title: title,
-                                         at: Location(.kept(space ?? window.spaceID)))])
+                                         at: Location(.kept(window.profileID)))])
         return id
     }
 
@@ -90,9 +91,7 @@ final class DisplayNameRowTests: ShellTestCase {
     }
 
     func testALongNameIsCutAtAColonOrDashThatFits() async throws {
-        var settings = window.space.settings
-        settings.sidebarWidth = 180
-        browser.perform([.updateSpaceSettings(window.spaceID, settings)], in: window)
+        browser.perform([.setSidebarWidth(180)], in: window)
         let title = "Week 3 Reflection: Discussion Topic | CHEM 210 | Course Site"
         let week = try keep(title, "https://learn.example.edu/courses/210/topics/3")
         // Loon has read no name for this site, so the short name is the whole title, the very text the row already
@@ -130,8 +129,8 @@ final class DisplayNameRowTests: ShellTestCase {
         window.capturePage(nil)
         try await wait("capture saved") { !self.browser.captures.isEmpty }
         XCTAssertEqual(browser.captures.first?.file.lastPathComponent, "Tide tables for March - Atlas Journal.png")
-        window.showDownloads(nil)
-        let shelf = try XCTUnwrap(window.shelf)
+        window.library.show(.media)
+        let shelf = window.library
         try await wait("the capture's tile to take its page's name") {
             shelf.tileStates().first?.name == "Tide tables for March"
         }
@@ -173,30 +172,57 @@ final class DisplayNameRowTests: ShellTestCase {
         // The fixture writes the stamp as Exif does, in the Mac's local time with no zone.
         let taken = try XCTUnwrap(Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 1, hour: 15, minute: 12)))
         window.showDownloads(nil)
-        let shelf = try XCTUnwrap(window.shelf)
-        func name(_ item: DownloadCenter.Item) -> String? { shelf.tileStates().first { $0.id == item.id }?.name }
+        let shelf = window.library
+        func shownRows() -> [ShelfController.RowState] {
+            window.window?.contentView?.layoutSubtreeIfNeeded()
+            return shelf.downloadRowStates()
+        }
+        func name(_ item: DownloadCenter.Item) -> String? { shownRows().first { $0.id == item.id }?.name }
         let expected = [report.id: "Q3 Report FINAL v2", lease.id: "Lease Agreement – 14 Elm St",
                         picture.id: DisplayName.photoName(taken), unknown.id: "a8f3e1c2-77b0.bin"]
-        try? await wait("the tiles' short names") { expected.allSatisfy { pair in shelf.tileStates().first(where: { $0.id == pair.key })?.name == pair.value } }
+        try? await wait("the rows' short names") { expected.allSatisfy { pair in shownRows().first(where: { $0.id == pair.key })?.name == pair.value } }
         XCTAssertEqual(name(report), "Q3 Report FINAL v2", "the copy marker, extension and underscores go")
         XCTAssertEqual(name(lease), "Lease Agreement – 14 Elm St", "a generic PDF takes its own title")
         XCTAssertEqual(name(picture), DisplayName.photoName(taken), "a generic photo takes the day it was taken")
         XCTAssertEqual(name(unknown), "a8f3e1c2-77b0.bin", "nothing names it, so its own name stays")
         XCTAssertEqual(names.filesRead, 3, "only the generic names were read, once each")
         // The original file name stays in search and on disk.
-        shelf.overlay.search.stringValue = "document"
+        shelf.view.search.stringValue = "document"
         shelf.reload()
-        XCTAssertEqual(shelf.tileStates().map(\.id), [lease.id])
+        XCTAssertEqual(shownRows().map(\.id), [lease.id])
         XCTAssertEqual(leaseFile.lastPathComponent, "document.pdf")
         XCTAssertTrue(FileManager.default.fileExists(atPath: leaseFile.path(percentEncoded: false)))
-        shelf.overlay.search.stringValue = ""
+        shelf.view.search.stringValue = ""
         shelf.close(restoringFocus: false)
         window.showDownloads(nil)
-        try await wait("tiles drawn again") { name(lease) == "Lease Agreement – 14 Elm St" }
+        try await wait("rows drawn again") { name(lease) == "Lease Agreement – 14 Elm St" }
         XCTAssertEqual(names.filesRead, 3, "reopening reads no file again")
         shelf.close(restoringFocus: false)
         let recent = showRecentFiles()
         XCTAssertEqual(Set(recent.rowStates().map(\.site)), ["127.0.0.1"], "each recent row says the site it came from")
+    }
+
+    /// macOS's Spotlight service can stop answering, and a call to it then never returns (intent: page and file rows
+    /// still get their short names). The page's name is asked for while the file's read waits on Spotlight, on the
+    /// queue that read holds.
+    func testRowsAreNamedWhileSpotlightGivesNoAnswer() async throws {
+        LCSpotlight.shared.givesNoAnswer = true
+        addTeardownBlock { LCSpotlight.shared.givesNoAnswer = false }
+        let asked = LCSpotlight.shared.asked
+        let lease = try await download("document.pdf", [URLQueryItem(name: "pdfTitle", value: "Lease Agreement – 14 Elm St")])
+        window.showDownloads(nil)
+        let shelf = try XCTUnwrap(window.shelf)
+        func tileName() -> String? { shelf.tileStates().first { $0.id == lease.id }?.name }
+        try await wait("the file's read to ask Spotlight") {
+            _ = tileName()
+            return LCSpotlight.shared.asked > asked
+        }
+        shelf.close(restoringFocus: false)
+        let inbox = try keep("(3) Inbox - Example Mail", "https://mail.example.com/inbox")
+        try await settle([inbox])
+        XCTAssertEqual(row(inbox)?.title, "Inbox", "a page's name does not wait for Spotlight")
+        window.showDownloads(nil)
+        try await wait("the PDF's tile to take the PDF's own title") { tileName() == "Lease Agreement – 14 Elm St" }
     }
 
     // MARK: Budgets
@@ -206,11 +232,10 @@ final class DisplayNameRowTests: ShellTestCase {
     /// naming work stays under 4 ms, and the profile's folder does not grow.
     func testFiveThousandRowsAreNamedOnceWithoutSavingAnything() async throws {
         window.window?.setContentSize(NSSize(width: 1280, height: 820))
-        let space = window.spaceID
         var items: [NewNode] = []
         for index in 0..<5_000 {
             items.append(NewNode(.tab(url: URL(string: "https://site\(index % 40).example.com/topics/\(index)")!,
-                                      title: "Topic \(index): notes and links - Site \(index % 40)"), at: Location(.kept(space))))
+                                      title: "Topic \(index): notes and links - Site \(index % 40)"), at: Location(.kept(window.profileID))))
         }
         let ids = items.map(\.id)
         // One bulk append, as an Arc import adds a large library; 5,000 single inserts each re-sort the space's rows.

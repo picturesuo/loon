@@ -60,22 +60,22 @@ import Testing
         let a = try store.folder("A")
         let b = try store.folder("B", parent: a)
         let c = try store.folder("C", parent: b)
-        let t1 = try store.openTab("one", in: .kept(store.space), parent: c)
-        let t2 = try store.openTab("two", in: .kept(store.space), parent: c)
-        let t3 = try store.openTab("three", in: .kept(store.space), parent: c, index: 0)
-        #expect(store.titles(.kept(store.space), parent: c) == ["three", "one", "two"])
+        let t1 = try store.openTab("one", in: .kept(store.profile), parent: c)
+        let t2 = try store.openTab("two", in: .kept(store.profile), parent: c)
+        let t3 = try store.openTab("three", in: .kept(store.profile), parent: c, index: 0)
+        #expect(store.titles(.kept(store.profile), parent: c) == ["three", "one", "two"])
 
         // Outline-view index semantics: drop "three" between "one" and "two".
-        try store.perform(.move([t3], to: Location(.kept(store.space), parent: c, index: 2)))
-        #expect(store.titles(.kept(store.space), parent: c) == ["one", "three", "two"])
+        try store.perform(.move([t3], to: Location(.kept(store.profile), parent: c, index: 2)))
+        #expect(store.titles(.kept(store.profile), parent: c) == ["one", "three", "two"])
 
         // Move a group out to the root, ahead of A, keeping the given order.
-        try store.perform(.move([t2, t1], to: Location(.kept(store.space), index: 0)))
-        #expect(store.titles(.kept(store.space)) == ["two", "one", "A"])
-        #expect(store.titles(.kept(store.space), parent: c) == ["three"])
+        try store.perform(.move([t2, t1], to: Location(.kept(store.profile), index: 0)))
+        #expect(store.titles(.kept(store.profile)) == ["two", "one", "A"])
+        #expect(store.titles(.kept(store.profile), parent: c) == ["three"])
 
         // Moving a folder carries its whole subtree.
-        try store.perform(.move([b], to: Location(.kept(store.space))))
+        try store.perform(.move([b], to: Location(.kept(store.profile))))
         #expect(store.state.subtree(of: b).map(\.title) == ["B", "C", "three"])
         #expect(store.state.children(ofFolder: a).isEmpty)
         _ = try reopened()
@@ -89,11 +89,11 @@ import Testing
 
         for (moving, into) in [(a, a), (a, c), (b, c), (a, b)] {
             expectError(.wouldCreateCycle) { () throws(CoreError) in
-                try store.perform(.move([moving], to: Location(.kept(store.space), parent: into)))
+                try store.perform(.move([moving], to: Location(.kept(store.profile), parent: into)))
             }
         }
         expectError(.wouldCreateCycle) { () throws(CoreError) in
-            try store.perform(.move([c, a], to: Location(.kept(store.space), parent: c)))
+            try store.perform(.move([c, a], to: Location(.kept(store.profile), parent: c)))
         }
         #expect(store.state == before)
         #expect(try reopened() == before)
@@ -104,7 +104,7 @@ import Testing
         try store.perform(.updatePage(tab, url: page("article#part-2"), title: "Part 2"))
         try store.perform(.keepTab(tab))
         var node = try #require(store.state.nodes[tab])
-        #expect(node.container == .kept(store.space))
+        #expect(node.container == .kept(store.profile))
         #expect(node.homeURL == page("article#part-2"), "keeping records the current page as home")
 
         try store.perform(.updatePage(tab, url: page("elsewhere"), title: "Elsewhere"))
@@ -126,15 +126,14 @@ import Testing
     @Test func movesAcrossSpacesInOneProfileNeedNoConfirmation() throws {
         let other = SpaceID()
         try store.perform(.createSpace(id: other, profileID: store.profile, name: "Other"))
-        let folder = try store.folder("Reading")
-        let inner = try store.openTab("paper", in: .kept(store.space), parent: folder)
-        try store.perform(.activate(inner))
+        let paper = try store.openTab("paper")
+        try store.perform(.activate(paper))
 
-        let effects = try store.perform(.move([folder], to: Location(.kept(other))))
+        let effects = try store.perform(.move([paper], to: Location(.temporary(other))))
         #expect(effects.profileChanged.isEmpty, "same profile: live views can be reparented")
-        #expect(store.state.nodes[inner]?.container == .kept(other))
+        #expect(store.state.nodes[paper]?.container == .temporary(other))
         #expect(store.state.spaces[store.space]?.selectedNodeID == nil, "a moved selection leaves its old space")
-        #expect(try store.state.crossProfileNotice(moving: [folder], to: Location(.kept(store.space))) == nil)
+        #expect(try store.state.crossProfileNotice(moving: [paper], to: Location(.temporary(store.space))) == nil)
         _ = try reopened()
     }
 
@@ -142,13 +141,13 @@ import Testing
         let work = ProfileID(), workSpace = SpaceID()
         try store.perform(.createProfile(id: work, name: "Work", firstSpaceID: workSpace))
         let folder = try store.folder("Project")
-        let tab = try store.openTab("dashboard", in: .kept(store.space), parent: folder)
+        let tab = try store.openTab("dashboard", in: .kept(store.profile), parent: folder)
         let empty = try store.folder("Empty", parent: folder)
         try store.setSessionState(Data("history".utf8), for: tab)
         let personal = store.profile
         let before = store.state
 
-        let destination = Location(.kept(workSpace))
+        let destination = Location(.kept(work))
         let notice = try #require(try store.state.crossProfileNotice(moving: [folder], to: destination))
         #expect(notice == CrossProfileNotice(sourceProfileIDs: [personal], targetProfileID: work, affectedNodeIDs: [tab]))
         _ = empty
@@ -168,14 +167,14 @@ import Testing
         // keep and unkeep refuse to cross profiles implicitly.
         let temp = try store.openTab("loose")
         expectError(.crossProfileMoveNeedsConfirmation(CrossProfileNotice(sourceProfileIDs: [personal], targetProfileID: work, affectedNodeIDs: [temp]))) { () throws(CoreError) in
-            try store.perform(.keepTab(temp, at: Location(.kept(workSpace))))
+            try store.perform(.keepTab(temp, at: Location(.kept(work))))
         }
         _ = try reopened()
     }
 
     @Test func closingAndDeletingNeverSilentlyDestroysKeptItems() throws {
         let folder = try store.folder("Keep me")
-        let kept = try store.openTab("kept", in: .kept(store.space), parent: folder)
+        let kept = try store.openTab("kept", in: .kept(store.profile), parent: folder)
         let app = NodeID()
         try store.perform(.addWebApp(id: app, url: page("mail"), title: "Mail", displayMode: .window, at: Location(.favorites(store.profile))))
 
@@ -194,12 +193,11 @@ import Testing
         #expect(store.state.nodes[folder] == nil)
         #expect(store.state.nodes[kept]?.parentID == nil)
 
-        // Spaces and profiles holding kept content refuse deletion without consent.
+        // Kept content belongs to the profile: a space goes without it, and the profile refuses without consent.
         let second = SpaceID()
         try store.perform(.createSpace(id: second, profileID: store.profile, name: "Second"))
-        expectError(.wouldDiscardKeptItems(DiscardSummary(keptTabs: 1, webApps: 0, folders: 0))) { () throws(CoreError) in
-            try store.perform(.deleteSpace(store.space))
-        }
+        try store.perform(.deleteSpace(store.space))
+        #expect(store.space == second && store.state.nodes[kept] != nil, "deleting a space keeps every kept tab")
         try store.perform(.createProfile(name: "Spare"))
         expectError(.wouldDiscardKeptItems(DiscardSummary(keptTabs: 1, webApps: 1, folders: 0))) { () throws(CoreError) in
             try store.perform(.deleteProfile(store.profile))
@@ -229,7 +227,7 @@ import Testing
         // Idle sweep archives stale temporary tabs but not the selected one or kept ones.
         let stale = try store.openTab("stale")
         let selected = try store.openTab("selected")
-        let kept = try store.openTab("kept", in: .kept(store.space))
+        let kept = try store.openTab("kept", in: .kept(store.profile))
         try store.perform(.activate(selected))
         clock.advance(SpaceSettings.defaultArchiveAfter + 1)
         let fresh = try store.openTab("fresh")
@@ -255,7 +253,7 @@ import Testing
         let custom = SpaceSettings(
             accent: RGBAColor(red: 0.1, green: 0.7000000000000001, blue: 1.0 / 3.0),
             tint: RGBAColor(red: 0.95, green: 0.41, blue: 0.2, alpha: 0.075),
-            sidebarWidth: 312.5, compactMode: true, archiveTemporaryTabsAfter: nil)
+            archiveTemporaryTabsAfter: nil)
         try store.perform(.createSpace(id: second, profileID: store.profile, name: "Focus", icon: "🌙", settings: custom))
         try store.perform(.setSpaceIcon(store.space, icon: "house"))
 
@@ -267,12 +265,10 @@ import Testing
 
         let reopenedStore = try LoonStore(url: dir.database)
         defer { reopenedStore.close() }
-        var bad = custom
-        bad.sidebarWidth = 20
         expectError(.invalidSettings("sidebar width must be in 160.0...640.0")) { () throws(CoreError) in
-            try reopenedStore.perform(.updateSpaceSettings(second, bad))
+            try reopenedStore.perform(.setSidebarWidth(20))
         }
-        bad = custom
+        var bad = custom
         bad.accent.red = 1.5
         expectError(.invalidSettings("color components must be in 0...1")) { () throws(CoreError) in
             try reopenedStore.perform(.updateSpaceSettings(second, bad))
@@ -298,7 +294,7 @@ import Testing
     @Test func locationRulesRejectInvalidPlacements() throws {
         let folder = try store.folder("F")
         let app = NodeID()
-        try store.perform(.addWebApp(id: app, url: page("app"), title: "App", at: Location(.kept(store.space))))
+        try store.perform(.addWebApp(id: app, url: page("app"), title: "App", at: Location(.kept(store.profile))))
         expectError(.invalidLocation("temporary tabs are tabs only")) { () throws(CoreError) in
             try store.perform(.move([app], to: Location(.temporary(store.space))))
         }
@@ -307,10 +303,10 @@ import Testing
         }
         let tab = try store.openTab("t")
         expectError(.invalidLocation("parent must be a folder in the destination")) { () throws(CoreError) in
-            try store.perform(.move([tab], to: Location(.kept(store.space), parent: app)))
+            try store.perform(.move([tab], to: Location(.kept(store.profile), parent: app)))
         }
         expectError(.invalidLocation("index 9 of 2")) { () throws(CoreError) in
-            try store.perform(.move([tab], to: Location(.kept(store.space), index: 9)))
+            try store.perform(.move([tab], to: Location(.kept(store.profile), index: 9)))
         }
         expectError(.duplicateID("node \(tab)")) { () throws(CoreError) in
             try store.perform(.openTab(id: tab, url: page("again"), at: Location(.temporary(store.space))))
@@ -348,8 +344,8 @@ import Testing
         let space = store.space
         let url = URL(string: "https://bank.example:\(secret)@attacker.example/login?x=1#top")!
         try store.perform(.openTab(id: id, url: url, title: "t", at: Location(.temporary(space))))
-        try store.perform(.openTab(id: kept, url: url, title: "k", at: Location(.kept(space))))
-        try store.perform(.addWebApp(id: app, url: url, title: "a", at: Location(.kept(space))))
+        try store.perform(.openTab(id: kept, url: url, title: "k", at: Location(.kept(store.profile))))
+        try store.perform(.addWebApp(id: app, url: url, title: "a", at: Location(.kept(store.profile))))
         try store.perform(.updatePage(id, url: URL(string: "http://u:\(secret)@host.test/next")!, title: "n"))
         try store.perform(.setHomeURL(kept, URL(string: "http://u:\(secret)@host.test/home")!))
         try store.perform(.closeTab(id))

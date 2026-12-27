@@ -20,3 +20,6 @@ void LCCloseAllBrowsers(void);
 NSUInteger LCLiveBrowserCount(void);
 /// Drops the engine's hold on every profile's storage, before CEF shuts down.
 void LCReleaseRequestContexts(void);
+/// Sends the loaded framework's own Spotlight call through `LCSpotlight.shared`. `framework` is the path it was
+/// loaded from. NO when the framework no longer makes that call the way this knows how to redirect.
+BOOL LCLimitChromiumSpotlightCalls(const char *framework);

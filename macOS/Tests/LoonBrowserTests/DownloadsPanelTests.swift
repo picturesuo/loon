@@ -9,19 +9,16 @@ import WebKit
 import XCTest
 @testable import LoonBrowser
 
-/// The File Library: this session's downloads, page captures and screenshots together in one list, newest first. A
-/// click on the strip's File Library button, View > Show File Library or the launcher widens the sidebar over the page
-/// into the Library, with search, a date filter, a two-column grid, Back and Capture Page; Escape or Back returns to
-/// the tabs. Capture Page saves through the standard save sheet, which the test answers.
+/// The Library's Media and Downloads. A click on the strip's File Library button, View > Show File Library or the
+/// launcher opens it in the sidebar's place, with a rail of sections, search, a date filter and Back; the page beside it
+/// makes room. Escape or Back returns to the tabs. Archived Tabs is `ArchivedTabsTests`'.
 @MainActor
 final class DownloadsPanelTests: ShellTestCase {
     var shelf: ShelfController { window.shelf! }
     var root: NSView { window.window!.contentView!.superview! }
 
     private func setSidebarWidth(_ width: CGFloat) {
-        var settings = window.space.settings
-        settings.sidebarWidth = width
-        browser.perform([.updateSpaceSettings(window.spaceID, settings)], in: window)
+        browser.perform([.setSidebarWidth(width)], in: window)
         root.layoutSubtreeIfNeeded()
     }
 
@@ -32,58 +29,132 @@ final class DownloadsPanelTests: ShellTestCase {
 
     private func tile(_ index: Int, section: Int = 0) throws -> LibraryTileView {
         root.layoutSubtreeIfNeeded()
-        let item = try XCTUnwrap(shelf.overlay.grid.item(at: IndexPath(item: index, section: section)) as? LibraryTile,
+        let item = try XCTUnwrap(shelf.view.grid.item(at: IndexPath(item: index, section: section)) as? LibraryTile,
                                  "tile \(index) of section \(section)")
         return item.tileView
     }
 
-    /// The approved design: the Library opens where the sidebar is, from its leading edge, 420 pt wide, over the
-    /// page, and the page keeps its frame underneath.
-    func testTheLibraryWidensTheSidebarOverThePageWithoutMovingIt() async throws {
-        _ = try await openTab("/page/guide", title: "Page guide")
+    private func frame(_ view: NSView) -> NSRect { view.convert(view.bounds, to: nil) }
+
+    /// The ask: the Library sits inside the sidebar with a rail, as Arc's does, at Arc's measured 417 pt with the page
+    /// beside it, and leaves the sidebar's own width as the person set it.
+    func testTheLibraryTakesTheSidebarsPlaceAndThePageMakesRoom() async throws {
+        let guide = try await openTab("/page/guide", title: "Page guide")
         browser.captureFolderOverride = dataDirectory
         for width in [180.0, 260, 320] {
             setSidebarWidth(width)
-            let page = window.content.view.convert(window.content.view.bounds, to: nil)
+            let page = frame(window.content.view)
             window.sidebar.spaceBar.trayButton.performClick(nil)
             XCTAssertTrue(shelf.isOpen)
             root.layoutSubtreeIfNeeded()
-            let overlay = shelf.overlay, panel = overlay.panel
-            let sidebar = window.sidebar.view.convert(window.sidebar.view.bounds, to: nil)
-            let drawn = panel.convert(panel.bounds, to: nil)
-            XCTAssertEqual(drawn.minX, sidebar.minX, accuracy: 0.5, "the Library starts at the sidebar's edge at \(width) pt")
-            XCTAssertEqual(drawn.width, 420, accuracy: 0.5, "420 pt wide at \(width) pt")
+            let view = shelf.view, drawn = frame(view)
+            XCTAssertTrue(view.isDescendant(of: window.sidebar.view), "the Library is in the sidebar's column at \(width) pt")
+            XCTAssertTrue(window.sidebar.contentView.isHidden, "in place of the tabs")
+            XCTAssertEqual(drawn.minX, 0, accuracy: 0.5)
+            XCTAssertEqual(drawn.width, 417, accuracy: 0.5, "Arc's width at \(width) pt")
             XCTAssertEqual(drawn.height, try XCTUnwrap(window.window?.contentView).bounds.height, accuracy: 0.5, "as tall as the window")
-            XCTAssertEqual(window.content.view.convert(window.content.view.bounds, to: nil), page, "the page keeps its frame")
-            // The window's buttons keep the top-left corner, beside the search, as they do over the sidebar.
-            for (x, y) in [(panel.bounds.minX + 12, panel.bounds.minY + 12), (panel.bounds.maxX - 12, panel.bounds.minY + 12),
-                           (panel.bounds.maxX - 12, panel.bounds.maxY - 12)] {
-                XCTAssertTrue(hits(NSPoint(x: x, y: y), in: panel, panel), "the Library's corner \(x), \(y) is in front at \(width) pt")
-            }
-            let search = overlay.search
+            let divider = window.splitController.splitView.dividerThickness, beside = frame(window.content.view)
+            XCTAssertEqual(beside.minX, 417 + divider + 8, accuracy: 0.5, "the page card starts beside the Library")
+            XCTAssertEqual(beside.maxX, page.maxX, accuracy: 0.5, "and still ends at the window's margin")
+            let search = view.search, back = view.rail.backButton, button = view.captureButton
             XCTAssertTrue(hits(NSPoint(x: 4, y: search.bounds.midY), in: search, search), "the search's left end takes the click at \(width) pt")
-            let back = overlay.backButton
             XCTAssertTrue(hits(NSPoint(x: 3, y: back.bounds.midY), in: back, back), "Back's left edge takes the click at \(width) pt")
-            let button = overlay.captureButton
             XCTAssertTrue(hits(NSPoint(x: 3, y: button.bounds.midY), in: button, button),
                           "Capture Page's left edge takes the click at \(width) pt")
-            XCTAssertEqual(overlay.grid.convert(overlay.grid.bounds, to: nil).minX, drawn.minX, accuracy: 0.5,
-                           "the grid starts at the Library's edge, with no rail of collections beside it")
             if width == 320 { button.performClick(nil) }
-            overlay.backButton.performClick(nil)
+            back.performClick(nil)
             XCTAssertFalse(shelf.isOpen, "Back returns to the tabs")
             root.layoutSubtreeIfNeeded()
-            XCTAssertEqual(window.content.view.convert(window.content.view.bounds, to: nil), page)
+            XCTAssertFalse(window.sidebar.contentView.isHidden)
+            XCTAssertEqual(window.sidebarWidth, width, accuracy: 0.5, "the sidebar is as wide as before")
+            XCTAssertEqual(frame(window.content.view), page, "and the page is back where it was")
         }
         try await wait("Capture Page saves the capture") { self.browser.captures.count == 1 }
+        setSidebarWidth(260)
+        window.sidebar.spaceBar.trayButton.performClick(nil)
+        root.layoutSubtreeIfNeeded()
+        // The sidebar saves a dragged width a moment later, so a width the open Library reported would be saved by now.
+        try await Task.sleep(for: .milliseconds(600))
+        XCTAssertEqual(browser.state.sidebar.width, 260, "the Library's width is never saved as the sidebar's")
+        shelf.view.rail.backButton.performClick(nil)
+        XCTAssertEqual(guide.committedNavigationCount, 1, "the page was not reloaded")
+    }
 
-        // With the sidebar hidden, the Library opens at the window's edge.
+    /// With the sidebar hidden the Library comes out in the floating sidebar over the page, which keeps its frame, and a
+    /// click anywhere else returns to the hidden sidebar without doing anything more.
+    func testWithTheSidebarHiddenTheLibraryFloatsOverThePage() async throws {
+        _ = try await openTab("/page/guide", title: "Page guide")
+        SidebarPeek.reduceMotionOverride = true
+        defer { SidebarPeek.reduceMotionOverride = nil }
         window.sidebarItem.isCollapsed = true
         root.layoutSubtreeIfNeeded()
-        window.showDownloads(nil)
+        let page = frame(window.content.view)
+        window.toggleLibrary(nil)
         root.layoutSubtreeIfNeeded()
-        XCTAssertEqual(shelf.overlay.panel.convert(shelf.overlay.panel.bounds, to: nil).minX, 0, accuracy: 0.5)
+        let panel = window.peek.hover.panel
+        XCTAssertTrue(window.peek.isShown)
+        XCTAssertTrue(shelf.view.isDescendant(of: panel))
+        XCTAssertEqual(frame(panel).width, 417, accuracy: 0.5)
+        XCTAssertEqual(frame(shelf.view), frame(panel))
+        XCTAssertEqual(frame(window.content.view), page, "the page keeps its frame")
+        func click(_ point: NSPoint) throws -> NSEvent {
+            try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseDown, location: point, modifierFlags: [], timestamp: 0,
+                                             windowNumber: window.window!.windowNumber, context: nil, eventNumber: 0,
+                                             clickCount: 1, pressure: 1))
+        }
+        XCTAssertNotNil(window.passMouseDown(try click(NSPoint(x: 300, y: 300))), "a click in the Library is the Library's")
+        XCTAssertTrue(shelf.isOpen)
+        XCTAssertNil(window.passMouseDown(try click(NSPoint(x: page.maxX - 40, y: page.midY))), "a click on the page only puts it away")
+        XCTAssertFalse(shelf.isOpen)
+        try await wait("the floating sidebar left") { self.window.peek.phase == .hidden }
+        XCTAssertTrue(window.sidebarItem.isCollapsed, "the sidebar stays hidden")
+        XCTAssertFalse(window.sidebar.contentView.isHidden, "with its tabs back")
+        XCTAssertNil(shelf.view.superview)
+    }
+
+    /// The File Library button opens the section this window showed last, Media at first, or the section of a file that
+    /// arrived since; ⇧⌘J always opens Downloads.
+    func testTheButtonOpensTheLastSectionOrANewFilesSection() async throws {
+        let tab = try await openTab("/page/notes", title: "Page notes")
+        let web = try XCTUnwrap(tab.webView), center = browser.downloads, profile = window.profileID
+        window.toggleLibrary(nil)
+        XCTAssertEqual(shelf.section, .media, "Media the first time")
+        XCTAssertTrue(window.window?.firstResponder === shelf.view.grid)
+        window.showDownloads(nil)
+        XCTAssertEqual(shelf.section, .downloads, "⇧⌘J moves an open Library to Downloads")
+        XCTAssertTrue(shelf.isOpen)
+        window.showDownloads(nil)
+        XCTAssertFalse(shelf.isOpen, "and returns to the tabs from there")
+        window.toggleLibrary(nil)
+        XCTAssertEqual(shelf.section, .downloads, "the section shown last")
+        shelf.choose(.archived)
+        window.toggleLibrary(nil)
+        XCTAssertFalse(shelf.isOpen)
+        window.toggleLibrary(nil)
+        XCTAssertEqual(shelf.section, .archived)
         shelf.close(restoringFocus: false)
+
+        func download(_ path: String) async throws {
+            let count = center.items.count
+            web.startDownload(using: URLRequest(url: server.url(path))) { download in
+                _ = MainActor.assumeIsolated { center.adopt(download, profileID: profile, pageURL: nil) }
+            }
+            try await wait("\(path) to finish") { center.items.count == count + 1 && center.items.allSatisfy { $0.state == .finished } }
+        }
+        try await download("/file?name=agenda.pdf")
+        XCTAssertTrue(window.sidebar.spaceBar.trayButton.hasUnseen)
+        window.toggleLibrary(nil)
+        XCTAssertEqual(shelf.section, .downloads, "a new document opens Downloads")
+        XCTAssertFalse(window.sidebar.spaceBar.trayButton.hasUnseen)
+        shelf.close(restoringFocus: false)
+        try await download("/picture")
+        shelf.show(.archived)
+        XCTAssertTrue(window.sidebar.spaceBar.trayButton.hasUnseen, "Archived Tabs shows no file, so the new one stays new")
+        shelf.close(restoringFocus: false)
+        window.toggleLibrary(nil)
+        XCTAssertEqual(shelf.section, .media, "a new picture opens Media")
+        XCTAssertEqual(shelf.items.map(\.name), ["landscape.png"])
+        XCTAssertFalse(window.sidebar.spaceBar.trayButton.hasUnseen)
     }
 
     func testFileSearchDateSectionsFilteringAndEscape() throws {
@@ -97,37 +168,40 @@ final class DownloadsPanelTests: ShellTestCase {
         let field = window.sidebar.addressField.textField
         XCTAssertTrue(window.window!.makeFirstResponder(field))
         window.sidebar.spaceBar.trayButton.performClick(nil)
-        let overlay = shelf.overlay
+        let view = shelf.view
         XCTAssertEqual(shelf.sections.map(\.title),
                        ["Today", "Yesterday", ShelfController.dayHeading(nineDaysAgo, calendar: calendar, today: today)])
         XCTAssertEqual(shelf.sections.map { $0.items.map(\.name) }, [["Coast.png"], ["Coast detail.png"], ["Mountain.png"]])
-        XCTAssertTrue(window.window!.makeFirstResponder(overlay.search))
-        let editor = try XCTUnwrap(overlay.search.currentEditor() as? NSTextView)
+        XCTAssertTrue(window.window!.makeFirstResponder(view.search))
+        let editor = try XCTUnwrap(view.search.currentEditor() as? NSTextView)
         editor.insertText("coast", replacementRange: editor.selectedRange())
         XCTAssertEqual(shelf.items.map(\.name), ["Coast.png", "Coast detail.png"])
-        overlay.dateFilter.selectItem(withTitle: "Today")
-        XCTAssertTrue(overlay.dateFilter.sendAction(overlay.dateFilter.action, to: overlay.dateFilter.target))
+        view.dateFilter.selectItem(withTitle: "Today")
+        XCTAssertTrue(view.dateFilter.sendAction(view.dateFilter.action, to: view.dateFilter.target))
         XCTAssertEqual(shelf.items.map(\.name), ["Coast.png"])
         editor.insertText(" nope", replacementRange: editor.selectedRange())
-        XCTAssertEqual(overlay.emptyText, "No matching files")
-        XCTAssertEqual(overlay.emptyHint, "Try another name or date.")
-        XCTAssertTrue(overlay.control(overlay.search, textView: editor, doCommandBy: #selector(NSResponder.cancelOperation(_:))))
+        XCTAssertEqual(view.emptyText, "No matching files")
+        XCTAssertEqual(view.emptyHint, "Try another name or date.")
+        XCTAssertTrue(view.control(view.search, textView: editor, doCommandBy: #selector(NSResponder.cancelOperation(_:))))
         XCTAssertFalse(shelf.isOpen, "Escape in the search returns to the tabs")
         XCTAssertNotNil(field.currentEditor(), "returning to the tabs restores the previous responder")
-        window.showDownloads(nil)
+        window.toggleLibrary(nil)
         XCTAssertEqual(shelf.items.count, 3, "reopening resets the search and the date filter")
     }
 
-    /// The search says Search files, and the date filter's menu checks the current choice and tints the pill once it
+    /// The search names what it searches, and the date filter's menu checks the current choice and tints the pill once it
     /// filters.
-    func testSearchSaysSearchFilesAndTheDateFilterShowsItsChoice() throws {
-        window.showDownloads(nil)
-        let overlay = shelf.overlay, search = overlay.search, filter = overlay.dateFilter
-        XCTAssertEqual(search.placeholderAttributedString?.string ?? search.placeholderString, "Search files")
-        XCTAssertEqual(search.accessibilityLabel(), "Search files")
+    func testTheSearchNamesItsSectionAndTheDateFilterShowsItsChoice() throws {
+        window.toggleLibrary(nil)
+        let search = shelf.view.search, filter = shelf.view.dateFilter
+        for (section, prompt) in [(LibrarySection.media, "Search media"), (.downloads, "Search downloads")] {
+            shelf.choose(section)
+            XCTAssertEqual(search.placeholderAttributedString?.string ?? search.placeholderString, prompt)
+            XCTAssertEqual(search.accessibilityLabel(), prompt)
+        }
         XCTAssertEqual(filter.itemTitles, ["All Dates", "Today", "Last 7 Days"])
         XCTAssertEqual(filter.accessibilityLabel(), "Filter by date")
-        XCTAssertEqual(filter.toolTip, "Filter files by date")
+        XCTAssertEqual(filter.toolTip, "Filter by date")
         root.layoutSubtreeIfNeeded()
         // A translucent pixel read back alone loses its hue in AppKit's color conversion, so each fill is drawn
         // over opaque white and compared with a plain rectangle of the expected color drawn the same way.
@@ -172,8 +246,9 @@ final class DownloadsPanelTests: ShellTestCase {
         assertClose(try pill(), try plain(accentFill), "a filtering choice fills the pill with the space's accent at 16%")
     }
 
-    /// Every control of the Library is in reach of the keyboard: Tab goes round the search, date filter, grid, Back and
-    /// Capture Page; Command-F searches; the arrows move through the grid; Return opens; Escape returns.
+    /// Every control of the Library is in reach of the keyboard: Tab goes round the chosen rail button, the search, the
+    /// date filter, the list, Capture Page and Back; the arrows move along the rail and through the grid; Command-F
+    /// searches; Return opens; Escape returns.
     func testTheKeyboardReachesEveryPartOfTheLibrary() throws {
         try answerTabAndSpaceAsTheActiveApp()
         let nsWindow = try XCTUnwrap(window.window)
@@ -183,20 +258,11 @@ final class DownloadsPanelTests: ShellTestCase {
             browser.captures.append(PageCapture(profileID: window.profileID, file: dataDirectory.appending(path: name),
                                                 savedAt: Date().addingTimeInterval(TimeInterval(-index))))
         }
-        func press(_ characters: String, keyCode: UInt16, modifiers: NSEvent.ModifierFlags = []) throws {
-            let event = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers,
-                                                       timestamp: ProcessInfo.processInfo.systemUptime,
-                                                       windowNumber: nsWindow.windowNumber, context: nil, characters: characters,
-                                                       charactersIgnoringModifiers: characters, isARepeat: false, keyCode: keyCode))
-            // As AppKit delivers it: a Command press is offered to the window's views as a key equivalent first.
-            if modifiers.contains(.command), nsWindow.performKeyEquivalent(with: event) { return }
-            nsWindow.sendEvent(event)
-        }
-        var searchIsFocused: Bool { (nsWindow.firstResponder as? NSTextView) === shelf.overlay.search.currentEditor() &&
-                                    shelf.overlay.search.currentEditor() != nil }
-        window.showDownloads(nil)
-        let overlay = shelf.overlay
-        XCTAssertTrue(nsWindow.firstResponder === overlay.grid, "the grid has the keyboard on open")
+        var searchIsFocused: Bool { (nsWindow.firstResponder as? NSTextView) === shelf.view.search.currentEditor() &&
+                                    shelf.view.search.currentEditor() != nil }
+        window.toggleLibrary(nil)
+        let view = shelf.view
+        XCTAssertTrue(nsWindow.firstResponder === view.grid, "the grid has the keyboard on open")
         XCTAssertEqual(shelf.selectedItem?.name, "one.png", "with the newest file chosen")
         try press("\u{F703}", keyCode: 124)
         XCTAssertEqual(shelf.selectedItem?.name, "two.png", "Right Arrow moves to the next tile")
@@ -208,33 +274,127 @@ final class DownloadsPanelTests: ShellTestCase {
         try press("\r", keyCode: 36)
         XCTAssertEqual(opened, [dataDirectory.appending(path: "three.png")], "Return opens the chosen file")
 
-        // The loop links each control to the next and back to the first; Archived tabs' search and list are in it
-        // too, hidden while the files show.
-        let links: [NSView] = overlay.librarySwitch.buttons
-            + [overlay.search, overlay.dateFilter, overlay.grid, overlay.archive.search, overlay.archive.table,
-               overlay.backButton, overlay.captureButton]
-        for (view, next) in zip(links, links.dropFirst() + [links[0]]) {
-            XCTAssertTrue(view.nextKeyView === next, "after \(view.identifier?.rawValue ?? "\(view)") comes \(next.identifier?.rawValue ?? "\(next)")")
-        }
-        let loop = links.filter { !$0.isHiddenOrHasHiddenAncestor }
         // Tab itself takes each control in turn, with Keyboard Navigation off as macOS ships, and comes back round.
-        XCTAssertTrue(nsWindow.makeFirstResponder(overlay.grid))
-        for expected in loop[(loop.firstIndex(of: overlay.grid)! + 1)...] + loop[...loop.firstIndex(of: overlay.grid)!] {
-            try press("\t", keyCode: 48)
-            let reached = expected === overlay.search ? searchIsFocused : nsWindow.firstResponder === expected
-            XCTAssertTrue(reached, "Tab reaches \(expected.identifier?.rawValue ?? "\(expected)"), not \(String(describing: nsWindow.firstResponder))")
+        for (section, list) in [(LibrarySection.media, [view.grid, view.captureButton] as [NSView]), (.downloads, [view.downloads])] {
+            shelf.choose(section)
+            let button = view.rail.button(for: section)
+            XCTAssertTrue(nsWindow.makeFirstResponder(button))
+            for expected in [view.search, view.dateFilter] + list + [view.rail.backButton, button] {
+                try press("\t", keyCode: 48)
+                let reached = expected === view.search ? searchIsFocused : nsWindow.firstResponder === expected
+                XCTAssertTrue(reached, "Tab reaches \(expected.identifier?.rawValue ?? "\(expected)"), not \(String(describing: nsWindow.firstResponder))")
+            }
         }
-        XCTAssertTrue(nsWindow.makeFirstResponder(overlay.grid))
+        // Up and Down move the keyboard along the rail, stopping at its ends, and Space or Return chooses.
+        shelf.choose(.media)
+        let rail = view.rail
+        XCTAssertTrue(nsWindow.makeFirstResponder(rail.button(for: .media)))
+        try press("\u{F700}", keyCode: 126)
+        XCTAssertTrue(nsWindow.firstResponder === rail.button(for: .media), "Up stops at the top")
+        try press("\u{F701}", keyCode: 125)
+        XCTAssertTrue(nsWindow.firstResponder === rail.button(for: .downloads))
+        XCTAssertEqual(shelf.section, .media, "moving chooses nothing")
+        try press(" ", keyCode: 49)
+        XCTAssertEqual(shelf.section, .downloads, "Space chooses")
+        XCTAssertTrue(nsWindow.firstResponder === rail.button(for: .downloads), "and the keyboard stays on the rail")
+        try press("\u{F701}", keyCode: 125)
+        try press("\r", keyCode: 36)
+        XCTAssertEqual(shelf.section, .archived, "Return chooses")
+        shelf.choose(.media)
+        XCTAssertTrue(nsWindow.makeFirstResponder(view.grid))
         try press("f", keyCode: 3, modifiers: .command)
         XCTAssertTrue(searchIsFocused, "Command-F from the grid focuses the search field")
-        XCTAssertTrue(shelf.isOpen, "Command-F does not open Find in page over the Library")
-        XCTAssertTrue(nsWindow.makeFirstResponder(overlay.grid))
+        XCTAssertTrue(shelf.isOpen, "Command-F does not open Find in page beside the Library")
+        XCTAssertTrue(nsWindow.makeFirstResponder(view.grid))
         try press("\u{1b}", keyCode: 53)
         XCTAssertFalse(shelf.isOpen, "Escape returns to the tabs")
     }
 
-    /// Closed, the Library stays in the window hidden, where it leaves Command-F to Find in page, as before the
-    /// Library has ever opened, rather than searching the hidden Library.
+    /// Sends a key as AppKit delivers it: a Command press is offered to the window's views as a key equivalent first.
+    private func press(_ characters: String, keyCode: UInt16, modifiers: NSEvent.ModifierFlags = []) throws {
+        let nsWindow = try XCTUnwrap(window.window)
+        let event = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers,
+                                                   timestamp: ProcessInfo.processInfo.systemUptime,
+                                                   windowNumber: nsWindow.windowNumber, context: nil, characters: characters,
+                                                   charactersIgnoringModifiers: characters, isARepeat: false, keyCode: keyCode))
+        if modifiers.contains(.command), nsWindow.performKeyEquivalent(with: event) { return }
+        nsWindow.sendEvent(event)
+    }
+
+    /// A reported fault: Show in Finder and Cancel Download came only from a right-click or a button Tab skips. ⌘Return
+    /// and Delete do them for the chosen file in Media, Downloads and the recent files, and the menu names the keys.
+    func testShowInFinderAndCancelDownloadWorkFromTheKeyboard() async throws {
+        let tab = try XCTUnwrap(window.selectedTab), downloads = browser.downloads
+        var revealed: [String] = []
+        ShelfController.revealOverride = { revealed.append($0.lastPathComponent) }
+        defer { ShelfController.revealOverride = nil }
+        let capture = dataDirectory.appending(path: "Harbour.png")
+        try Data().write(to: capture)
+        browser.captures.append(PageCapture(profileID: window.profileID, file: capture, savedAt: Date()))
+        func start(_ name: String) async throws -> DownloadCenter.Item {
+            try typeAddress(server.url("/file-link?name=\(name)&mode=slow").absoluteString)
+            try await waitForLoad(tab, title: "File Link")
+            try await click(elementID: "dl", in: tab)
+            try await wait("\(name) running") {
+                self.server.isHolding(name) && downloads.items.first { $0.filename == name }?.state == .inProgress
+            }
+            return try XCTUnwrap(downloads.items.first { $0.filename == name })
+        }
+        // Media: a picture under way, then a saved one.
+        let photo = try await start("slow-photo.png")
+        shelfOpened(on: .media)
+        try choose(photo.id)
+        try press("\u{7F}", keyCode: 51)
+        XCTAssertEqual(photo.state, .cancelled, "Delete cancels the chosen download in Media")
+        try choose(try XCTUnwrap(browser.captures.first?.id))
+        try press("\r", keyCode: 36, modifiers: .command)
+        XCTAssertEqual(revealed, ["Harbour.png"], "⌘Return shows the chosen picture in Finder")
+        try press("\u{7F}", keyCode: 51)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: capture.path(percentEncoded: false)), "Delete never deletes a file")
+        shelf.close(restoringFocus: false)
+
+        // Downloads.
+        let report = try await start("slow-report.bin")
+        server.release("slow-report.bin")
+        try await wait("the report arrived") { report.state == .finished }
+        let archive = try await start("slow-archive.bin")
+        shelfOpened(on: .downloads)
+        try choose(archive.id)
+        let menu = ShelfController.menu(for: .download(archive), in: window)
+        XCTAssertEqual(menu.items.map(\.title), ["Open", "Show in Finder", "Cancel Download"])
+        XCTAssertEqual(menu.items.map(\.keyEquivalent), ["\r", "\r", "\u{8}"], "the menu names the keys")
+        try press("\u{F728}", keyCode: 117)
+        XCTAssertEqual(archive.state, .cancelled, "Forward Delete cancels the chosen download")
+        try choose(report.id)
+        try press("\r", keyCode: 36, modifiers: .command)
+        XCTAssertEqual(revealed, ["Harbour.png", "slow-report.bin"])
+        shelf.close(restoringFocus: false)
+
+        // The recent files' list.
+        let recent = window.recentFilesList
+        recent.show()
+        let row = try XCTUnwrap(recent.items.firstIndex { $0.id == report.id })
+        recent.view.table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+        XCTAssertTrue(window.window!.makeFirstResponder(recent.view.table))
+        try press("\r", keyCode: 36, modifiers: .command)
+        XCTAssertEqual(revealed, ["Harbour.png", "slow-report.bin", "slow-report.bin"])
+        recent.hide()
+        server.release("slow-photo.png")
+        server.release("slow-archive.bin")
+    }
+
+    private func shelfOpened(on section: LibrarySection) {
+        window.library.show(section)
+        root.layoutSubtreeIfNeeded()
+    }
+
+    private func choose(_ id: UUID) throws {
+        shelf.select(try XCTUnwrap(shelf.indexPath(of: id), "the file is listed"))
+        XCTAssertEqual(shelf.selectedItem?.id, id)
+    }
+
+    /// Closed, the Library leaves Command-F to Find in page, as before the
+    /// Library has ever opened, rather than searching the closed Library.
     func testTheClosedLibraryLeavesCommandFToFindInPage() throws {
         window.showDownloads(nil)
         XCTAssertTrue(shelf.isOpen)
@@ -244,8 +404,8 @@ final class DownloadsPanelTests: ShellTestCase {
                                                    timestamp: ProcessInfo.processInfo.systemUptime,
                                                    windowNumber: nsWindow.windowNumber, context: nil, characters: "f",
                                                    charactersIgnoringModifiers: "f", isARepeat: false, keyCode: 3))
-        XCTAssertFalse(shelf.overlay.performKeyEquivalent(with: event), "the hidden Library passes Command-F on")
-        XCTAssertNil(shelf.overlay.search.currentEditor(), "the hidden Library's search does not take the keyboard")
+        XCTAssertFalse(shelf.view.performKeyEquivalent(with: event), "the hidden Library passes Command-F on")
+        XCTAssertNil(shelf.view.search.currentEditor(), "the hidden Library's search does not take the keyboard")
     }
 
     func testTheLibraryOpensFromTheButtonTheMenuAndTheLauncherAndSaysWhenEmpty() async throws {
@@ -256,23 +416,24 @@ final class DownloadsPanelTests: ShellTestCase {
         XCTAssertNil(tray.toolTip, "resting the pointer shows the recent files, so no tooltip covers them")
         try performMenu("View", "Show File Library")
         XCTAssertTrue(shelf.isOpen)
-        XCTAssertEqual(shelf.overlay.accessibilityLabel(), "Library")
+        XCTAssertEqual(shelf.view.accessibilityLabel(), "Library")
         XCTAssertEqual(tray.state, .on, "the button shows the Library is open")
-        XCTAssertEqual(shelf.overlay.emptyText, "No files this session")
-        XCTAssertEqual(shelf.overlay.emptyHint, "Downloads and screenshots show up here.")
-        XCTAssertTrue(window.window?.firstResponder === shelf.overlay.grid, "the grid has the keyboard")
+        XCTAssertEqual(shelf.view.emptyText, "No media this session")
+        XCTAssertEqual(shelf.view.emptyHint, "Screenshots, page captures and downloaded pictures show up here.")
+        XCTAssertTrue(window.window?.firstResponder === shelf.view.grid, "the grid has the keyboard")
         try await saveScreenshot("file-library-empty")
-        shelf.overlay.cancelOperation(nil)
+        shelf.view.cancelOperation(nil)
         XCTAssertFalse(shelf.isOpen)
         XCTAssertEqual(tray.state, .off)
 
+        // The page beside the docked Library stays in use: a click there is the page's.
         try performMenu("View", "Show File Library")
-        XCTAssertTrue(shelf.isOpen)
-        let outside = try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseDown, location: NSPoint(x: root.bounds.maxX - 4, y: root.bounds.maxY - 40),
-                                                       modifierFlags: [], timestamp: 0, windowNumber: window.window!.windowNumber,
-                                                       context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
-        shelf.overlay.mouseDown(with: outside)
-        XCTAssertFalse(shelf.isOpen, "a click on the page beside the Library returns to the tabs")
+        let beside = try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseDown, location: NSPoint(x: root.bounds.maxX - 40, y: root.bounds.midY),
+                                                      modifierFlags: [], timestamp: 0, windowNumber: window.window!.windowNumber,
+                                                      context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        XCTAssertNotNil(window.passMouseDown(beside))
+        XCTAssertTrue(shelf.isOpen, "a click on the page leaves the Library open")
+        shelf.close(restoringFocus: false)
 
         // Only one overlay at a time: the launcher and the Library take each other's place.
         try performMenu("View", "Show File Library")
@@ -280,57 +441,70 @@ final class DownloadsPanelTests: ShellTestCase {
         XCTAssertFalse(shelf.isOpen)
         XCTAssertEqual(window.commandBar?.isOpen, true)
         window.commandBar?.setQuery("downl")
+        XCTAssertEqual(window.commandBar?.selectedEntry?.title, "Downloads")
+        window.commandBar?.activateSelection()
+        XCTAssertEqual(shelf.section, .downloads, "the launcher's Downloads opens Downloads")
+        window.showCommandBar(nil)
+        window.commandBar?.setQuery("file lib")
         XCTAssertEqual(window.commandBar?.selectedEntry?.title, "File Library")
         window.commandBar?.activateSelection()
         XCTAssertTrue(shelf.isOpen, "the launcher's File Library opens the Library")
         XCTAssertEqual(window.commandBar?.isOpen, false)
         let menu = MainMenu.make()
-        let show = try XCTUnwrap(menu.item(withTitle: "View")?.submenu?.item(withTitle: "Show File Library"))
-        XCTAssertEqual(show.keyEquivalent, "j")
-        XCTAssertEqual(show.keyEquivalentModifierMask, [.command, .shift])
+        for (title, key, modifiers) in [("Show File Library", "l", [.command, .option] as NSEvent.ModifierFlags),
+                                        ("Show Downloads", "j", [.command, .shift])] {
+            let item = try XCTUnwrap(menu.item(withTitle: "View")?.submenu?.item(withTitle: title))
+            XCTAssertEqual(item.keyEquivalent, key)
+            XCTAssertEqual(item.keyEquivalentModifierMask, modifiers)
+        }
     }
 
-    /// The ask: screenshots and downloads go together in one list, with no split into Downloads and Screenshots. The
-    /// Library lists both kinds newest first, and offers no choice of collection.
-    func testDownloadsAndScreenshotsShareOneListNewestFirst() async throws {
+    /// The ask: a rail of Media, Downloads and Archived Tabs. Media lists screenshots, page captures and downloaded
+    /// pictures and movies; Downloads lists every download, what is still running first; a downloaded picture is in both.
+    func testMediaAndDownloadsListTheirOwnFiles() async throws {
         let tab = try await openTab("/page/notes", title: "Page notes")
         browser.captureFolderOverride = dataDirectory
-        let web = try XCTUnwrap(tab.webView)
-        let center = browser.downloads, profile = window.profileID
-        func download(_ n: Int) async throws {
-            web.startDownload(using: URLRequest(url: server.url("/file?name=notes-\(n).txt"))) { download in
+        let web = try XCTUnwrap(tab.webView), center = browser.downloads, profile = window.profileID
+        func download(_ path: String) async throws -> DownloadCenter.Item {
+            let count = center.items.count
+            web.startDownload(using: URLRequest(url: server.url(path))) { download in
                 _ = MainActor.assumeIsolated { center.adopt(download, profileID: profile, pageURL: nil) }
             }
-            try await wait("download \(n)") { center.items.filter { $0.state == .finished }.count == n }
+            try await wait("\(path) adopted") { center.items.count == count + 1 }
+            return try XCTUnwrap(center.items.last)
         }
-        for n in 1...3 { try await download(n) }
+        let slow = try await download("/file?name=slow-clip.mov&mode=slow")
+        try await wait("the clip running") { self.server.isHolding("slow-clip.mov") && slow.state == .inProgress }
+        for path in ["/file?name=notes-1.txt", "/picture", "/file?name=notes-2.txt"] {
+            let item = try await download(path)
+            try await wait("\(path) finished") { item.state == .finished }
+        }
+        let broken = try await download("/file?name=broken.png&mode=broken")
+        try await wait("the broken picture failed") { if case .failed = broken.state { true } else { false } }
         window.capturePage(nil)
-        try await wait("the screenshot") { self.browser.captures.count == 1 }
-        for n in 4...5 { try await download(n) }
-        setSidebarWidth(180)
-        window.sidebar.spaceBar.trayButton.performClick(nil)
-        let overlay = shelf.overlay
-        let names = ["notes-5.txt", "notes-4.txt", "Page notes.png", "notes-3.txt", "notes-2.txt", "notes-1.txt"]
-        XCTAssertEqual(shelf.items.map(\.name), names)
-        XCTAssertEqual(shelf.sections.map(\.title), ["Today"])
-        XCTAssertEqual(overlay.grid.numberOfItems(inSection: 0), names.count, "one grid shows both kinds")
-        XCTAssertEqual(shelfRows().first, "notes-5.txt|Just now")
-        // Every control the Library offers, by what VoiceOver calls it: none chooses Downloads or Screenshots.
-        func controls(in view: NSView) -> [String] {
-            view.subviews.flatMap { sub -> [String] in
-                ((sub as? NSControl).flatMap { $0.accessibilityLabel() }.map { [$0] } ?? []) + controls(in: sub)
-            }
-        }
-        let labels = controls(in: overlay.panel).filter { !$0.isEmpty }
-        XCTAssertEqual(Set(labels).intersection(["All", "Downloads", "Screenshots"]), [], "no collections to choose: \(labels)")
-        XCTAssertEqual(overlay.backButton.accessibilityLabel(), "Back to Tabs")
+        try await wait("the page capture") { self.browser.captures.count == 1 }
 
-        // The tile's menu acts on its own file.
+        window.library.show(.media)
+        XCTAssertEqual(shelf.items.map(\.name), ["Page notes.png", "landscape.png", "slow-clip.mov"],
+                       "newest first, without documents or a picture that never arrived")
+        shelf.view.rail.button(for: .downloads).performClick(nil)
+        XCTAssertEqual(shelf.section, .downloads)
+        root.layoutSubtreeIfNeeded()
+        XCTAssertEqual(shelf.items.map(\.name), ["slow-clip.mov", "broken.png", "notes-2.txt", "landscape.png", "notes-1.txt"],
+                       "every download, the running one first")
+        XCTAssertEqual(shelf.sections.map(\.title), ["Today"])
+        XCTAssertEqual(shelf.view.downloads.numberOfRows, 6, "one row for each under the day's heading")
+        XCTAssertEqual(shelf.downloadRowStates().map(\.id), shelf.items.map(\.id))
+        XCTAssertEqual(shelf.view.downloads.rect(ofRow: 1).height, 56, "Arc's row height")
+        XCTAssertEqual(shelf.view.rail.buttons.map { $0.accessibilityLabel() }, ["Media", "Downloads", "Archived Tabs"])
+        XCTAssertEqual(shelf.view.rail.buttons.map { $0.accessibilityValue() as? Int }, [0, 1, 0], "VoiceOver hears the chosen one")
+
+        // The menu acts on its own file.
         var opened: [URL] = [], revealed: [URL] = []
         ShelfController.openOverride = { opened.append($0) }
         ShelfController.revealOverride = { revealed.append($0) }
         defer { ShelfController.openOverride = nil; ShelfController.revealOverride = nil }
-        let item = try XCTUnwrap(shelf.items.first)
+        let item = shelf.items[2]
         let menu = ShelfController.menu(for: item, in: window)
         XCTAssertEqual(menu.items.map(\.title), ["Open", "Show in Finder"], "a finished file has nothing to cancel")
         XCTAssertEqual(menu.items.map(\.isEnabled), [true, true])
@@ -340,9 +514,19 @@ final class DownloadsPanelTests: ShellTestCase {
         }
         XCTAssertEqual(opened, [try XCTUnwrap(item.file)])
         XCTAssertEqual(revealed, opened)
-        // A tile drags its file, as a row does.
-        let writer = try XCTUnwrap(ShelfController.pasteboardWriter(for: item) as? NSURL)
+        // A row drags its file, as a tile does.
+        let writer = try XCTUnwrap(shelf.tableView(shelf.view.downloads, pasteboardWriterForRow: 3) as? NSURL)
         XCTAssertEqual(writer as URL, item.file)
+        // The arrows pass over the heading.
+        XCTAssertTrue(window.window!.makeFirstResponder(shelf.view.downloads))
+        shelf.select(IndexPath(item: 1, section: 0))
+        try press("\u{F700}", keyCode: 126)
+        try press("\u{F700}", keyCode: 126)
+        XCTAssertEqual(shelf.selectedItem?.id, slow.id, "Up stops at the first download, never on its heading")
+        try press("\u{F701}", keyCode: 125)
+        XCTAssertEqual(shelf.selectedItem?.id, broken.id)
+        center.cancel(slow)
+        server.release("slow-clip.mov")
     }
 
     /// The ask: Capture Page should make more sense, built as saving at once with no save sheet. The picture goes
@@ -361,7 +545,7 @@ final class DownloadsPanelTests: ShellTestCase {
         XCTAssertNotNil(NSImage(data: data))
         XCTAssertEqual(tab.committedNavigationCount, 1, "the page was not reloaded")
         XCTAssertTrue(window.sidebar.spaceBar.trayButton.hasUnseen)
-        XCTAssertEqual(shelfRows(), ["Page capture.png|Just now"])
+        XCTAssertEqual(shelfRows(.media), ["Page capture.png|Just now"])
         XCTAssertEqual(window.sidebar.noticeView.label.stringValue, "Saved “Page capture.png” to Screenshots.",
                        "with no sheet to name the place, the sidebar says where the picture went")
         try await saveScreenshot("saved", appearance: .darkAqua)
@@ -369,8 +553,8 @@ final class DownloadsPanelTests: ShellTestCase {
         XCTAssertEqual(downloadsFolder, [], "nothing is put in the download folder")
 
         // A second capture of the same page keeps the first: it takes the next name, is listed first and chosen.
-        window.showDownloads(nil)
-        shelf.overlay.captureButton.performClick(nil)
+        window.library.show(.media)
+        shelf.view.captureButton.performClick(nil)
         try await wait("second capture") { self.browser.captures.count == 2 }
         XCTAssertEqual(try Data(contentsOf: file), data, "the first picture is as it was")
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path(percentEncoded: false)).sorted(),
@@ -378,9 +562,9 @@ final class DownloadsPanelTests: ShellTestCase {
         XCTAssertEqual(shelf.items.first?.name, "Page capture 2.png", "newest first")
         XCTAssertEqual(shelf.selectedItem?.name, "Page capture 2.png", "the new capture is chosen")
         let first = try tile(0)
-        XCTAssertTrue(first.accessibilityLabel()?.hasPrefix("\(first.nameLabel.stringValue), page capture, 127.0.0.1, Just now, ") == true,
+        XCTAssertTrue(first.accessibilityLabel()?.hasPrefix("\(first.shownName), page capture, 127.0.0.1, Just now, ") == true,
                       first.accessibilityLabel() ?? "no label")
-        try await wait("a picture of the capture") { first.image.image.map { $0.size.width > 100 } ?? false }
+        try await wait("a picture of the capture") { first.showsPicture }
         for appearance in [NSAppearance.Name.aqua, .darkAqua] {
             try await saveScreenshot("file-library-captures-\(appearance == .aqua ? "light" : "dark")", appearance: appearance)
         }
@@ -392,8 +576,9 @@ final class DownloadsPanelTests: ShellTestCase {
         XCTAssertFalse(window.launcherCommands.contains(.capturePage))
     }
 
-    /// A downloaded picture fills its tile's 4:3 box rather than sitting small in it.
-    func testADownloadedPictureFillsItsTile() async throws {
+    /// The approved tiles: square, two across the list's 304 pt, with the whole picture in its frame inside 9 pt of the
+    /// plate and its name only in the tooltip and for VoiceOver.
+    func testADownloadedPictureSitsWholeInItsSquareTile() async throws {
         let tab = try XCTUnwrap(window.selectedTab)
         try typeAddress(server.url("/picture-link").absoluteString)
         try await waitForLoad(tab, title: "Picture Link")
@@ -401,14 +586,19 @@ final class DownloadsPanelTests: ShellTestCase {
         try await wait("PNG download finished") { self.browser.downloads.items.first?.state == .finished }
         let data = try Data(contentsOf: try XCTUnwrap(browser.downloads.items.first?.destination))
         XCTAssertEqual(NSImage(data: data)?.size, NSSize(width: 64, height: 40))
-        window.showDownloads(nil)
+        window.library.show(.media)
         let shown = try tile(0)
-        try await wait("the tile's short name") { shown.nameLabel.stringValue == "landscape" }
+        // (304 - 2 × 12 - 16) / 2 = 132 pt.
+        XCTAssertEqual(shown.frame.size, NSSize(width: 132, height: 132))
+        XCTAssertEqual(shown.image.frame.size, NSSize(width: 114, height: 114))
+        try await wait("the tile's short name") { shown.shownName == "landscape" }
         XCTAssertTrue(shown.accessibilityLabel()?.hasPrefix("landscape, download, 127.0.0.1, Just now, ") == true,
                       shown.accessibilityLabel() ?? "no label")
-        // Two tiles across the Library's 420 pt: (420 - 2 × 12 - 10) / 2 = 193 pt, a 4:3 picture 144.75 pt tall.
-        try await wait("the picture fills the box") { shown.image.image?.size == NSSize(width: 193, height: 144.75) }
-        XCTAssertEqual(shown.picture.frame.width, 193)
+        XCTAssertEqual(shown.toolTip, "landscape.png\nJust now")
+        try await wait("the picture") { shown.showsPicture }
+        let picture = try XCTUnwrap(shown.image.image).size
+        XCTAssertLessThanOrEqual(max(picture.width, picture.height), 114, "inside the frame's room")
+        XCTAssertEqual((picture.width - 8) / (picture.height - 8), 64.0 / 40, accuracy: 0.05, "whole, at its own shape")
     }
 
     func testTheButtonFollowsADownloadInProgressAndTheMenuCancelsIt() async throws {
@@ -421,11 +611,12 @@ final class DownloadsPanelTests: ShellTestCase {
         try await wait("download running") { self.server.isHolding("slow-panel.bin") && downloads.items.first?.state == .inProgress }
         let tray = window.sidebar.spaceBar.trayButton
         XCTAssertTrue((tray.accessibilityValue() as? String)?.hasPrefix("downloading") ?? false)
-        try await wait("named tile") { self.shelfRows().first?.hasPrefix("slow-panel.bin|") == true }
+        try await wait("named row") { self.shelfRows().first?.hasPrefix("slow-panel.bin|") == true }
         window.showDownloads(nil)
-        let shown = try tile(0)
-        XCTAssertFalse(shown.progress.isHidden, "a running download shows its progress")
-        XCTAssertFalse(shown.cancelButton.isHidden, "and can be cancelled from its tile")
+        root.layoutSubtreeIfNeeded()
+        let shown = try XCTUnwrap(shelf.downloadRowStates().first)
+        XCTAssertFalse(shown.progressHidden, "a running download shows its progress")
+        XCTAssertFalse(shown.cancelHidden, "and can be cancelled from its row")
         try await saveScreenshot("file-library-in-progress")
         let item = try XCTUnwrap(shelf.items.first)
         let menu = ShelfController.menu(for: item, in: window)
@@ -437,23 +628,33 @@ final class DownloadsPanelTests: ShellTestCase {
         server.release("slow-panel.bin")
     }
 
-    /// A running download's tile has a Cancel button over its picture, which cancels it as the menu does.
-    func testARunningDownloadsTileHasACancelButton() async throws {
-        let tab = try XCTUnwrap(window.selectedTab)
-        try typeAddress(server.url("/file-link?name=slow-button.bin&mode=slow").absoluteString)
-        try await waitForLoad(tab, title: "File Link")
-        try await click(elementID: "dl", in: tab)
-        let downloads = browser.downloads
-        try await wait("download running") { self.server.isHolding("slow-button.bin") && downloads.items.first?.state == .inProgress }
-        try await wait("named tile") { self.shelfRows().first?.hasPrefix("slow-button.bin|") == true }
-        window.showDownloads(nil)
-        let shown = try tile(0)
-        XCTAssertEqual(shown.cancelButton.accessibilityLabel(), "Cancel Download")
-        shown.cancelButton.performClick(nil)
-        XCTAssertEqual(downloads.items.first?.state, .cancelled)
-        XCTAssertTrue(try tile(0).cancelButton.isHidden, "a cancelled download has nothing to cancel")
-        XCTAssertEqual(shelf.tileStates().first?.status, "Cancelled")
-        server.release("slow-button.bin")
+    /// A running download has a Cancel button on its row, and a picture on its tile too, which cancels it as the menu does.
+    func testARunningDownloadsRowAndTileHaveACancelButton() async throws {
+        let tab = try XCTUnwrap(window.selectedTab), downloads = browser.downloads
+        for (section, name) in [(LibrarySection.downloads, "slow-button.bin"), (.media, "slow-button.png")] {
+            try typeAddress(server.url("/file-link?name=\(name)&mode=slow").absoluteString)
+            try await waitForLoad(tab, title: "File Link")
+            try await click(elementID: "dl", in: tab)
+            try await wait("download running") {
+                self.server.isHolding(name) && downloads.items.first { $0.filename == name }?.state == .inProgress
+            }
+            let item = try XCTUnwrap(downloads.items.first { $0.filename == name })
+            window.library.show(section)
+            root.layoutSubtreeIfNeeded()
+            let button = section == .media ? try tile(0).cancelButton
+                : try XCTUnwrap(shelf.view.downloads.view(atColumn: 0, row: 1, makeIfNecessary: false) as? ShelfRowView).cancelButton
+            XCTAssertFalse(button.isHidden)
+            XCTAssertEqual(button.accessibilityLabel(), "Cancel Download")
+            button.performClick(nil)
+            XCTAssertEqual(item.state, .cancelled)
+            shelf.show(.downloads)
+            root.layoutSubtreeIfNeeded()
+            let row = try XCTUnwrap(shelf.downloadRowStates().first { $0.id == item.id })
+            XCTAssertTrue(row.cancelHidden, "a cancelled download has nothing to cancel")
+            XCTAssertEqual(row.status, "Cancelled")
+            shelf.close(restoringFocus: false)
+            server.release(name)
+        }
     }
 
     /// A progress tick of a download the Library or the recent list is not showing changes nothing on screen, so
@@ -472,7 +673,7 @@ final class DownloadsPanelTests: ShellTestCase {
                                                 savedAt: Date().addingTimeInterval(TimeInterval(60 + index))))
         }
         window.showDownloads(nil)
-        shelf.overlay.search.stringValue = "newer"
+        shelf.view.search.stringValue = "newer"
         shelf.reload()
         XCTAssertFalse(shelf.items.contains { $0.id == running.id }, "the search hides the download")
         var reloads = shelf.reloadCount
@@ -491,86 +692,55 @@ final class DownloadsPanelTests: ShellTestCase {
         server.release("slow-hidden.bin")
     }
 
-    /// A page capture's picture is the top of the page at the tile's shape, large enough to make out the page,
-    /// not the whole page shrunk.
-    func testACapturesPictureShowsTheTopOfThePage() async throws {
-        let tab = try await openTab("/field-notes", title: "Atlas field notes")
+    /// The approved tiles show a picture whole: a page capture's tile holds the capture's full height, not its top.
+    func testACapturesPictureShowsTheWholePage() async throws {
+        _ = try await openTab("/field-notes", title: "Atlas field notes")
         browser.captureFolderOverride = dataDirectory
-        window.showDownloads(nil)
-        shelf.overlay.captureButton.performClick(nil)
+        window.library.show(.media)
+        shelf.view.captureButton.performClick(nil)
         try await wait("the capture") { self.browser.captures.count == 1 }
         let shown = try tile(0)
-        try await wait("named after the captured page") { shown.nameLabel.stringValue == "Atlas field notes" }
-        try await wait("the capture's picture") { shown.image.image?.size == NSSize(width: 193, height: 144.75) }
-        let picture = try XCTUnwrap(shown.image.image?.cgImage(forProposedRect: nil, context: nil, hints: nil))
-        let bitmap = NSBitmapImageRep(cgImage: picture)
-        if let directory = artifactsDirectory() {
-            try bitmap.representation(using: .png, properties: [:])?.write(to: directory.appending(path: "file-library-capture-picture.png"))
-        }
-        // The picture spans the page's full width, so a page point lies at the same fraction of its width.
-        // The page's logo, #0a7d74, fills 16 to 112 points across and down with a white letter in its middle,
-        // so the logo is read left of the letter; white lies below it.
-        let pageWidth = try XCTUnwrap(tab.webView).bounds.width
-        func pixel(_ point: CGFloat) -> Int { Int(point / pageWidth * CGFloat(bitmap.pixelsWide)) }
-        let logo = try XCTUnwrap(bitmap.colorAt(x: pixel(28), y: pixel(64))?.usingColorSpace(.sRGB), "page point 28, 64")
-        let below = try XCTUnwrap(bitmap.colorAt(x: pixel(28), y: pixel(140))?.usingColorSpace(.sRGB), "page point 28, 140")
-        XCTAssertLessThan(logo.redComponent, 0.2, "the logo: \(logo)")
-        XCTAssertGreaterThan(logo.greenComponent, 0.35, "the logo: \(logo)")
-        XCTAssertGreaterThan(logo.blueComponent, 0.3, "the logo: \(logo)")
-        for component in [below.redComponent, below.greenComponent, below.blueComponent] {
-            XCTAssertGreaterThan(component, 0.9, "the white under the logo: \(below)")
-        }
+        try await wait("named after the captured page") { shown.shownName == "Atlas field notes" }
+        try await wait("the capture's picture") { shown.showsPicture }
+        let capture = try XCTUnwrap(NSImageRep(contentsOf: try XCTUnwrap(browser.captures.first?.file)))
+        let picture = try XCTUnwrap(shown.image.image).size
+        // Inside the 4 pt frame on each side, at the capture's own shape; a point of rounding on a side this small.
+        let shape = CGFloat(capture.pixelsHigh) / CGFloat(capture.pixelsWide)
+        XCTAssertEqual(picture.height - 8, (picture.width - 8) * shape, accuracy: 1)
+        XCTAssertEqual(max(picture.width, picture.height), 114, accuracy: 1, "as large as the tile's inset allows")
     }
 
-    /// The approved design: the Library widens from the sidebar's width to its own in 0.2 s, easing out, with the
-    /// panel in its final place from the first frame; with Reduce Motion it is simply there.
-    func testTheLibraryWidensIntoPlaceUnlessReduceMotionIsOn() async throws {
-        defer { ShelfController.reduceMotionOverride = nil }
+    /// The wider sidebar and the page slide into place together in 0.2 s, easing out, with everything already where it
+    /// ends; with Reduce Motion, or in a window out of sight, it is simply there.
+    func testTheLibraryOpensAtOnceWithReduceMotion() async throws {
+        defer { SidebarPeek.reduceMotionOverride = nil }
         _ = try await openTab("/page/one", title: "Page one")
         setSidebarWidth(220)
-        let sidebarWidth = window.sidebar.view.bounds.width
-        ShelfController.reduceMotionOverride = false
+        SidebarPeek.reduceMotionOverride = true
         window.sidebar.spaceBar.trayButton.performClick(nil)
-        let overlay = shelf.overlay
-        let opening = try XCTUnwrap(overlay.openingAnimation as? CABasicAnimation)
-        XCTAssertEqual(opening.keyPath, "bounds")
-        XCTAssertEqual(opening.duration, 0.2)
-        XCTAssertEqual(opening.timingFunction, CAMediaTimingFunction(name: .easeOut))
-        let from = try XCTUnwrap((opening.fromValue as? NSValue)?.rectValue)
-        let to = try XCTUnwrap((opening.toValue as? NSValue)?.rectValue)
-        // The mask reaches 40 pt past the panel's leading edge for its shadow: it starts as wide as the sidebar.
-        XCTAssertEqual(from.width - 40, sidebarWidth, accuracy: 0.5)
-        XCTAssertEqual(to.width - 80, overlay.panel.bounds.width, accuracy: 0.5)
-        XCTAssertEqual(overlay.panel.bounds.width, 420)
-        let point = overlay.panel.convert(NSPoint(x: overlay.panel.bounds.maxX - 20, y: overlay.panel.bounds.midY), to: root.superview)
-        XCTAssertTrue(root.hitTest(point)?.isDescendant(of: overlay.panel) == true, "the whole panel takes clicks while it opens")
-        shelf.close(restoringFocus: true)
-
-        ShelfController.reduceMotionOverride = true
-        window.showDownloads(nil)
-        XCTAssertTrue(shelf.isOpen)
-        XCTAssertNil(overlay.openingAnimation, "Reduce Motion shows the Library at once")
-        XCTAssertNil(overlay.panel.layer?.mask)
+        XCTAssertFalse(window.sidebarSlide.isOpening, "nothing is left to move")
+        XCTAssertEqual(window.sidebarWidth, 417, accuracy: 0.5)
+        XCTAssertEqual(window.pageArea.overhang, 0)
+        for column in window.splitController.splitView.arrangedSubviews {
+            XCTAssertNil(column.layer?.animation(forKey: "sidebar.slide"))
+        }
     }
 
-    /// The Library is drawn like the sidebar: the space's tint over the sidebar material, or the sidebar's solid
-    /// color when Reduce Transparency is on.
+    /// The Library is drawn like the sidebar: the space's tint over the same material, or the sidebar's solid color when
+    /// Reduce Transparency is on, also when that changes while it is open.
     func testTheLibraryIsDrawnSolidWithReduceTransparency() async throws {
         let sidebar = window.sidebar
-        sidebar.accessibilityDisplayOptions = { (false, false) }
-        NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
+        func set(reduceTransparency: Bool) {
+            sidebar.accessibilityDisplayOptions = { (reduceTransparency, false) }
+            NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
+        }
+        set(reduceTransparency: false)
         try await wait("the sidebar is translucent") { !sidebar.drawsSolidBackground }
         window.showDownloads(nil)
-        XCTAssertFalse(shelf.overlay.surface.isSolid)
-        XCTAssertEqual(RGBAColor(shelf.overlay.surface.washColor), RGBAColor(sidebar.background.tint))
-        shelf.close(restoringFocus: false)
-
-        sidebar.accessibilityDisplayOptions = { (true, false) }
-        NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
+        XCTAssertEqual(RGBAColor(shelf.view.background.tint), RGBAColor(sidebar.background.tint))
+        set(reduceTransparency: true)
         try await wait("the sidebar is solid") { sidebar.drawsSolidBackground }
-        window.showDownloads(nil)
-        XCTAssertTrue(shelf.overlay.surface.isSolid)
-        XCTAssertEqual(RGBAColor(shelf.overlay.surface.washColor), RGBAColor(sidebar.chrome.background))
+        XCTAssertEqual(RGBAColor(shelf.view.background.tint), RGBAColor(sidebar.chrome.background))
         try await saveScreenshot("file-library-reduce-transparency")
     }
 
@@ -582,15 +752,16 @@ final class DownloadsPanelTests: ShellTestCase {
         browser.captures.append(PageCapture(profileID: window.profileID, file: file, savedAt: Date()))
         window.window?.appearance = NSAppearance(named: .darkAqua)
         root.layoutSubtreeIfNeeded()
-        window.showDownloads(nil)
+        window.library.show(.media)
         let recent = window.recentFilesList
         for name in [NSAppearance.Name.aqua, .darkAqua, .aqua] {
             window.window?.appearance = NSAppearance(named: name)
             root.layoutSubtreeIfNeeded()
             let sidebar = window.sidebar.chrome
-            XCTAssertEqual(shelf.overlay.chrome, sidebar, "the Library's colors in \(name.rawValue)")
-            let caption = try tile(0).statusLabel
-            XCTAssertGreaterThanOrEqual(sidebar.contrast(of: caption.textColor ?? .clear), 4.5, "the tile's age reads in \(name.rawValue)")
+            XCTAssertEqual(shelf.view.chrome, sidebar, "the Library's colors in \(name.rawValue)")
+            let heading = try XCTUnwrap(shelf.view.grid.visibleSupplementaryViews(ofKind: NSCollectionView.elementKindSectionHeader).first
+                                            as? DayHeadingView)
+            XCTAssertGreaterThanOrEqual(sidebar.contrast(of: heading.label.textColor ?? .clear), 4.5, "the day reads in \(name.rawValue)")
         }
         shelf.close(restoringFocus: false)
         recent.show()
@@ -607,12 +778,12 @@ final class DownloadsPanelTests: ShellTestCase {
             browser.captures.append(PageCapture(profileID: window.profileID, file: dataDirectory.appending(path: "shot-\(index).png"),
                                                 savedAt: Date().addingTimeInterval(TimeInterval(-index))))
         }
-        window.showDownloads(nil)
-        let scroll = shelf.overlay.scroll
+        window.library.show(.media)
+        let scroll = shelf.view.scroll
         scroll.scrollerStyle = .legacy
         scroll.autohidesScrollers = false
         root.layoutSubtreeIfNeeded()
-        XCTAssertLessThan(scroll.contentView.bounds.width, 420, "the scroll bar takes room from the grid")
+        XCTAssertLessThan(scroll.contentView.bounds.width, 304, "the scroll bar takes room from the grid")
         let first = try tile(0).convert(try tile(0).bounds, to: nil), second = try tile(1).convert(try tile(1).bounds, to: nil)
         XCTAssertEqual(first.minY, second.minY, accuracy: 0.5, "the second tile sits beside the first")
         XCTAssertLessThanOrEqual(second.maxX, scroll.convert(scroll.contentView.frame, to: nil).maxX + 0.5, "inside the grid")
@@ -632,7 +803,7 @@ final class DownloadsPanelTests: ShellTestCase {
     // MARK: D12 A finished download's icon
 
     func test_D12_downloadTilePictureRefreshesWhenTheFileArrives() async throws {
-        let name = "d12-report.txt"
+        let name = "d12-photo.png"
         let tab = try XCTUnwrap(window.selectedTab)
         try typeAddress(server.url("/file-link?name=\(name)&mode=slow").absoluteString)
         try await waitForLoad(tab, title: "File Link")
@@ -641,17 +812,17 @@ final class DownloadsPanelTests: ShellTestCase {
         try await wait("download running") {
             self.server.isHolding(name) && downloads.items.first?.state == .inProgress && downloads.items.first?.partialURL != nil
         }
-        window.showDownloads(nil)
+        window.library.show(.media)
         // The tile the Library shows (not a fresh one made for the test, which would configure itself anew).
         let shown = try tile(0)
-        XCTAssertEqual(shown.nameLabel.stringValue, name)
+        XCTAssertEqual(shown.shownName, name)
         XCTAssertFalse(shown.progress.isHidden, "the tile shows a download in progress")
         let before = try XCTUnwrap(shown.image.image)
 
         server.release(name)
         try await wait("download finished") { downloads.items.first?.state == .finished }
         let arrived = try tile(0)
-        try await wait("the tile says the file arrived") { arrived.statusLabel.stringValue == "Just now" }
+        try await wait("the tile says the file arrived") { arrived.shownStatus == "Just now" }
         let refreshed = await eventually(within: 5) { arrived.image.image.map { $0 !== before } ?? false }
         XCTAssertTrue(refreshed, "D12: the tile's picture is the arrived file's, not the one shown while it downloaded")
     }

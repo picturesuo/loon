@@ -8,8 +8,8 @@ import LoonCore
 
 // The sidebar editing core: machine 5 of docs/state-machines.md, one per window, hosted by
 // SidebarViewController. It decides when the outline may be rebuilt (never while the outline reports an
-// expansion it made itself, never under an inline rename), what a rename saves, which space a width drag is
-// saved to, and when a drop hint goes. Rows S1 to S20 of the target table are cited at each branch; any
+// expansion it made itself, never under an inline rename), what a rename saves, when a width drag is
+// saved, and when a drop hint goes. Rows S1 to S20 of the target table are cited at each branch; any
 // event a state does not list leaves it unchanged and emits nothing.
 
 public struct SidebarEditing: Hashable, Sendable {
@@ -18,24 +18,17 @@ public struct SidebarEditing: Hashable, Sendable {
     /// then waits a turn (`deferred` says one is already queued). `deferredForRename`: a rebuild asked for
     /// under a rename runs when the rename ends.
     public enum Reload: Hashable, Sendable { case idle, reportingExpansion(deferred: Bool), deferredForRename }
-    public struct PendingWidth: Hashable, Sendable {
-        public var space: SpaceID
-        public var width: Double
-        public init(space: SpaceID, width: Double) {
-            self.space = space
-            self.width = width
-        }
-    }
     public var rename: Rename
     public var reload: Reload
     /// Set while the host itself changes the outline's rows, expansion or selection, so the outline's callbacks
     /// are not read as the person's actions.
     public var syncing: Bool
-    public var pendingWidth: PendingWidth?
+    /// A sidebar width dragged and not saved yet.
+    public var pendingWidth: Double?
     public var hint: String?
 
     public init(rename: Rename = .none, reload: Reload = .idle, syncing: Bool = false,
-                pendingWidth: PendingWidth? = nil, hint: String? = nil) {
+                pendingWidth: Double? = nil, hint: String? = nil) {
         self.rename = rename
         self.reload = reload
         self.syncing = syncing
@@ -56,7 +49,7 @@ public enum SidebarEditingEvent: Hashable, Sendable {
     case syncBegan, syncEnded
     case renameBegan(NodeID, title: String), draftChanged(String), renameEnded(commit: Bool), nodeRemoved(NodeID)
     case expansionReport(began: Bool)
-    case widthDragged(SpaceID, Double), widthTimerFired, spaceWillChange
+    case widthDragged(Double), widthTimerFired, spaceWillChange
     case dropValidated(hint: String?), dragEnded
 }
 
@@ -66,7 +59,7 @@ public enum SidebarEditingEffect: Hashable, Sendable {
     /// Ask for the rebuild again on the next turn of the main queue.
     case deferRebuild
     case commitRename(NodeID, String)
-    case startWidthTimer, saveWidth(SpaceID, Double)
+    case startWidthTimer, saveWidth(Double)
     case showHint(String), clearHint
 }
 
@@ -162,19 +155,18 @@ public enum SidebarEditingCore {
             next.reload = .idle
             return (next, [])
 
-        case .widthDragged(let space, let width):
-            // S15: the drag's own space and width, captured now (D08).
-            next.pendingWidth = .init(space: space, width: width)
+        case .widthDragged(let width):
+            next.pendingWidth = width // S15
             return (next, [.startWidthTimer])
         case .widthTimerFired:
             guard let pending = state.pendingWidth else { return (state, []) }
             next.pendingWidth = nil // S16
-            return (next, [.saveWidth(pending.space, pending.width)])
+            return (next, [.saveWidth(pending)])
         case .spaceWillChange:
             guard let pending = state.pendingWidth else { return (state, []) }
-            // S17: saved to its own space before another one shows (D08).
+            // S17: saved before another space shows, which puts the divider back at the saved width.
             next.pendingWidth = nil
-            return (next, [.saveWidth(pending.space, pending.width)])
+            return (next, [.saveWidth(pending)])
 
         case .dropValidated(let hint):
             next.hint = hint

@@ -68,7 +68,7 @@ final class SplitChangeTests: ShellTestCase {
         var commands: [Command] = []
         for index in 0..<6 {
             let id = NodeID()
-            let container: Container = index < 4 ? .temporary(window.spaceID) : .kept(window.spaceID)
+            let container: Container = index < 4 ? .temporary(window.spaceID) : .kept(window.profileID)
             commands.append(.openTab(id: id, url: server.url("/page/split-\(index)"), title: "Split \(index)", at: Location(container)))
             ids.append(id)
         }

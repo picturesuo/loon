@@ -190,7 +190,7 @@ final class SettingsWindowTests: ShellTestCase {
         }
     }
 
-    /// Every page is to read in dark as in light. The Boosts wand, one of Loon's own glyphs, once stayed black there.
+    /// Every page is to read in dark as in light. The Boosts icon, which Loon draws itself, once stayed black there.
     func testEverySidebarIconIsLightInDark() throws {
         let settings = SettingsWindowController.show(for: browser, pane: .boosts, profile: window.profileID)
         let content = try XCTUnwrap(settings.window?.contentView)
@@ -198,19 +198,37 @@ final class SettingsWindowTests: ShellTestCase {
         content.layoutSubtreeIfNeeded()
         XCTAssertEqual(settings.rows.count, 5)
         for row in settings.rows {
-            let bitmap = try XCTUnwrap(row.bitmapImageRepForCachingDisplay(in: row.bounds))
-            row.cacheDisplay(in: row.bounds, to: bitmap)
             // The icon's part of the row, before its words.
-            let iconEnd = Int(34 * CGFloat(bitmap.pixelsWide) / row.bounds.width)
-            var brightest: CGFloat = 0
-            for y in 0..<bitmap.pixelsHigh {
-                for x in 0..<iconEnd {
-                    guard let color = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB), color.alphaComponent > 0.5 else { continue }
-                    brightest = max(brightest, color.brightnessComponent)
-                }
-            }
-            XCTAssertGreaterThan(brightest, 0.6, row.pane.title)
+            XCTAssertGreaterThan(try brightest(in: row, width: 34), 0.6, row.pane.title)
         }
+    }
+
+    /// The same for the arrows of the Extensions page, Loon's own glyphs too.
+    func testTheExtensionsArrowsAreLightInDark() async throws {
+        let settings = SettingsWindowController.show(for: browser, pane: .extensions, profile: window.profileID)
+        settings.window?.appearance = NSAppearance(named: .darkAqua)
+        let extensions = settings.extensions
+        await extensions.installPackage(at: ExtensionIntegrationTests.fixtures.appending(path: "messenger"))
+        settings.window?.contentView?.layoutSubtreeIfNeeded()
+        XCTAssertGreaterThan(try brightest(in: extensions.backButton, width: extensions.backButton.bounds.width), 0.6, "back")
+        await extensions.keepReviewOff()
+        settings.window?.contentView?.layoutSubtreeIfNeeded()
+        let open = try XCTUnwrap(extensions.rows.first).openButton
+        XCTAssertGreaterThan(try brightest(in: open, width: open.bounds.width), 0.6, "open")
+    }
+
+    /// The brightest solid pixel `view` draws in its first `width` points.
+    private func brightest(in view: NSView, width: CGFloat) throws -> CGFloat {
+        let bitmap = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+        view.cacheDisplay(in: view.bounds, to: bitmap)
+        var brightest: CGFloat = 0
+        for y in 0..<bitmap.pixelsHigh {
+            for x in 0..<Int(width * CGFloat(bitmap.pixelsWide) / view.bounds.width) {
+                guard let color = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB), color.alphaComponent > 0.5 else { continue }
+                brightest = max(brightest, color.brightnessComponent)
+            }
+        }
+        return brightest
     }
 
     func testTheLauncherOpensTheExtensionsPaneAndKeysMoveBetweenPanes() throws {
@@ -334,17 +352,28 @@ final class SettingsWindowTests: ShellTestCase {
         XCTAssertEqual(look.neutralButton.state, .on)
         XCTAssertTrue(look.hueButtons.allSatisfy(\.isHiddenOrHasHiddenAncestor), "Neutral glass has no color to choose")
         try savePictures(of: settings, "appearance-neutral")
-        let sidebarTint = settings.root.tintFill.tint
 
         look.tintedButton.performClick(nil)
         XCTAssertEqual(browser.store.sidebarGlass, .tinted, "the pane saves the library's one look")
         XCTAssertFalse(look.hueButtons.contains(where: \.isHiddenOrHasHiddenAncestor), "Tinted glass shows its colors")
         look.hueButtons[2].performClick(nil)
-        let tint = try XCTUnwrap(browser.store.sidebarTint)
-        XCTAssertEqual(SidebarLookController.offeredHue(near: tint.hueDegrees), SidebarLookController.hues[2])
-        XCTAssertNotEqual(settings.root.tintFill.tint, sidebarTint, "Settings' own sidebar takes the tint, as the browser's does")
+        XCTAssertEqual(look.hueLabel.stringValue, "This space’s color: Home")
+        XCTAssertEqual(browser.state.spaces[window.spaceID]?.settings.accent, RGBAColor(accentHue: 24), "a hue is the space's color")
+        let orange = settings.root.tintFill.tint
+        XCTAssertEqual(RGBAColor(orange).hueDegrees, 24, accuracy: 1, "Settings' own sidebar takes the tint, as the browser's does")
 
-        window.sidebar.spaceHeading.onClick()
+        // Settings follows the browser window to another space, and names it.
+        let home = window.spaceID, reading = try XCTUnwrap(window.createSpace(in: window.profileID, name: "Reading"))
+        browser.setAccent(RGBAColor(sidebarHue: 175), of: reading, in: window)
+        window.show(space: reading)
+        XCTAssertEqual(look.hueLabel.stringValue, "This space’s color: Reading")
+        XCTAssertEqual(look.hueButtons.map(\.isOn), SidebarLookController.hues.map { $0 == 175 })
+        XCTAssertEqual(RGBAColor(settings.root.tintFill.tint).hueDegrees, 175, accuracy: 1)
+        window.show(space: home)
+        XCTAssertEqual(look.hueLabel.stringValue, "This space’s color: Home")
+        XCTAssertEqual(settings.root.tintFill.tint, orange)
+
+        window.presentSidebarLook()
         let popover = try XCTUnwrap(window.sidebarLook)
         XCTAssertEqual(popover.tintedButton.state, .on, "the sidebar's look editor shows the look chosen in Settings")
         XCTAssertEqual(popover.hueButtons[2].state, .on)
@@ -577,6 +606,105 @@ final class SettingsWindowTests: ShellTestCase {
         XCTAssertTrue(nsWindow.firstResponder === first)
         try press(" ", keyCode: 49, in: nsWindow)
         XCTAssertFalse(browser.opensLinksInLittleWindow, "Space flips the switch Tab reached")
+    }
+
+    /// Asked for as one list with a page for each extension: the back arrow, Escape and ⌘[ each return to the list, and
+    /// with Keyboard Navigation off Tab reaches every control of the list, an extension's page and its review.
+    func testAnExtensionsPageGoesBackAndTabReachesItsControls() async throws {
+        try answerTabAndSpaceAsTheActiveApp()
+        let settings = SettingsWindowController.show(for: browser, pane: .extensions, profile: window.profileID)
+        let nsWindow = try XCTUnwrap(settings.window), extensions = settings.extensions
+        let menu = MainMenu.make()
+        aim(menu, at: [settings, appDelegate()])
+        let back = try XCTUnwrap(everyItem(menu).first { $0.keyEquivalent == "[" && $0.keyEquivalentModifierMask == [.command] })
+        func check(_ page: String) throws {
+            XCTAssertTrue(nsWindow.firstResponder === settings.root, "\(page): nothing is ringed on a page just shown")
+            let every = controls(in: try XCTUnwrap(nsWindow.contentView)).filter { ($0 as? SettingsSidebarRow)?.isSelected ?? true }
+            for control in every { XCTAssertFalse(spokenName(of: control).isEmpty, "\(page): \(control) has a name") }
+            let loop = try tabLoop(in: nsWindow, from: try XCTUnwrap(every.first))
+            for control in every {
+                XCTAssertTrue(loop.contains { $0 === control }, "\(page): Tab reaches \(control.identifier?.rawValue ?? "\(control)")")
+            }
+            XCTAssertTrue(nsWindow.makeFirstResponder(settings.root))
+        }
+        XCTAssertFalse(settings.validateMenuItem(back), "the list has nothing to go back to")
+
+        let installed = await extensions.installPackage(at: ExtensionIntegrationTests.fixtures.appending(path: "messenger"))
+        let id = try XCTUnwrap(installed)
+        try check("review")
+        try press("\u{1b}", keyCode: 53, in: nsWindow)
+        XCTAssertNil(extensions.selectedID, "Escape returns to the list")
+        await extensions.setEnabled(true, for: id)
+        extensions.open(id)
+        try check("detail")
+        XCTAssertTrue(settings.validateMenuItem(back))
+        try pressKeyEquivalent("[", keyCode: 33, modifiers: .command, in: menu)
+        XCTAssertNil(extensions.selectedID, "⌘[ returns to the list")
+        try check("list")
+        let row = try XCTUnwrap(extensions.rows.first)
+        row.openButton.performClick(nil)
+        XCTAssertEqual(extensions.selectedID, id)
+        extensions.backButton.performClick(nil)
+        XCTAssertNil(extensions.selectedID, "the arrow returns to the list")
+        try press("\t", keyCode: 48, in: nsWindow)
+        XCTAssertTrue(nsWindow.firstResponder === row.openButton, "Tab goes on from the extension just left")
+
+        extensions.open(id)
+        SettingsWindowController.show(for: browser)
+        XCTAssertEqual(extensions.selectedID, id, "⌘, leaves the page as it was")
+        SettingsWindowController.show(for: browser, pane: .extensions)
+        XCTAssertNil(extensions.selectedID, "asked for by name, Extensions opens on its list")
+    }
+
+    /// Pictures of the Extensions page with one and several extensions, and of a page and a review, neutral and tinted, at
+    /// the window's first and smallest sizes. A long name and long sites stay inside their tiles.
+    func testExtensionTilesHoldLongNamesAndSites() async throws {
+        let settings = SettingsWindowController.show(for: browser, pane: .extensions, profile: window.profileID)
+        let nsWindow = try XCTUnwrap(settings.window), extensions = settings.extensions
+        let folder = dataDirectory.appending(path: "long", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let manifest: [String: Any] = [
+            "manifest_version": 3, "version": "2026.12.1015", "permissions": ["storage", "declarativeNetRequestWithHostAccess", "tabs"],
+            "name": "Coupon Finder, Price History and Automatic Discounts for Every Shop",
+            "host_permissions": ["https://*.checkout.international-store-front.example.com/*", "<all_urls>"],
+        ]
+        try JSONSerialization.data(withJSONObject: manifest).write(to: folder.appending(path: "manifest.json"))
+        func fixture(_ name: String) -> URL { ExtensionIntegrationTests.fixtures.appending(path: name) }
+        func shoot(_ name: String) throws {
+            for size in [NSSize(width: 640, height: 440), NSSize(width: 720, height: 540)] {
+                nsWindow.setContentSize(size)
+                nsWindow.contentView?.layoutSubtreeIfNeeded()
+                for tile in tiles(in: extensions.view) where !tile.isHiddenOrHasHiddenAncestor {
+                    for part in tile.subviews {
+                        XCTAssertTrue(tile.bounds.contains(part.frame), "\(name): \(tile.titleLabel.stringValue) holds \(part) at \(size)")
+                    }
+                }
+                try savePictures(of: settings, "extensions-\(name)-\(Int(size.width))")
+            }
+        }
+        let long = await extensions.installPackage(at: folder)
+        try shoot("review-long")
+        await extensions.keepReviewOff()
+        try shoot("one")
+        await extensions.installPackage(at: fixture("messenger"))
+        try shoot("review")
+        extensions.setReviewChoice("storage", true)
+        await extensions.approveReview()
+        browser.setSidebarGlass(.tinted, in: window)
+        try shoot("detail-tinted")
+        await extensions.installPackage(at: fixture("broken-worker"))
+        await extensions.approveReview()
+        try shoot("problem")
+        await extensions.installPackage(at: fixture("capabilities"))
+        try shoot("review-unsupported")
+        extensions.goBack()
+        try shoot("many")
+        extensions.open(try XCTUnwrap(long))
+        try shoot("detail-long")
+    }
+
+    func tiles(in view: NSView) -> [SettingTile] {
+        view.subviews.flatMap { ($0 as? SettingTile).map { [$0] } ?? tiles(in: $0) }
     }
 
     // MARK: Boosts

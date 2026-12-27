@@ -21,7 +21,7 @@ final class SidebarEditingTests: ShellTestCase {
 
     private func makeFolder(_ title: String = "Research") throws -> NodeID {
         let folder = NodeID()
-        try browser.tryPerform([.createFolder(id: folder, title: title, at: Location(.kept(window.spaceID)))])
+        try browser.tryPerform([.createFolder(id: folder, title: title, at: Location(.kept(window.profileID)))])
         layout()
         return folder
     }
@@ -136,7 +136,7 @@ final class SidebarEditingTests: ShellTestCase {
     /// then runs once.
     func testAReloadDuringAnExpansionReportRunsOnceAfterIt() async throws {
         let folder = try makeFolder()
-        try browser.tryPerform([.openTab(url: server.url("/page/inside"), title: "Inside", at: Location(.kept(window.spaceID), parent: folder)),
+        try browser.tryPerform([.openTab(url: server.url("/page/inside"), title: "Inside", at: Location(.kept(window.profileID), parent: folder)),
                                 .setFolderExpanded(folder, false)])
         layout()
         let before = sidebar.reloadCount
@@ -153,12 +153,11 @@ final class SidebarEditingTests: ShellTestCase {
     // MARK: Width
 
     func testAWidthDragIsSavedAfterAPause() async throws {
-        let home = window.spaceID
         layout()
-        XCTAssertEqual(state.spaces[home]?.settings.sidebarWidth, 250, "a new space's sidebar starts as wide as Arc's")
+        XCTAssertEqual(state.sidebar.width, 250, "a new library's sidebar starts as wide as Arc's")
         dragDivider(to: 230)
-        XCTAssertEqual(state.spaces[home]?.settings.sidebarWidth, 250, "not saved while the drag may go on")
-        try await wait("the width saved", timeout: 3) { self.state.spaces[home]?.settings.sidebarWidth == 230 }
+        XCTAssertEqual(state.sidebar.width, 250, "not saved while the drag may go on")
+        try await wait("the width saved", timeout: 3) { self.state.sidebar.width == 230 }
     }
 
     /// A width dragged just before the window closes is saved then, and nothing is left to fire once the
@@ -167,11 +166,11 @@ final class SidebarEditingTests: ShellTestCase {
         let home = window.spaceID
         layout()
         dragDivider(to: 230)
-        XCTAssertEqual(state.spaces[home]?.settings.sidebarWidth, SpaceSettings().sidebarWidth, "still waiting for the pause")
+        XCTAssertEqual(state.sidebar.width, SidebarLayout().width, "still waiting for the pause")
         // Another window, opened and closed inside the pause, with the browser quitting right after.
         browser.openWindow(space: home).window?.contentView?.layoutSubtreeIfNeeded()
         try relaunch()
-        XCTAssertEqual(state.spaces[home]?.settings.sidebarWidth, 230, "the drag was saved when its window closed")
+        XCTAssertEqual(state.sidebar.width, 230, "the drag was saved when its window closed")
         try await Task.sleep(for: .milliseconds(600))
         XCTAssertEqual(window.sidebarWidth, 230, accuracy: 1)
     }
@@ -195,15 +194,15 @@ final class SidebarEditingTests: ShellTestCase {
 
     /// 10 seeds of 40 random steps: renames typed, saved and abandoned, store commands and tab switches
     /// meanwhile, divider drags, space switches, the width timer, and drags over the other window. After every
-    /// step: a rename in progress still has its draft and nothing of it is saved; a saved width belongs to the
-    /// space it was dragged in; once a drag ends, no window shows a hint.
+    /// step: a rename in progress still has its draft and nothing of it is saved; a saved width is the
+    /// one dragged; once a drag ends, no window shows a hint.
     func testRandomEditingJourneysKeepTheInvariants() async throws {
         let home = window.spaceID, away = SpaceID()
         let folders = [NodeID(), NodeID()], tabs = [NodeID(), NodeID()]
         try browser.tryPerform([
             .createSpace(id: away, profileID: window.profileID, name: "Away"),
-            .createFolder(id: folders[0], title: "Alpha", at: Location(.kept(home))),
-            .createFolder(id: folders[1], title: "Beta", at: Location(.kept(home))),
+            .createFolder(id: folders[0], title: "Alpha", at: Location(.kept(window.profileID))),
+            .createFolder(id: folders[1], title: "Beta", at: Location(.kept(window.profileID))),
             .openTab(id: tabs[0], url: server.url("/page/one"), title: "One", at: Location(.temporary(home))),
             .openTab(id: tabs[1], url: server.url("/page/two"), title: "Two", at: Location(.temporary(home))),
         ])
@@ -214,7 +213,7 @@ final class SidebarEditingTests: ShellTestCase {
             var random = SplitMix64(seed: UInt64(seed) &* 6151 &+ 5)
             if window.spaceID != home { window.show(space: home) }
             var draft: (node: NodeID, title: String, text: String)?
-            var dragged: (space: SpaceID, width: Double)?
+            var dragged: Double?
             var dragging = false
             for step in 0..<40 {
                 let what: String
@@ -259,11 +258,10 @@ final class SidebarEditingTests: ShellTestCase {
                     let width = Double(200 + 10 * random.next(8))
                     window.splitController.splitView.setPosition(width, ofDividerAt: 0)
                     // The width as the shell reads it when the drag reports itself.
-                    dragged = (window.spaceID, SpaceSettings.sidebarWidthRange.clamp(window.sidebarWidth.rounded()))
+                    dragged = SidebarLayout.widthRange.clamp(window.sidebarWidth.rounded())
                     NotificationCenter.default.post(name: NSSplitView.didResizeSubviewsNotification, object: window.splitController.splitView,
                                                     userInfo: ["NSSplitViewDividerIndex": 0])
-                    XCTAssertEqual(sidebar.editing.pendingWidth, .init(space: dragged!.space, width: dragged!.width),
-                                   "seed \(seed) step \(step): the drag's width is pending with its own space")
+                    XCTAssertEqual(sidebar.editing.pendingWidth, dragged, "seed \(seed) step \(step): the drag's width is pending")
                     layout()
                     what = "drag the divider"
                 case 7:
@@ -273,22 +271,22 @@ final class SidebarEditingTests: ShellTestCase {
                         window.window?.makeFirstResponder(sidebar.outlineView)
                         draft = nil
                         XCTAssertEqual(state.nodes[current.node]?.title, current.text, "seed \(seed) step \(step): the switch saved the rename")
-                        dragged = sidebar.editing.pendingWidth.map { ($0.space, $0.width) }
+                        dragged = sidebar.editing.pendingWidth
                     }
                     window.show(space: window.spaceID == home ? away : home)
-                    if let drag = dragged {
-                        XCTAssertEqual(window.shownSidebarWidth(state.spaces[drag.space]!.settings.sidebarWidth),
-                                       window.shownSidebarWidth(drag.width), accuracy: 1,
-                                       "seed \(seed) step \(step): the width went to its own space before the switch")
+                    if let width = dragged {
+                        XCTAssertEqual(window.shownSidebarWidth(state.sidebar.width),
+                                       window.shownSidebarWidth(width), accuracy: 1,
+                                       "seed \(seed) step \(step): the width was saved before the switch")
                         dragged = nil
                     }
                     what = "switch space"
                 case 8:
                     sidebar.fireWidthTimer()
-                    if let drag = dragged {
-                        XCTAssertEqual(window.shownSidebarWidth(state.spaces[drag.space]!.settings.sidebarWidth),
-                                       window.shownSidebarWidth(drag.width), accuracy: 1,
-                                       "seed \(seed) step \(step): the timer saved the width to its own space")
+                    if let width = dragged {
+                        XCTAssertEqual(window.shownSidebarWidth(state.sidebar.width),
+                                       window.shownSidebarWidth(width), accuracy: 1,
+                                       "seed \(seed) step \(step): the timer saved the width")
                         dragged = nil
                     }
                     what = "width timer"
@@ -304,7 +302,7 @@ final class SidebarEditingTests: ShellTestCase {
                 }
                 let label = "seed \(seed) step \(step) (\(what))"
                 // A redraw puts the stored width back on the divider, which AppKit reports as a drag too.
-                dragged = sidebar.editing.pendingWidth.map { ($0.space, $0.width) }
+                dragged = sidebar.editing.pendingWidth
                 if let current = draft {
                     XCTAssertEqual(sidebar.renamingNodeID, current.node, "\(label): the rename goes on")
                     XCTAssertEqual((window.window?.firstResponder as? NSTextView)?.string, current.text, "\(label): with its draft")
@@ -331,7 +329,7 @@ final class SidebarEditingTests: ShellTestCase {
 
     func test_D07_unrelatedLibraryReloadKeepsAnInlineRenameInProgress() async throws {
         let folder = NodeID()
-        try browser.tryPerform([.createFolder(id: folder, title: "Research", at: Location(.kept(window.spaceID)))])
+        try browser.tryPerform([.createFolder(id: folder, title: "Research", at: Location(.kept(window.profileID)))])
         window.sidebar.beginRename(folder)
         let editor = try XCTUnwrap(window.window?.firstResponder as? NSTextView, "the rename field is editing")
         editor.selectAll(nil)
@@ -348,13 +346,12 @@ final class SidebarEditingTests: ShellTestCase {
 
     // MARK: D08 A sidebar width drag and a quick space switch
 
-    func test_D08_sidebarWidthDragIsSavedForItsSpaceWhenTheSpaceChangesQuickly() async throws {
-        let home = window.spaceID, other = SpaceID()
-        try browser.tryPerform([.createSpace(id: other, profileID: window.profileID, name: "Other",
-                                             settings: SpaceSettings(sidebarWidth: 300))])
+    func test_D08_sidebarWidthDragIsSavedAndKeptWhenTheSpaceChangesQuickly() async throws {
+        let other = SpaceID()
+        try browser.tryPerform([.createSpace(id: other, profileID: window.profileID, name: "Other")])
         window.window?.contentView?.layoutSubtreeIfNeeded()
-        XCTAssertEqual(browser.state.spaces[home]?.settings.sidebarWidth, SpaceSettings().sidebarWidth)
-        XCTAssertEqual(window.sidebarWidth, SpaceSettings().sidebarWidth, accuracy: 1)
+        XCTAssertEqual(browser.state.sidebar.width, SidebarLayout().width)
+        XCTAssertEqual(window.sidebarWidth, SidebarLayout().width, accuracy: 1)
 
         // The person drags the divider to 220 (a drag carries the divider index), then switches space at once.
         window.splitController.splitView.setPosition(220, ofDividerAt: 0)
@@ -365,15 +362,15 @@ final class SidebarEditingTests: ShellTestCase {
         window.show(space: other)
         XCTAssertEqual(window.spaceID, other)
         try await Task.sleep(for: .milliseconds(1200))
-        XCTAssertEqual(browser.state.spaces[home]?.settings.sidebarWidth, 220, "D08: the dragged width is saved for its own space")
-        XCTAssertEqual(browser.state.spaces[other]?.settings.sidebarWidth, 300, "D08: the other space keeps its width")
+        XCTAssertEqual(browser.state.sidebar.width, 220, "D08: the dragged width is saved")
+        XCTAssertEqual(window.sidebarWidth, 220, accuracy: 1, "\"the sidebar should remain the same space size across spaces\"")
     }
 
     // MARK: D13 A drop refusal hint in another window
 
     func test_D13_dropRefusalHintInAnotherWindowClearsWhenTheDragEnds() async throws {
         let folder = NodeID()
-        try browser.tryPerform([.createFolder(id: folder, title: "Research", at: Location(.kept(window.spaceID)))])
+        try browser.tryPerform([.createFolder(id: folder, title: "Research", at: Location(.kept(window.profileID)))])
         let other = browser.openWindow(space: window.spaceID)
         let drag = try dragPasteboard(for: [folder], from: window)
         XCTAssertEqual(validateDrop(drag, item: other.sidebar.item(.section(.temporary)), index: 0, in: other), [])

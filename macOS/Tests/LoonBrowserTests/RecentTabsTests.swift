@@ -157,6 +157,26 @@ final class RecentTabsTests: ShortcutTestCase {
         try send(escapeKey, .maskControl)
     }
 
+    /// The bug this guards: in a window 760 points wide the nine cards made a row 968 points wide, so the
+    /// oldest cards ran past the window's edge. Six of the narrowest cards fit: 760 less two 40-point margins
+    /// and two 12-point paddings leaves 656, and each card takes 96 plus a 10-point gap.
+    func testANarrowWindowShowsOnlyTheCardsThatFitInsideIt() async throws {
+        for index in 0..<11 { window.newTab(url: server.url("/page/n\(index)")) }
+        window.window?.setContentSize(NSSize(width: 760, height: 560))
+        let newest = Array(window.state.children(of: .temporary(window.spaceID)).prefix(6).map(\.id))
+        try await holdControlTab()
+        XCTAssertEqual(cardTargets, newest, "the six newest")
+        let overlay = try XCTUnwrap(switcher.view)
+        XCTAssertEqual(overlay.bounds.width, 760)
+        XCTAssertTrue(overlay.bounds.insetBy(dx: 40, dy: 0).contains(overlay.row.frame),
+                      "the row \(overlay.row.frame) stays inside the window's 40-point margins")
+        try await saveScreenshot("recent-tabs-narrow", appearance: .aqua)
+        try send(graveKey, .maskControl)
+        try send(graveKey, .maskControl)
+        XCTAssertEqual(switcher.highlighted, 5, "going back from the first card wraps to the last one shown")
+        try send(escapeKey, .maskControl)
+    }
+
     func testEscapeCancelsAndWClosesTheHighlightedTab() async throws {
         let a = try await openTab("/page/a", title: "Page a")
         let b = try await openTab("/page/b", title: "Page b")

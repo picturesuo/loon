@@ -40,8 +40,8 @@ final class SidebarKeyboardTests: ShortcutTestCase {
         try typeAddress(server.url("/page/reports").absoluteString)
         try await waitForLoad(page, title: "Page reports")
         try browser.tryPerform([
-            .createFolder(id: folder, title: "Research", at: Location(.kept(window.spaceID))),
-            .openTab(id: saved, url: server.url("/page/archive"), title: "Archive", at: Location(.kept(window.spaceID))),
+            .createFolder(id: folder, title: "Research", at: Location(.kept(window.profileID))),
+            .openTab(id: saved, url: server.url("/page/archive"), title: "Archive", at: Location(.kept(window.profileID))),
             .openTab(id: favorite, url: server.url("/page/maps"), title: "Maps", at: Location(.favorites(window.profileID))),
             .openTab(id: blank, url: URL(string: "about:blank")!, at: Location(.temporary(window.spaceID)))
         ])
@@ -95,7 +95,7 @@ final class SidebarKeyboardTests: ShortcutTestCase {
         let page = try await prepare()
         let child = NodeID()
         try browser.tryPerform([
-            .openTab(id: child, url: server.url("/page/paper"), title: "Paper", at: Location(.kept(window.spaceID), parent: folder)),
+            .openTab(id: child, url: server.url("/page/paper"), title: "Paper", at: Location(.kept(window.profileID), parent: folder)),
             .setFolderExpanded(folder, false)
         ])
         window.focusAddressField(revealingSidebar: false)
@@ -137,7 +137,7 @@ final class SidebarKeyboardTests: ShortcutTestCase {
         let page = try await prepare()
         let app = NodeID(), second = NodeID(), other = NodeID()
         try browser.tryPerform([
-            .addWebApp(id: app, url: server.url("/app"), title: "Reader", at: Location(.kept(window.spaceID))),
+            .addWebApp(id: app, url: server.url("/app"), title: "Reader", at: Location(.kept(window.profileID))),
             .openTab(id: second, url: server.url("/page/docs"), title: "Docs", at: Location(.favorites(window.profileID))),
             .openTab(id: other, url: server.url("/page/data"), title: "Data", at: Location(.temporary(window.spaceID))),
             .setSplitView(window.spaceID, SplitView(leading: page.nodeID, trailing: other))
@@ -202,7 +202,7 @@ final class SidebarKeyboardTests: ShortcutTestCase {
         XCTAssertEqual(browser.state.nodes[saved]?.container, .favorites(window.profileID))
         XCTAssertEqual(sidebar.ringTarget, saved)
         try key(2, [.maskShift, .maskCommand])
-        XCTAssertEqual(browser.state.nodes[saved]?.container, .kept(window.spaceID))
+        XCTAssertEqual(browser.state.nodes[saved]?.container, .kept(window.profileID))
         XCTAssertEqual(sidebar.ringTarget, saved)
         try key(2, .maskCommand)
         try key(wKey, .maskCommand)
@@ -210,7 +210,7 @@ final class SidebarKeyboardTests: ShortcutTestCase {
         XCTAssertTrue(window.selectedTab === page)
         try key(53)
         try await expectPress(2, performs: ["Keep Tab"])
-        XCTAssertEqual(browser.state.nodes[page.nodeID]?.container, .kept(window.spaceID))
+        XCTAssertEqual(browser.state.nodes[page.nodeID]?.container, .kept(window.profileID))
     }
 
     // Focus Sidebar: Command-Delete must use the row's confirmation, never the page or a text editor's selection.
@@ -247,8 +247,8 @@ final class SidebarKeyboardTests: ShortcutTestCase {
         XCTAssertNil(sidebar.ring)
         XCTAssertFalse(window.peek.holds.contains("keyboard"))
         try key(2, [.maskShift, .maskCommand])
-        XCTAssertEqual(browser.state.nodes[favorite]?.container, .kept(window.spaceID))
-        XCTAssertEqual(browser.state.nodes[saved]?.container, .kept(window.spaceID))
+        XCTAssertEqual(browser.state.nodes[favorite]?.container, .kept(window.profileID))
+        XCTAssertEqual(browser.state.nodes[saved]?.container, .kept(window.profileID))
     }
 
     // Focus Sidebar: the first Escape cancels a rename, the second leaves the list.
@@ -256,7 +256,7 @@ final class SidebarKeyboardTests: ShortcutTestCase {
         let page = try await prepare()
         let parent = NodeID()
         try browser.tryPerform([
-            .createFolder(id: parent, title: "Papers", at: Location(.kept(window.spaceID), index: 0)),
+            .createFolder(id: parent, title: "Papers", at: Location(.kept(window.profileID), index: 0)),
             .setFolderExpanded(parent, false)
         ])
         try key(1, focus)
@@ -353,7 +353,7 @@ final class SidebarKeyboardTests: ShortcutTestCase {
         let page = try await prepare()
         let host = NodeID()
         try browser.tryPerform([.openTab(id: host, url: try XCTUnwrap(URL(string: "http://localhost:\(server.port)/page/notes")),
-                                         at: Location(.kept(window.spaceID)))])
+                                         at: Location(.kept(window.profileID)))])
         var spoken: [String] = []
         sidebar.announce = { spoken.append($0) }
         try key(1, focus)
@@ -370,7 +370,7 @@ final class SidebarKeyboardTests: ShortcutTestCase {
         let first = NodeID(), second = NodeID(), third = NodeID(), child = NodeID()
         try browser.tryPerform([first, second, third].enumerated().map { index, id in
             .openTab(id: id, url: server.url("/page/t\(index)"), title: "Tab \(index)", at: Location(.temporary(window.spaceID)))
-        } + [.openTab(id: child, url: server.url("/page/paper"), title: "Paper", at: Location(.kept(window.spaceID), parent: folder))])
+        } + [.openTab(id: child, url: server.url("/page/paper"), title: "Paper", at: Location(.kept(window.profileID), parent: folder))])
         var spoken: [String] = []
         sidebar.announce = { spoken.append($0) }
         try key(1, focus)
@@ -422,6 +422,7 @@ final class SidebarKeyboardTests: ShortcutTestCase {
         window.sidebarItem.isCollapsed = true
         window.window?.contentView?.layoutSubtreeIfNeeded()
         window.peek.pressedMouseButtons = { 0 }
+        window.peek.pointerLocation = { NSPoint(x: 2, y: 300) }
         for end: CGKeyCode in [36, 53] {
             window.peek.show()
             try await wait("peek") { self.window.peek.phase == .shown }

@@ -200,7 +200,7 @@ final class MultiWindowRestoreTests: ShellTestCase {
         let expected = try await openTwoWindowsOnTwoSpaces()
 
         try relaunchRestoringWindows {
-            _ = try self.browser.tryPerform([.deleteSpace(expected[0].space, discardKeptItems: true)])
+            _ = try self.browser.tryPerform([.deleteSpace(expected[0].space)])
         }
         XCTAssertEqual(browser.windows.map(placed), [expected[1]], "the window on the space left reopens alone")
     }

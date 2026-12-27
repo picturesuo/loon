@@ -124,6 +124,25 @@ final class ProfileRuntimeTests: ShellTestCase {
 
     // MARK: D06 A deleted profile's settings window
 
+    /// An extension's options window uses its profile's data, so it closes with the profile, before that data is removed.
+    func testDeletingAProfileClosesItsExtensionsOptionsWindows() async throws {
+        let deleted = try XCTUnwrap(window.createProfile())
+        profileIDs.insert(deleted.rawValue)
+        let settings = ExtensionsSettingsController.show(for: browser, profile: deleted)
+        await settings.installPackage(at: fixture("options"))
+        await settings.approveReview()
+        settings.optionsButton.performClick(nil)
+        XCTAssertEqual(ExtensionOptionsWindowController.shown(in: browser).map(\.profileID), [deleted])
+
+        browser.confirmationHandler = { $0.kind == .deleteProfile }
+        window.deleteProfile(deleted)
+        XCTAssertNil(browser.state.profiles[deleted])
+        XCTAssertTrue(ExtensionOptionsWindowController.shown(in: browser).isEmpty)
+        await browser.waitForProfileRemovals()
+        XCTAssertEqual(browser.store.pendingProfileRemovals, [], "the deleted profile's data is gone")
+        try await settle(settings)
+    }
+
     func test_D06_extensionsSettingsOfADeletedProfileDoNotResurrectItsRuntime() async throws {
         let deleted = ProfileID(), space = SpaceID()
         try browser.tryPerform([.createProfile(id: deleted, name: "Doomed", firstSpaceID: space)])
@@ -133,7 +152,8 @@ final class ProfileRuntimeTests: ShellTestCase {
         let installed = await settings.installPackage(at: fixture("messenger"))
         let id = try XCTUnwrap(installed)
         await settings.keepReviewOff()
-        XCTAssertEqual(settings.selectedID, id, "the settings show the extension with its Enabled checkbox")
+        settings.open(id)
+        XCTAssertFalse(settings.enableSwitch.isHiddenOrHasHiddenAncestor, "the settings show the extension with its switch")
 
         browser.confirmationHandler = { $0.kind == .deleteProfile }
         window.deleteProfile(deleted)
@@ -143,9 +163,9 @@ final class ProfileRuntimeTests: ShellTestCase {
         XCTAssertNil(browser.existingContext(for: deleted), "the deleted profile's runtime is released")
         XCTAssertFalse(exists(browser.profileDirectory(deleted)), "the deleted profile's folder is removed")
 
-        // The settings window is still open; the person ticks Enabled (the checkbox's action, awaited).
-        settings.enableCheckbox.state = .on
-        await settings.setEnabled(settings.enableCheckbox.state == .on, for: id)
+        // The settings window is still open; the person turns the extension on (the switch's action, awaited).
+        settings.enableSwitch.state = .on
+        await settings.setEnabled(settings.enableSwitch.state == .on, for: id)
         await settings.refreshTask?.value
         XCTAssertNil(browser.existingContext(for: deleted), "D06: no context comes back for the deleted profile")
         XCTAssertFalse(exists(browser.profileDirectory(deleted)), "D06: the deleted profile's folder is not recreated")
@@ -156,7 +176,7 @@ final class ProfileRuntimeTests: ShellTestCase {
 
     /// Closes an Extensions settings window and lets its last refresh finish (see KnownDefectTests).
     private func settle(_ settings: ExtensionsSettingsController) async throws {
-        ExtensionsSettingsController.forget(browser)
+        SettingsWindowController.forget(browser)
         try await Task.sleep(for: .milliseconds(300))
         await settings.refreshTask?.value
     }

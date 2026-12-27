@@ -162,14 +162,13 @@ final class PageMemoryTests: ShellTestCase {
     func testSavedTabsStartNoPage() async throws {
         try await pause(2)
         let empty = snapshot("empty library")
-        let space = window.spaceID
         var commands: [Command] = []
         for folderIndex in 0..<50 {
             let folder = NodeID()
-            commands.append(.createFolder(id: folder, title: "Folder \(folderIndex)", at: Location(.kept(space))))
+            commands.append(.createFolder(id: folder, title: "Folder \(folderIndex)", at: Location(.kept(window.profileID))))
             for tabIndex in 0..<20 {
                 commands.append(.openTab(id: NodeID(), url: server.url("/memory/light/k\(folderIndex)-\(tabIndex)"),
-                                         title: "Kept \(folderIndex)-\(tabIndex)", at: Location(.kept(space), parent: folder)))
+                                         title: "Kept \(folderIndex)-\(tabIndex)", at: Location(.kept(window.profileID), parent: folder)))
             }
         }
         try browser.tryPerform(commands)

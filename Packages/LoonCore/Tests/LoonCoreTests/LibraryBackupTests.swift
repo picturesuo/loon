@@ -11,7 +11,7 @@ import Testing
 /// No upgrade or damaged file can take away a library's spaces, tabs, favorites and archive: Loon copies the library
 /// to a `Backups` folder beside it before an upgrade changes its format, stopping the upgrade when it cannot, and once
 /// a day, keeping the three newest of each. A copy holds every row the library held but its History visits and site
-/// suggestions, and opens in the build that wrote it.
+/// suggestions and its tabs' back and forward history, and opens in the build that wrote it.
 @MainActor
 @Suite struct LibraryBackupTests {
     let dir: TempDirectory
@@ -32,10 +32,9 @@ import Testing
     @discardableResult
     func writeSchemaTwoLibrary(at url: URL) throws -> BrowserState {
         let store = try LoonStore(url: url)
-        let space = store.space
         let folder = try store.folder("Reading")
-        let article = try store.openTab("article", in: .kept(space), parent: folder)
-        try store.openTab("guide", in: .kept(space), parent: folder)
+        let article = try store.openTab("article", in: .kept(store.profile), parent: folder)
+        try store.openTab("guide", in: .kept(store.profile), parent: folder)
         try store.openTab("mail", in: .favorites(store.profile))
         try store.openTab("news")
         try store.perform(.closeTab(try store.openTab("gone")))
@@ -45,10 +44,16 @@ import Testing
         store.close()
         let raw = try RawDatabase(url)
         #expect(raw.execute("DROP TABLE site_visits; DROP TABLE history_visits") == SQLITE_OK)
-        #expect(raw.removeBoostsAndProfileEngines() == SQLITE_OK)
+        #expect(raw.removeWhatCameAfterHistory() == SQLITE_OK)
         #expect(raw.execute("PRAGMA user_version = 2") == SQLITE_OK)
         #expect(raw.scalar("SELECT count(*) FROM archive") == 1)
         return saved
+    }
+
+    /// `dump` without the rows of the tabs' back and forward history, which a copy leaves out.
+    func withoutPageHistories(_ dump: String) -> String {
+        dump.split(separator: "\n", omittingEmptySubsequences: false).filter { !$0.hasPrefix("INSERT INTO tab_sessions ") }
+            .joined(separator: "\n")
     }
 
     /// `PRAGMA quick_check`'s rows for the file at `url`.
@@ -96,7 +101,7 @@ import Testing
         #expect(raw.scalar("PRAGMA user_version") == 2, "copied before any step ran")
         #expect(raw.scalar("PRAGMA application_id") == Int(Schema.applicationID))
         #expect(quickCheck(copy) == ["ok"])
-        #expect(try logicalDump(copy) == before, "every row the library held")
+        #expect(try logicalDump(copy) == withoutPageHistories(before), "every other row the library held")
 
         // Put in place of the library, the copy opens in the build before site memory with everything it showed.
         let restored = try TempDirectory()
@@ -247,7 +252,7 @@ import Testing
         let library = try logicalDump(dir.database)
 
         for launch in 1...LibraryBackup.kept {
-            expectError(.invalidState("profile \(profile) is both present and pending removal")) { () throws(CoreError) in
+            expectError(.upgradeFailed("profile \(profile) is both present and pending removal")) { () throws(CoreError) in
                 try LoonStore(url: dir.database)
             }
             #expect(names(backups) == earlier, "after launch \(launch)")
@@ -257,9 +262,9 @@ import Testing
         #expect(try logicalDump(dir.database) == library)
     }
 
-    /// The library error window offers the newest of these copies to go back to (library error recovery): exactly the
-    /// copies this type wrote, each with the schema version a copy before an upgrade is in and when it was saved.
-    @Test func theCopiesListedAreTheOnesWrittenWithTheirVersionAndTime() throws {
+    /// The library error window lists these copies to go back to (library error recovery): exactly the copies this type
+    /// wrote, newest first, each with when it was saved.
+    @Test func theCopiesListedAreTheOnesWrittenNewestFirst() throws {
         try writeSchemaTwoLibrary(at: dir.database)
         #expect(LibraryBackup.copies(of: dir.database).isEmpty, "no Backups folder yet")
         try LoonStore(url: dir.database).close()
@@ -277,9 +282,8 @@ import Testing
                                               ofItemAtPath: backups.appendingPathComponent(beforeUpgrade).path)
         try FileManager.default.setAttributes([.modificationDate: savedDaily], ofItemAtPath: daily.path)
 
-        let copies = LibraryBackup.copies(of: dir.database).sorted { $0.file.lastPathComponent < $1.file.lastPathComponent }
+        let copies = LibraryBackup.copies(of: dir.database)
         #expect(copies.map(\.file.lastPathComponent) == ["loon-daily-2025-01-05.sqlite", beforeUpgrade])
-        #expect(copies.map(\.versionBeforeUpgrade) == [nil, 2])
         #expect(copies.map(\.saved) == [savedDaily, savedBeforeUpgrade])
     }
 
@@ -318,7 +322,7 @@ import Testing
     /// every other row is copied.
     @Test func copiesLeaveOutHistoryAndSiteSuggestions() throws {
         let created = try LoonStore(url: dir.database)
-        try created.openTab("kept", in: .kept(created.space))
+        try created.openTab("kept", in: .kept(created.profile))
         try created.recordSiteVisit(to: URL(string: "https://private-site.example/")!, typed: true, in: created.profile)
         _ = try created.recordHistoryVisit(to: page("visited"), title: "A private page title", in: created.profile)
         created.close()
@@ -333,7 +337,7 @@ import Testing
         do {
             let raw = try RawDatabase(older.database)
             #expect(raw.execute("DROP TABLE history_visits") == SQLITE_OK)
-            #expect(raw.removeBoostsAndProfileEngines() == SQLITE_OK)
+            #expect(raw.removeWhatCameAfterHistory() == SQLITE_OK)
             #expect(raw.execute("PRAGMA user_version = 3") == SQLITE_OK)
         }
         try LoonStore(url: older.database).close()
@@ -413,7 +417,7 @@ import Testing
         let copies = names(folder)
         try #require(copies.count == 2, "\(copies)")
         #expect(copies[0].hasPrefix("loon-daily-") && copies[1].hasPrefix("loon-v2-"), "\(copies)")
-        #expect(try logicalDump(folder.appendingPathComponent(copies[1])) == before)
+        #expect(try logicalDump(folder.appendingPathComponent(copies[1])) == withoutPageHistories(before))
         let bytes = try copies.map { try fileBytes(folder.appendingPathComponent($0)) }
 
         try launch()

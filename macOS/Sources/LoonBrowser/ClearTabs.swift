@@ -6,17 +6,19 @@
 import AppKit
 import LoonCore
 
-/// Clear: archives the temporary tabs of a window's space that no window shows, as Arc's Clear does, and offers
-/// to bring them back.
+/// Clear: archives the temporary tabs of a window's space that are not in use, as Arc's Clear does, and offers to
+/// bring them back.
 extension BrowserWindowController {
     /// How long the notice after Clear offers Undo.
     static let clearUndoDuration: TimeInterval = 10
 
-    /// The temporary tabs of this window's space that no window shows, in list order: what Clear archives. Pages on
-    /// screen anywhere stay: each window's shown page, every pane of the split it shows, and web app windows.
+    /// The temporary tabs of this window's space not in use, in list order: what Clear archives. Pages on screen
+    /// anywhere stay (each window's shown page, every pane of the split it shows, and web app windows), and so do
+    /// pages playing sound, using the camera or microphone, or holding text they took since they loaded
+    /// (`BrowserApplication.nodesInUse`).
     var clearableTabs: [Node] {
-        let onScreen = application.nodesOnScreen
-        return state.children(of: .temporary(spaceID)).filter { !onScreen.contains($0.id) }
+        let inUse = application.nodesInUse
+        return state.children(of: .temporary(spaceID)).filter { !inUse.contains($0.id) }
     }
 
     /// Tabs › Clear Tabs, the launcher's Clear Tabs and the Clear button on the Tabs line.
@@ -34,7 +36,7 @@ extension BrowserWindowController {
         // A split none of whose pages is on screen ends when they leave; Undo puts it back.
         let split = state.splitViews[space].flatMap { split in cleared.contains { split.contains($0.id) } ? split : nil }
         // Saved before the commit, which removes the nodes the history is saved on.
-        for tab in cleared { application.saveSessionNow(tab.id) }
+        application.prepareToClose(cleared.map(\.id))
         guard application.perform(cleared.map { .closeTab($0.id) }, in: self) != nil else { return 0 }
         let text = cleared.count == 1 ? "Archived 1 tab" : "Archived \(cleared.count) tabs"
         sidebar.showNotice(text, style: .info, duration: Self.clearUndoDuration,

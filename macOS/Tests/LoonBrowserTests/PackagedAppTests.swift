@@ -164,7 +164,7 @@ final class PackagedAppTests: XCTestCase {
 
     /// The bundle is named Loon throughout, its identifier included (plan for renaming Crescent to Loon, part 1;
     /// see "Compatibility identifiers" in docs/macos.md), names its creator for the About panel,
-    /// and carries the icon built from App/Icons/beanie.png and the eight icons the running app chooses from. The icon
+    /// and carries App/Icons/AppIcon.icns, drawn as beanie.png is, and the eight icons the running app chooses from. The icon
     /// file holds no 1x 16 or 32 pt element (ic04, ic05): macOS 26 draws the sizes it takes from those shrunk inside a
     /// gray frame, so Finder's and System Settings' small icons would not show the loon at full size.
     func testPackagedAppIsNamedLoonAndCarriesItsIcon() throws {
@@ -190,25 +190,33 @@ final class PackagedAppTests: XCTestCase {
         let iconURL = try XCTUnwrap(bundle.url(forResource: "AppIcon", withExtension: "icns"))
         let icon = try XCTUnwrap(NSImage(contentsOf: iconURL))
         let sizes = Set(icon.representations.map(\.pixelsWide))
-        XCTAssertEqual(sizes, [32, 64, 128, 256, 512, 1024])
+        XCTAssertEqual(sizes, [128, 256, 512, 1024])
         let elements = try icnsElementTypes(iconURL)
         XCTAssertFalse(elements.contains("ic04") || elements.contains("ic05"), "elements: \(elements)")
         XCTAssertTrue(icon.representations.allSatisfy { $0.pixelsWide == $0.pixelsHigh }, "every size stays square")
-        // The packed artwork is Beanie, the icon chosen for a Loon that is not running, scaled without cropping
-        // or redrawing.
-        let source = try XCTUnwrap(NSImage(contentsOf: artwork))
-        XCTAssertLessThanOrEqual(try XCTUnwrap(meanDifference(icon, source)), 2)
+        // The packed artwork is Beanie, the icon chosen for a Loon that is not running. Each size is a drawing of its
+        // own, so each is held to Beanie's picture for that size. Classic, the nearest other icon, differs by over 2.
+        for rep in icon.representations {
+            let name = rep.pixelsWide <= 256 ? "beanie-\(rep.pixelsWide).png" : "beanie.png"
+            let drawing = try XCTUnwrap(NSImage(contentsOf: artwork.deletingLastPathComponent().appending(path: name)), name)
+            let packed = NSImage(size: rep.size)
+            packed.addRepresentation(rep)
+            XCTAssertLessThanOrEqual(try XCTUnwrap(meanDifference(packed, drawing)), 1, "\(rep.pixelsWide) px")
+        }
 
-        // App/Icons, as it is: the eight icons at 1024 x 1024, each one decoding, and nothing else.
+        // The pictures in App/Icons, as they are: the eight icons at 1024 x 1024 and at each size the app shows them,
+        // each one decoding, and nothing else.
         let icons = try XCTUnwrap(bundle.resourceURL).appending(path: "Icons", directoryHint: .isDirectory)
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: icons.path(percentEncoded: false)).sorted(),
-                       AppIcon.allCases.map { "\($0.id).png" }.sorted())
-        for name in AppIcon.allCases.map(\.id) {
+                       AppIcon.allCases.flatMap { icon in
+                           ["\(icon.id).png", "\(icon.id)-dock.png"] + AppIconController.drawnPixels.map { "\(icon.id)-\($0).png" }
+                       }.sorted())
+        for name in AppIcon.allCases.flatMap({ [$0.id, "\($0.id)-dock"] }) {
             let packed = try Data(contentsOf: icons.appending(path: "\(name).png"))
             let rep = try XCTUnwrap(NSBitmapImageRep(data: packed), "\(name).png decodes")
-            XCTAssertEqual([rep.pixelsWide, rep.pixelsHigh], [1024, 1024], name)
+            XCTAssertEqual([rep.pixelsWide, rep.pixelsHigh], name.hasSuffix("-dock") ? [256, 256] : [1024, 1024], name)
             XCTAssertEqual(rep.colorAt(x: 0, y: 0)?.alphaComponent, 0, "\(name)'s corner is clear")
-            XCTAssertEqual(rep.colorAt(x: 512, y: 512)?.alphaComponent, 1, "\(name)'s middle is solid")
+            XCTAssertEqual(rep.colorAt(x: rep.pixelsWide / 2, y: rep.pixelsHigh / 2)?.alphaComponent, 1, "\(name)'s middle is solid")
             XCTAssertEqual(packed, try Data(contentsOf: artwork.deletingLastPathComponent().appending(path: "\(name).png")),
                            "\(name).png is the source's artwork, byte for byte")
         }
@@ -442,16 +450,15 @@ final class PackagedAppTests: XCTestCase {
         var settings = SpaceSettings()
         settings.accent = RGBAColor(red: 0.17, green: 0.62, blue: 0.56)
         settings.tint = RGBAColor(red: 0.17, green: 0.62, blue: 0.56, alpha: 0.2)
-        settings.sidebarWidth = 300
         let projects = NodeID(), drafts = NodeID()
         try store.perform([
             .renameProfile(profile, name: "Casey"),
             .renameSpace(space, name: "Studio"), .setSpaceIcon(space, icon: "paintpalette"),
-            .updateSpaceSettings(space, settings),
+            .updateSpaceSettings(space, settings), .setSidebarWidth(300),
             .createSpace(profileID: profile, name: "Errands", icon: "cart"),
-            .createFolder(id: projects, title: "Projects", at: Location(.kept(space))),
-            .createFolder(id: drafts, title: "Drafts", at: Location(.kept(space), parent: projects)),
-            .openTab(url: server.url("/page/kept"), title: "Page kept", at: Location(.kept(space), parent: drafts)),
+            .createFolder(id: projects, title: "Projects", at: Location(.kept(store.state.selectedProfile.id))),
+            .createFolder(id: drafts, title: "Drafts", at: Location(.kept(store.state.selectedProfile.id), parent: projects)),
+            .openTab(url: server.url("/page/kept"), title: "Page kept", at: Location(.kept(store.state.selectedProfile.id), parent: drafts)),
             .openTab(url: server.url("/page/fav"), title: "Page fav", at: Location(.favorites(profile))),
             .openTab(url: server.url("/page/old"), title: "Page old", at: Location(.temporary(space))),
         ])
@@ -823,10 +830,9 @@ extension PackagedAppTests {
         try FileManager.default.createDirectory(at: data, withIntermediateDirectories: true)
 
         let store = try LoonStore(url: data.appending(path: StorageNames.database))
-        let space = store.state.selectedSpaceID
         let app = NodeID()
         try store.perform([.addWebApp(id: app, url: server.url("/file?name=statement.pdf"), title: "Statements",
-                                      displayMode: .tab, at: Location(.kept(space), index: 0)), .activate(app)])
+                                      displayMode: .tab, at: Location(.kept(store.state.selectedProfile.id), index: 0)), .activate(app)])
         store.close()
 
         for launch in 0...3 {
@@ -868,11 +874,10 @@ extension PackagedAppTests {
         try FileManager.default.createDirectory(at: data, withIntermediateDirectories: true)
 
         let store = try LoonStore(url: data.appending(path: StorageNames.database))
-        let space = store.state.selectedSpaceID
         let app = NodeID()
         try store.perform([
             .addWebApp(id: app, url: URL(string: "https://statements.example/file?name=statement.pdf")!, title: "Statements",
-                       displayMode: .tab, at: Location(.kept(space), index: 0)),
+                       displayMode: .tab, at: Location(.kept(store.state.selectedProfile.id), index: 0)),
             .updatePage(app, url: BrowserTab.blank, title: "Statements"),
             .activate(app),
         ])
@@ -923,7 +928,7 @@ extension PackagedAppTests {
         }
         try store.perform([
             open(unselected, "https://unselected.test/page", "Unselected", .temporary(space)),
-            open(kept, "https://kept.test/page", "Kept", .kept(space)),
+            open(kept, "https://kept.test/page", "Kept", .kept(store.state.selectedProfile.id)),
             open(archived, "https://archived.test/page", "Archived", .temporary(space)),
             open(plain, "https://plain.test/@writer?mail=a@b.test", "Plain", .temporary(space)),
             open(payload, "data:text/plain,see", "Payload", .temporary(space)),

@@ -11,7 +11,7 @@ import XCTest
 @testable import LoonBrowser
 
 /// The built-in ad and tracker blocker, from the approved plan's ad-blocking part: on by default, View > Block Ads and
-/// Trackers turns it off for every profile, and the address field's Allow Ads on This Site lets one site's ads load in
+/// Trackers turns it off for every profile, and the site panel's Allow Ads lets one site's ads load in
 /// one profile, remembered across launches. A fixture page on 127.0.0.1 loads a script and an image from a second
 /// loopback host, `localhost`, which the test list blocks.
 @MainActor
@@ -108,21 +108,19 @@ final class ContentBlockingTests: ShellTestCase {
         return item
     }
 
-    /// Chooses the address field's Allow Ads on This Site, after its validation, as a secondary click on the field does.
-    func chooseAllowAds(file: StaticString = #filePath, line: UInt = #line) throws {
-        let field = window.sidebar.addressField
-        let click = try XCTUnwrap(NSEvent.mouseEvent(with: .rightMouseDown, location: .zero, modifierFlags: [], timestamp: 0,
-                                                     windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
-        let menu = try XCTUnwrap(field.textField.menu(for: click), "the resting field has a menu", file: file, line: line)
-        let item = try XCTUnwrap(menu.item(withTitle: "Allow Ads on This Site"), file: file, line: line)
-        XCTAssertTrue(window.validateMenuItem(item), "Allow Ads on This Site is enabled", file: file, line: line)
-        XCTAssertTrue(NSApp.sendAction(try XCTUnwrap(item.action), to: window, from: item), file: file, line: line)
+    /// The Allow Ads row of the site panel, opened anew for the page `target` shows.
+    func allowAdsRow(in target: BrowserWindowController? = nil, file: StaticString = #filePath,
+                     line: UInt = #line) throws -> SiteSettingRow {
+        let target = target ?? window!
+        target.presentSitePanel()
+        return try XCTUnwrap(target.sitePanel, "the site panel opened", file: file, line: line).adsRow
     }
 
-    func allowAdsState() throws -> NSControl.StateValue {
-        let item = try XCTUnwrap(window.sidebar.addressField.restingMenu.item(withTitle: "Allow Ads on This Site"))
-        _ = window.validateMenuItem(item)
-        return item.state
+    /// Chooses `title` in the Allow Ads row, as a click on that item of the menu the row opens does.
+    func allowAds(_ title: String, in target: BrowserWindowController? = nil, file: StaticString = #filePath,
+                  line: UInt = #line) throws {
+        XCTAssertTrue(try allowAdsRow(in: target, file: file, line: line).choose(title), "Allow Ads offers \(title)",
+                      file: file, line: line)
     }
 
     // MARK: On by default, and off for all
@@ -141,9 +139,6 @@ final class ContentBlockingTests: ShellTestCase {
         try performMenu("View", "Block Ads and Trackers")
         XCTAssertEqual(try blockingItem().state, .off)
         XCTAssertFalse(browser.store.blocksAdsAndTrackers)
-        XCTAssertEqual(try allowAdsState(), .off)
-        XCTAssertFalse(window.validateMenuItem(window.sidebar.addressField.restingMenu.items[0]),
-                       "with blocking off there is nothing to allow")
         try await reloadAndWait(tab)
         let open = try await loaded(tab, from: server)
         XCTAssertEqual(open, Loaded(scriptRan: true, imageShown: true, adRequests: 2))
@@ -168,15 +163,15 @@ final class ContentBlockingTests: ShellTestCase {
         XCTAssertEqual(open, Loaded(scriptRan: true, imageShown: true, adRequests: 2))
     }
 
-    // MARK: Allow Ads on This Site
+    // MARK: Allow Ads
 
     func testAllowingASiteLoadsItsAdsInItsProfileOnlyAndSurvivesARelaunch() async throws {
         await browser.contentBlocking.prepare().value
         let tab = try await openAdPage()
-        XCTAssertEqual(try allowAdsState(), .off)
+        XCTAssertEqual(try allowAdsRow().stateText, "Off")
         let commits = tab.committedNavigationCount
-        try chooseAllowAds()
-        XCTAssertEqual(try allowAdsState(), .on)
+        try allowAds("On")
+        XCTAssertEqual(try allowAdsRow().stateText, "On")
         // The page reloads so its ads show.
         try await wait("the reload") { !tab.isLoading && tab.committedNavigationCount > commits }
         let allowed = try await loaded(tab, from: server)
@@ -188,7 +183,7 @@ final class ContentBlockingTests: ShellTestCase {
         let other = try await openAdPage(on: otherServer)
         let otherLoaded = try await loaded(other, from: otherServer)
         XCTAssertEqual(otherLoaded, Loaded(scriptRan: false, imageShown: false, adRequests: 0))
-        try await saveScreenshot("content-blocking-allow-menu")
+        try await saveScreenshot("content-blocking-allowed")
 
         // After a relaunch the site's ads still load, and the other site's are still blocked.
         try relaunch()
@@ -196,35 +191,35 @@ final class ContentBlockingTests: ShellTestCase {
         let reopened = try await openAdPage()
         let reopenedLoaded = try await loaded(reopened, from: server)
         XCTAssertEqual(reopenedLoaded, Loaded(scriptRan: true, imageShown: true, adRequests: 4))
-        XCTAssertEqual(try allowAdsState(), .on)
+        XCTAssertEqual(try allowAdsRow().stateText, "On")
         let otherAgain = try await openAdPage(on: otherServer)
         let otherAgainLoaded = try await loaded(otherAgain, from: otherServer)
         XCTAssertEqual(otherAgainLoaded.adRequests, 0)
 
-        // Choosing it again blocks the site once more.
+        // Off blocks the site once more.
         window.select(node: reopened.nodeID)
         let before = reopened.committedNavigationCount
-        try chooseAllowAds()
+        try allowAds("Off")
         try await wait("the reload") { !reopened.isLoading && reopened.committedNavigationCount > before }
         XCTAssertEqual(browser.store.adsAllowedSites, [:])
-        XCTAssertEqual(try allowAdsState(), .off)
+        XCTAssertEqual(try allowAdsRow().stateText, "Off")
         let blockedAgain = try await loaded(reopened, from: server)
         XCTAssertEqual(blockedAgain, Loaded(scriptRan: false, imageShown: false, adRequests: 4))
 
         // Another profile does not share the choice.
-        try chooseAllowAds()
+        try allowAds("On")
         try await wait("the reload") { self.server.requests.filter { $0.path.hasPrefix("/ads/") }.count == 6 }
         let profile = try XCTUnwrap(window.createProfile())
         profileIDs.insert(profile.rawValue)
         let elsewhere = try await openAdPage()
         let elsewhereLoaded = try await loaded(elsewhere, from: server)
         XCTAssertEqual(elsewhereLoaded, Loaded(scriptRan: false, imageShown: false, adRequests: 6))
-        XCTAssertEqual(try allowAdsState(), .off)
+        XCTAssertEqual(try allowAdsRow().stateText, "Off")
     }
 
     // MARK: Private windows
 
-    /// Private windows (approved plan's private-windows part, and the answer that Allow Ads on This Site works in a
+    /// Private windows (approved plan's private-windows part, and the answer that Allow Ads works in a
     /// private window for that window only, forgotten on close): ads stay blocked there, an allowed site's ads load
     /// in that window alone and no library keeps the site, and the View menu's switch is the library's one.
     func testAPrivateWindowAllowsAdsForItselfOnlyAndFollowsTheSwitch() async throws {
@@ -237,16 +232,13 @@ final class ContentBlockingTests: ShellTestCase {
         XCTAssertEqual(blocked, Loaded(scriptRan: false, imageShown: false, adRequests: 0))
         XCTAssertEqual(try blockingItem(in: privateWindow).state, .on)
 
-        let allow = try XCTUnwrap(privateWindow.sidebar.addressField.restingMenu.item(withTitle: "Allow Ads on This Site"))
-        XCTAssertTrue(privateWindow.validateMenuItem(allow), "a private window offers Allow Ads on This Site")
-        XCTAssertEqual(allow.state, .off)
+        XCTAssertEqual(try allowAdsRow(in: privateWindow).stateText, "Off")
         let commits = tab.committedNavigationCount
-        XCTAssertTrue(NSApp.sendAction(try XCTUnwrap(allow.action), to: privateWindow, from: allow))
+        try allowAds("On", in: privateWindow)
         try await wait("the reload") { !tab.isLoading && tab.committedNavigationCount > commits }
         let allowed = try await loaded(tab, from: server)
         XCTAssertEqual(allowed, Loaded(scriptRan: true, imageShown: true, adRequests: 2))
-        _ = privateWindow.validateMenuItem(allow)
-        XCTAssertEqual(allow.state, .on)
+        XCTAssertEqual(try allowAdsRow(in: privateWindow).stateText, "On")
         let site = "http://127.0.0.1:\(server.port)"
         XCTAssertEqual(privateBrowser.store.adsAllowedSites, [privateWindow.profileID: [site]])
         XCTAssertEqual(browser.store.adsAllowedSites, [:], "the library keeps no site allowed in a private window")

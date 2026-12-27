@@ -477,7 +477,7 @@ final class FindTests: ShellTestCase {
     func testWebAppWindowFindsInItsOwnPage() async throws {
         let app = NodeID()
         try browser.tryPerform([.addWebApp(id: app, url: server.url("/find?app"), title: "Find App", displayMode: .window,
-                                           at: Location(.kept(window.spaceID)))])
+                                           at: Location(.kept(window.profileID)))])
         let appWindow = try XCTUnwrap(browser.openAppWindow(app))
         let page = try XCTUnwrap(appWindow.tab)
         try await waitForLoad(page, title: "Find app")

@@ -1,0 +1,8 @@
+{
+  "manifest_version": 3,
+  "name": "Loon Fixture Options",
+  "version": "1.0.0",
+  "description": "Synthetic test fixture: a toolbar action and an options page that names its extension once it runs.",
+  "action": { "default_title": "Loon Options" },
+  "options_ui": { "page": "options.html", "open_in_tab": true }
+}

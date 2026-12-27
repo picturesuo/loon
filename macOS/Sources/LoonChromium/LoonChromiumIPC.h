@@ -24,5 +24,10 @@
 /// Browser to renderer: "pause" pauses the frame's playing elements, "play" plays again the ones it paused.
 /// Arguments: command.
 #define LOON_IPC_MEDIA_COMMAND "loon.media.command"
+/// Renderer to browser: the main document asks for a passkey. Arguments: id (int), request JSON or null to cancel it,
+/// whether the person had just clicked or pressed a key (bool), the document's origin.
+#define LOON_IPC_PASSKEY "loon.passkey"
+/// Browser to renderer: the answer. Arguments: id (int), answer JSON.
+#define LOON_IPC_PASSKEY_ANSWER "loon.passkey.answer"
 
 #endif

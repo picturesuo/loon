@@ -255,7 +255,7 @@ final class PageCommandTests: ShortcutTestCase {
         browser.shareRecorder = { shared.append($0) }
         let appID = NodeID()
         let address = server.url("/app?\(server.port)")
-        try browser.tryPerform([.addWebApp(id: appID, url: address, title: "Fixture App", at: Location(.kept(window.spaceID)))])
+        try browser.tryPerform([.addWebApp(id: appID, url: address, title: "Fixture App", at: Location(.kept(window.profileID)))])
         let appWindow = try XCTUnwrap(browser.openAppWindow(appID))
         let app = try XCTUnwrap(appWindow.tab)
         try await waitForLoad(app, title: "Fixture App")

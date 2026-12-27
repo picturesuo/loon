@@ -18,6 +18,8 @@ final class StorageNamesTests: XCTestCase {
     var folder: URL { home.appending(path: StorageNames.libraryFolder, directoryHint: .isDirectory) }
 
     override func setUp() async throws {
+        // `NSApp`, which a launch reads, is nil until something asks for the shared application.
+        NSApplication.shared.setActivationPolicy(.prohibited)
         home = FileManager.default.temporaryDirectory.appending(path: "loon-home-\(UUID().uuidString)", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: home.appending(path: "Library/Application Support"), withIntermediateDirectories: true)
     }
@@ -55,6 +57,8 @@ final class StorageNamesTests: XCTestCase {
         XCTAssertEqual(StorageNames.earlierIdentifier(of: "IO.github.picturesuo.Loon"), "io.github.picturesuo.crs")
         XCTAssertEqual(StorageNames.earlierIdentifier(of: "io.github.picturesuo.loon.check-1f2e"), "io.github.picturesuo.crs.check-1f2e")
         XCTAssertNil(StorageNames.earlierIdentifier(of: "io.github.picturesuo.loonish"))
+        // Loon Living (Living/) keeps its own data; Loon must never take it for its own.
+        XCTAssertNil(StorageNames.earlierIdentifier(of: "io.github.picturesuo.loon-living"))
         XCTAssertNil(StorageNames.earlierIdentifier(of: "com.apple.dt.xctest.tool"))
         XCTAssertNil(StorageNames.earlierIdentifier(of: nil))
     }
@@ -156,9 +160,9 @@ final class StorageNamesTests: XCTestCase {
             try FileManager.default.createDirectory(at: folder(era), withIntermediateDirectories: true)
             let store = try LoonStore(url: folder(era).appending(path: era.database))
             let space = store.state.selectedSpaceID, profile = store.state.selectedProfile.id
-            try store.perform([.renameSpace(space, name: "Studio"), .createFolder(title: "Projects", at: Location(.kept(space))),
-                               .openTab(url: URL(string: "https://example.test/kept")!, title: "Kept", at: Location(.kept(space))),
-                               .updateSpaceSettings(space, SpaceSettings(sidebarWidth: 300, compactMode: true))])
+            try store.perform([.renameSpace(space, name: "Studio"), .createFolder(title: "Projects", at: Location(.kept(profile))),
+                               .openTab(url: URL(string: "https://example.test/kept")!, title: "Kept", at: Location(.kept(profile))),
+                               .setSidebarWidth(300), .setCompactSidebar(true)])
             let saved = store.state
             store.close()
             let installed = folder(era).appending(path: "Profiles/\(profile.rawValue.uuidString)/Extensions/installed.json")

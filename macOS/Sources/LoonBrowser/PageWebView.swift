@@ -4,17 +4,18 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 import AppKit
+import LoonCore
 import WebKit
 
 /// The web view every page is shown in.
 ///
 /// A focused `WKWebView` shows each key equivalent to the page before the menu bar sees it, and
 /// passes it on only if the page did not handle it, so a page that cancels Command keys could keep a
-/// person from closing its tab (or Peek), opening a new one, typing an address, focusing the sidebar or searching their tabs. Those
-/// commands belong to the browser: their shortcuts are declined here and go on, the usual AppKit way,
-/// to the menu bar, which validates and performs them once. Every other key, such as find, zoom and
+/// person from closing its tab (or Peek), opening a new one, typing an address, focusing the sidebar, searching their tabs
+/// or leaving full screen. Those commands belong to the browser: their shortcuts are declined here and go on, the usual
+/// AppKit way, to the menu bar, which validates and performs them once. Every other key, such as find, zoom and
 /// editing shortcuts, still goes to the page first, as do these in a window where their command
-/// does not apply (a web app window has none of them).
+/// does not apply (a web app window has only full screen).
 @MainActor
 final class PageWebView: WKWebView {
     /// The menu bar commands a page may not take over.
@@ -24,6 +25,16 @@ final class PageWebView: WKWebView {
         #selector(BrowserWindowController.newTab(_:)),
         #selector(BrowserWindowController.openLocation(_:)),
         #selector(BrowserWindowController.showCommandBar(_:)),
+        #selector(NSWindow.toggleFullScreen(_:)),
+    ]
+    /// The commands a page in WebKit's full screen window may not take over either. That window is no `BrowserWindow`,
+    /// which takes ⌃⇥ in Loon's own, and answers `selectNextTab:` itself, as every AppKit window does for window tabs, so
+    /// the menu bar would stop at it.
+    static let fullScreenTabActions: Set<Selector> = [
+        #selector(BrowserWindowController.selectNextTab(_:)),
+        #selector(BrowserWindowController.selectPreviousTab(_:)),
+        #selector(BrowserWindowController.showRecentTabForward(_:)),
+        #selector(BrowserWindowController.showRecentTabBackward(_:)),
     ]
 
     /// Set by the page area showing this view. A page waiting on its own alert, confirm or prompt would
@@ -37,18 +48,92 @@ final class PageWebView: WKWebView {
     /// Set by the page area showing this view: a click into the page, or the page taking the keyboard,
     /// gives its side of a split view the focus before the page handles the click.
     var onFocusRequest: (() -> Void)?
-    /// Set by the page's tab: a key press or key command reached the page, so it may hold typed text that
-    /// WebKit's saved state would not bring back.
-    var onKeyInput: (() -> Void)?
     /// Set by the page's tab: one of the page's documents received text input (`PageSleep.textInputScript`).
     var onTextInput: (() -> Void)?
+    /// The latest `runWaitingScript`, and who hears its answer.
+    var waitingScript = 0
+    var onWaitingScriptAnswer: (@MainActor (Any?) -> Void)?
+
+    func waitingScriptAnswered(_ script: Int, with answer: Any?) {
+        guard script == waitingScript, let completion = onWaitingScriptAnswer else { return }
+        onWaitingScriptAnswer = nil
+        completion(answer is NSNull ? nil : answer)
+    }
+
+    /// Routes the answers of `runWaitingScript` to the page's own view.
+    final class WaitingScriptMessages: NSObject, WKScriptMessageHandler {
+        static let name = "loonWaitingScript"
+
+        func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+            MainActor.assumeIsolated {
+                guard let body = message.body as? [Any], body.count == 2, let script = body[0] as? Int else { return }
+                (message.webView as? PageWebView)?.waitingScriptAnswered(script, with: body[1])
+            }
+        }
+    }
     /// Set by the page's tab: a frame's `PageMedia.script` reported, by its own identifier. Returns the reply to a
     /// greeting.
     var onMediaMessage: ((String, [String: Any], WKFrameInfo) -> Any?)?
 
+    /// Holds the page to the window WebKit has just moved it to. The constraints that held it in Loon's ended with the move,
+    /// and WebKit brings them back after. Without its own the page shrinks to nothing as soon as anything in WebKit's window
+    /// is laid out by constraints, as the sidebar's edge is, also from an earlier time: WebKit keeps the window.
+    func fillFullScreenWindow() {
+        guard let superview else { return }
+        fullScreenWindow = window
+        // Taken from no place in Loon, the page has no stand-in, and this is the page shown over it when it left.
+        fullScreenStandIn = viewAbove is any PageView ? nil : viewAbove
+        NSLayoutConstraint.activate([
+            topAnchor.constraint(equalTo: superview.topAnchor),
+            leadingAnchor.constraint(equalTo: superview.leadingAnchor),
+            trailingAnchor.constraint(equalTo: superview.trailingAnchor),
+            bottomAnchor.constraint(equalTo: superview.bottomAnchor),
+        ])
+    }
+
+    /// WebKit's own window while the page is in it.
+    private weak var fullScreenWindow: NSWindow?
+    private var isInFullScreenWindow: Bool { fullScreenWindow != nil && window === fullScreenWindow }
+    /// Waits for the page to be all the way in, to take it out again.
+    private var fullScreenArrival: NSKeyValueObservation?
+    /// The page left WebKit's window. A busy page is still `isShowingFullScreen` then, until it answers.
+    var onFullScreenReturn: (() -> Void)?
+
+    /// Takes WebKit's window out of full screen, as its green button does. Asking the page instead would wait for as long
+    /// as the page is busy.
+    func exitFullScreen() {
+        guard fullScreenArrival == nil else { return }
+        if fullscreenState == .enteringFullscreen {
+            // macOS ignores a request made while it takes a window in, and takes the next one the turn after.
+            fullScreenArrival = observe(\.fullscreenState) { page, _ in
+                MainActor.assumeIsolated {
+                    DispatchQueue.main.async {
+                        page.fullScreenArrival = nil
+                        page.exitFullScreen()
+                    }
+                }
+            }
+        } else if fullscreenState == .inFullscreen, isInFullScreenWindow, let window, window.styleMask.contains(.fullScreen) {
+            window.toggleFullScreen(nil)
+        }
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        guard let left = fullScreenWindow, window !== left else { return }
+        fullScreenWindow = nil
+        // WebKit is in the middle of moving the page.
+        DispatchQueue.main.async { [weak self] in
+            guard let self, window !== left else { return }
+            // WebKit takes its window, now empty, off the screen only once the page answers.
+            if isShowingFullScreen { left.orderOut(nil) }
+            onFullScreenReturn?()
+        }
+    }
+
     /// The view that was right above this one as it last left a superview.
     private weak var viewAbove: NSView?
-    /// The still picture WebKit puts in the page's place in Loon for as long as the page is in full screen.
+    /// The still picture WebKit puts right above the page, just before it takes it, and leaves in its place in Loon.
     private weak var fullScreenStandIn: NSView?
 
     override func viewWillMove(toSuperview newSuperview: NSView?) {
@@ -56,16 +141,17 @@ final class PageWebView: WKWebView {
         if let superview { viewAbove = superview.subviews.drop { $0 !== self }.dropFirst().first }
     }
 
-    /// WebKit has just taken the page to its full screen window, having put the stand-in right above it first.
-    func didMoveToFullScreenWindow() { fullScreenStandIn = viewAbove }
-
     /// Takes the page out of its window for good. A page taken from WebKit's full screen window would leave that window
     /// on the screen, empty, so it leaves full screen first. WebKit then puts it back under the stand-in, which it takes
     /// away only after the page's next redraw: were the page gone by then, the stand-in would stay for good. What
     /// `fullscreenState` says is no guide to any of this: it can say out while the page is still in WebKit's window.
     func removeOnceOutOfFullScreen() {
         if isShowingFullScreen { leaveFullScreen() }
-        guard let fullScreenStandIn, fullScreenStandIn.superview != nil else { return removeFromSuperview() }
+        guard let fullScreenStandIn, fullScreenStandIn.superview != nil else {
+            // With no stand-in WebKit has no place to put the page back in, and takes it out of its window itself.
+            if !isInFullScreenWindow { removeFromSuperview() }
+            return
+        }
         // Another page may have taken its place already, and then only the watcher keeps this one until WebKit is done.
         // Any other time the watcher must not: if Loon's window goes first, WebKit never ends, and both would stay for good.
         fullScreenStandIn.addSubview(RemovalWatcher { [weak self, kept = superview == nil ? self : nil] in
@@ -77,12 +163,25 @@ final class PageWebView: WKWebView {
         })
     }
 
+    /// Set by the page's tab: the view got another width.
+    var onWidthChange: (() -> Void)?
+
+    override func setFrameSize(_ newSize: NSSize) {
+        let width = frame.width
+        super.setFrameSize(newSize)
+        if frame.width != width { onWidthChange?() }
+    }
+
     // MARK: The right-click menu
 
     /// The link under the latest right-click, as `PageContextMenu.script` reported it; nil when that click was on no
     /// link Loon opens in a tab. Forgotten as a right-click goes down and when the menu closes, so a menu never offers
     /// the link of an earlier click.
     var contextMenuLink: URL?
+    /// The text selected under the latest right-click, as `PageContextMenu.script` reported it; forgotten with the link.
+    var contextMenuText: String?
+    /// Set by the page's tab: what the profile searches with, for the menu's Search with item.
+    var searchInput: (() -> AddressInput?)?
     /// Set by the page's tab: the places its link menu offers, in order.
     var linkMenuPlaces: (() -> [PageContextMenu.Place])?
     /// Set by the page's tab: the person chose to open `link` in `place` from the menu.
@@ -92,16 +191,27 @@ final class PageWebView: WKWebView {
         super.willOpenMenu(menu, with: event)
         PageContextMenu.offer(linkMenuPlaces?() ?? [], for: contextMenuLink, in: menu, target: self,
                               action: #selector(openContextMenuLink(_:)))
+        PageContextMenu.offerSearch(contextMenuText, engineName: searchInput?()?.searchEngineName, in: menu, target: self,
+                                    action: #selector(searchContextMenuText(_:)))
+        PageContextMenu.tidy(menu)
     }
 
     override func didCloseMenu(_ menu: NSMenu, with event: NSEvent?) {
         super.didCloseMenu(menu, with: event)
         contextMenuLink = nil
+        contextMenuText = nil
     }
 
     @objc func openContextMenuLink(_ sender: NSMenuItem) {
         guard let choice = sender.representedObject as? PageContextMenu.Choice else { return }
         onOpenLink?(choice.link, choice.place)
+    }
+
+    /// Search with: the words in a new tab in front, beside the page, with the engine the profile searches with.
+    @objc func searchContextMenuText(_ sender: NSMenuItem) {
+        guard let text = sender.representedObject as? String, let input = searchInput?(),
+              case .search(_, let url) = input.search(text) else { return }
+        onOpenLink?(url, .newTab)
     }
 
     // MARK: Printing
@@ -171,13 +281,14 @@ final class PageWebView: WKWebView {
     override func mouseDown(with event: NSEvent) {
         onFocusRequest?()
         // A Control-click opens the right-click menu.
-        if event.modifierFlags.contains(.control) { contextMenuLink = nil }
+        if event.modifierFlags.contains(.control) { contextMenuLink = nil; contextMenuText = nil }
         super.mouseDown(with: event)
     }
 
     override func rightMouseDown(with event: NSEvent) {
         onFocusRequest?()
         contextMenuLink = nil
+        contextMenuText = nil
         super.rightMouseDown(with: event)
     }
 
@@ -194,18 +305,22 @@ final class PageWebView: WKWebView {
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         // Declining lets the window offer the key to the menu bar next; the page never sees it.
-        if Self.browserCommand(for: event, in: self, menu: NSApp.mainMenu) != nil { return false }
+        if let item = Self.browserCommand(for: event, in: self, menu: NSApp.mainMenu) {
+            guard let action = item.action, Self.fullScreenTabActions.contains(action) else { return false }
+            return NSApp.sendAction(action, to: Self.windowBehindFullScreen, from: item)
+        }
         // WebKit claims every key offered here while the view has the keyboard, and only then.
         if window?.firstResponder === self, dialogKeyHandler?(event) == true { return true }
-        if window?.firstResponder === self { onKeyInput?() }
         return super.performKeyEquivalent(with: event)
     }
 
     override func keyDown(with event: NSEvent) {
         if dialogKeyHandler?(event) == true { return }
-        if event.keyCode == Self.escapeKeyCode, event.modifierFlags.intersection(.deviceIndependentFlagsMask).isEmpty,
-           escapeHandler?() == true { return }
-        onKeyInput?()
+        if event.keyCode == Self.escapeKeyCode, event.modifierFlags.intersection(.deviceIndependentFlagsMask).isEmpty {
+            // WebKit would leave full screen too, but only once the page has the key.
+            if isInFullScreenWindow { return exitFullScreen() }
+            if escapeHandler?() == true { return }
+        }
         super.keyDown(with: event)
     }
 
@@ -220,22 +335,29 @@ final class PageWebView: WKWebView {
         guard event.type == .keyDown, let menu else { return nil }
         let modifiers: NSEvent.ModifierFlags = [.command, .shift, .option, .control]
         let pressed = event.modifierFlags.intersection(modifiers)
-        guard pressed.contains(.command) else { return nil }
+        let isFullScreen = (view as? PageWebView)?.isInFullScreenWindow == true
+        var actions = pressed.contains(.command) ? browserActions : []
+        if isFullScreen { actions.formUnion(fullScreenTabActions) }
+        guard !actions.isEmpty else { return nil }
         // On a non-Latin layout the Command variant of the key is the Latin letter the menu bar matches.
         let keys = Set([event.charactersIgnoringModifiers, event.characters, event.characters(byApplyingModifiers: .command)]
             .compactMap { $0?.lowercased() }.filter { !$0.isEmpty })
         guard let item = items(in: menu).first(where: { item in
-            guard let action = item.action, browserActions.contains(action), !item.keyEquivalent.isEmpty else { return false }
+            guard let action = item.action, actions.contains(action), !item.keyEquivalent.isEmpty else { return false }
             var mask = item.keyEquivalentModifierMask.intersection(modifiers)
             // An upper-case key equivalent implies Shift.
             if item.keyEquivalent != item.keyEquivalent.lowercased() { mask.insert(.shift) }
             return mask == pressed && keys.contains(item.keyEquivalent.lowercased())
         }), let action = item.action else { return nil }
         // Only a command this window performs now: elsewhere the key stays the page's, as before.
-        guard let target = item.target ?? responder(to: action, from: view) else { return nil }
+        let handler = fullScreenTabActions.contains(action) ? windowBehindFullScreen : responder(to: action, from: view)
+        guard let target = item.target ?? handler else { return nil }
         if let validating = target as? NSMenuItemValidation, !validating.validateMenuItem(item) { return nil }
         return item
     }
+
+    /// Loon's window behind WebKit's, which cannot be the main one.
+    private static var windowBehindFullScreen: AnyObject? { NSApp.mainWindow?.delegate as? BrowserWindowController }
 
     /// Every item of `menu` and its submenus.
     private static func items(in menu: NSMenu) -> [NSMenuItem] {

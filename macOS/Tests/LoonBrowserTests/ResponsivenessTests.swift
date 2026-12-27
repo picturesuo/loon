@@ -60,51 +60,52 @@ final class ResponsivenessTests: ShellTestCase {
                                     at: Location(.favorites(profile))) })
         test.profileIDs.insert(other.rawValue)
         for (space, name) in [(alpha, "Alpha"), (beta, "Beta")] {
-            var commands: [Command] = []
+            // One bulk append, as an Arc import adds a large library: a single insert walks every item already there.
+            var nodes: [NewNode] = []
             var number = 0
             func addTabs(to folder: NodeID) {
                 for _ in 0..<shape.tabsPerFolder {
                     let id = NodeID()
-                    commands.append(.openTab(id: id, url: server.url("/page/\(name.lowercased())-\(number)"),
-                                             title: "\(name) tab \(String(format: "%04d", number))",
-                                             at: Location(.kept(space), parent: folder)))
+                    nodes.append(NewNode(id: id, .tab(url: server.url("/page/\(name.lowercased())-\(number)"),
+                                                      title: "\(name) tab \(String(format: "%04d", number))"),
+                                         at: Location(.kept(profile), parent: folder)))
                     library.keptTabs[space, default: []].append(id)
                     number += 1
                 }
             }
             for index in 0..<shape.folders {
                 let folder = NodeID()
-                commands.append(.createFolder(id: folder, title: "\(name) folder \(index)", at: Location(.kept(space))))
+                nodes.append(NewNode(id: folder, .folder(title: "\(name) folder \(index)"), at: Location(.kept(profile))))
                 library.folders[space, default: []].append(folder)
                 addTabs(to: folder)
                 for sub in 0..<2 {
                     let subfolder = NodeID()
-                    commands.append(.createFolder(id: subfolder, title: "\(name) folder \(index).\(sub)",
-                                                  at: Location(.kept(space), parent: folder)))
+                    nodes.append(NewNode(id: subfolder, .folder(title: "\(name) folder \(index).\(sub)"),
+                                         at: Location(.kept(profile), parent: folder)))
                     library.subfolders[space, default: []].append(subfolder)
                     addTabs(to: subfolder)
                 }
             }
             for index in 0..<shape.temporaryTabs {
                 let id = NodeID()
-                commands.append(.openTab(id: id, url: server.url("/page/\(name.lowercased())-open-\(index)"),
-                                         title: "\(name) open \(index)", at: Location(.temporary(space))))
+                nodes.append(NewNode(id: id, .tab(url: server.url("/page/\(name.lowercased())-open-\(index)"),
+                                                  title: "\(name) open \(index)"), at: Location(.temporary(space))))
                 library.openTabs[space, default: []].append(id)
             }
-            try browser.tryPerform(commands)
+            try browser.tryPerform([.appendNodes(nodes)])
         }
-        var unrelated: [Command] = []
+        var unrelated: [NewNode] = []
         var folder = NodeID()
         for index in 0..<shape.unrelated {
             if index % 21 == 0 {
                 folder = NodeID()
-                unrelated.append(.createFolder(id: folder, title: "Other folder \(index / 21)", at: Location(.kept(elsewhere))))
+                unrelated.append(NewNode(id: folder, .folder(title: "Other folder \(index / 21)"), at: Location(.kept(other))))
             } else {
-                unrelated.append(.openTab(url: server.url("/page/other-\(index)"), title: "Other tab \(index)",
-                                          at: Location(.kept(elsewhere), parent: folder)))
+                unrelated.append(NewNode(.tab(url: server.url("/page/other-\(index)"), title: "Other tab \(index)"),
+                                         at: Location(.kept(other), parent: folder)))
             }
         }
-        if !unrelated.isEmpty { try browser.tryPerform(unrelated) }
+        if !unrelated.isEmpty { try browser.tryPerform([.appendNodes(unrelated)]) }
         return library
     }
 
@@ -123,7 +124,7 @@ final class ResponsivenessTests: ShellTestCase {
         let state = browser.state
         var rows: [Row] = []
         let sections: [(SidebarItem.Section, Container)] = [
-            (.favorites, .favorites(controller.profileID)), (.kept, .kept(controller.spaceID)),
+            (.favorites, .favorites(controller.profileID)), (.kept, .kept(controller.profileID)),
             (.temporary, .temporary(controller.spaceID)),
         ]
         for (section, container) in sections {
@@ -160,7 +161,7 @@ final class ResponsivenessTests: ShellTestCase {
         let state = browser.state
         var result = state.children(of: .favorites(controller.profileID)).map(\.id)
         func walk(_ parent: NodeID?) {
-            for node in state.children(of: .kept(controller.spaceID), parent: parent) {
+            for node in state.children(of: .kept(controller.profileID), parent: parent) {
                 if node.kind != .folder { result.append(node.id) } else if node.isExpanded { walk(node.id) }
             }
         }
@@ -246,14 +247,14 @@ final class ResponsivenessTests: ShellTestCase {
         let spaces = state.spaces(in: profile)
         var result = spaces.map { "space \($0.id)" }
         result += state.children(of: .favorites(profile)).map { "\($0.id) Favorites" }
-        for space in spaces.sorted(by: { ($0.id == current ? 0 : 1, $0.position) < ($1.id == current ? 0 : 1, $1.position) }) {
-            func walk(_ parent: NodeID?, path: [String]) {
-                for node in state.children(of: .kept(space.id), parent: parent) {
-                    result.append("\(node.id) \(([space.name] + path).joined(separator: " › "))")
-                    if node.kind == .folder { walk(node.id, path: path + [node.title]) }
-                }
+        func walk(_ parent: NodeID?, path: [String]) {
+            for node in state.children(of: .kept(profile), parent: parent) {
+                result.append("\(node.id) \(path.joined(separator: " › "))")
+                if node.kind == .folder { walk(node.id, path: path + [node.title]) }
             }
-            walk(nil, path: [])
+        }
+        walk(nil, path: [])
+        for space in spaces.sorted(by: { ($0.id == current ? 0 : 1, $0.position) < ($1.id == current ? 0 : 1, $1.position) }) {
             result += state.children(of: .temporary(space.id)).map { "\($0.id) \(space.name)" }
         }
         return result
@@ -278,24 +279,24 @@ final class ResponsivenessTests: ShellTestCase {
         assertRowsFollowTheStore("selecting a kept tab", in: both)
 
         let folders = library.folders[alpha]!, subfolders = library.subfolders[alpha]!
-        XCTAssertTrue(window.moveNodes([library.keptTabs[alpha]![1]], to: Location(.kept(alpha), parent: subfolders[3]),
+        XCTAssertTrue(window.moveNodes([library.keptTabs[alpha]![1]], to: Location(.kept(window.profileID), parent: subfolders[3]),
                                        takeSelection: false))
         assertRowsFollowTheStore("moving a tab into another folder's subfolder", in: both)
-        XCTAssertTrue(window.moveNodes([folders[2]], to: Location(.kept(alpha), parent: folders[0], index: 0), takeSelection: false))
+        XCTAssertTrue(window.moveNodes([folders[2]], to: Location(.kept(window.profileID), parent: folders[0], index: 0), takeSelection: false))
         assertRowsFollowTheStore("nesting a folder in another", in: both)
-        XCTAssertTrue(window.moveNodes([page], to: Location(.kept(alpha), parent: subfolders[1]), takeSelection: false))
+        XCTAssertTrue(window.moveNodes([page], to: Location(.kept(window.profileID), parent: subfolders[1]), takeSelection: false))
         assertRowsFollowTheStore("moving the shown page into a subfolder", in: both)
         window.setFolder(folders[0], expanded: false)
         assertRowsFollowTheStore("collapsing the folder holding the shown page", in: both)
         window.setFolder(folders[0], expanded: true)
         assertRowsFollowTheStore("expanding it again", in: both)
 
-        XCTAssertTrue(window.moveNodes([library.keptTabs[alpha]![3]], to: Location(.kept(beta), index: 0), takeSelection: false))
-        assertRowsFollowTheStore("moving a kept tab to the space the other window shows", in: both)
+        XCTAssertTrue(window.moveNodes([library.keptTabs[alpha]![3]], to: Location(.kept(window.profileID), index: 0), takeSelection: false))
+        assertRowsFollowTheStore("moving a kept tab to the top of the list both windows show", in: both)
         XCTAssertTrue(window.moveNodes([library.openTabs[alpha]![2]], to: Location(.temporary(alpha), index: 0), takeSelection: false))
         assertRowsFollowTheStore("reordering open tabs", in: both)
-        XCTAssertTrue(second.moveNodes([library.folders[beta]![0]], to: Location(.kept(alpha)), takeSelection: false))
-        assertRowsFollowTheStore("moving a folder from the other window's space into this one", in: both)
+        XCTAssertTrue(second.moveNodes([library.folders[beta]![0]], to: Location(.kept(window.profileID)), takeSelection: false))
+        assertRowsFollowTheStore("moving a folder from the other window", in: both)
         window.rename(folders[1], to: "Renamed")
         assertRowsFollowTheStore("renaming a folder", in: both)
 
@@ -341,8 +342,8 @@ final class ResponsivenessTests: ShellTestCase {
         let renamed = library.keptTabs[alpha]![10]
         try browser.tryPerform([.setCustomTitle(renamed, "Alpha tab 1 renamed")])
         try browser.tryPerform([.openTab(url: server.url("/page/new"), title: "Beta tab 1 new",
-                                         at: Location(.kept(library.beta), parent: library.folders[library.beta]![0]))])
-        try browser.tryPerform([.move([library.keptTabs[alpha]![11]], to: Location(.kept(library.beta)))])
+                                         at: Location(.kept(window.profileID), parent: library.folders[library.beta]![0]))])
+        try browser.tryPerform([.move([library.keptTabs[alpha]![11]], to: Location(.kept(window.profileID)))])
         try browser.tryPerform([.deleteNode(library.keptTabs[alpha]![12], discardKeptItems: true)])
         XCTAssertEqual(entryOrder(), referenceEntryOrder(), "every page and folder of the profile, in sidebar order")
         XCTAssertEqual(bar.overlay.field.stringValue, "tab 1", "the typed query stays while the library changes")
@@ -661,7 +662,7 @@ final class ResponsivenessTests: ShellTestCase {
                 next += 1
             }
         }
-        let betweenFolders = [Location(.kept(alpha), parent: subfolders.last!), Location(.kept(alpha), parent: folders[0])]
+        let betweenFolders = [Location(.kept(window.profileID), parent: subfolders.last!), Location(.kept(window.profileID), parent: folders[0])]
         let query = "tab 42"
 
         // J1: switching between the two spaces with nothing selected in either.
@@ -777,14 +778,14 @@ final class ResponsivenessTests: ShellTestCase {
         }
         record("J2.suggestions.keystroke", keystrokes, warmups: 0)
 
-        // More moves: a folder within the kept tree, a tab to the other space and back, and a tab
+        // More moves: a folder within the kept tree, an open tab to the other space and back, and a tab
         // between folders while a second window shows the other space.
         window.show(space: alpha)
         XCTAssertTrue(window.selectedTab === pages[0])
         try await series("J3b.move.folder", warmups: warmups, count: count,
-                         move(folders[1], between: [Location(.kept(alpha), index: 0), Location(.kept(alpha), index: 1)]))
+                         move(folders[1], between: [Location(.kept(window.profileID), index: 0), Location(.kept(window.profileID), index: 1)]))
         try await series("J3c.move.tabToOtherSpace", warmups: warmups, count: count,
-                         move(library.keptTabs[alpha]![2], between: [Location(.kept(beta)), Location(.kept(alpha), parent: folders[0])]))
+                         move(library.openTabs[alpha]![2], between: [Location(.temporary(beta)), Location(.temporary(alpha))]))
         assertRowsFollowTheStore("the moves", in: [window])
         // Repeated switches with no pause between them, and what they leave in memory.
         try checkBudget(before: "J1.rapid.20switches")
@@ -801,6 +802,21 @@ final class ResponsivenessTests: ShellTestCase {
                          move(library.keptTabs[alpha]![1], between: betweenFolders))
         assertRowsFollowTheStore("the moves with two windows", in: [window, second])
         assertPagesKept("moving")
+        second.close()
+
+        // J1c: J1b between two spaces with colors of their own under Tinted Glass, which the switch fades between.
+        // Last, so the journeys above keep the look they were first timed with.
+        try checkBudget(before: "J1c.switch.colors")
+        browser.setSidebarGlass(.tinted, in: window)
+        for (space, accent) in zip(spaces, [RGBAColor(red: 0.89, green: 0.45, blue: 0.2), RGBAColor(red: 0.17, green: 0.62, blue: 0.56)]) {
+            var settings = try XCTUnwrap(browser.state.spaces[space]).settings
+            settings.accent = accent
+            try browser.tryPerform([.updateSpaceSettings(space, settings)])
+        }
+        try await series("J1c.switch.colors", warmups: warmups, count: count) {
+            window.show(space: other(window.spaceID))
+        }
+        assertPagesKept("switching colors")
 
     }
 
@@ -828,11 +844,11 @@ final class ResponsivenessTests: ShellTestCase {
         let space = window.spaceID
         let first = NodeID(), second = NodeID(), third = NodeID()
         let alder = try XCTUnwrap(URL(string: "https://alder.invalid/grove"))
-        try browser.tryPerform([.openTab(id: first, url: alder, title: "Alder", at: Location(.kept(space))),
+        try browser.tryPerform([.openTab(id: first, url: alder, title: "Alder", at: Location(.kept(window.profileID))),
                                 .openTab(id: second, url: server.url("/page/second"), title: "Second",
-                                         at: Location(.kept(space))),
+                                         at: Location(.kept(window.profileID))),
                                 .openTab(id: third, url: server.url("/page/third"), title: "Third",
-                                         at: Location(.kept(space)))])
+                                         at: Location(.kept(window.profileID)))])
         window.select(node: first)
         // Another window on the space moves its selection, so selecting the page this window shows sets it again.
         let elsewhere = browser.openWindow(space: space)
