@@ -6,7 +6,8 @@
 // Loon Helper: the program every Chromium child process (renderer, GPU, network and the rest) runs. It sits
 // in `Loon Helper.app` and its variants beside `Chromium Embedded Framework.framework`, where CEF's loaders look.
 // In a renderer it also answers Loon's script calls, reports a document's first text input, hands Loon the links the
-// person clicks with ⌥ or ⌥⌘ held, and reports and pauses each frame's audio and video for the sidebar.
+// person clicks with ⌥ or ⌥⌘ held, reports and pauses each frame's audio and video for the sidebar, and brings a
+// page's passkey requests to Loon.
 
 #include <map>
 #include <string>
@@ -18,6 +19,7 @@
 #include "include/wrapper/cef_library_loader.h"
 
 #include "LoonChromiumIPC.h"
+#include "LoonPasskeyScript.h"
 
 namespace {
 
@@ -104,6 +106,61 @@ class MediaReportHandler : public CefV8Handler {
     IMPLEMENT_REFCOUNTING(MediaReportHandler);
 };
 
+/// The text input script, Chromium's counterpart of WebKit's `PageSleep.textInputScript`, which says why each of these
+/// events counts: `notify` hears the first text a document is given.
+const char *const kTextInputScript = R"JS(
+(function (notify) {
+  var entered = false;
+  function typesText(event) {
+    var field = event.composedPath()[0];
+    return (event.key || '').length === 1 && !event.metaKey && !event.ctrlKey &&
+      (field.isContentEditable || /^(input|textarea)$/i.test(field.tagName));
+  }
+  ['input', 'beforeinput', 'paste', 'drop', 'keydown'].forEach(function (type) {
+    addEventListener(type, function (event) {
+      if (!entered && (type !== 'keydown' || typesText(event))) { entered = true; notify(); }
+    }, true);
+  });
+})
+)JS";
+
+/// Sends the document's passkey requests to the browser process, with whether the person had just clicked or pressed
+/// a key, as `take` says, and the document's origin.
+class PasskeyHandler : public CefV8Handler {
+   public:
+    PasskeyHandler(CefRefPtr<CefFrame> frame, CefRefPtr<CefV8Value> take, const CefString &origin)
+        : frame_(frame), take_(take), origin_(origin) {}
+
+    bool Execute(const CefString &, CefRefPtr<CefV8Value>, const CefV8ValueList &arguments,
+                 CefRefPtr<CefV8Value> &result, CefString &) override {
+        result = CefV8Value::CreateBool(false);
+        if (arguments.size() < 2 || !arguments[0]->IsInt()) return true;
+        CefRefPtr<CefProcessMessage> message = CefProcessMessage::Create(LOON_IPC_PASSKEY);
+        CefRefPtr<CefListValue> args = message->GetArgumentList();
+        args->SetInt(0, arguments[0]->GetIntValue());
+        bool gesture = false;
+        if (arguments[1]->IsString()) {
+            args->SetString(1, arguments[1]->GetStringValue());
+            CefRefPtr<CefV8Value> taken = take_->ExecuteFunction(nullptr, {});
+            gesture = taken && taken->IsBool() && taken->GetBoolValue();
+        } else {
+            // Cancelling uses up no click.
+            args->SetNull(1);
+        }
+        args->SetBool(2, gesture);
+        args->SetString(3, origin_);
+        frame_->SendProcessMessage(PID_BROWSER, message);
+        result = CefV8Value::CreateBool(true);
+        return true;
+    }
+
+   private:
+    CefRefPtr<CefFrame> frame_;
+    CefRefPtr<CefV8Value> take_;
+    CefString origin_;
+    IMPLEMENT_REFCOUNTING(PasskeyHandler);
+};
+
 /// The link script: a click with ⌥ (and nothing else) or ⌥⌘ held on a link to a web page, whose default the page left
 /// alone, goes to Loon instead of Chromium, which would download it or open it in a background tab. It listens on the
 /// window, after the page's own handlers on the way there, and only to events the person made. A link in a frame
@@ -153,13 +210,18 @@ const char *const kMediaScript = R"JS(
     heard.forEach(function (el) { if (el.isConnected) found.add(el); else heard.delete(el); });
     return Array.from(found);
   }
+  // Chromium lists no audio tracks, but counts the audio it decoded; it counts none for a call's or a camera's stream.
+  function hasAudio(el) {
+    var stream = el.srcObject;
+    return stream && stream.getAudioTracks ? stream.getAudioTracks().length > 0 : el.webkitAudioDecodedByteCount !== 0;
+  }
   function send() {
     queued = false;
     var audible = false, playing = false;
     elements().forEach(function (el) {
       if (el.paused || el.ended) return;
       playing = true;
-      if (el.volume > 0 && !el.muted) audible = true;
+      if (el.volume > 0 && !el.muted && hasAudio(el)) audible = true;
     });
     paused = paused.filter(function (el) { return el.isConnected && el.paused; });
     var resumable = paused.length > 0;
@@ -176,7 +238,8 @@ const char *const kMediaScript = R"JS(
     if (event.type === 'play') paused = paused.filter(function (other) { return other !== el; });
     soon();
   }
-  ['play', 'playing', 'pause', 'ended', 'volumechange', 'emptied', 'loadstart', 'loadedmetadata'].forEach(function (type) {
+  ['play', 'playing', 'pause', 'ended', 'volumechange', 'emptied', 'loadstart', 'loadedmetadata',
+   'timeupdate'].forEach(function (type) {  // timeupdate: a clip's audio may be decoded only after it started
     document.addEventListener(type, heardFrom, true);
   });
   addEventListener('pagehide', function (event) { if (!event.persisted) { last = ''; report(); } }, true);
@@ -221,16 +284,15 @@ bool BindArguments(const CefString &json, std::string &names, std::string &value
     return true;
 }
 
-class LoonRendererApp : public CefApp, public CefRenderProcessHandler {
+class LoonRendererApp : public CefApp, public CefRenderProcessHandler, public CefLoadHandler {
    public:
     CefRefPtr<CefRenderProcessHandler> GetRenderProcessHandler() override { return this; }
+    CefRefPtr<CefLoadHandler> GetLoadHandler() override { return this; }
 
     // Each script gets its native functions as arguments, never as globals, so the page cannot call them.
     void OnContextCreated(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame,
                           CefRefPtr<CefV8Context> context) override {
-        // The first text typed in a document; Loon keeps a page with typed text awake, as it does on WebKit.
-        Install(context, "(function(notify){addEventListener('input',function(){notify()},{capture:true,once:true})})",
-                {CefV8Value::CreateFunction("notify", new TextInputHandler(frame))});
+        Install(context, kTextInputScript, {CefV8Value::CreateFunction("notify", new TextInputHandler(frame))});
         Install(context, kLinkScript,
                 {CefV8Value::CreateFunction("notify", new LinkClickHandler(frame)), CefV8Value::CreateBool(frame->IsMain())});
         CefRefPtr<CefV8Value> command =
@@ -238,8 +300,19 @@ class LoonRendererApp : public CefApp, public CefRenderProcessHandler {
         if (command && command->IsFunction()) mediaCommands_[frame->GetIdentifier().ToString()] = command;
     }
 
+    // Not in OnContextCreated: Chromium gives a document `PublicKeyCredential` only after that call. This one still
+    // comes before the document's first script.
+    void OnLoadStart(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, TransitionType) override {
+        if (!frame->IsMain()) return;
+        CefRefPtr<CefV8Context> context = frame->GetV8Context();
+        if (!context || !context->Enter()) return;
+        InstallPasskeys(frame, context);
+        context->Exit();
+    }
+
     void OnContextReleased(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, CefRefPtr<CefV8Context>) override {
         mediaCommands_.erase(frame->GetIdentifier().ToString());
+        passkeyAnswers_.erase(frame->GetIdentifier().ToString());
     }
 
     bool OnProcessMessageReceived(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, CefProcessId,
@@ -250,6 +323,16 @@ class LoonRendererApp : public CefApp, public CefRenderProcessHandler {
             if (found != mediaCommands_.end() && context) {
                 found->second->ExecuteFunctionWithContext(
                     context, nullptr, {CefV8Value::CreateString(message->GetArgumentList()->GetString(0))});
+            }
+            return true;
+        }
+        if (message->GetName() == LOON_IPC_PASSKEY_ANSWER) {
+            auto found = passkeyAnswers_.find(frame->GetIdentifier().ToString());
+            CefRefPtr<CefV8Context> context = frame->GetV8Context();
+            if (found != passkeyAnswers_.end() && context) {
+                CefRefPtr<CefListValue> args = message->GetArgumentList();
+                found->second->ExecuteFunctionWithContext(
+                    context, nullptr, {CefV8Value::CreateInt(args->GetInt(0)), CefV8Value::CreateString(args->GetString(1))});
             }
             return true;
         }
@@ -289,6 +372,22 @@ class LoonRendererApp : public CefApp, public CefRenderProcessHandler {
     /// Each frame's media script's command function in this process, by Chromium's frame identifier, while its
     /// document lives.
     std::map<std::string, CefRefPtr<CefV8Value>> mediaCommands_;
+
+    /// The function that takes each main frame's passkey answers, by Chromium's frame identifier, while its document
+    /// lives.
+    std::map<std::string, CefRefPtr<CefV8Value>> passkeyAnswers_;
+
+    void InstallPasskeys(CefRefPtr<CefFrame> frame, CefRefPtr<CefV8Context> context) {
+        CefRefPtr<CefV8Value> take = Install(context, LOON_PASSKEY_GESTURE_SCRIPT, {});
+        // Read before the page's scripts, which could put another value in its place. "null" for a sandboxed page.
+        CefRefPtr<CefV8Value> origin = context->GetGlobal()->GetValue("origin");
+        if (!take || !take->IsFunction() || !origin || !origin->IsString()) return;
+        CefRefPtr<CefV8Value> answer = Install(
+            context, LOON_PASSKEY_PAGE_SCRIPT,
+            {CefV8Value::CreateFunction("send", new PasskeyHandler(frame, take, origin->GetStringValue())),
+             CefV8Value::CreateBool(true)});
+        if (answer && answer->IsFunction()) passkeyAnswers_[frame->GetIdentifier().ToString()] = answer;
+    }
 
     static void Fail(CefRefPtr<ReplyHandler> reply) {
         CefRefPtr<CefV8Value> unused;

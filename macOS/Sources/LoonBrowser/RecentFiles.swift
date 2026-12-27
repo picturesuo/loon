@@ -41,6 +41,10 @@ final class RecentFilesController: NSObject {
         view.table.doubleAction = #selector(openClicked)
         view.table.onReturn = { [weak self] in self?.openSelected() }
         view.table.onDismiss = { [weak self] in self?.hide() }
+        view.table.onKey = { [weak self] event in
+            guard let self else { return false }
+            return ShelfController.performKey(event, on: self.selectedItem, in: self.browser)
+        }
         view.table.setDraggingSourceOperationMask(.copy, forLocal: false)
         view.table.setDraggingSourceOperationMask(.copy, forLocal: true)
         view.onPointer = { [weak self] inside in inside ? self?.pointerEnteredList() : self?.scheduleLeaveCheck() }
@@ -117,7 +121,7 @@ final class RecentFilesController: NSObject {
         browser.markDownloadsSeen()
         reload()
         root.layoutSubtreeIfNeeded()
-        view.animateRising(reduceMotion: ShelfController.reduceMotion)
+        view.animateRising()
         NSAccessibility.post(element: view, notification: .created)
     }
 
@@ -139,7 +143,10 @@ final class RecentFilesController: NSObject {
         leaveTimer?.invalidate()
         guard isOpen else { return }
         if view.window?.firstResponder === view.table { browser.focusShownPage() }
-        view.removeFromSuperview()
+        // The picture that fades holds no material, so the surface is drawn solid in it.
+        view.surface.apply(tint: browser.sidebar.background.tint, solid: true, chrome: browser.sidebar.chrome)
+        view.surface.displayIfNeeded()
+        Motion.remove(view)
         isHeld = false
     }
 
@@ -207,16 +214,7 @@ final class RecentFilesController: NSObject {
 
     /// Every row in view, top to bottom, for tests.
     func rowStates() -> [ShelfController.RowState] {
-        let table = view.table
-        return (0..<table.numberOfRows).compactMap { row -> ShelfController.RowState? in
-            guard let cell = table.view(atColumn: 0, row: row, makeIfNecessary: false) as? ShelfRowView else { return nil }
-            return ShelfController.RowState(
-                id: cell.item?.id, name: cell.nameLabel.stringValue, site: cell.siteLine, status: cell.statusLabel.stringValue,
-                details: cell.detailsLabel.isHidden ? nil : cell.detailsLabel.stringValue,
-                progressHidden: cell.progress.isHidden, progress: cell.progress.isHidden ? nil : cell.progress.doubleValue,
-                revealHidden: cell.revealButton.isHidden, cancelHidden: cell.cancelButton.isHidden,
-                isSelected: table.selectedRowIndexes.contains(row))
-        }
+        ShelfController.rowStates(of: view.table)
     }
 }
 
@@ -289,7 +287,6 @@ final class RecentFilesView: NSView {
     private var tableHeight: NSLayoutConstraint!
     var chrome: SidebarChrome? { didSet { if chrome != oldValue { applyChrome() } } }
     var onPointer: ((Bool) -> Void)?
-    static let risingAnimationKey = "recent.rising"
 
     init() {
         super.init(frame: .zero)
@@ -358,27 +355,6 @@ final class RecentFilesView: NSView {
         emptyLabel.textColor = chrome?.secondary ?? .secondaryLabelColor
     }
 
-    /// Rises 8 pt into place and fades in over 0.2 s, easing out; with Reduce Motion it is simply there. Only the
-    /// drawn layer moves, so the rows take clicks from the first frame.
-    func animateRising(reduceMotion: Bool) {
-        guard let layer else { return }
-        layer.removeAnimation(forKey: Self.risingAnimationKey)
-        guard !reduceMotion else { return }
-        let transform = CABasicAnimation(keyPath: "transform")
-        transform.fromValue = CATransform3DMakeTranslation(0, -8, 0)
-        transform.toValue = CATransform3DIdentity
-        let opacity = CABasicAnimation(keyPath: "opacity")
-        opacity.fromValue = 0
-        opacity.toValue = 1
-        let group = CAAnimationGroup()
-        group.animations = [transform, opacity]
-        group.duration = 0.2
-        group.timingFunction = CAMediaTimingFunction(name: .easeOut)
-        layer.add(group, forKey: Self.risingAnimationKey)
-    }
-
-    var risingAnimation: CAAnimation? { layer?.animation(forKey: Self.risingAnimationKey) }
-
     override func layout() {
         super.layout()
         updateTrackingAreas()
@@ -399,4 +375,19 @@ final class RecentFilesView: NSView {
     override func mouseDown(with event: NSEvent) {}
 
     override func cancelOperation(_ sender: Any?) { table.onDismiss?() }
+}
+
+extension NSView {
+    static let risingAnimationKey = "rising"
+
+    /// Slides 8 pt up into place and fades in; with Reduce Motion it only fades. Only the drawn layer moves, so what is
+    /// in the view takes clicks from the first frame.
+    func animateRising() {
+        Motion.fadeIn(self)
+        layer?.removeAnimation(forKey: Self.risingAnimationKey)
+        guard !Motion.reduced else { return }
+        layer?.add(Motion.slide("transform.translation.y", from: -8, to: 0), forKey: Self.risingAnimationKey)
+    }
+
+    var risingAnimation: CAAnimation? { layer?.animation(forKey: Self.risingAnimationKey) }
 }

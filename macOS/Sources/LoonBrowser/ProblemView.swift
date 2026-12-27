@@ -44,6 +44,32 @@ final class ProblemView: NSView {
     override var wantsUpdateLayer: Bool { true }
     override func updateLayer() { layer?.backgroundColor = NSColor.textBackgroundColor.cgColor }
 
+    /// Says what stopped `tab`'s page, wherever that page shows: its process ended, its load failed, or it stalled
+    /// with nothing drawn. Hidden when nothing did; returns whether it shows.
+    @discardableResult
+    func show(problemOf tab: BrowserTab?) -> Bool {
+        if let tab, tab.isCrashed {
+            configure(symbol: "bolt.horizontal.circle", title: "This page stopped working",
+                      detail: "Its web content process ended. Other tabs were not affected.", action: "Reload Page")
+        } else if let tab, case .navigationFailed(let url, _, _, let description) = tab.pageError {
+            configure(symbol: "wifi.exclamationmark", title: "Can’t open this page",
+                      detail: [url?.removingUserInfo.absoluteString, description].compactMap { $0 }.joined(separator: "\n"),
+                      action: "Try Again")
+        } else if let tab, tab.isStalledBlank {
+            let seconds = BrowserTab.stallLimit.components.seconds
+            configure(symbol: "wifi.exclamationmark", title: "This page didn’t finish loading",
+                      detail: [tab.url?.removingUserInfo.absoluteString,
+                               "It waited \(seconds) seconds for part of the page that never arrived."]
+                          .compactMap { $0 }.joined(separator: "\n"),
+                      action: "Reload")
+        } else {
+            isHidden = true
+            return false
+        }
+        isHidden = false
+        return true
+    }
+
     func configure(symbol: String, title: String, detail: String, action: String) {
         icon.image = Theme.symbol(symbol, title, pointSize: 40, weight: .light)
         titleLabel.stringValue = title

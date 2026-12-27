@@ -147,9 +147,7 @@ final class PageSleepTests: ShellTestCase {
         let nsWindow = try XCTUnwrap(window.window)
         XCTAssertTrue(nsWindow.makeFirstResponder(webView))
         try press("x", keyCode: 7, in: nsWindow)
-        try await wait("the typed letter") {
-            typed.hasKeyInputSinceCommit
-        }
+        try await wait("the typed letter to be heard") { typed.hasTextInputSinceCommit }
         // Text pasted in without a key press.
         let pasted = try await show("/long/pasted")
         try await js("""
@@ -158,7 +156,20 @@ final class PageSleepTests: ShellTestCase {
             document.execCommand('insertText', false, 'pasted');
             """, in: pasted)
         try await wait("the pasted text to be heard") { pasted.hasTextInputSinceCommit }
-        XCTAssertFalse(pasted.hasKeyInputSinceCommit, "no key reached the page")
+        // A paste the page puts in itself, as Lexical and Draft.js do, so no input event follows. The event is made by
+        // script because a real one would read the person's clipboard.
+        let handled = try await show("/long/handled")
+        try await js("""
+            const field = document.getElementById('field');
+            field.addEventListener('paste', event => {
+              event.preventDefault();
+              field.value = event.clipboardData.getData('text/plain');
+            });
+            const clipboardData = new DataTransfer();
+            clipboardData.setData('text/plain', 'pasted');
+            field.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
+            """, in: handled)
+        try await wait("the handled paste to be heard") { handled.hasTextInputSinceCommit }
         // Text given without a key press to a frame from another site.
         let framed = try await show("/framed-input?\(server.port)")
         try await wait("the frame's text to be heard") { framed.hasTextInputSinceCommit }
@@ -187,7 +198,7 @@ final class PageSleepTests: ShellTestCase {
         }
         window.select(node: panes[0].nodeID)
         try await wait("four panes") { self.window.pageArea.panes.count == 4 }
-        try await checkStayLoadedUnderBothTriggers([typed, pasted, framed, prompting, downloading, loading, secret] + panes,
+        try await checkStayLoadedUnderBothTriggers([typed, pasted, handled, framed, prompting, downloading, loading, secret] + panes,
                                                    showing: panes[0])
         let field = try await js("return document.getElementById('field').value", in: typed) as? String
         XCTAssertEqual(field, "x", "the typed text is still there")
@@ -195,6 +206,46 @@ final class PageSleepTests: ShellTestCase {
         server.release("held.bin")
         server.release("slow-held")
         for prompt in prompting.prompts { prompting.answer(prompt, with: .ok) }
+    }
+
+    /// The ask: a page the person only scrolled with Space or an arrow, or pressed Command-C on, sleeps under both
+    /// triggers. Its keys gave it no text to lose.
+    func testAPageOnlyScrolledOrCopiedFromWithKeysSleeps() async throws {
+        let first = try await showAndRead("/long/first")
+        try await show("/page/front")
+        advance(minutes: 3)
+        browser.pageSleep.pressureChanged(underPressure: true)
+        try await waitAsleep(first)
+        browser.pageSleep.pressureChanged(underPressure: false)
+
+        let second = try await showAndRead("/long/second")
+        try await show("/page/front2")
+        advance(minutes: 31)
+        browser.pageSleep.sleepUnseenPages()
+        try await waitAsleep(second)
+    }
+
+    /// Shows `path` and presses Space, the down arrow and Command-C on it.
+    private func showAndRead(_ path: String) async throws -> BrowserTab {
+        let tab = try await show(path)
+        let nsWindow = try XCTUnwrap(window.window)
+        XCTAssertTrue(nsWindow.makeFirstResponder(try XCTUnwrap(tab.webView)))
+        // The page keeps Command-C from the Edit menu, whose Copy would replace the person's clipboard.
+        try await js("""
+            window.keys = [];
+            document.addEventListener('keydown', event => {
+              window.keys.push(event.key);
+              if (event.metaKey) event.preventDefault();
+            });
+            """, in: tab)
+        try press(" ", keyCode: 49, in: nsWindow)
+        try press("\u{F701}", keyCode: 125, modifiers: [.function, .numericPad], in: nsWindow)
+        try press("c", keyCode: 8, modifiers: .command, in: nsWindow)
+        try await waitAsync("the page to hear the keys and scroll") {
+            let heard = try? await self.js("return window.scrollY > 0 ? window.keys : []", in: tab) as? [String]
+            return heard == [" ", "ArrowDown", "c"]
+        }
+        return tab
     }
 
     /// On its own, so the other protected pages are still checked while the speaker is off.
@@ -347,12 +398,14 @@ final class PageSleepTests: ShellTestCase {
         }
     }
 
-    /// A plain key press, through the application's queue, to `target`'s first responder.
-    private func press(_ characters: String, keyCode: UInt16, in target: NSWindow) throws {
-        let event = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+    /// A key press for `target`'s first responder, offered as a key equivalent first when Command is held.
+    private func press(_ characters: String, keyCode: UInt16, modifiers: NSEvent.ModifierFlags = [],
+                       in target: NSWindow) throws {
+        let event = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers,
                                                    timestamp: ProcessInfo.processInfo.systemUptime,
                                                    windowNumber: target.windowNumber, context: nil, characters: characters,
                                                    charactersIgnoringModifiers: characters, isARepeat: false, keyCode: keyCode))
+        if modifiers.contains(.command), target.performKeyEquivalent(with: event) { return }
         target.sendEvent(event)
     }
 }

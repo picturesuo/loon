@@ -91,13 +91,13 @@ final class SidebarLightSelectTests: ShellTestCase {
             return id
         }
         for index in 0..<4 { library.temporary.append(tab("open-\(index)", at: Location(.temporary(space)))) }
-        for index in 0..<2 { library.kept.append(tab("kept-\(index)", at: Location(.kept(space)))) }
+        for index in 0..<2 { library.kept.append(tab("kept-\(index)", at: Location(.kept(window.profileID)))) }
         let folder = NodeID(), subfolder = NodeID()
-        commands.append(.createFolder(id: folder, title: "\(name) folder", at: Location(.kept(space))))
-        commands.append(.createFolder(id: subfolder, title: "\(name) subfolder", at: Location(.kept(space), parent: folder)))
+        commands.append(.createFolder(id: folder, title: "\(name) folder", at: Location(.kept(window.profileID))))
+        commands.append(.createFolder(id: subfolder, title: "\(name) subfolder", at: Location(.kept(window.profileID), parent: folder)))
         library.folders = [folder, subfolder]
-        for index in 0..<2 { library.inFolders.append(tab("folder-\(index)", at: Location(.kept(space), parent: folder))) }
-        for index in 0..<2 { library.inFolders.append(tab("subfolder-\(index)", at: Location(.kept(space), parent: subfolder))) }
+        for index in 0..<2 { library.inFolders.append(tab("folder-\(index)", at: Location(.kept(window.profileID), parent: folder))) }
+        for index in 0..<2 { library.inFolders.append(tab("subfolder-\(index)", at: Location(.kept(window.profileID), parent: subfolder))) }
         if favorites {
             for index in 0..<3 { library.favorites.append(tab("favorite-\(index)", at: Location(.favorites(window.profileID)))) }
         }
@@ -214,7 +214,9 @@ final class SidebarLightSelectTests: ShellTestCase {
             }
             if state.splitViews[space] != nil { window.closeSplitView() }
             window.show(space: home)
-            try browser.tryPerform([.deleteSpace(space, discardKeptItems: true)])
+            // The kept items outlive the space, so each journey starts without the last one's.
+            let kept = state.children(of: .kept(window.profileID)).map { Command.deleteNode($0.id, discardKeptItems: true) }
+            try browser.tryPerform([.deleteSpace(space)] + kept)
         }
     }
 
@@ -224,13 +226,13 @@ final class SidebarLightSelectTests: ShellTestCase {
         return rows + sidebar.favoritesGrid.tiles.map(\.nodeID)
     }
 
-    /// The space's kept tree, each folder before what it holds, then its tabs. A step picks from this by index,
+    /// The profile's kept tree, each folder before what it holds, then the space's tabs. A step picks from this by index,
     /// so the order must be the same on every run for a seed to replay its journey; node IDs are new on each run.
     private func spaceNodes(_ space: SpaceID) -> [Node] {
         func listed(_ container: Container, in folder: NodeID? = nil) -> [Node] {
             state.children(of: container, parent: folder).flatMap { [$0] + listed(container, in: $0.id) }
         }
-        return listed(.kept(space)) + listed(.temporary(space))
+        return listed(.kept(window.profileID)) + listed(.temporary(space))
     }
 
     private func takeRandomStep(_ random: inout SplitMix64, in space: SpaceID) async throws -> String {
@@ -252,16 +254,16 @@ final class SidebarLightSelectTests: ShellTestCase {
         case 3:
             guard let node = random.pick(tabs) else { return "keep nothing" }
             if node.isKept {
-                try browser.tryPerform([.unkeepTab(node.id)])
+                try browser.tryPerform([.unkeepTab(node.id, into: space)])
                 return "unkeep \(node.title)"
             }
             try browser.tryPerform([.keepTab(node.id)])
             return "keep \(node.title)"
         case 4:
             guard let node = random.pick(nodes) else { return "move nothing" }
-            var places = [Location(.kept(space), index: random.next(4))]
+            var places = [Location(.kept(window.profileID), index: random.next(4))]
             for folder in folders where !state.isSelfOrAncestor(node.id, of: folder.id) {
-                places.append(Location(.kept(space), parent: folder.id, index: random.next(3)))
+                places.append(Location(.kept(window.profileID), parent: folder.id, index: random.next(3)))
             }
             if node.kind == .tab { places.append(Location(.temporary(space), index: random.next(4))) }
             guard let place = random.pick(places) else { return "move nowhere" }
@@ -294,32 +296,116 @@ final class SidebarLightSelectTests: ShellTestCase {
 
     // MARK: Two windows
 
+    /// Fails when `other`'s rows and tiles differ from what redrawing it now draws.
+    private func assertMatchesARedraw(_ other: BrowserWindowController, _ what: String, file: StaticString = #filePath, line: UInt = #line) {
+        other.window?.contentView?.layoutSubtreeIfNeeded()
+        let rows = other.sidebar.rowStates(), tiles = other.sidebar.favoritesGrid.tileStates()
+        other.syncWithState()
+        other.window?.contentView?.layoutSubtreeIfNeeded()
+        let redrawnRows = other.sidebar.rowStates(), redrawnTiles = other.sidebar.favoritesGrid.tileStates()
+        if rows != redrawnRows {
+            XCTFail("\(what): the other window's rows differ from a redraw:\n\(Self.difference(rows, redrawnRows))", file: file, line: line)
+        }
+        if tiles != redrawnTiles {
+            XCTFail("\(what): the other window's tiles differ from a redraw:\n\(Self.difference(tiles, redrawnTiles))", file: file, line: line)
+        }
+    }
+
+    /// Intent: the owner's "There's a bit of lag, choppy still throughout", and the plan they approved for it: a window
+    /// showing nothing a change reached is not redrawn. One that shows it is, also when the change was made without
+    /// a redraw and only a later one, which does not reach that window, asks for it.
+    func testAWindowRedrawsOnlyForAChangeInWhatItShows() async throws {
+        let home = window.spaceID
+        let library = try makeLibrary(name: "Work", favorites: true)
+        let other = browser.openWindow(space: home)
+        /// How many times the other window redrew for `change`.
+        func redraws(_ change: () throws -> Void) rethrows -> Int {
+            let before = other.syncCount
+            try change()
+            return other.syncCount - before
+        }
+        let first = library.temporary[0], second = library.temporary[1]
+        window.select(node: first)
+        XCTAssertEqual(redraws { browser.perform([.setCustomTitle(first, "Plan")], in: window) }, 0, "a tab renamed in the first window's space")
+        XCTAssertEqual(redraws { window.newTab(url: server.url("/page/work-new")) }, 0, "a tab opened there")
+        XCTAssertEqual(redraws { window.closeNode(second) }, 0, "a tab closed there")
+        XCTAssertEqual(redraws { window.show(space: home); window.show(space: library.space) }, 0, "the first window visiting the space")
+
+        XCTAssertEqual(redraws { browser.perform([.keepTab(first)], in: window) }, 1, "a tab kept, which every space of the profile lists")
+        XCTAssertGreaterThanOrEqual(other.sidebar.row(of: first), 0)
+        XCTAssertEqual(redraws { browser.perform([.renameSpace(library.space, name: "Job")], in: window) }, 1, "a space renamed")
+
+        let quiet = NodeID()
+        XCTAssertEqual(redraws {
+            browser.perform([.openTab(id: quiet, url: server.url("/page/quiet"), title: "Quiet", at: Location(.temporary(home)))],
+                            in: window, refresh: false)
+        }, 0, "a tab opened in its space without a redraw")
+        XCTAssertLessThan(other.sidebar.row(of: quiet), 0)
+        XCTAssertEqual(redraws { window.closeNode(library.temporary[2]) }, 1, "the next change, though it is in the first window's space")
+        XCTAssertGreaterThanOrEqual(other.sidebar.row(of: quiet), 0, "draws that tab's row")
+
+        other.showCommandBar(nil)
+        XCTAssertEqual(redraws { window.closeNode(library.temporary[3]) }, 1, "its open launcher lists the tabs of every space")
+        assertMatchesARedraw(other, "after all of them")
+        other.close()
+    }
+
+    /// Whatever the first window does, a second one on another space of the profile, redrawn only for the changes that
+    /// reach it, shows what a redraw would show. The kept items and favorites are in both.
+    func testRandomJourneysLeaveAWindowOnAnotherSpaceAsARedrawDrawsIt() async throws {
+        let other = browser.openWindow(space: window.spaceID)
+        // With a page of its own it opens no launcher, which every change redraws.
+        _ = try XCTUnwrap(other.newTab(url: server.url("/page/beside")))
+        var untouched = 0
+        for seed in 0..<journeySeedCount(of: 5) {
+            var random = SplitMix64(seed: UInt64(seed) &* 0x9E37_79B9 &+ 41)
+            let space = try makeLibrary(name: "Beside\(seed)", favorites: seed == 0).space
+            for step in 0..<60 {
+                let redrawn = other.syncCount
+                let what = try await takeRandomStep(&random, in: space)
+                if other.syncCount == redrawn { untouched += 1 }
+                assertMatchesARedraw(other, "seed \(seed) step \(step) (\(what))")
+                // Lets loads progress, so their own row updates interleave with the steps.
+                try await Task.sleep(for: .milliseconds(2))
+            }
+            window.closeSplitView()
+        }
+        XCTAssertGreaterThan(untouched, 0, "some steps left the other window alone")
+        other.close()
+    }
+
+    /// A kept page closes with the window showing it, and its row in another window says so at once. It read as open
+    /// until the next change redrew every window.
+    func testAKeptPageThatClosesWithItsWindowReadsAsClosedInTheOther() async throws {
+        let library = try makeLibrary(name: "Closing", favorites: false)
+        let other = browser.openWindow(space: library.space)
+        let kept = library.kept[0]
+        other.select(node: kept)
+        try await waitUntilLoaded(kept)
+        assertMatchesAFullReload("a kept page loaded in the other window")
+        other.close()
+        XCTAssertNil(browser.liveTabs[kept])
+        assertMatchesAFullReload("the page gone with its window")
+    }
+
     /// A second window on the space lists the same pages: a page loading in the first window, and a blank tab
     /// the first window removes on leaving it, show there at once, as a full redraw of it would.
     func testASecondWindowOnTheSpaceFollowsLoadsAndRemovedBlankTabs() async throws {
         let library = try makeLibrary(name: "Two", favorites: true)
         let second = browser.openWindow(space: library.space)
-        func assertSecondMatchesARedraw(_ what: String, file: StaticString = #filePath, line: UInt = #line) {
-            second.window?.contentView?.layoutSubtreeIfNeeded()
-            let rows = second.sidebar.rowStates(), tiles = second.sidebar.favoritesGrid.tileStates()
-            second.syncWithState()
-            second.window?.contentView?.layoutSubtreeIfNeeded()
-            XCTAssertEqual(rows, second.sidebar.rowStates(), "\(what): the second window's rows", file: file, line: line)
-            XCTAssertEqual(tiles, second.sidebar.favoritesGrid.tileStates(), "\(what): its tiles", file: file, line: line)
-        }
         let first = library.temporary[0]
         window.select(node: first)
         try await waitUntilLoaded(first)
-        assertSecondMatchesARedraw("a page loaded in the first window")
+        assertMatchesARedraw(second, "a page loaded in the first window")
         window.select(node: library.favorites[0])
         try await waitUntilLoaded(library.favorites[0])
-        assertSecondMatchesARedraw("a favorite loaded in the first window")
+        assertMatchesARedraw(second, "a favorite loaded in the first window")
         window.newTab()
         let blank = try XCTUnwrap(window.selectedNodeID)
         second.syncWithState()
         window.select(node: first)
         XCTAssertNil(state.nodes[blank])
-        assertSecondMatchesARedraw("a blank tab the first window removed")
+        assertMatchesARedraw(second, "a blank tab the first window removed")
         second.close()
     }
 
@@ -360,5 +446,39 @@ final class SidebarLightSelectTests: ShellTestCase {
         XCTAssertNil(state.nodes[blank])
         XCTAssertGreaterThan(sidebar.reloadCount, withBlank, "removing the blank tab's row reloads the sidebar")
         assertMatchesAFullReload("after the blank tab's row went")
+    }
+
+    /// Intent: the owner's "There's a bit of lag, choppy still throughout", and the plan they approved for it: a tab
+    /// choice moves no row, so it checks none of the library's rows against the outline. Rows that did change,
+    /// with their redraw skipped, are still found by the next restating of rows.
+    func testATabChoiceChecksNoRowsUntilTheLibrarysRowsChange() async throws {
+        let library = try makeLibrary(name: "Count", favorites: false)
+        let first = library.temporary[0], second = library.temporary[1]
+        window.select(node: first)
+        try await waitUntilLoaded(first)
+        window.select(node: second)
+        try await waitUntilLoaded(second)
+        // The first restating of rows since the library's rows last changed checks them, once.
+        window.select(node: first)
+        var checked = sidebar.nodesChecked
+        window.select(node: library.kept[0])
+        window.select(node: second)
+        window.select(node: first)
+        XCTAssertEqual(sidebar.nodesChecked, checked, "choosing a kept tab, a tab and a tab again checked no rows")
+
+        browser.perform([.setSplitView(library.space, SplitView(leading: first, trailing: second))], in: window)
+        layout()
+        XCTAssertEqual(sidebar.splitRow?.members, [first, second], "the two tabs share one row")
+        window.select(node: second)
+        checked = sidebar.nodesChecked
+        window.select(node: first)
+        XCTAssertEqual(sidebar.nodesChecked, checked, "the rows as the split left them are confirmed too")
+        let reloads = sidebar.reloadCount
+        // Ends the split in the store without a redraw of the window, then restates the rows of its pages.
+        window.closeSplitView()
+        XCTAssertGreaterThan(sidebar.nodesChecked, checked, "the library has other rows, so they are checked")
+        XCTAssertGreaterThan(sidebar.reloadCount, reloads, "which finds the outline behind and reloads it")
+        XCTAssertNil(sidebar.splitRow)
+        assertMatchesAFullReload("after the split ended")
     }
 }

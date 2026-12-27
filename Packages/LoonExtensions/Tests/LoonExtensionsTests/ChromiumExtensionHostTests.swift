@@ -140,6 +140,20 @@ final class ChromiumExtensionHostTests: XCTestCase {
         XCTAssertEqual(host.loadedFolder(id), folder)
     }
 
+    /// Options opens the page the extension declares, with the query or fragment that says which part of it.
+    func testTheOptionsPageKeepsItsQueryAndFragment() async throws {
+        for (number, (page, address)) in [("index.html#/options", "index.html#/options"), ("/my page.html?x=1", "my%20page.html?x=1")].enumerated() {
+            let package = root.appending(path: "options-\(number)", directoryHint: .isDirectory)
+            try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
+            try JSONSerialization.data(withJSONObject: ["manifest_version": 3, "name": "Options", "version": "1", "options_page": page])
+                .write(to: package.appending(path: "manifest.json"))
+            let id = try await host.install(from: package).id
+            try await host.enable(id)
+            let chromiumID = try XCTUnwrap(host.chromiumID(id))
+            XCTAssertEqual(host.optionsPageURL(for: id)?.absoluteString, "chrome-extension://\(chromiumID)/\(address)")
+        }
+    }
+
     /// The review's chosen answer: Chromium grants an optional permission only through its own prompt, so Loon
     /// shows it as not available rather than an Allow that does nothing.
     func testOptionalPermissionsAreNotAvailableToAllow() async throws {

@@ -72,11 +72,28 @@ public struct RGBAColor: Hashable, Sendable {
         [red, green, blue, alpha].allSatisfy { $0.isFinite && (0...1).contains($0) }
     }
 
+    /// The saturation of the hues the sidebar look editor offers, close to the default accent's.
+    public static let sidebarSaturation = 0.62
+
     /// The sidebar tint for a hue on the color wheel, in degrees, at strength `alpha`. Every hue shares one
-    /// brightness and saturation, close to the default accent's, so the hues differ only in hue.
-    public init(sidebarHue degrees: Double, alpha: Double = 1) {
+    /// brightness and, unless a paler `saturation` is given, one saturation, so the hues differ only in hue.
+    public init(sidebarHue degrees: Double, saturation: Double = RGBAColor.sidebarSaturation, alpha: Double = 1) {
+        func rounded(_ v: Double) -> Double { (v * 1000).rounded() / 1000 }
+        let color = RGBAColor(hue: degrees, saturation: saturation)
+        self.init(red: rounded(color.red), green: rounded(color.green), blue: rounded(color.blue), alpha: alpha)
+    }
+
+    /// The accent a space takes from one of the look editor's hues, in degrees. It washes the sidebar as that hue does
+    /// and is deep enough to read at 3:1 against a white page, where the loading line and a split's focus ring draw it
+    /// as it is.
+    public init(accentHue degrees: Double) {
+        self = RGBAColor(hue: degrees, saturation: 0.78).dimmed(toLuminance: 0.3)
+    }
+
+    /// A hue at the one brightness the sidebar's colors share, unrounded, so its hue reads back as `degrees`.
+    private init(hue degrees: Double, saturation: Double) {
         let hue = (degrees.truncatingRemainder(dividingBy: 360) + 360).truncatingRemainder(dividingBy: 360) / 60
-        let brightness = 0.95, chroma = brightness * 0.62
+        let brightness = 0.95, chroma = brightness * saturation
         let x = chroma * (1 - abs(hue.truncatingRemainder(dividingBy: 2) - 1))
         let (r, g, b): (Double, Double, Double) = switch Int(hue) {
         case 0: (chroma, x, 0)
@@ -87,8 +104,28 @@ public struct RGBAColor: Hashable, Sendable {
         default: (chroma, 0, x)
         }
         let m = brightness - chroma
-        func rounded(_ v: Double) -> Double { ((v + m) * 1000).rounded() / 1000 }
-        self.init(red: rounded(r), green: rounded(g), blue: rounded(b), alpha: alpha)
+        self.init(red: r + m, green: g + m, blue: b + m)
+    }
+
+    /// The sidebar tint a space with this accent draws at strength `alpha`: the accent's hue, never more saturated than
+    /// the accent, so a gray accent, which has no hue, washes the sidebar gray rather than hue 0's red. The brightest
+    /// colors, such as yellows, pale colors and the editor's own 175°, are dimmed to one luminance: in Dark a brighter
+    /// wash leaves the selected row's title under 4.5:1 at 40 %, where the row has no plate left to thin.
+    func sidebarWash(alpha: Double) -> RGBAColor {
+        let high = max(red, green, blue), low = min(red, green, blue)
+        let saturation = high > 0 ? (high - low) / high : 0
+        return RGBAColor(sidebarHue: hueDegrees, saturation: min(saturation, Self.sidebarSaturation), alpha: alpha)
+            .dimmed(toLuminance: 0.55)
+    }
+
+    /// The color as it is, or darkened to about `brightest`, WCAG 2's relative luminance (0 for black, 1 for white),
+    /// with its hue and saturation kept.
+    private func dimmed(toLuminance brightest: Double) -> RGBAColor {
+        func linear(_ v: Double) -> Double { v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
+        let luminance = 0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue)
+        guard luminance > brightest else { return self }
+        let scale = pow(brightest / luminance, 1 / 2.2)
+        return RGBAColor(red: red * scale, green: green * scale, blue: blue * scale, alpha: alpha)
     }
 
     /// The color's hue on the color wheel in degrees, 0..<360; 0 for a gray.
@@ -108,8 +145,8 @@ public struct RGBAColor: Hashable, Sendable {
 public enum SidebarGlass: String, Hashable, Sendable, CaseIterable {
     /// The platform's sidebar material with no tint, in every space.
     case neutral
-    /// The library's one tint over the material, or each space's own where none was chosen
-    /// (`SpaceSettings.shownTint(under:shared:)`).
+    /// Each space's own color over the material, at the library's one strength
+    /// (`SpaceSettings.shownTint(under:strength:)`).
     case tinted
 }
 
@@ -132,16 +169,34 @@ public enum PreferenceSwitch: String, Hashable, Sendable, CaseIterable {
     }
 }
 
+/// How the sidebar is laid out: one value for the whole library, so it is the same in every space.
+public struct SidebarLayout: Hashable, Sendable {
+    public static let widthRange: ClosedRange<Double> = 160...640
+
+    public var width: Double
+    /// Compact rows.
+    public var isCompact: Bool
+    /// Whether the kept items are hidden under the space's heading, as Arc's caret hides pinned tabs. Putting an item
+    /// into them shows them again (`showKeptItemsThatGainedNodes`).
+    public var hidesKeptItems: Bool
+
+    public init(width: Double = 250, isCompact: Bool = false, hidesKeptItems: Bool = false) {
+        self.width = width
+        self.isCompact = isCompact
+        self.hidesKeptItems = hidesKeptItems
+    }
+}
+
 /// Saved appearance and behavior of one space.
 public struct SpaceSettings: Hashable, Sendable {
-    public static let sidebarWidthRange: ClosedRange<Double> = 160...640
     public static let defaultArchiveAfter: TimeInterval = 12 * 60 * 60
     /// The strength Tinted Glass gives a space whose tint has none of its own (alpha 0), the look chosen for
     /// the sidebar look editor.
     public static let defaultTintStrength = 0.18
-    /// The hue, in degrees, of a new library's tint, the look chosen for the sidebar look editor.
+    /// The hue, in degrees, of the tint saved with a new library, which builds from before each space had its own
+    /// color draw.
     public static let defaultTintHue = 232.0
-    /// The shared tint a new library starts with: hue 232 at 18 %.
+    /// The shared tint a new library starts with: hue 232 at 18 %. Only its strength is drawn.
     public static let defaultSidebarTint = RGBAColor(sidebarHue: defaultTintHue, alpha: defaultTintStrength)
     /// The strengths the sidebar look editor offers. Text stays readable over every one of them.
     public static let tintStrengthRange: ClosedRange<Double> = 0.05...0.40
@@ -150,40 +205,32 @@ public struct SpaceSettings: Hashable, Sendable {
     /// nothing recorded whether it was chosen, so it is treated as the default it almost always was.
     static let oldDefaultTintStrength = 0.12
 
-    /// Accent used for the space's button, keyboard rings and controls; selected rows use a neutral plate.
+    /// The space's color: its button, keyboard rings and controls, and under Tinted Glass its sidebar's hue. Selected
+    /// rows use a neutral plate.
     public var accent: RGBAColor
-    /// Tint washed over the window chrome: its color is the hue, its alpha the space's own strength, 0 for none.
-    /// Shown only under Tinted Glass and only while the library has no shared tint (`shownTint(under:shared:)`).
+    /// The tint earlier builds washed over the window chrome. Only its alpha, the space's own strength (0 for none), is
+    /// still drawn, and only while the library has no strength of its own (`shownTint(under:strength:)`).
     public var tint: RGBAColor
-    public var sidebarWidth: Double
-    public var compactMode: Bool
     /// Idle time after which temporary tabs are archived; nil disables it.
     public var archiveTemporaryTabsAfter: TimeInterval?
 
     public init(
         accent: RGBAColor = RGBAColor(red: 0.36, green: 0.42, blue: 0.95),
         tint: RGBAColor = RGBAColor(sidebarHue: SpaceSettings.defaultTintHue, alpha: 0),
-        sidebarWidth: Double = 250,
-        compactMode: Bool = false,
         archiveTemporaryTabsAfter: TimeInterval? = SpaceSettings.defaultArchiveAfter
     ) {
         self.accent = accent
         self.tint = tint
-        self.sidebarWidth = sidebarWidth
-        self.compactMode = compactMode
         self.archiveTemporaryTabsAfter = archiveTemporaryTabsAfter
     }
 
-    /// The tint the sidebar is drawn with under `glass`: none under Neutral Glass, whatever is stored; under Tinted
-    /// Glass the library's `shared` tint (`LoonStore.sidebarTint`) when it has one, otherwise this space's own
-    /// stored tint, or its hue at `defaultTintStrength` when it has no strength of its own.
-    public func shownTint(under glass: SidebarGlass, shared: RGBAColor? = nil) -> RGBAColor {
-        var shown = shared ?? tint
-        switch glass {
-        case .neutral: shown.alpha = 0
-        case .tinted: if shown.alpha == 0 { shown.alpha = Self.defaultTintStrength }
-        }
-        return shown
+    /// The tint the sidebar is drawn with under `glass`: none under Neutral Glass, the same for every space, so that a
+    /// switch between two finds nothing to recolor; under Tinted Glass the accent's hue at the library's one `strength`
+    /// (`LoonStore.sidebarStrength`), or, in a library with none saved, at this space's own or `defaultTintStrength`.
+    public func shownTint(under glass: SidebarGlass, strength: Double?) -> RGBAColor {
+        guard glass == .tinted else { return RGBAColor(red: 0, green: 0, blue: 0, alpha: 0) }
+        let strength = strength ?? tint.alpha
+        return accent.sidebarWash(alpha: strength == 0 ? Self.defaultTintStrength : strength)
     }
 }
 
@@ -203,14 +250,10 @@ public struct Space: Identifiable, Hashable, Sendable {
     public var settings: SpaceSettings
     /// The tab or web app last focused in this space.
     public var selectedNodeID: NodeID?
-    /// Whether the sidebar hides the space's kept items under its heading, as Arc's caret hides pinned tabs. Putting
-    /// an item into the kept items shows them again (`showKeptItemsThatGainedNodes`).
-    public var keptCollapsed: Bool
 
     public init(
         id: SpaceID, profileID: ProfileID, name: String, icon: String? = nil,
-        position: Int, settings: SpaceSettings = SpaceSettings(), selectedNodeID: NodeID? = nil,
-        keptCollapsed: Bool = false
+        position: Int, settings: SpaceSettings = SpaceSettings(), selectedNodeID: NodeID? = nil
     ) {
         self.id = id
         self.profileID = profileID
@@ -219,14 +262,13 @@ public struct Space: Identifiable, Hashable, Sendable {
         self.position = position
         self.settings = settings
         self.selectedNodeID = selectedNodeID
-        self.keptCollapsed = keptCollapsed
     }
 }
 
 /// Where a node lives.
 public enum Container: Hashable, Sendable {
-    /// The space's kept tree: folders, kept tabs and web apps. Survives closing.
-    case kept(SpaceID)
+    /// The profile's kept tree, shared by all of its spaces: folders, kept tabs, web apps and easels. Survives closing.
+    case kept(ProfileID)
     /// The space's flat list of temporary tabs.
     case temporary(SpaceID)
     /// The profile's favorites, shared by all of its spaces. Flat; tabs and web apps.
@@ -237,11 +279,10 @@ public enum Container: Hashable, Sendable {
         return true
     }
 
+    /// The one space that shows it; nil for kept items and favorites, which every space of their profile shows.
     public var spaceID: SpaceID? {
-        switch self {
-        case .kept(let id), .temporary(let id): id
-        case .favorites: nil
-        }
+        if case .temporary(let id) = self { return id }
+        return nil
     }
 }
 
@@ -249,7 +290,7 @@ public enum NodeKind: String, Hashable, Sendable {
     case folder
     case tab
     case webApp
-    /// A canvas of notes, pictures and tab snapshots (`EaselItem`). It lives only in a space's kept tree.
+    /// A canvas of notes, pictures and tab snapshots (`EaselItem`). It lives only in a kept tree.
     case easel
 
     /// Tabs and web apps: the kinds that show a web page.

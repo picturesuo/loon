@@ -8,7 +8,7 @@ import LoonCore
 import XCTest
 @testable import LoonBrowser
 
-/// A split whose pages all sit in one list shows as one row of equal halves in its first page's place, as in Arc
+/// A split whose pages all sit in Tabs shows as one row of equal halves in its first page's place, as in Arc
 /// (asked for with a picture of Arc's split row). A click on a half shows the split with that page focused, the
 /// keyboard's pane is outlined, the row's menu separates it, dragging the row moves every page and dragging a half
 /// out separates that page. A page that is a favorite or sits in another list keeps its own row and split badge.
@@ -223,9 +223,16 @@ final class SplitRowTests: ShellTestCase {
         sidebar.halfDragEnded(at: .zero, operation: .move)
         sidebar.sidebarDragDidEnd()
         layout()
-        XCTAssertEqual(state.children(of: .kept(window.spaceID)).map(\.id), inListOrder, "both pages moved")
+        XCTAssertEqual(state.children(of: .kept(window.profileID)).map(\.id), inListOrder, "both pages moved")
         XCTAssertEqual(state.splitViews[window.spaceID]?.members, members, "still one split")
-        XCTAssertEqual(splitRows(), [members], "still one row, now in the kept list")
+        XCTAssertEqual(splitRows(), [], "kept tabs show in every space, so each keeps a row of its own")
+        for id in members { XCTAssertGreaterThanOrEqual(sidebar.row(of: id), 0) }
+
+        // Back in Tabs the two are one row again.
+        try browser.tryPerform([.move(inListOrder, to: Location(.temporary(window.spaceID), index: 0))])
+        layout()
+        XCTAssertEqual(state.splitViews[window.spaceID]?.members, members)
+        XCTAssertEqual(splitRows(), [members])
 
         // A half let go back on its own row changes nothing.
         XCTAssertNotNil(sidebar.halfPasteboardWriter(tabs[3].nodeID))
@@ -273,13 +280,10 @@ final class SplitRowTests: ShellTestCase {
         let tabs = try await pages(["Calendar", "Mentors", "Notes", "Inbox", "Other"])
         window.select(node: tabs[0].nodeID)
         window.openSplitView(with: tabs[1].nodeID)
-        let space = window.spaceID
         for count in [2, 3, 4] {
             if count > 2 { window.openSplitView(with: tabs[count - 1].nodeID) }
             for width in [180.0, 260, 320] {
-                var settings = try XCTUnwrap(state.spaces[space]).settings
-                settings.sidebarWidth = width
-                browser.perform([.updateSpaceSettings(space, settings)], in: window)
+                browser.perform([.setSidebarWidth(width)], in: window)
                 layout()
                 try assertSplitRow(Array(tabs.prefix(count)), focused: tabs[count - 1])
                 let cell = try splitCell()

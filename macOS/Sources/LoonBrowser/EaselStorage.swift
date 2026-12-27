@@ -106,7 +106,7 @@ struct EaselStorage {
         return url
     }
 
-    static func isRealDirectory(_ url: URL) -> Bool {
+    nonisolated static func isRealDirectory(_ url: URL) -> Bool {
         // attributesOfItem does not follow a final link, so a link to a folder reads as a link, but only without
         // a trailing slash: a folder URL's path ends in one, and with it the link is followed.
         var path = url.path(percentEncoded: false)

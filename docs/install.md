@@ -16,7 +16,7 @@ certificate, not an Apple Developer ID, and are not notarized by Apple, so macOS
 - macOS 15.4 or later. WebKit's extension API starts at 15.4, so `macOS/Package.swift` and the app's
   `LSMinimumSystemVersion` both require it.
 - To build: Xcode with the macOS 15.4 SDK or later, not only the Command Line Tools, `git` and CMake. The first
-  build downloads the Chromium Embedded Framework, which Chromium profiles run on (about 140 MB), checks it
+  build downloads the Chromium Embedded Framework, which Chromium profiles run on (about 115 MB), checks it
   against the SHA-1 pinned in `scripts/fetch-cef.sh`, and keeps it in `~/Library/Caches/loon-build/cef` for
   later builds ([macos.md](macos.md#requirements)). It downloads nothing else.
 
@@ -123,7 +123,7 @@ signed ad hoc, so macOS may ask again whether it may use the camera, the microph
 Going back to an older build is not always possible: once a newer build has upgraded the library, an older
 build refuses to open it as made by a newer Loon ([core.md](core.md) lists each library version). Before
 that upgrade, Loon copies the library as it was into the `Backups` folder beside it, and the older build opens
-that copy; [macos.md](macos.md#using-loon) (Copies of the library) says how to put one back.
+that copy; [macos.md](macos.md#using-loon) (Copies of the library) says how to go back to one.
 
 ## Remove Loon
 
@@ -137,7 +137,8 @@ the folders to the Trash. To remove Loon completely by hand:
 3. Delete `/Applications/Loon.app`, and the folder you built it in if you no longer need it. The build keeps
    the Chromium Embedded Framework it downloaded in `~/Library/Caches/loon-build`; delete that folder too
    unless you will build Loon again.
-4. In Terminal, delete what Loon and macOS keep for it:
+4. This deletes the [passkeys](macos.md#passkeys) Loon made, for good, so first set up another way to sign in on
+   those sites. Then, in Terminal, delete what Loon and macOS keep for it:
 
    ```sh
    rm -rf ~/Library/Application\ Support/Loon
@@ -151,7 +152,7 @@ the folders to the Trash. To remove Loon completely by hand:
 
 | What | Holds |
 |---|---|
-| `~/Library/Application Support/Loon` | The library: profiles, spaces, folders, tabs and their saved history, archived tabs, History, visited sites for completion, settings, site zoom levels, site icons, easels made in earlier builds, each profile's extension folder, the compiled ad and tracker list, Loon's copies of the library in `Backups`, and, in `Chromium`, each Chromium profile's cookies, sign-ins and site data and what Chromium keeps for all of them. |
+| `~/Library/Application Support/Loon` | The library: profiles, spaces, folders, tabs and their saved history, archived tabs, History, visited sites for completion, settings, site zoom levels, site icons, passkeys, easels made in earlier builds, each profile's extension folder, the compiled ad and tracker list, Loon's copies of the library in `Backups`, and, in `Chromium`, each Chromium profile's cookies, sign-ins and site data and what Chromium keeps for all of them. |
 | `~/Library/WebKit/io.github.picturesuo.loon` | Each WebKit profile's cookies, sign-ins and site storage, and extensions' saved data. |
 | `~/Library/Caches/io.github.picturesuo.loon`, `~/Library/HTTPStorages/io.github.picturesuo.loon` | Caches and HTTP storage that macOS and WebKit may keep for the app. Sparkle also stages downloaded updates in the cache. |
 | `defaults delete io.github.picturesuo.loon` | Loon's preferences file, `~/Library/Preferences/io.github.picturesuo.loon.plist`, which holds window positions, the **Loon > App Icon** choice, the automatic update setting and the last update check time. Deleting it through `defaults` also clears the copy macOS holds in memory. |

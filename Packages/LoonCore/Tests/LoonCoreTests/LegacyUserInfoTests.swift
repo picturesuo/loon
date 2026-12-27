@@ -48,16 +48,13 @@ import Testing
     func legacyLibrary() throws -> Legacy {
         let store = try LoonStore(url: dir.database)
         let space = store.space
-        var settings = store.state.spaces[space]!.settings
-        settings.compactMode = true
-        settings.sidebarWidth = 333
-        try store.perform([.updateSpaceSettings(space, settings), .renameSpace(space, name: "Legacy")])
+        try store.perform([.setSidebarWidth(333), .setCompactSidebar(true), .renameSpace(space, name: "Legacy")])
         let doomed = ProfileID()
         try store.perform([.createProfile(id: doomed, name: "Doomed"), .deleteProfile(doomed)])
         try store.setPageZoom(1.5, forSite: "https://host.test:8443", in: store.profile)
 
         let unselected = try store.openTab("unselected")
-        let kept = try store.openTab("kept", in: .kept(space))
+        let kept = try store.openTab("kept", in: .kept(store.profile))
         let archived = try store.openTab("archived")
         try store.perform(.closeTab(archived))
         let plain = try store.openTab("plain")
@@ -130,7 +127,7 @@ import Testing
         let legacy = try legacyLibrary()
         let before = try everythingButURLs()
         let store = try LoonStore(url: dir.database)
-        #expect(store.state.spaces[store.space]?.settings.compactMode == true)
+        #expect(store.state.sidebar == SidebarLayout(width: 333, isCompact: true))
         #expect(store.pageZoom(forSite: "https://host.test:8443", in: store.profile) == 1.5)
         #expect(store.pendingProfileRemovals.count == 1)
         #expect(try store.sessionState(for: legacy.unselected)?.count == 512, "opaque session state is kept")

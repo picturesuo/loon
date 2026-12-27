@@ -7,8 +7,8 @@ import AppKit
 import LoonCore
 import LoonRuntime
 
-/// Customization for one space (and the name of its profile), with a way to the sidebar look editor, which is one
-/// setting for every space. Every control writes through the store at once, so changes persist and every window
+/// Customization for one space (and the name of its profile), with the sidebar's look, width and row height,
+/// which are one setting for every space. Every control writes through the store at once, so changes persist and every window
 /// showing what changed redraws.
 @MainActor
 final class SpaceCustomizationController: NSViewController, NSTextFieldDelegate {
@@ -181,8 +181,8 @@ final class SpaceCustomizationController: NSViewController, NSTextFieldDelegate 
             label("SPACE"), nameField,
             label("ICON"), iconGrid, custom,
             label("ACCENT"), swatches,
-            label("SIDEBAR LOOK · ALL SPACES"), sidebarLookButton,
-            label("SIDEBAR WIDTH"), widthRow, compactCheckbox,
+            label("SIDEBAR LOOK"), sidebarLookButton,
+            label("SIDEBAR WIDTH · ALL SPACES"), widthRow, compactCheckbox,
             label("ARCHIVE OPEN TABS"), archivePopup,
         ])
         stack.orientation = .vertical
@@ -234,16 +234,17 @@ final class SpaceCustomizationController: NSViewController, NSTextFieldDelegate 
                                            color: chosen ? NSColor(space.settings.accent) : .labelColor)
         }
         let accent = space.settings.accent
-        for (button, preset) in zip(accentButtons, Theme.accentPresets) { button.state = preset == accent ? .on : .off }
+        let marked = Theme.accentPreset(near: accent)
+        for button in accentButtons { button.state = button.tag == marked ? .on : .off }
         accentWell.color = NSColor(accent)
         // The width the sidebar is shown at: a library from an older build may hold a narrower or a wider one,
         // and a narrow window shows less than the widest.
         let windowWidth = window?.contentWidth ?? .greatestFiniteMagnitude
         widthSlider.maxValue = SidebarWidth.maximum(inWindowOfWidth: windowWidth)
-        let width = SidebarViewController.shownWidth(space.settings.sidebarWidth, inWindowOfWidth: windowWidth)
+        let width = SidebarViewController.shownWidth(application.state.sidebar.width, inWindowOfWidth: windowWidth)
         widthSlider.doubleValue = width
         widthLabel.stringValue = "\(Int(width)) pt"
-        compactCheckbox.state = space.settings.compactMode ? .on : .off
+        compactCheckbox.state = application.state.sidebar.isCompact ? .on : .off
         let archiveIndex = Self.archiveChoices.firstIndex { $0.1 == space.settings.archiveTemporaryTabsAfter }
         if let archiveIndex { archivePopup.selectItem(at: archiveIndex) }
     }
@@ -274,29 +275,31 @@ final class SpaceCustomizationController: NSViewController, NSTextFieldDelegate 
         applyAccent(RGBAColor(accentWell.color))
     }
 
-    /// The accent colors this space's selection and controls only: the sidebar's tint is the look every space
-    /// shares, set in the sidebar look editor.
+    /// The space's one color, which the sidebar look editor's hues set too.
     func applyAccent(_ accent: RGBAColor) {
-        update { settings in
-            settings.accent = RGBAColor(red: accent.red, green: accent.green, blue: accent.blue, alpha: 1)
-        }
+        application.setAccent(accent, of: spaceID, in: window)
+        reload()
     }
 
     /// Hands over to the sidebar look editor, in the window this panel belongs to.
     @objc func openSidebarLook() {
         guard let window = presenter ?? window else { return }
         dismiss?()
-        window.presentSidebarLook()
+        window.presentSidebarLook(for: spaceID)
     }
 
     @objc func settingsChanged(_ sender: Any?) {
+        var commands: [Command] = []
+        // Only the width slider changes the width, so another setting never rewrites a stored width the slider
+        // could not show (an older build's 160 pt shows as 180 and stays 160 until the width is moved).
+        if (sender as AnyObject?) === widthSlider { commands.append(.setSidebarWidth(widthSlider.doubleValue.rounded())) }
+        let compact = compactCheckbox.state == .on
+        if compact != application.state.sidebar.isCompact { commands.append(.setCompactSidebar(compact)) }
+        if !commands.isEmpty { application.perform(commands, in: window) }
         update { settings in
-            // Only the width slider changes the width, so another setting never rewrites a stored width the slider
-            // could not show (an older build's 160 pt shows as 180 and stays 160 until the width is moved).
-            if (sender as AnyObject?) === widthSlider { settings.sidebarWidth = widthSlider.doubleValue.rounded() }
-            settings.compactMode = compactCheckbox.state == .on
             settings.archiveTemporaryTabsAfter = Self.archiveChoices[max(0, archivePopup.indexOfSelectedItem)].1
         }
+        reload()
     }
 
     func controlTextDidEndEditing(_ notification: Notification) {
@@ -429,7 +432,8 @@ extension BrowserWindowController {
         customization = controller
         let bar = sidebar.spaceBar
         // A hidden sidebar peeks out first, so the panel opens from the strip; the popover keeps the peek out.
-        if peek.isSidebarAway { peek.show() }
+        closeLibrary()
+        peek.reveal()
         let anchor: NSView =
             bar.chips.first(where: { $0.isSelectedSpace && !$0.isHiddenOrHasHiddenAncestor }) ?? bar
         guard !application.isHidden, anchor.window != nil else {

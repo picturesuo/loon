@@ -257,7 +257,7 @@ extension ArcImportController {
         let application = window.application
         await removeSignIns(signIns, application: application)
         do {
-            try application.tryPerform(undo.commands(for: application.state))
+            try application.tryPerform(undo.commands(for: application.state), in: window)
             lastUndo = nil
             undoEnds = nil
             lastSummaryCard = nil
@@ -381,8 +381,6 @@ extension ArcImportController {
     static func summary(_ plan: ArcSidebarImport.Plan, state: BrowserState, profile: ProfileID) -> String {
         let c = plan.counts
         var text = counts(c)
-        let easels = c.skippedKinds["easel", default: 0]
-        if easels > 0 { text += " Save easels in Arc with Library > Easels > Export All Easels." }
         if c.olderArchived > 0 { text += " Only the newest \(ArcSidebarImport.maximumArchiveEntries.formatted()) archived tabs came over." }
         if let space = state.spaces[ArcImport.spaceID(in: profile)] {
             text += " The “\(space.name)” space from an earlier export-file import is still there; delete it if you don’t need it."

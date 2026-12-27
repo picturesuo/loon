@@ -21,14 +21,14 @@ enum RecentTabs {
     /// Arc shows five; nine fits a wide window and is as many as ⌘1 to ⌘9 name.
     static let limit = 9
 
-    /// The window's space's tabs (kept and temporary, in open or closed folders) and its profile's favorites, as
+    /// The window's space's tabs and its profile's kept tabs (in open or closed folders) and favorites, as
     /// cards, newest `Node.lastActiveAt` first, with the card of `shown` first whatever its time. A web app that
     /// opens in its own window, a folder and an easel are not tabs here. A blank tab counts only while shown, as
     /// leaving it removes it. Cards active at the same moment are ordered by title, then identifier, so the order
     /// never depends on how the library is stored.
     static func cards(in state: BrowserState, space: SpaceID, profile: ProfileID, shown: NodeID?,
                       limit: Int = limit) -> [RecentTabCard] {
-        let containers: Set<Container> = [.kept(space), .temporary(space), .favorites(profile)]
+        let containers: Set<Container> = [.kept(profile), .temporary(space), .favorites(profile)]
         var pages: [NodeID: Node] = [:]
         for node in state.nodes.values where containers.contains(node.container) {
             switch node.kind {
@@ -222,8 +222,10 @@ final class RecentTabsSwitcher {
     /// Starts a switch one card forward (`step` 1) or back (-1). Without ⌃ held (a menu click) it ends at once.
     func begin(step: Int, holding: Bool) {
         guard !isActive else { return move(by: step) }
+        // Only as many cards as the window has room for, so the row never runs past its edges.
+        let fitting = RecentTabsView.fittingCount(in: browser.splitController.splitView.bounds.width)
         let found = RecentTabs.cards(in: browser.state, space: browser.spaceID, profile: browser.profileID,
-                                     shown: browser.selectedNodeID)
+                                     shown: browser.selectedNodeID, limit: min(RecentTabs.limit, fitting))
         let shownFirst = browser.selectedNodeID.map { found.first?.members.contains($0) == true } ?? false
         // With nothing shown (an empty window, an easel), the newest card is one step forward.
         guard found.count > (shownFirst ? 1 : 0) else { return }
@@ -446,6 +448,13 @@ final class RecentTabsView: NSView {
         if cardViews.indices.contains(index) { NSAccessibility.post(element: cardViews[index], notification: .focusedUIElementChanged) }
     }
 
+    /// How many cards of the narrowest width fit side by side, within the margins, in a window `width` wide;
+    /// never fewer than two, the shown tab and the one a tap goes back to.
+    static func fittingCount(in width: CGFloat) -> Int {
+        let room = width - 2 * margin - 2 * padding
+        return max(2, Int(((room + gap) / (narrowestCard + gap)).rounded(.down)))
+    }
+
     /// The width of each card when `count` share a window `width` wide.
     static func cardWidth(count: Int, in width: CGFloat) -> CGFloat {
         guard count > 0 else { return widestCard }
@@ -461,8 +470,9 @@ final class RecentTabsView: NSView {
         let height = RecentTabCardView.height(forWidth: width)
         let rowSize = NSSize(width: CGFloat(count) * width + CGFloat(max(0, count - 1)) * Self.gap + 2 * Self.padding,
                              height: height + 2 * Self.padding)
-        // A narrow page area lets a full row reach over the sidebar rather than off the window.
-        let x = min(max(area.midX - rowSize.width / 2, 0), max(0, bounds.width - rowSize.width))
+        // A narrow page area lets a full row reach over the sidebar rather than off the window, keeping the
+        // window's margin on both sides (`RecentTabsSwitcher.begin` takes only the cards that fit within it).
+        let x = min(max(area.midX - rowSize.width / 2, Self.margin), max(Self.margin, bounds.width - Self.margin - rowSize.width))
         row.frame = NSRect(x: x.rounded(), y: (area.midY - rowSize.height / 2).rounded(),
                            width: rowSize.width, height: rowSize.height)
         for (i, view) in cardViews.enumerated() {

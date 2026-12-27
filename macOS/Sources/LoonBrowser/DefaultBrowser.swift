@@ -149,8 +149,8 @@ extension BrowserApplication {
         windows.forEach { $0.sidebar.updateFooter() }
     }
 
-    /// The person answered the offer, from the sidebar or the menu: it goes from every window and, saved in the
-    /// library, does not come back. A library that cannot be written makes it again at the next launch.
+    /// The person answered the offer, from the sidebar, the menu or the welcome: it goes from every window and, saved
+    /// in the library, does not come back. A library that cannot be written makes it again at the next launch.
     func endDefaultBrowserOffer() {
         if !store.defaultBrowserOfferEnded { try? store.endDefaultBrowserOffer() }
         if offersDefaultBrowser { defaultBrowser.endOfferAfterRename() }

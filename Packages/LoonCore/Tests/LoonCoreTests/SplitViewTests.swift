@@ -31,7 +31,7 @@ import Testing
     @Test func aSplitViewSurvivesReopeningInAMetaRowWithoutASchemaChange() throws {
         let store = try LoonStore(url: dir.database)
         let docs = try store.openTab("docs")
-        let chat = try store.openTab("chat", in: .kept(store.space))
+        let chat = try store.openTab("chat", in: .kept(store.profile))
         let schemaBefore = try logicalDump(dir.database).split(separator: "\n").filter { $0.hasPrefix("CREATE") }
         let split = SplitView(leading: docs, trailing: chat, leadingFraction: 0.6180339887498949)
         try store.perform(.setSplitView(store.space, split))
@@ -63,7 +63,7 @@ import Testing
     @Test func aSplitChangeAndItsSelectionInOneCommitEqualTwoCommits() throws {
         let store = try LoonStore(url: dir.database)
         let docs = try store.openTab("docs"), chat = try store.openTab("chat"), mail = try store.openTab("mail")
-        let notes = try store.openTab("notes", in: .kept(store.space))
+        let notes = try store.openTab("notes", in: .kept(store.profile))
         try store.perform(.activate(docs))
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         let two = SplitView(leading: docs, trailing: chat)
@@ -96,7 +96,7 @@ import Testing
         let favorite = try store.openTab("fav", in: .favorites(store.profile))
         let folder = try store.folder("Folder")
         let app = NodeID()
-        try store.perform(.addWebApp(id: app, url: page("app"), title: "App", displayMode: .window, at: Location(.kept(space))))
+        try store.perform(.addWebApp(id: app, url: page("app"), title: "App", displayMode: .window, at: Location(.kept(store.profile))))
         let elsewhere = SpaceID()
         try store.perform(.createSpace(id: elsewhere, profileID: store.profile, name: "Elsewhere"))
         let away = try store.openTab("away", in: .temporary(elsewhere))
@@ -144,7 +144,7 @@ import Testing
         let store = try LoonStore(url: dir.database)
         let space = store.space
         let temporary = try store.openTab("temporary")
-        let kept = try store.openTab("kept", in: .kept(space))
+        let kept = try store.openTab("kept", in: .kept(store.profile))
         let other = try store.openTab("other")
 
         // Closing a temporary page archives it; restoring it does not bring the split back.
@@ -187,9 +187,9 @@ import Testing
         try store.perform(.setSplitView(space, SplitView(leading: a, trailing: b, leadingFraction: 0.3)))
 
         try store.perform(.keepTab(a))
-        try store.perform(.move([a], to: Location(.kept(space), parent: folder)))
+        try store.perform(.move([a], to: Location(.kept(store.profile), parent: folder)))
         try store.perform(.move([b], to: Location(.favorites(store.profile))))
-        try store.perform(.move([b], to: Location(.kept(space), index: 0)))
+        try store.perform(.move([b], to: Location(.kept(store.profile), index: 0)))
         try store.perform(.unkeepTab(a, into: space))
         #expect(store.state.splitViews[space] == SplitView(leading: a, trailing: b, leadingFraction: 0.3),
                 "keeping, unkeeping, folders and favorites all stay in the space")
@@ -203,11 +203,11 @@ import Testing
         try store.perform(.createProfile(id: work, name: "Work", firstSpaceID: workSpace))
         try store.perform(.move([a], to: Location(.temporary(space))))
         try store.perform(.setSplitView(space, SplitView(leading: a, trailing: b)))
-        try store.perform(.move([b], to: Location(.kept(workSpace)), crossProfile: .confirmed))
+        try store.perform(.move([b], to: Location(.kept(work)), crossProfile: .confirmed))
         #expect(store.state.splitViews.isEmpty, "a page moved to another profile leaves its split")
 
         let app = NodeID()
-        try store.perform(.addWebApp(id: app, url: page("app"), title: "App", displayMode: .tab, at: Location(.kept(space))))
+        try store.perform(.addWebApp(id: app, url: page("app"), title: "App", displayMode: .tab, at: Location(.kept(store.profile))))
         try store.perform(.setSplitView(space, SplitView(leading: app, trailing: a)))
         try store.perform(.setDisplayMode(app, .window))
         #expect(store.state.splitViews.isEmpty, "a web app set to open in its own window leaves its split")
@@ -251,7 +251,7 @@ import Testing
     @Test func threeAndFourPagesComeBackAndTwoStayInTheFormEarlierBuildsRead() throws {
         let store = try LoonStore(url: dir.database)
         let space = store.space
-        let a = try store.openTab("a"), b = try store.openTab("b"), c = try store.openTab("c", in: .kept(space))
+        let a = try store.openTab("a"), b = try store.openTab("b"), c = try store.openTab("c", in: .kept(store.profile))
         let d = try store.openTab("d", in: .favorites(store.profile))
         let three = SplitView(members: [a, b, c], widths: [0.25, 0.35, 0.4])
         try store.perform(.setSplitView(space, three))
@@ -325,7 +325,7 @@ import Testing
         let space = store.space
         let a = try store.openTab("a"), b = try store.openTab("b"), c = try store.openTab("c")
         let app = NodeID()
-        try store.perform(.addWebApp(id: app, url: page("app"), title: "App", displayMode: .tab, at: Location(.kept(space))))
+        try store.perform(.addWebApp(id: app, url: page("app"), title: "App", displayMode: .tab, at: Location(.kept(store.profile))))
         try store.perform(.setSplitView(space, SplitView(members: [a, app, b, c], topShare: 0.4)))
 
         // Moving one page to another space takes it out; the three left share the width equally.
@@ -336,7 +336,7 @@ import Testing
         // Keeping a page or moving it into a folder of the space keeps it.
         let folder = try store.folder("Folder")
         try store.perform(.keepTab(a))
-        try store.perform(.move([a], to: Location(.kept(space), parent: folder)))
+        try store.perform(.move([a], to: Location(.kept(store.profile), parent: folder)))
         #expect(store.state.splitViews[space]?.members == [a, app, c])
         // A web app set to open in its own window leaves; the two left keep their shares relative to each other.
         try store.perform(.setSplitView(space, SplitView(members: [a, app, c], widths: [0.2, 0.5, 0.3])))

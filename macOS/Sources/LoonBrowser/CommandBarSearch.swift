@@ -75,7 +75,7 @@ struct CommandBarEntry: Equatable {
     var target: Target
     var kind: Kind
     var title: String
-    /// Where it lives: the space and folders of a kept item, the space of a temporary tab, or
+    /// Where it lives: the folders of a kept item, empty at the top, the space of a temporary tab, or
     /// "Favorites". Empty for a space. For an action, the text it acts on.
     var location: String
     /// The page address without its scheme; nil for spaces and folders. A command shows its shortcut here.
@@ -85,9 +85,9 @@ struct CommandBarEntry: Equatable {
     var keywords = ""
     /// When a page or folder was last shown or changed (`Node.lastActiveAt`); nil for everything else.
     var lastActiveAt: Date?
-    /// One of the recent tabs listed with nothing typed, where `location` is the tab's space alone.
+    /// One of the recent tabs listed with nothing typed, where `location` is the tab's space alone, empty for a kept tab.
     var isRecent = false
-    /// A page or folder kept or open in a space other than the window's, which Return would switch to. Favorites
+    /// A page open in a space other than the window's, which Return would switch to. Favorites and kept items
     /// belong to every space and spaces are where they are, so neither is.
     var isInOtherSpace = false
 
@@ -102,7 +102,7 @@ struct CommandBarEntry: Equatable {
 
     /// What the row is and where it lives, after its title on the same line.
     var detail: String {
-        if isRecent { return kind == .keptTab ? "\(location) · kept" : location }
+        if isRecent { return kind == .keptTab ? kind.label : location }
         switch kind {
         case .space: return isCurrentSpace ? "Space · Current" : "Space"
         // Their titles carry the typed text.
@@ -117,17 +117,67 @@ struct CommandBarEntry: Equatable {
     }
 }
 
+/// One entry with its words as a search reads them, worked out once however many letters are then typed: its
+/// title and address folded when it is made, its title's words split the first time a search asks for them.
+final class SearchRow {
+    let entry: CommandBarEntry
+    /// `entry.title`, folded.
+    let title: String
+    /// What else finds the entry, folded: a page's address or a command's keywords. Empty when it has neither.
+    let other: String
+    /// Whether the entry is a page that holds a web address, which the address field may suggest.
+    let isWebPage: Bool
+    /// The words of `title`.
+    private(set) lazy var titleWords: [Substring] = SearchRow.words(of: title)
+    /// The words of `title` and `other`.
+    private(set) lazy var allWords: [Substring] = SearchRow.words(of: title + " " + other)
+
+    init(_ entry: CommandBarEntry, isWebPage: Bool = false) {
+        self.entry = entry
+        title = CommandBarSearch.fold(entry.title)
+        // A command's shortcut is not something to search for; its keywords are.
+        other = CommandBarSearch.fold(entry.kind == .command ? entry.keywords : entry.address ?? "")
+        self.isWebPage = isWebPage
+    }
+
+    private static func words(of text: String) -> [Substring] { text.split { !$0.isLetter && !$0.isNumber } }
+}
+
+/// What the launcher and the address field of one window read from the library: read once for each version of the
+/// library (`BrowserWindowController.searchList`), so a typed letter searches it without reading the library again.
+struct SearchList {
+    /// The profile's spaces, in order.
+    var spaces: [SearchRow]
+    /// Every command, whether or not it can act now.
+    var commands: [LauncherCommand: SearchRow]
+    /// Its favorites, then the kept tree, then the current space's temporary tabs, then those of the other spaces.
+    var items: [SearchRow]
+    /// The current space's own tabs, blank ones too, in no order: the launcher offers Clear Tabs while one is not in use.
+    var spaceTabs: [NodeID]
+    /// Whether the profile has an archived tab, which the launcher's Reopen Closed Tab brings back.
+    var hasArchivedTabs: Bool
+
+    /// The rows the launcher searches, in the order equal matches keep (`CommandBarSearch.entries`).
+    func rows(with commands: [LauncherCommand]) -> FlattenSequence<[[SearchRow]]> {
+        [spaces, commands.compactMap { self.commands[$0] }, items].joined()
+    }
+}
+
 /// Which entries the bar offers, how a query narrows them and how the launcher groups them. Plain substring
 /// matching on titles and addresses, folded for case and accents; the launcher ranks its rows in four fixed
 /// tiers, then by how recently each was active, and lists at most five, as Arc's ⌘T bar does.
 enum CommandBarSearch {
     /// Everything searchable in `profile`, in the order equal matches keep: its spaces, then
-    /// `commands`, then favorites, then the current space's kept tree and temporary tabs, then those of the
+    /// `commands`, then favorites, then the kept tree, then the current space's temporary tabs, then those of the
     /// other spaces. Blank tabs and archived tabs are not offered.
     static func entries(in state: BrowserState, profile: ProfileID, currentSpace: SpaceID,
                         commands: [LauncherCommand] = []) -> [CommandBarEntry] {
+        list(in: state, profile: profile, currentSpace: currentSpace).rows(with: commands).map(\.entry)
+    }
+
+    /// Reads the library for a window that shows `currentSpace` of `profile`: one pass over its nodes.
+    static func list(in state: BrowserState, profile: ProfileID, currentSpace: SpaceID) -> SearchList {
         let spaces = state.spaces(in: profile)
-        // The profile's nodes under their container and folder, from one pass over the library.
         var grouped: [Parent: [Node]] = [:]
         for node in state.nodes.values where state.profileID(of: node.container) == profile {
             grouped[Parent(container: node.container, folder: node.parentID), default: []].append(node)
@@ -135,32 +185,30 @@ enum CommandBarSearch {
         func children(of container: Container, folder: NodeID? = nil) -> [Node] {
             (grouped[Parent(container: container, folder: folder)] ?? []).sorted { $0.position < $1.position }
         }
-        var result = spaces.map { space in
-            CommandBarEntry(target: .space(space.id), kind: .space, title: space.name, location: "", address: nil,
-                            isCurrentSpace: space.id == currentSpace)
+        var items: [SearchRow] = []
+        func add(_ node: Node, location: String, space: SpaceID? = nil) {
+            guard let found = entry(for: node, in: state, location: location, currentSpace: currentSpace, space: space) else { return }
+            items.append(SearchRow(found, isWebPage: node.kind != .folder && node.url.map(AddressInput.isWebAddress) == true))
         }
-        result += commands.map(entry(for:))
-        result += children(of: .favorites(profile)).compactMap {
-            entry(for: $0, in: state, location: "Favorites", currentSpace: currentSpace)
+        for node in children(of: .favorites(profile)) { add(node, location: "Favorites") }
+        func walk(_ nodes: [Node], path: [String]) {
+            for node in nodes {
+                add(node, location: path.joined(separator: " › "), space: currentSpace)
+                if node.kind == .folder { walk(children(of: node.container, folder: node.id), path: path + [node.title]) }
+            }
         }
+        walk(children(of: .kept(profile)), path: [])
         for space in spaces.sorted(by: { ($0.id == currentSpace ? 0 : 1, $0.position) < ($1.id == currentSpace ? 0 : 1, $1.position) }) {
-            func walk(_ nodes: [Node], path: [String]) {
-                for node in nodes {
-                    let location = ([space.name] + path).joined(separator: " › ")
-                    if let found = entry(for: node, in: state, location: location, currentSpace: currentSpace, space: space.id) {
-                        result.append(found)
-                    }
-                    if node.kind == .folder { walk(children(of: node.container, folder: node.id), path: path + [node.title]) }
-                }
-            }
-            walk(children(of: .kept(space.id)), path: [])
-            for node in children(of: .temporary(space.id)) {
-                if let found = entry(for: node, in: state, location: space.name, currentSpace: currentSpace, space: space.id) {
-                    result.append(found)
-                }
-            }
+            for node in children(of: .temporary(space.id)) { add(node, location: space.name, space: space.id) }
         }
-        return result
+        let spaceRows = spaces.map { space in
+            SearchRow(CommandBarEntry(target: .space(space.id), kind: .space, title: space.name, location: "", address: nil,
+                                      isCurrentSpace: space.id == currentSpace))
+        }
+        let commands = Dictionary(uniqueKeysWithValues: LauncherCommand.allCases.map { ($0, SearchRow(entry(for: $0))) })
+        return SearchList(spaces: spaceRows, commands: commands, items: items,
+                          spaceTabs: (grouped[Parent(container: .temporary(currentSpace), folder: nil)] ?? []).map(\.id),
+                          hasArchivedTabs: state.archive.values.contains { $0.profileID == profile })
     }
 
     static func entry(for command: LauncherCommand) -> CommandBarEntry {
@@ -201,9 +249,9 @@ enum CommandBarSearch {
     /// The most rows the launcher lists, typed or not.
     static let rowLimit = 5
 
-    /// What the launcher lists with nothing typed: the open and kept tabs of `profile`'s spaces most recently
-    /// active, at most `rowLimit`, newest first, without `shown`, blank tabs and favorites (which belong to no
-    /// space). Tabs active at the same moment are listed by title, then
+    /// What the launcher lists with nothing typed: the open and kept tabs of `profile` most recently
+    /// active, at most `rowLimit`, newest first, without `shown`, blank tabs and favorites, which are
+    /// already in view. Tabs active at the same moment are listed by title, then
     /// by identifier, so the order never depends on how the library happens to be stored.
     static func recentTabs(in state: BrowserState, profile: ProfileID, currentSpace: SpaceID, shown: NodeID?) -> [CommandBarEntry] {
         func isNewer(_ a: Node, _ b: Node) -> Bool {
@@ -214,15 +262,16 @@ enum CommandBarSearch {
         // The newest few, kept in order while the library is read once.
         var newest: [Node] = []
         for node in state.nodes.values where node.kind == .tab && node.id != shown {
-            guard node.container.spaceID != nil, state.profileID(of: node.container) == profile,
+            guard node.container != .favorites(profile), state.profileID(of: node.container) == profile,
                   let url = node.url, url.absoluteString != "about:blank" else { continue }
             if newest.count == rowLimit, !isNewer(node, newest[rowLimit - 1]) { continue }
             newest.insert(node, at: newest.firstIndex { isNewer(node, $0) } ?? newest.count)
             if newest.count > rowLimit { newest.removeLast() }
         }
         return newest.compactMap { node in
-            guard let space = node.container.spaceID, let name = state.spaces[space]?.name,
-                  var found = entry(for: node, in: state, location: name, currentSpace: currentSpace, space: space) else { return nil }
+            let space = node.container.spaceID
+            guard var found = entry(for: node, in: state, location: space.flatMap { state.spaces[$0]?.name } ?? "",
+                                    currentSpace: currentSpace, space: space ?? currentSpace) else { return nil }
             found.isRecent = true
             return found
         }
@@ -247,58 +296,88 @@ enum CommandBarSearch {
     /// address-only matches, and within those the most recently active first.
     /// The tab the window shows (`shown`) is the most recently active by definition and the one tab nobody
     /// is looking for, so it ranks after the others of its tier and never takes the top from its site.
-    /// A page or folder in another space never takes the top: Return would carry the person into that space
+    /// A page open in another space never takes the top: Return would carry the person into that space
     /// when they most likely meant to search. A match of the best tier in this space takes the top in its place,
     /// else the typed text's row leads, and the page stays listed below it.
     /// Text with no searchable word in it, such as a bare `http://`, matches nothing.
     static func typedRows(_ entries: [CommandBarEntry], query: String, site: CommandBarEntry?, action: CommandBarEntry?,
                           suggestions: [CommandBarEntry] = [], shown: NodeID? = nil,
                           isOnSite: (CommandBarEntry) -> Bool) -> [CommandBarEntry] {
+        typedRows(entries.lazy.map { SearchRow($0) }, query: query, site: site, action: action, suggestions: suggestions,
+                  shown: shown, isOnSite: isOnSite)
+    }
+
+    /// Where a match stands among the launcher's matches: by tier, the shown tab after the others of its tier, the
+    /// most recently active first, and rows with no date of their own (spaces, commands) after dated ones, in the
+    /// order of the rows searched.
+    private struct Rank {
+        var tier: Tier
+        var isShown: Bool
+        var date: Date
+        var index: Int
+
+        func isBefore(_ other: Rank) -> Bool {
+            if tier != other.tier { return tier.rawValue < other.tier.rawValue }
+            if isShown != other.isShown { return other.isShown }
+            return date != other.date ? date > other.date : index < other.index
+        }
+    }
+
+    /// `typedRows` over rows whose words are already worked out (`SearchList.rows(with:)`). It reads the rows once,
+    /// keeping in order only the matches the list can show, since sorting every match of a large library to show
+    /// five took longer than finding them.
+    static func typedRows(_ rows: some Sequence<SearchRow>, query: String, site: CommandBarEntry?, action: CommandBarEntry?,
+                          suggestions: [CommandBarEntry] = [], shown: NodeID? = nil,
+                          isOnSite: (CommandBarEntry) -> Bool) -> [CommandBarEntry] {
         let shownTarget = shown.map(CommandBarEntry.Target.node)
         let words = searchWords(query)
-        var ranked: [(entry: CommandBarEntry, tier: Tier, index: Int)] = []
+        // One more than the list holds: the top hit is taken out of them.
+        let kept = rowLimit + 1
+        var best: [(rank: Rank, entry: CommandBarEntry)] = []
+        var count = 0
+        // What may take the top: the best open tab on the completed site, or without a site the best match of each
+        // tier that is not in another space.
+        var siteTab: (rank: Rank, entry: CommandBarEntry)?
+        var here: [(rank: Rank, entry: CommandBarEntry)?] = [nil, nil, nil, nil]
         if let first = words.first {
-            for (index, entry) in entries.enumerated() {
-                let title = fold(entry.title)
-                guard matches(entry, title: title, words: words) else { continue }
-                let tier: Tier = if title.hasPrefix(first) {
+            for (index, row) in rows.enumerated() {
+                guard matches(row, words: words) else { continue }
+                let tier: Tier = if row.title.hasPrefix(first) {
                     .titleStart
-                } else if title.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).contains(where: { $0.hasPrefix(first) }) {
+                } else if row.titleWords.contains(where: { $0.hasPrefix(first) }) {
                     .wordPrefix
-                } else if words.allSatisfy({ title.contains($0) }) {
+                } else if words.allSatisfy({ row.title.contains($0) }) {
                     .contains
                 } else {
                     .addressOnly
                 }
-                ranked.append((entry, tier, index))
+                let entry = row.entry
+                let rank = Rank(tier: tier, isShown: entry.target == shownTarget, date: entry.lastActiveAt ?? .distantPast, index: index)
+                count += 1
+                if best.count < kept || rank.isBefore(best[kept - 1].rank) {
+                    best.insert((rank, entry), at: best.firstIndex { rank.isBefore($0.rank) } ?? best.count)
+                    if best.count > kept { best.removeLast() }
+                }
+                if site != nil {
+                    if entry.kind == .tab, !entry.isInOtherSpace, !rank.isShown, siteTab.map({ rank.isBefore($0.rank) }) ?? true,
+                       isOnSite(entry) {
+                        siteTab = (rank, entry)
+                    }
+                } else if !entry.isInOtherSpace, here[tier.rawValue].map({ rank.isBefore($0.rank) }) ?? true {
+                    here[tier.rawValue] = (rank, entry)
+                }
             }
         }
-        // Rows with no date of their own (spaces, commands) come after dated ones of the same tier, in the
-        // order of `entries`.
-        ranked.sort { a, b in
-            if a.tier != b.tier { return a.tier.rawValue < b.tier.rawValue }
-            let aShown = a.entry.target == shownTarget, bShown = b.entry.target == shownTarget
-            if aShown != bShown { return bShown }
-            let aDate = a.entry.lastActiveAt ?? .distantPast, bDate = b.entry.lastActiveAt ?? .distantPast
-            return aDate != bDate ? aDate > bDate : a.index < b.index
+        let hit = site != nil ? siteTab : best.first.flatMap { here[$0.rank.tier.rawValue] }
+        if let hit {
+            best.removeAll { $0.rank.index == hit.rank.index }
+            count -= 1
         }
-        var top: [CommandBarEntry] = []
-        if let site {
-            if let tab = ranked.firstIndex(where: {
-                $0.entry.kind == .tab && !$0.entry.isInOtherSpace && $0.entry.target != shownTarget && isOnSite($0.entry)
-            }) {
-                top = [ranked.remove(at: tab).entry, site]
-            } else {
-                top = [site]
-            }
-        } else if let best = ranked.first?.tier,
-                  let hit = ranked.firstIndex(where: { $0.tier == best && !$0.entry.isInOtherSpace }) {
-            top = [ranked.remove(at: hit).entry]
-        }
+        let top = (hit.map { [$0.entry] } ?? []) + (site.map { [$0] } ?? [])
         let first = top + (action.map { [$0] } ?? [])
         let room = max(rowLimit - first.count, 0)
-        let matchRows = min(max(min(ranked.count, matchRowsBesideSuggestions), room - suggestions.count), room)
-        return first + suggestions.prefix(room - matchRows) + ranked.prefix(matchRows).map(\.entry)
+        let matchRows = min(max(min(count, matchRowsBesideSuggestions), room - suggestions.count), room)
+        return first + suggestions.prefix(room - matchRows) + best.prefix(matchRows).map(\.entry)
     }
 
     /// The rows for the engine's `suggestions` for `query`, leaving out the one that only repeats the typed text,
@@ -350,38 +429,38 @@ enum CommandBarSearch {
     /// come first, then titles containing all words, then address-only matches; within a tier the order is the one of `entries`.
     static func filter(_ entries: [CommandBarEntry], query: String) -> [CommandBarEntry] {
         let words = searchWords(query)
-        guard let first = words.first else { return entries }
+        return words.isEmpty ? entries : matching(entries.lazy.map { SearchRow($0) }, words: words, limit: nil)
+    }
+
+    /// The entries of `rows` matching `words` in the order `filter` gives them, the first `limit` when one is given.
+    /// It reads the rows once and stops when the titles that start with the first word fill the limit.
+    static func matching(_ rows: some Sequence<SearchRow>, words: [String], limit: Int?) -> [CommandBarEntry] {
+        // Typed text that leaves no word to search, such as a lone "/", narrows nothing.
+        guard let first = words.first else { return rows.prefix(limit ?? .max).map(\.entry) }
         var tiers: [[CommandBarEntry]] = [[], [], []]
-        for entry in entries {
-            let title = fold(entry.title)
-            guard matches(entry, title: title, words: words) else { continue }
-            if title.hasPrefix(first) {
-                tiers[0].append(entry)
-            } else if words.allSatisfy({ title.contains($0) }) {
-                tiers[1].append(entry)
-            } else {
-                tiers[2].append(entry)
-            }
+        for row in rows {
+            if tiers[0].count == limit { break }
+            guard matches(row, words: words) else { continue }
+            let tier = row.title.hasPrefix(first) ? 0 : words.allSatisfy({ row.title.contains($0) }) ? 1 : 2
+            if tiers[tier].count != limit { tiers[tier].append(row.entry) }
         }
-        return tiers.flatMap { $0 }
+        let found = tiers.flatMap { $0 }
+        return limit.map { Array(found.prefix($0)) } ?? found
     }
 
     /// The typed words as they are searched: each read like an address without its scheme, folded.
-    private static func searchWords(_ query: String) -> [String] {
+    static func searchWords(_ query: String) -> [String] {
         query.split(whereSeparator: \.isWhitespace).compactMap { addressText(String($0)).map(fold) }
     }
 
-    /// Whether every word appears in the entry's folded `title` or in its address. A command's words must each start
+    /// Whether every word appears in the row's title or in its address. A command's words must each start
     /// a word of its title or keywords: a command can be the top hit, and text that only falls inside its words, such
     /// as "loc" in "blocking" or "ark" in "Markdown", is far more likely a search, which Return would otherwise skip.
-    private static func matches(_ entry: CommandBarEntry, title: String, words: [String]) -> Bool {
-        guard entry.kind != .command else {
-            // A command's shortcut is not something to search for; its keywords are.
-            let starts = (title + " " + fold(entry.keywords)).split { !$0.isLetter && !$0.isNumber }
-            return words.allSatisfy { word in starts.contains { $0.hasPrefix(word) } }
+    private static func matches(_ row: SearchRow, words: [String]) -> Bool {
+        guard row.entry.kind != .command else {
+            return words.allSatisfy { word in row.allWords.contains { $0.hasPrefix(word) } }
         }
-        let address = entry.address.map(fold) ?? ""
-        return words.allSatisfy { title.contains($0) || address.contains($0) }
+        return words.allSatisfy { row.title.contains($0) || row.other.contains($0) }
     }
 
     static func fold(_ text: String) -> String {

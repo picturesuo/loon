@@ -11,7 +11,8 @@ import XCTest
 
 /// Downloads (machine 7 of docs/state-machines.md) through real `WKDownload`s from the fixture server, in a hidden
 /// window: what an item, the folder and the panel show for a download that finishes, one cancelled while it
-/// writes and one that fails; and what WebKit's callbacks arriving after a cancel or a failure may still do.
+/// writes and one that fails; what WebKit's callbacks arriving after a cancel or a failure may still do; a file a
+/// page sends to a hidden frame; and a quit while a download runs.
 /// Finished files are quarantined through the recorder, never the system's database.
 @MainActor
 final class DownloadCenterTests: ShellTestCase {
@@ -105,6 +106,163 @@ final class DownloadCenterTests: ShellTestCase {
         XCTAssertTrue(shelfRows().first?.hasPrefix("\(name)|Failed: ") ?? false, "\(shelfRows())")
     }
 
+    // MARK: A file sent to a hidden frame
+
+    /// The ask: in a WebKit profile, a download started in a hidden frame works. A site's Export button points a
+    /// hidden frame at the file; the file is saved and listed, and the page that asked stays.
+    func testAnAttachmentSentToAHiddenFrameIsDownloaded() async throws {
+        let tab = try XCTUnwrap(window.selectedTab)
+        try typeAddress(server.url("/frame-export?/file?name=exported.csv").absoluteString)
+        try await waitForLoad(tab, title: "Frame Export")
+        try await click(elementID: "export", in: tab)
+        try await wait("the download adopted") { !self.downloads.items.isEmpty }
+        let item = try XCTUnwrap(downloads.items.first)
+        try await wait("finished") { item.state == .finished }
+        XCTAssertEqual(item.destination?.lastPathComponent, "exported.csv")
+        XCTAssertEqual(partials(), [])
+        XCTAssertEqual(shelfRows(), ["exported.csv|Just now"])
+        XCTAssertEqual(tab.title, "Frame Export", "the page that asked stays")
+        XCTAssertEqual(temporaryNodes.map(\.id), [tab.nodeID], "and so does its tab")
+        try await saveScreenshot("frame-export")
+    }
+
+    /// The same ask, for a file a frame gets with no attachment header: bytes no page can show are a download
+    /// in a frame as they are in the tab itself.
+    func testBytesNoPageCanShowSentToAHiddenFrameAreDownloaded() async throws {
+        let tab = try XCTUnwrap(window.selectedTab)
+        try typeAddress(server.url("/frame-export?/raw/export.bin").absoluteString)
+        try await waitForLoad(tab, title: "Frame Export")
+        try await click(elementID: "export", in: tab)
+        try await wait("the download adopted") { !self.downloads.items.isEmpty }
+        let item = try XCTUnwrap(downloads.items.first)
+        try await wait("finished") { item.state == .finished }
+        XCTAssertEqual(item.destination?.lastPathComponent, "export.bin")
+        XCTAssertEqual(tab.title, "Frame Export", "the page that asked stays")
+    }
+
+    /// The same ask, its other side: a hidden frame gives a person only the files they asked for. An error, a 204 and
+    /// an empty answer that a server labels as bytes save and list nothing, beside an export that does.
+    func testAnswersThatAreNoFileSaveNothingFromAHiddenFrame() async throws {
+        let tab = try XCTUnwrap(window.selectedTab)
+        try typeAddress(server.url("/frame-export?/file?name=exported.csv").absoluteString)
+        try await waitForLoad(tab, title: "Frame Export")
+        let answers = ["error", "none", "empty"]
+        _ = try await js("""
+            for (const answer of \(answers)) {
+              const frame = document.createElement('iframe')
+              frame.hidden = true
+              frame.src = '/raw/' + answer + '?' + answer
+              document.body.append(frame)
+            }
+            """, in: tab)
+        try await wait("the three frames answered") {
+            answers.allSatisfy { answer in self.server.requests.contains { $0.path.hasPrefix("/raw/\(answer)") } }
+        }
+        try await click(elementID: "export", in: tab)
+        try await wait("the export finished") { self.downloads.items.contains { $0.filename == "exported.csv" && $0.state == .finished } }
+        XCTAssertEqual(downloads.items.map(\.filename), ["exported.csv"])
+        XCTAssertEqual(files(), ["exported.csv"])
+    }
+
+    // MARK: Quitting
+
+    private func appDelegate() -> AppDelegate {
+        let delegate = AppDelegate(options: LaunchOptions.defaults(home: dataDirectory))
+        delegate.browser = browser
+        return delegate
+    }
+
+    /// The ask: quitting while a download runs asks first. Answered Cancel, Loon stays open and the download goes
+    /// on to finish; with nothing running, quitting asks nothing.
+    func testQuittingWhileADownloadRunsAsksFirstAndCancelLetsItFinish() async throws {
+        let name = "quit-kept.txt"
+        let item = try await startDownload(name, mode: "slow")
+        try await waitWriting(name, item)
+        let delegate = appDelegate()
+        var replies: [Bool] = []
+        delegate.replyToTerminate = { replies.append($0) }
+        browser.confirmationHandler = { _ in false }
+        let asked = browser.confirmationsAsked.count
+
+        XCTAssertEqual(delegate.applicationShouldTerminate(NSApp), .terminateCancel)
+        XCTAssertEqual(browser.confirmationsAsked.count, asked + 1)
+        let question = try XCTUnwrap(browser.confirmationsAsked.last)
+        XCTAssertEqual(question, Confirmation(
+            kind: .quitDuringDownloads, title: "Quit and stop the download?",
+            message: "“quit-kept.txt” is still downloading. If you quit now, it stops and the file is not saved.",
+            confirmTitle: "Quit", isDestructive: false))
+        let alert = question.alert()
+        alert.window.appearance = NSAppearance(named: .aqua)
+        alert.layout()
+        try saveViewScreenshot("quit-question", view: try XCTUnwrap(alert.window.contentView))
+        // Several at once are counted, not named.
+        let several = Confirmation.quit(stopping: ["a.zip", "b.zip", "c.zip"])
+        XCTAssertEqual(several.title, "Quit and stop 3 downloads?")
+        XCTAssertEqual(several.message, "3 files are still downloading. If you quit now, they stop and the files are not saved.")
+        XCTAssertEqual(item.state, .inProgress, "the download goes on")
+
+        server.release(name)
+        try await wait("finished") { item.state == .finished }
+        XCTAssertEqual(delegate.applicationShouldTerminate(NSApp), .terminateLater)
+        XCTAssertEqual(browser.confirmationsAsked.count, asked + 1, "with nothing running, quitting asks nothing")
+        XCTAssertEqual(replies, [], "the quit waits for the sign-ins alone")
+        try await wait("Loon to let the quit go on") { !replies.isEmpty }
+        XCTAssertEqual(replies, [true])
+    }
+
+    /// The ask: quitting anyway cancels the downloads cleanly, with no hidden part-file left in the folder. Loon
+    /// has AppKit wait, and lets the quit go on only once WebKit has stopped writing and what it left is removed.
+    func testQuittingAnywayCancelsEveryDownloadAndLeavesNoPartFile() async throws {
+        let names = ["quit-one.txt", "quit-two.txt"]
+        var items: [DownloadCenter.Item] = []
+        for name in names {
+            let item = try await startDownload(name, mode: "slow")
+            try await waitWriting(name, item)
+            items.append(item)
+        }
+        XCTAssertEqual(partials(), [".quit-one.txt.loondownload", ".quit-two.txt.loondownload"])
+        let delegate = appDelegate()
+        var replies: [Bool] = []
+        delegate.replyToTerminate = { replies.append($0) }
+        browser.confirmationHandler = { $0.kind == .quitDuringDownloads }
+
+        XCTAssertEqual(delegate.applicationShouldTerminate(NSApp), .terminateLater)
+        XCTAssertEqual(items.map(\.state), [.cancelled, .cancelled])
+        XCTAssertEqual(replies, [], "the quit waits for WebKit to stop writing")
+        // Sooner than `cancelAll` gives up waiting, so it is WebKit's answer that lets the quit go on.
+        try await wait("Loon to let the quit go on", timeout: 3) { !replies.isEmpty }
+        XCTAssertEqual(replies, [true])
+        XCTAssertEqual(files(), [], "by then nothing of either download is left in the folder")
+    }
+
+    /// The asks together: a quit keeps the sign-ins and stops the downloads, and goes on only once both are done.
+    func testAQuitDoesNotGoOnWhenOnlyTheSignInsAreDone() async throws {
+        let name = "quit-both.txt"
+        let item = try await startDownload(name, mode: "slow")
+        try await waitWriting(name, item)
+        let delegate = appDelegate()
+        var replies: [Bool] = []
+        delegate.replyToTerminate = { replies.append($0) }
+        browser.confirmationHandler = { $0.kind == .quitDuringDownloads }
+        // Stopped, WebKit's network process answers neither, so the sign-ins give up after their second.
+        let store = window.context.profile.dataStore
+        let networkProcess = try XCTUnwrap(store.value(forKey: "_networkProcessIdentifier") as? pid_t)
+        XCTAssertGreaterThan(networkProcess, 0)
+        XCTAssertEqual(kill(networkProcess, SIGSTOP), 0)
+        defer { kill(networkProcess, SIGCONT) }
+
+        XCTAssertEqual(delegate.applicationShouldTerminate(NSApp), .terminateLater)
+        // Asked for after the quit's own, so it gives up after it too.
+        var laterSignInsDone = false
+        XCTAssertTrue(browser.keepSignIns { laterSignInsDone = true })
+        try await wait("the sign-ins to give up", timeout: 3) { laterSignInsDone }
+        XCTAssertEqual(replies, [], "the download has not stopped yet")
+        kill(networkProcess, SIGCONT)
+        try await wait("Loon to let the quit go on", timeout: 3) { !replies.isEmpty }
+        XCTAssertEqual(replies, [true])
+        XCTAssertEqual(files(), [], "the download stopped and left nothing")
+    }
+
     // MARK: Late callbacks (suspected 4 and 9 of the doc)
 
     private func response(for item: DownloadCenter.Item) -> URLResponse {
@@ -163,5 +321,41 @@ final class DownloadCenterTests: ShellTestCase {
             try Data("late".utf8).write(to: partial)
         }
         XCTAssertEqual(partials(), [], "nothing is offered to write after the failure")
+    }
+}
+
+/// The ask: quitting anyway leaves no hidden part-file, however many downloads run. So the quit goes on once, and
+/// only when every cancelled download has stopped or the wait for them ran out.
+@MainActor
+final class DownloadStopsTests: XCTestCase {
+    private enum Event: CaseIterable { case began, ended, quit, ranOut }
+
+    /// Every order of up to 9 events in which a download ends only after it began and one quit waits.
+    func testTheQuitGoesOnOnceAndOnlyWhenNothingIsStillStopping() {
+        var orders = 0
+        func check(_ order: [Event], stopping: Int, asked: Bool, released: Bool) {
+            if asked { orders += 1 }
+            let stops = DownloadStops()
+            var quits = 0
+            for event in order {
+                switch event {
+                case .began: stops.began()
+                case .ended: stops.ended()
+                case .quit: stops.wait { quits += 1 }
+                case .ranOut: stops.goOn()
+                }
+            }
+            XCTAssertEqual(quits, released ? 1 : 0, "\(order)")
+            guard order.count < 9 else { return }
+            for event in Event.allCases {
+                let left = stopping + (event == .began ? 1 : event == .ended ? -1 : 0)
+                guard left >= 0, !(event == .quit && asked) else { continue }
+                let waiting = asked || event == .quit
+                check(order + [event], stopping: left, asked: waiting,
+                      released: released || waiting && (left == 0 || event == .ranOut))
+            }
+        }
+        check([], stopping: 0, asked: false, released: false)
+        XCTAssertGreaterThan(orders, 10_000)
     }
 }

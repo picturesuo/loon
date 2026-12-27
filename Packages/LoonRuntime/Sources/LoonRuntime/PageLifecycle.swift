@@ -7,7 +7,7 @@ import Foundation
 import LoonCore
 
 // The page lifecycle core: machine 1 of docs/state-machines.md. `reduce` implements the target
-// transition table (rows T1 to T49, cited at each branch); WebKit's callback order behind it is pinned
+// transition table (rows T1 to T56, cited at each branch); WebKit's callback order behind it is pinned
 // by `WebKitNavigationOrderTests` in the macOS package. Any event the table does not list for a state
 // leaves the state unchanged and emits nothing.
 
@@ -98,7 +98,8 @@ public struct PageState: Hashable, Sendable {
     /// Navigations replaced while WebKit may still report on them. Newest last, at most 8.
     public var superseded: [NavigationToken]
     public var overlay: Overlay
-    public var zoom: Double                   // what the view shows
+    public var zoom: Double                   // the person's own; 1 leaves the page to `fit`
+    public var fit: Double                    // what keeps the document whole in its room (`PageFit`); never remembered
     public var zoomChosenBeforeCommit: Double?
     public var progress: Double
     /// The target of a cross-document navigation the main-frame action policy just allowed, until WebKit
@@ -114,7 +115,7 @@ public struct PageState: Hashable, Sendable {
     public init(lifecycle: Lifecycle, committed: Document?, commitCount: Int, current: Navigation?,
                 superseded: [NavigationToken], overlay: Overlay, zoom: Double, zoomChosenBeforeCommit: Double?,
                 progress: Double, announced: URL? = nil, documentLost: Bool = false,
-                lostTarget: URL? = nil) {
+                lostTarget: URL? = nil, fit: Double = 1) {
         self.lifecycle = lifecycle
         self.committed = committed
         self.commitCount = commitCount
@@ -122,12 +123,16 @@ public struct PageState: Hashable, Sendable {
         self.superseded = superseded
         self.overlay = overlay
         self.zoom = zoom
+        self.fit = fit
         self.zoomChosenBeforeCommit = zoomChosenBeforeCommit
         self.progress = progress
         self.announced = announced
         self.documentLost = documentLost
         self.lostTarget = lostTarget
     }
+
+    /// What the view shows: a zoom the person chose wins over the fit.
+    public var shownZoom: Double { zoom == 1 ? fit : zoom }
 }
 
 public enum PageEvent: Hashable, Sendable {
@@ -144,6 +149,8 @@ public enum PageEvent: Hashable, Sendable {
     case zoom(Double)
     /// Another page of the committed site chose a zoom (nil: actual size); this one follows it.
     case siteZoomChanged(Double?)
+    /// The document on screen was measured, or its room changed: it stays whole at this zoom.
+    case fit(Double)
     case close
     // The host, after it ran a navigation effect
     case issued(NavigationToken?)
@@ -364,10 +371,18 @@ public enum PageLifecycle {
             // T54: follows another page's choice; the choice is remembered once, by the page that made it.
             guard state.committed != nil else { return (state, []) }
             next.zoom = zoom ?? 1
+            next.fit = 1
             return (next, [.setZoom(next.zoom)])
+
+        case .fit(let fit):
+            // T56: a late answer about a document the person has zoomed since changes nothing.
+            guard state.committed != nil, state.zoom == 1, fit != state.fit else { return (state, []) }
+            next.fit = fit
+            return (next, [.setZoom(fit)])
 
         case .zoom(let zoom):
             next.zoom = zoom
+            next.fit = 1
             guard let committed = state.committed else {
                 next.zoomChosenBeforeCommit = zoom  // T21
                 return (next, [.setZoom(zoom)])
@@ -553,9 +568,10 @@ public enum PageLifecycle {
         let chosen = state.zoomChosenBeforeCommit
         let zoom = chosen ?? rememberedZoom ?? 1
         next.zoom = zoom
+        next.fit = 1  // measured anew for each document
         next.zoomChosenBeforeCommit = nil
         var effects: [PageEffect] = []
-        if zoom != state.zoom { effects.append(.setZoom(zoom)) }
+        if zoom != state.shownZoom { effects.append(.setZoom(zoom)) }
         if let chosen, let site = PageZoom.site(of: document.url) {
             effects.append(.rememberZoom(site: site, zoom: chosen == 1 ? nil : chosen))
         }

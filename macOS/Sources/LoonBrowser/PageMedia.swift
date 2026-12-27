@@ -8,12 +8,15 @@ import WebKit
 
 /// What a page's sound and video are doing, and Loon's mute, pause and play for them.
 ///
-/// WebKit has no public page mute, so a script in a world of its own, which pages cannot see or reach, watches every
-/// frame's `<audio>` and `<video>` elements, tells the page's tab when one starts, stops or changes volume, and mutes,
-/// pauses or plays them when the tab asks. It sees elements in the document and any it heard an event from; sound made
-/// through Web Audio, by a player outside the document or inside a shadow root is out of its reach. WebKit's own
-/// playback state (`MediaWatch`) still counts those as playing, which is how a row learns a page makes sound Loon cannot
-/// mute.
+/// WebKit itself says whether a page sounds and mutes all of it, by undocumented names (`WKWebView.answersSound`). A
+/// script in a world of its own, which pages cannot see or reach, watches every frame's `<audio>` and `<video>` elements,
+/// tells the page's tab when one starts, stops or changes volume, and pauses or plays them when the tab asks. It sees
+/// elements in the document and any it heard an event from; Web Audio, a player outside the document or inside a shadow
+/// root is out of its reach.
+///
+/// Without WebKit's names the script's reports stand in, the script mutes the elements, and WebKit's public playback
+/// state (`MediaWatch`) tells of sound the script cannot see or mute. That state also counts silent clips and idle Web
+/// Audio as playing.
 @MainActor
 enum PageMedia {
     static let world = WKContentWorld.world(name: "LoonMedia")
@@ -127,8 +130,32 @@ enum PageMedia {
     }
 }
 
-/// Asks WebKit every `interval` whether pages play media, since a page's script cannot see sound made through Web Audio.
-/// WebKit answers for every kind of sound; `BrowserTab` sets that beside what its frames report.
+extension WKWebView {
+    /// Whether this WebKit has the undocumented names used here. Tests turn it off to run what stands in for them.
+    static var answersSound = ["_isPlayingAudio", "_mediaMutedState", "_setPageMuted:"].allSatisfy {
+        instancesRespond(to: NSSelectorFromString($0))
+    }
+
+    /// The page makes sound, or would if it were not muted, Web Audio included. An element with its volume up counts even
+    /// when its audio track holds only silence. False without `answersSound`.
+    @objc dynamic var isSounding: Bool { Self.answersSound && value(forKey: "_isPlayingAudio") as? Bool == true }
+
+    @objc class func keyPathsForValuesAffectingIsSounding() -> Set<String> {
+        instancesRespond(to: NSSelectorFromString("_isPlayingAudio")) ? ["_isPlayingAudio"] : []
+    }
+
+    /// Silences every sound of the page, the pages it goes on to included.
+    var isSoundMuted: Bool {
+        get { mutedMedia & 1 != 0 }
+        // The other bits mute the camera, microphone and screen capture. Key-value coding finds `_setPageMuted:`.
+        set { setValue(newValue ? mutedMedia | 1 : mutedMedia & ~1, forKey: "pageMuted") }
+    }
+
+    private var mutedMedia: UInt { value(forKey: "_mediaMutedState") as? UInt ?? 0 }
+}
+
+/// Without `WKWebView.answersSound`, asks WebKit every `interval` whether pages play media, since a page's script cannot
+/// see sound made through Web Audio. `BrowserTab` sets the answer beside what its frames report.
 ///
 /// Only pages on screen are asked, and pages whose last answer was that they play. Asking a page wakes it, and WebKit
 /// suspends pages out of view to save power and memory unless they play; a page cannot start sound without a person's
@@ -161,6 +188,7 @@ final class MediaWatch {
 
     /// Asks each live page once; a page that does not answer within `PageSleep.answerTimeout` keeps what it had.
     func check() {
+        guard !WKWebView.answersSound else { return }
         let onScreen = application.nodesOnScreen
         for tab in application.liveTabs.values where !tab.isClosed && (tab.webKitPlaying || onScreen.contains(tab.nodeID)) {
             let key = ObjectIdentifier(tab)

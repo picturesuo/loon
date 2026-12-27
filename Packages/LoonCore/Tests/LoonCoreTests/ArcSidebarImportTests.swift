@@ -58,7 +58,7 @@ import Testing
         return try ArcSidebarImport.read(folder: arc, scratch: scratch, access: access)
     }
 
-    /// A space's kept tree, depth first, as "depth|kind|shown title|address".
+    /// A list's tree, depth first, as "depth|kind|shown title|address".
     func outline(_ container: Container, in state: BrowserState) -> [String] {
         var lines: [String] = []
         func walk(_ parent: NodeID?, _ depth: Int) {
@@ -193,21 +193,21 @@ import Testing
         #expect(plan.firstSpaceID == s1.id)
 
         // Pinned: folders five deep, a custom title, an address without its user name and password; the arc:
-        // address, the easel and the unknown kind left out.
-        #expect(outline(.kept(s1.id), in: state) == [
+        // address, the easel and the unknown kind left out. Both spaces' pins are one list, in the spaces' order.
+        #expect(outline(.kept(home), in: state) == [
             "0|folder|Projects|", "1|folder|Loon|", "2|folder|Design|", "3|folder|Sidebar|", "4|folder|Rows|",
             "5|tab|Row spacing|https://deep.example.test/rows",
             "0|tab|Docs|https://docs.example.test/start",
             "0|tab|Wiki|https://intranet.example.test/wiki",
+            "0|tab|News|https://news.example.test/a",
         ])
         let docs = try #require(state.nodes.values.first { $0.customTitle == "Docs" })
         #expect(docs.title == "Getting started" && docs.homeURL == docs.url)
         // Today: in Arc's order, each split's tabs where the split was.
         #expect(outline(.temporary(s1.id), in: state).map { $0.split(separator: "|")[2] } == [
             "Inbox", "A one", "A two", "B one", "B two", "B three", "Week"])
-        #expect(outline(.kept(s2.id), in: state) == ["0|tab|News|https://news.example.test/a"])
         #expect(outline(.temporary(s2.id), in: state) == ["0|tab|Post|https://blog.example.test/post"])
-        #expect(outline(.kept(s3.id), in: state) == ["0|folder|Acme|", "1|tab|Board|https://acme.example.test/board"])
+        #expect(outline(.kept(work), in: state) == ["0|folder|Acme|", "1|tab|Board|https://acme.example.test/board"])
         #expect(outline(.favorites(home), in: state) == ["0|tab|Music|https://music.example.test/", "0|tab|Chat|https://chat.example.test/"])
         #expect(outline(.favorites(work), in: state) == ["0|tab|Tracker|https://tracker.example.test/"])
 
@@ -244,6 +244,37 @@ import Testing
         reopened.close()
     }
 
+    /// The accepted plan for one pinned list in every space: a page two Arc spaces both pin is pinned once, its repeat is
+    /// in Archived tabs, and a split that showed the repeat shows the tab that stays.
+    @Test func aPagePinnedInTwoArcSpacesIsPinnedOnceAndItsSplitFollows() throws {
+        var fixture = ArcFolderFixture.standard()
+        let pins = try #require(fixture.items.firstIndex { $0["id"] as? String == "S2-pin" })
+        fixture.items[pins] = ArcFolderFixture.container("S2-pin", space: "S2", ["T4", "SPLIT-P"])
+        fixture.items += [
+            ArcFolderFixture.split("SPLIT-P", ["TP1", "TP2"], parent: "S2-pin"),
+            ArcFolderFixture.tab("TP1", "https://docs.example.test/start", "Getting started", parent: "SPLIT-P"),
+            ArcFolderFixture.tab("TP2", "https://notes.example.test/", "Notes", parent: "SPLIT-P"),
+        ]
+        let store = try LoonStore(url: dir.database)
+        defer { store.close() }
+        let home = store.profile, before = store.state
+        let plan = try ArcSidebarImport.plan(try read(fixture), into: home, state: before)
+        try store.performArcImport(plan.commands, siteVisits: plan.siteVisits)
+
+        let state = store.state, reading = try space(named: "Reading", in: state).id
+        #expect(outline(.kept(home), in: state).filter { $0.hasPrefix("0|tab") } == [
+            "0|tab|Docs|https://docs.example.test/start",
+            "0|tab|Wiki|https://intranet.example.test/wiki",
+            "0|tab|News|https://news.example.test/a",
+            "0|tab|Notes|https://notes.example.test/",
+        ])
+        #expect(state.archiveEntries(in: home).filter { $0.spaceID == reading }.map(\.url) == [URL(string: "https://docs.example.test/start")!])
+        #expect(state.splitViews[reading]?.members.map { state.nodes[$0]?.displayTitle } == ["Docs", "Notes"])
+
+        try store.perform(plan.undo.commands(for: store.state))
+        #expect(store.state == before)
+    }
+
     @Test func aFailedWriteLeavesTheLibraryAndItsFileAsTheyWere() throws {
         let library = try read()
         let store = try LoonStore(url: dir.database)
@@ -277,13 +308,13 @@ import Testing
         try store.performArcImport(again.commands, siteVisits: again.siteVisits)
         #expect(store.state == imported)
 
-        // The person moves "Design" (with everything in it) to Reading's top and renames it, renames "Projects",
+        // The person moves "Design" (with everything in it) to the end of the kept list and renames it, renames "Projects",
         // and deletes the Inbox tab.
         let s2 = try space(named: "Reading", in: store.state)
         let design = try #require(store.state.nodes.values.first { $0.title == "Design" })
         let projects = try #require(store.state.nodes.values.first { $0.title == "Projects" })
         let inbox = try #require(store.state.nodes.values.first { $0.title == "Inbox" })
-        try store.perform([.move([design.id], to: Location(.kept(s2.id))), .renameFolder(design.id, title: "Look"),
+        try store.perform([.move([design.id], to: Location(.kept(home))), .renameFolder(design.id, title: "Look"),
                            .renameFolder(projects.id, title: "Work things"), .deleteNode(inbox.id)])
         let settled = store.state
 
@@ -309,19 +340,20 @@ import Testing
         try store.performArcImport(plan.commands, siteVisits: plan.siteVisits)
         let state = store.state
         #expect(plan.counts.spaces == 1 && plan.counts.pinnedTabs == 3 && plan.counts.todayTabs == 2 && plan.counts.folders == 0)
-        // Under Design where it now is, renamed; and at the end of Projects, renamed.
-        #expect(outline(.kept(s2.id), in: state) == [
+        // Under Design where it now is, renamed; and at the end of Projects, renamed; the new space's pin at the end.
+        #expect(outline(.kept(home), in: state) == [
+            "0|folder|Work things|", "1|folder|Loon|", "1|tab|New project|https://new.example.test/projects",
+            "0|tab|Docs|https://docs.example.test/start",
+            "0|tab|Wiki|https://intranet.example.test/wiki",
             "0|tab|News|https://news.example.test/a",
             "0|folder|Look|", "1|folder|Sidebar|", "2|folder|Rows|", "3|tab|Row spacing|https://deep.example.test/rows",
             "1|tab|New design|https://new.example.test/design",
+            "0|tab|New space tab|https://new.example.test/space",
         ])
         let s1 = try space(named: "Home", in: state)
-        #expect(outline(.kept(s1.id), in: state).prefix(3) == [
-            "0|folder|Work things|", "1|folder|Loon|", "1|tab|New project|https://new.example.test/projects"])
         // The deleted Inbox came back, at the end: its parent, Today, is still there.
         #expect(outline(.temporary(s1.id), in: state).last?.contains("|Inbox|") == true)
         #expect(outline(.temporary(s2.id), in: state).map { $0.split(separator: "|")[2] } == ["Post", "New today"])
-        #expect(outline(.kept(try space(named: "Later", in: state).id), in: state) == ["0|tab|New space tab|https://new.example.test/space"])
         // Nothing the person had was moved, renamed or removed.
         for (id, node) in settled.nodes { #expect(state.nodes[id] == node) }
         for (id, space) in settled.spaces { #expect(state.spaces[id] == space) }
@@ -332,6 +364,11 @@ import Testing
         let store = try LoonStore(url: dir.database)
         let home = store.profile
         try store.perform([.createSpace(profileID: home, name: "Mine"), .openTab(url: page("mine"), at: Location(.temporary(store.space)))])
+        // Kept already: a folder and a page Arc has too, and one it does not.
+        let projects = NodeID()
+        try store.perform([.createFolder(id: projects, title: "Projects", at: Location(.kept(home))),
+                           .openTab(url: page("own"), at: Location(.kept(home), parent: projects)),
+                           .openTab(url: URL(string: "https://docs.example.test/start")!, at: Location(.kept(home)))])
         let before = store.state
         let plan = try ArcSidebarImport.plan(try read(), into: home, state: store.state)
         try store.performArcImport(plan.commands, siteVisits: plan.siteVisits)

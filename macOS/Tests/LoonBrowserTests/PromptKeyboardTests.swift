@@ -319,7 +319,7 @@ final class PromptKeyboardTests: ShellTestCase {
     func testAWebAppWindowsConfirmTakesTheKeyboardToo() async throws {
         let app = NodeID()
         try browser.tryPerform([.addWebApp(id: app, url: server.url("/page/app"), title: "Board", displayMode: .window,
-                                           at: Location(.kept(window.spaceID)))])
+                                           at: Location(.kept(window.profileID)))])
         let appWindow = try XCTUnwrap(browser.openAppWindow(app))
         let tab = try XCTUnwrap(appWindow.tab)
         try await waitForLoad(tab, title: "Page app")
@@ -559,7 +559,7 @@ final class PromptKeyboardTests: ShellTestCase {
     func testAWebAppWindowsDialogTakesTheWholeKeyPress() async throws {
         let app = NodeID()
         try browser.tryPerform([.addWebApp(id: app, url: server.url("/page/wholeapp"), title: "Board", displayMode: .window,
-                                           at: Location(.kept(window.spaceID)))])
+                                           at: Location(.kept(window.profileID)))])
         let appWindow = try XCTUnwrap(browser.openAppWindow(app))
         let tab = try XCTUnwrap(appWindow.tab)
         try await waitForLoad(tab, title: "Page wholeapp")

@@ -56,7 +56,7 @@ final class ArcKeysTests: ShortcutTestCase {
             // Arc's meanings.
             ("⌘S", "Toggle Sidebar"), ("⌥⌘↓", "Select Next Tab"), ("⌥⌘↑", "Select Previous Tab"),
             ("⌥⌘→", "Next Space"), ("⌥⌘←", "Previous Space"), ("⌥⌘V", "Paste as New Tab"), ("⇧⌘2", "Capture Page"),
-            ("⇧⌘J", "Show File Library"), ("⌃⇧-", "Remove from Split View"),
+            ("⇧⌘J", "Show Downloads"), ("⌃⇧-", "Remove from Split View"),
             ("⌃⇧1", "Focus Pane 1"), ("⌃⇧2", "Focus Pane 2"), ("⌃⇧3", "Focus Pane 3"), ("⌃⇧4", "Focus Pane 4"),
             ("⇧⌘C", "Copy Link"),
             // Loon's commands that moved.
@@ -76,7 +76,8 @@ final class ArcKeysTests: ShortcutTestCase {
         let shown = Dictionary(Self.allItems(MainMenu.make()).filter { !$0.isHidden && !$0.keyEquivalent.isEmpty }
             .map { ($0.title, Self.shortcut(of: $0)) }, uniquingKeysWith: { first, _ in first })
         XCTAssertEqual(LauncherCommand.toggleSidebar.shortcut, shown["Toggle Sidebar"])
-        XCTAssertEqual(LauncherCommand.downloads.shortcut, shown["Show File Library"])
+        XCTAssertEqual(LauncherCommand.fileLibrary.shortcut, shown["Show File Library"])
+        XCTAssertEqual(LauncherCommand.downloads.shortcut, shown["Show Downloads"])
         XCTAssertEqual(LauncherCommand.capturePage.shortcut, shown["Capture Page"])
         XCTAssertEqual(LauncherCommand.copyLink.shortcut, shown["Copy Link"])
         XCTAssertEqual(LauncherCommand.closeTab.shortcut, shown["Close Tab"])
@@ -167,8 +168,8 @@ final class ArcKeysTests: ShortcutTestCase {
 
         // ⌃⌥⌘→ moves the tab into the folder above it, ⌃⌥⌘← takes it out again.
         let folder = NodeID()
-        try browser.tryPerform([.createFolder(id: folder, title: "Research", at: Location(.kept(window.spaceID), index: 0)),
-                                .keepTab(b.nodeID, at: Location(.kept(window.spaceID), index: 1))])
+        try browser.tryPerform([.createFolder(id: folder, title: "Research", at: Location(.kept(window.profileID), index: 0)),
+                                .keepTab(b.nodeID, at: Location(.kept(window.profileID), index: 1))])
         window.select(node: b.nodeID)
         try await expectPress(rightKey, controlOptionCommand, performs: ["Move into Folder Above"])
         XCTAssertEqual(browser.state.nodes[b.nodeID]?.parentID, folder)
@@ -212,9 +213,9 @@ final class ArcKeysTests: ShortcutTestCase {
         focusPage(tab)
         try await expectPress(twoKey, [.maskCommand, .maskShift], performs: ["Capture Page"])
         focusPage(tab)
-        try await expectPress(jKey, [.maskCommand, .maskShift], performs: ["Show File Library"])
-        XCTAssertEqual(window.shelf?.isOpen, true, "⇧⌘J opens the File Library")
-        XCTAssertEqual(window.shelf?.category, .files)
+        try await expectPress(jKey, [.maskCommand, .maskShift], performs: ["Show Downloads"])
+        XCTAssertEqual(window.shelf?.isOpen, true, "⇧⌘J opens the Library")
+        XCTAssertEqual(window.shelf?.section, .downloads)
     }
 
     func testSplitPaneKeys() async throws {

@@ -42,7 +42,7 @@ import Testing
 
     @Test func aFailedDeletionRecordsNothing() throws {
         let (store, ids) = try storeWithProfiles(1)
-        try store.openTab("kept", in: .kept(store.state.profiles[ids[0]]!.lastSelectedSpaceID))
+        try store.openTab("kept", in: .kept(ids[0]))
         let before = store.state
         store.afterEachWrite = { .database(code: SQLITE_FULL, message: "disk full (simulated)") }
         expectError(.database(code: SQLITE_FULL, message: "disk full (simulated)")) { () throws(CoreError) in

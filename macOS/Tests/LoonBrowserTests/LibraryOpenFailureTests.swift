@@ -30,6 +30,10 @@ final class LibraryOpenFailureTests: ShellTestCase {
         browser.shutDown()
         browser = nil
         window = nil
+        try emptyDataFolder()
+    }
+
+    private func emptyDataFolder() throws {
         for file in try FileManager.default.contentsOfDirectory(at: dataDirectory, includingPropertiesForKeys: nil) {
             try FileManager.default.removeItem(at: file)
         }
@@ -75,19 +79,36 @@ final class LibraryOpenFailureTests: ShellTestCase {
 
     private func buttons(of delegate: AppDelegate) throws -> [String] { try view(of: delegate).buttons.map(\.title) }
 
+    /// The copies the window lists, top to bottom: each one's date, what the window says of it, and whether it can be chosen.
+    private func listed(in delegate: AppDelegate) throws -> [String] {
+        try view(of: delegate).copyButtons.map { "\($0.accessibilityLabel() ?? "") \($0.isEnabled ? "offered" : "not offered")" }
+    }
+
+    private func date(_ saved: Date) -> String { saved.formatted(date: .long, time: .shortened) }
+
+    /// Makes Loon refuse the library in `file`, as a row it cannot read does.
+    private func plantBadRow(in file: URL) throws {
+        let saved = try FileManager.default.attributesOfItem(atPath: file.path(percentEncoded: false))[.modificationDate]
+        var handle: OpaquePointer?
+        XCTAssertEqual(sqlite3_open(file.path(percentEncoded: false), &handle), SQLITE_OK)
+        XCTAssertEqual(sqlite3_exec(handle, "INSERT INTO meta (key, value) VALUES ('pending_profile_removal:not-a-uuid', '0')",
+                                    nil, nil, nil), SQLITE_OK)
+        sqlite3_close(handle)
+        if let saved { try FileManager.default.setAttributes([.modificationDate: saved], ofItemAtPath: file.path(percentEncoded: false)) }
+    }
+
     private func press(_ action: LibraryErrorView.Action, in delegate: AppDelegate, file: StaticString = #filePath, line: UInt = #line) throws {
         try XCTUnwrap(view(of: delegate).button(action), "the window offers \(action.title)", file: file, line: line).performClick(nil)
         adoptLibrary(of: delegate)
     }
 
-    /// Draws the error view offscreen into LOON_TEST_ARTIFACTS as `<name>.png`.
+    /// Draws the error window offscreen into LOON_TEST_ARTIFACTS, light as `<name>.png` and dark as `<name>-dark.png`.
     private func renderErrorView(of delegate: AppDelegate, _ name: String) throws {
-        guard let directory = artifactsDirectory() else { return }
         let view = try view(of: delegate)
-        view.layoutSubtreeIfNeeded()
-        let rep = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
-        view.cacheDisplay(in: view.bounds, to: rep)
-        try XCTUnwrap(rep.representation(using: .png, properties: [:])).write(to: directory.appending(path: "\(name).png"))
+        for (suffix, appearance) in [("", NSAppearance.Name.aqua), ("-dark", .darkAqua)] {
+            view.window?.appearance = NSAppearance(named: appearance)
+            try saveViewScreenshot(name + suffix, view: view)
+        }
     }
 
     private func assertOpenFailure(_ text: String, file: StaticString = #filePath, line: UInt = #line) {
@@ -95,7 +116,7 @@ final class LibraryOpenFailureTests: ShellTestCase {
         XCTAssertFalse(text.contains("save that change"), text, file: file, line: line)
         XCTAssertFalse(text.contains("Nothing was changed"), text, file: file, line: line)
         XCTAssertFalse(text.localizedCaseInsensitiveContains("try again"), text, file: file, line: line)
-        XCTAssertTrue(text.contains("has not repaired, changed or removed"), text, file: file, line: line)
+        XCTAssertTrue(text.contains("Loon keeps the file that didn’t open."), text, file: file, line: line)
     }
 
     func testGarbageLibraryIsReportedAsAnOpenFailureAndLeftUntouched() throws {
@@ -147,7 +168,6 @@ final class LibraryOpenFailureTests: ShellTestCase {
         let text = try message(of: delegate)
         XCTAssertTrue(text.hasPrefix("Loon couldn’t save a copy of the library to Backups/loon-v2-"), text)
         XCTAssertTrue(text.contains(".sqlite in its folder (Permission denied), so it didn’t upgrade the library for this version of Loon."), text)
-        XCTAssertTrue(text.contains("has not repaired, changed or removed"), text)
         XCTAssertEqual(try Data(contentsOf: database), before)
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: backups.path(percentEncoded: false)), [])
         try renderErrorView(of: delegate, "failed-copy")
@@ -163,64 +183,27 @@ final class LibraryOpenFailureTests: ShellTestCase {
         XCTAssertEqual(try userVersion(of: database), try supportedFormat())
     }
 
-    /// Opening a library from an earlier format copies it before the upgrade. When the upgrade then fails Loon's checks
-    /// (here a malformed record of a profile being removed), the window reports the file as damaged and offers the copy
-    /// saved before this launch.
-    func testALibraryThatFailsItsUpgradeOffersTheCopySavedBeforeTheLaunch() throws {
-        let lastSaved = DateComponents(calendar: .current, year: 2026, month: 12, day: 8, hour: 18, minute: 30).date!
-        _ = try plantBackup("loon-daily-2026-12-08.sqlite", spaceName: "Trips", saved: lastSaved)
-        try writeSchemaTwoLibrary(extra: "INSERT INTO meta (key, value) VALUES ('pending_profile_removal:not-a-uuid', '0');")
+    /// When the upgrade of a library from an earlier format fails Loon's checks (here a malformed record of a profile
+    /// being removed), the window says this version could not update it, never that it is damaged, and offers the copy
+    /// that loads. The library is kept as an older one, not a damaged one.
+    func testALibraryThisVersionCannotUpdateIsNotCalledDamaged() throws {
+        _ = try plantBackup("loon-daily-2026-12-08.sqlite", spaceName: "Trips", saved: recoveryDay - 86_400)
+        try writeSchemaTwoLibrary()
+        try plantBadRow(in: database)
 
         let delegate = launch()
 
         XCTAssertNil(delegate.browser)
-        XCTAssertEqual(try buttons(of: delegate), ["Quit", "Show in Finder", "Start with a New Library", "Open Last Backup"])
-        let text = try message(of: delegate)
-        XCTAssertTrue(text.hasPrefix("The library file is damaged, so Loon can’t read it. Open Last Backup brings back the copy "
-                                     + "saved on \(lastSaved.formatted(date: .long, time: .shortened)), without History."), text)
+        XCTAssertEqual(try buttons(of: delegate), ["Quit", "Show in Finder", "Start with a New Library", "Open Copy"])
+        XCTAssertEqual(try message(of: delegate), "This version of Loon couldn’t update the library. An earlier version may still open it. "
+            + "You can go back to a copy; backups leave out History. Loon keeps the file that didn’t open.")
+        try renderErrorView(of: delegate, "failed-update")
 
-        try press(.openBackup, in: delegate)
-
-        let opened = try XCTUnwrap(delegate.browser)
-        XCTAssertEqual(Set(opened.state.spaces.values.map(\.name)), ["Home", "Trips"])
-    }
-
-    /// LoonCore removes the copy it made before an upgrade that failed, but one it cannot remove stays in Backups, the
-    /// newest there and holding the same fault. The window still offers the copy saved before this launch. Here the
-    /// launch opens the library for real, then leaves such a copy of it, as a failed removal would.
-    func testACopyTheFailingLaunchLeftInBackupsIsNotOffered() throws {
-        let lastSaved = DateComponents(calendar: .current, year: 2026, month: 12, day: 8, hour: 18, minute: 30).date!
-        _ = try plantBackup("loon-daily-2026-12-08.sqlite", spaceName: "Trips", saved: lastSaved)
-        try writeSchemaTwoLibrary(extra: "INSERT INTO meta (key, value) VALUES ('pending_profile_removal:not-a-uuid', '0');")
-        // The name LoonCore gives a copy made before upgrading a library from format 2.
-        let left = backups.appending(path: "loon-v2-20261209T190500Z.sqlite")
-
-        let delegate = launch { [database, recoveryDay] delegate in
-            delegate.openBrowserOverride = {
-                do {
-                    try LoonStore(url: database).close()
-                } catch {
-                    try FileManager.default.copyItem(at: database, to: left)
-                    try FileManager.default.setAttributes([.modificationDate: recoveryDay], ofItemAtPath: left.path(percentEncoded: false))
-                    throw error
-                }
-                return try XCTUnwrap(nil as BrowserApplication?, "the library was expected to fail Loon's checks")
-            }
-        }
-
-        XCTAssertNil(delegate.browser)
-        XCTAssertTrue(LibraryBackup.copies(of: database).contains { $0.file.lastPathComponent == left.lastPathComponent },
-                      "LoonCore lists the copy left behind, so the window had it to choose from")
-        XCTAssertEqual(try buttons(of: delegate), ["Quit", "Show in Finder", "Start with a New Library", "Open Last Backup"])
-        let text = try message(of: delegate)
-        XCTAssertTrue(text.hasPrefix("The library file is damaged, so Loon can’t read it. Open Last Backup brings back the copy "
-                                     + "saved on \(lastSaved.formatted(date: .long, time: .shortened)), without History."), text)
-
-        delegate.openBrowserOverride = nil
-        try press(.openBackup, in: delegate)
+        try press(.openCopy, in: delegate)
 
         let opened = try XCTUnwrap(delegate.browser)
         XCTAssertEqual(Set(opened.state.spaces.values.map(\.name)), ["Home", "Trips"])
+        XCTAssertEqual(try userVersion(of: dataDirectory.appending(path: "loon-older-2026-12-09.sqlite")), 2)
     }
 
     func testFailedEditsKeepTheSaveChangeWording() {
@@ -230,6 +213,14 @@ final class LibraryOpenFailureTests: ShellTestCase {
         XCTAssertEqual(BrowserApplication.describe(error, context: .edit), edit)
         let open = BrowserApplication.describe(error, context: .open)
         XCTAssertEqual(open, "Loon couldn’t read the library file (disk I/O error).")
+    }
+
+    /// The approved plan shows a library in a locked folder without changing it. It is whole, so what a refused change
+    /// says names the folder and never damage.
+    func testARefusedChangeInALockedFolderNamesTheFolder() {
+        XCTAssertEqual(BrowserApplication.describe(CoreError.libraryNotUpgraded),
+                       "Loon can’t change this library until it can write to the library’s folder, where it saves a copy before "
+                           + "upgrading the library for this version of Loon.")
     }
 
     // MARK: Recovery (library error recovery: a real way out of every library error at launch)
@@ -245,8 +236,7 @@ final class LibraryOpenFailureTests: ShellTestCase {
         XCTAssertNil(delegate.browser)
         XCTAssertEqual(try buttons(of: delegate), ["Quit", "Show in Finder", "Start with a New Library"])
         let text = try message(of: delegate)
-        XCTAssertTrue(text.hasPrefix("The library file is damaged, so Loon can’t read it. Start with a New Library opens an "
-                                     + "empty one. Loon keeps this file, renamed, in the same folder."), text)
+        XCTAssertTrue(text.hasPrefix("The library file is damaged. Loon keeps the file that didn’t open."), text)
         try renderErrorView(of: delegate, "damaged")
         let before = try ["", "-wal", "-shm"].map { try Data(contentsOf: companion($0)) }
 
@@ -271,7 +261,7 @@ final class LibraryOpenFailureTests: ShellTestCase {
         try earlier.write(to: dataDirectory.appending(path: "loon-damaged-2026-12-09.sqlite"))
         let delegate = launch()
         XCTAssertEqual(try buttons(of: delegate), ["Quit", "Show in Finder", "Start with a New Library"])
-        XCTAssertTrue(try message(of: delegate).hasPrefix("The library file isn’t a Loon library, so Loon can’t read it."))
+        XCTAssertTrue(try message(of: delegate).hasPrefix("The library file isn’t a Loon library."))
 
         try press(.startNew, in: delegate)
 
@@ -300,16 +290,16 @@ final class LibraryOpenFailureTests: ShellTestCase {
         XCTAssertEqual(try contents(of: files), files, "kept at the next launch too")
     }
 
-    /// Open Last Backup sets the damaged library aside the same way, keeping the files of a profile the copy does not
+    /// Open Copy sets the damaged library aside the same way, keeping the files of a profile the copy does not
     /// name.
-    func testOpenLastBackupKeepsTheFilesOfProfilesTheCopyDoesNotName() throws {
+    func testOpenCopyKeepsTheFilesOfProfilesTheCopyDoesNotName() throws {
         _ = try plantBackup("loon-daily-2026-12-08.sqlite", spaceName: "Trips",
                             saved: DateComponents(calendar: .current, year: 2026, month: 12, day: 8, hour: 18, minute: 30).date!)
         let files = try plantProfileFiles(ProfileID())
         try Data(repeating: 0x5A, count: 8192).write(to: database)
         let delegate = launch()
 
-        try press(.openBackup, in: delegate)
+        try press(.openCopy, in: delegate)
 
         let opened = try XCTUnwrap(delegate.browser)
         XCTAssertEqual(Set(opened.state.spaces.values.map(\.name)), ["Home", "Trips"])
@@ -317,9 +307,9 @@ final class LibraryOpenFailureTests: ShellTestCase {
     }
 
     /// A copy names the profiles of the library it was saved from, but not the easel pictures added after it was saved.
-    /// Open Last Backup keeps those for the library it sets aside, at the launch that opens the copy and the next, while
+    /// Open Copy keeps those for the library it sets aside, at the launch that opens the copy and the next, while
     /// a picture no library names that is saved after the recovery, as a crash can leave, is still removed.
-    func testOpenLastBackupKeepsPicturesSavedAfterTheCopyInAProfileItNames() async throws {
+    func testOpenCopyKeepsPicturesSavedAfterTheCopyInAProfileItNames() async throws {
         let copy = try plantBackup("loon-daily-2026-12-08.sqlite", spaceName: "Trips",
                                    saved: DateComponents(calendar: .current, year: 2026, month: 12, day: 8, hour: 18, minute: 30).date!)
         let profile = try XCTUnwrap(try profiles(in: copy).first)
@@ -327,7 +317,7 @@ final class LibraryOpenFailureTests: ShellTestCase {
         try Data(repeating: 0x5A, count: 8192).write(to: database)
         let delegate = launch()
 
-        try press(.openBackup, in: delegate)
+        try press(.openCopy, in: delegate)
 
         let opened = try XCTUnwrap(delegate.browser)
         // The sweep runs once the launch's first window is up.
@@ -347,33 +337,150 @@ final class LibraryOpenFailureTests: ShellTestCase {
         }
     }
 
-    /// Open Last Backup shows only when the Backups folder holds a copy. It offers the newest whole copy, brings it back
-    /// in place of the damaged file, which is set aside, and leaves the copy in the folder.
-    func testOpenLastBackupBringsBackTheNewestCopyAndKeepsIt() throws {
+    /// The window lists every copy by date, the newest first, with what it holds, and offers only those that load: here
+    /// the newest copy has a row Loon refuses, so the next is chosen. Open Copy puts that one in place of the damaged
+    /// file, which is set aside, and leaves the copy in its folder.
+    func testTheWindowListsEveryCopyAndOffersOnlyThoseThatLoad() throws {
         try Data(repeating: 0x5A, count: 8192).write(to: database)
         let none = launch()
-        XCTAssertFalse(try buttons(of: none).contains("Open Last Backup"), "no Backups folder, no button")
+        XCTAssertFalse(try buttons(of: none).contains("Open Copy"), "no copies, no button")
+        XCTAssertEqual(try listed(in: none), [])
 
-        let lastSaved = DateComponents(calendar: .current, year: 2026, month: 12, day: 8, hour: 18, minute: 30).date!
-        let daily = try plantBackup("loon-daily-2026-12-08.sqlite", spaceName: "Trips", saved: lastSaved)
-        _ = try plantBackup("loon-v\(try supportedFormat())-20261201T090000Z.sqlite", spaceName: "Older",
-                            saved: DateComponents(calendar: .current, year: 2026, month: 12, day: 1, hour: 9).date!)
-        // A copy still being written has another name and is never offered.
+        let bad = recoveryDay - 86_400, good = recoveryDay - 2 * 86_400, older = recoveryDay - 8 * 86_400, setAside = recoveryDay - 9 * 86_400
+        try plantBadRow(in: plantBackup("loon-daily-2026-12-08.sqlite", spaceName: "Bad", saved: bad))
+        let daily = try plantBackup("loon-daily-2026-12-07.sqlite", spaceName: "Trips", saved: good)
+        _ = try plantBackup("loon-v\(try supportedFormat())-20261201T090000Z.sqlite", spaceName: "Older", saved: older)
+        let newer = try plantBackup("loon-newer-2026-11-30.sqlite", spaceName: "Newer", saved: setAside, in: dataDirectory)
+        try setUserVersion(try supportedFormat() + 1, of: newer)
+        // A copy still being written has another name and is not listed.
         _ = try plantBackup("loon-daily-2026-12-09.sqlite.partial", spaceName: "Partial", saved: recoveryDay)
         let keptBytes = try Data(contentsOf: daily)
+
         let delegate = launch()
-        XCTAssertEqual(try buttons(of: delegate), ["Quit", "Show in Finder", "Start with a New Library", "Open Last Backup"])
-        XCTAssertTrue(try message(of: delegate).contains("Open Last Backup brings back the copy saved on "
-                                                         + lastSaved.formatted(date: .long, time: .shortened) + ", without History."))
+
+        XCTAssertEqual(try listed(in: delegate), [
+            "\(date(bad)), Damaged not offered",
+            "\(date(good)), 2 spaces, 0 tabs offered",
+            "\(date(older)), 2 spaces, 0 tabs offered",
+            "\(date(setAside)), Needs a newer Loon not offered",
+        ])
+        XCTAssertEqual(try view(of: delegate).copyButtons.map(\.state), [.off, .on, .off, .off])
+        XCTAssertEqual(try buttons(of: delegate), ["Quit", "Show in Finder", "Start with a New Library", "Open Copy"])
+        XCTAssertEqual(try message(of: delegate), "The library file is damaged. You can go back to a copy; backups leave out "
+            + "History. Loon keeps the file that didn’t open.")
         try renderErrorView(of: delegate, "damaged-with-backup")
 
-        try press(.openBackup, in: delegate)
+        try view(of: delegate).copyButtons[2].performClick(nil)
+        XCTAssertEqual(try view(of: delegate).copyButtons.map(\.state), [.off, .off, .on, .off])
+        try view(of: delegate).copyButtons[1].performClick(nil)
+        try press(.openCopy, in: delegate)
 
         let opened = try XCTUnwrap(delegate.browser)
         XCTAssertEqual(Set(opened.state.spaces.values.map(\.name)), ["Home", "Trips"])
         XCTAssertEqual(try Data(contentsOf: dataDirectory.appending(path: "loon-damaged-2026-12-09.sqlite")),
                        Data(repeating: 0x5A, count: 8192))
         XCTAssertEqual(try Data(contentsOf: daily), keptBytes, "the copy stays in the Backups folder as it was")
+    }
+
+    /// More copies than fit scroll, so the buttons below stay on screen.
+    func testALongListOfCopiesScrolls() throws {
+        for day in 1...12 {
+            _ = try plantBackup("loon-damaged-2026-11-\(day + 10).sqlite", spaceName: "Trips", saved: recoveryDay - Double(day) * 86_400,
+                                in: dataDirectory)
+        }
+        let delegate = launch()
+
+        XCTAssertEqual(try view(of: delegate).copyButtons.count, 12)
+        let list = try XCTUnwrap(try view(of: delegate).copyButtons[0].enclosingScrollView)
+        XCTAssertLessThan(list.frame.height, try XCTUnwrap(list.documentView).frame.height)
+        XCTAssertEqual(list.contentView.bounds.minY, 0, "the newest shows first")
+        try renderErrorView(of: delegate, "many-copies")
+    }
+
+    // MARK: A missing library
+
+    /// With the library file gone or empty and a copy or a set-aside library there, Loon opens no empty library over it:
+    /// it shows the window, and neither sign-ins nor easel pictures go. The copy chosen opens with them still there.
+    func testAMissingLibraryWithACopyShowsTheWindowAndDeletesNothing() async throws {
+        for (setAside, empty) in [(false, false), (false, true), (true, false)] {
+            let copy = try plantBackup(setAside ? "loon-damaged-2026-12-08.sqlite" : "loon-daily-2026-12-08.sqlite", spaceName: "Trips",
+                                       saved: recoveryDay - 86_400, in: setAside ? dataDirectory : backups)
+            let files = try plantProfileFiles(ProfileID())
+            if empty { try Data().write(to: database) }
+
+            let delegate = launch()
+
+            XCTAssertNil(delegate.browser, "no empty library opened")
+            XCTAssertEqual(try message(of: delegate), "The library file is missing or empty. You can go back to a copy; backups "
+                + "leave out History.")
+            XCTAssertEqual(try buttons(of: delegate), ["Quit", "Show in Finder", "Start with a New Library", "Open Copy"])
+            XCTAssertEqual(try contents(of: files), files)
+            try renderErrorView(of: delegate, "missing")
+
+            try press(.openCopy, in: delegate)
+
+            let opened = try XCTUnwrap(delegate.browser)
+            try await wait("the launch's upkeep") { !opened.launchUpkeepIsPending }
+            XCTAssertEqual(Set(opened.state.spaces.values.map(\.name)), ["Home", "Trips"])
+            XCTAssertEqual(try contents(of: files), files)
+            XCTAssertTrue(FileManager.default.fileExists(atPath: copy.path(percentEncoded: false)))
+            browser.shutDown()
+            browser = nil
+            window = nil
+            try emptyDataFolder()
+        }
+    }
+
+    /// Start with a New Library opens an empty one over a missing library, which the next launch opens without asking.
+    func testAMissingLibraryCanBeStartedAnew() throws {
+        _ = try plantBackup("loon-daily-2026-12-08.sqlite", spaceName: "Trips", saved: recoveryDay - 86_400)
+        let files = try plantProfileFiles(ProfileID())
+        let delegate = launch()
+
+        try press(.startNew, in: delegate)
+
+        XCTAssertEqual(try XCTUnwrap(delegate.browser).state.spaces.values.map(\.name), ["Home"])
+        XCTAssertEqual(try contents(of: files), files)
+        browser.shutDown()
+        browser = nil
+        window = nil
+        XCTAssertNotNil(launch().browser)
+    }
+
+    /// With no copy there is nothing to go back to, so a new library opens, and what the lost one's profiles kept stays.
+    func testAMissingLibraryWithNoCopyOpensANewOneAndDeletesNothing() async throws {
+        let files = try plantProfileFiles(ProfileID())
+        let log = Data("rows only the log holds".utf8)
+        try log.write(to: companion("-wal"))
+        for _ in 1...2 {
+            let opened = try XCTUnwrap(launch().browser)
+            try await wait("the launch's upkeep") { !opened.launchUpkeepIsPending }
+            XCTAssertEqual(try contents(of: files), files)
+            browser.shutDown()
+            browser = nil
+            window = nil
+        }
+        let kept = try FileManager.default.contentsOfDirectory(atPath: dataDirectory.path(percentEncoded: false))
+            .filter { $0.hasPrefix("loon-damaged-") }
+        XCTAssertEqual(try kept.map { try Data(contentsOf: dataDirectory.appending(path: $0)) }, [log])
+    }
+
+    /// A disk that fails to read the library may still read a copy beside it.
+    func testADiskReadErrorOffersTheCopiesBesideTryAgain() throws {
+        _ = try plantBackup("loon-daily-2026-12-08.sqlite", spaceName: "Trips", saved: recoveryDay - 86_400)
+        _ = try seededLibrary()
+        let delegate = launch { delegate in
+            delegate.openBrowserOverride = { throw CoreError.database(code: SQLITE_IOERR, message: "disk I/O error") }
+        }
+        XCTAssertEqual(try buttons(of: delegate), ["Quit", "Show in Finder", "Try Again", "Open Copy"])
+        XCTAssertEqual(try message(of: delegate), "Loon couldn’t read the library file (disk I/O error). You can go back to a copy; "
+            + "backups leave out History. Loon keeps the file that didn’t open.")
+        try renderErrorView(of: delegate, "read-error")
+
+        delegate.openBrowserOverride = nil
+        try press(.openCopy, in: delegate)
+
+        XCTAssertEqual(Set(try XCTUnwrap(delegate.browser).state.spaces.values.map(\.name)), ["Home", "Trips"])
     }
 
     /// A library from a newer Loon names the format it is in and the formats this Loon reads, and offers no Try Again.
@@ -388,7 +495,7 @@ final class LibraryOpenFailureTests: ShellTestCase {
         let text = try message(of: without)
         XCTAssertTrue(text.hasPrefix(
             "This library was made by a newer version of Loon. It is in library format \(found), and this Loon reads "
-                + "formats up to \(supported). Open it with that newer Loon.\n"), text)
+                + "formats up to \(supported). Open it with that newer Loon."), text)
         try renderErrorView(of: without, "newer")
 
         let upgraded = DateComponents(calendar: .current, year: 2026, month: 12, day: 8, hour: 15).date!
@@ -396,13 +503,12 @@ final class LibraryOpenFailureTests: ShellTestCase {
         let newerDaily = try plantBackup("loon-daily-2026-12-09.sqlite", spaceName: "Newer", saved: recoveryDay)
         try setUserVersion(found, of: newerDaily)
         let delegate = launch()
-        XCTAssertEqual(try buttons(of: delegate), ["Quit", "Show in Finder", "Open Last Backup"])
-        XCTAssertTrue(try message(of: delegate).contains(
-            "choose Open Last Backup for the copy saved before the upgrade, on \(upgraded.formatted(date: .long, time: .shortened)); "
-                + "changes made since then and History aren’t in it."))
+        XCTAssertEqual(try buttons(of: delegate), ["Quit", "Show in Finder", "Open Copy"])
+        XCTAssertEqual(try listed(in: delegate), ["\(date(recoveryDay)), Needs a newer Loon not offered",
+                                                  "\(date(upgraded)), 2 spaces, 0 tabs offered"])
         try renderErrorView(of: delegate, "newer-with-backup")
 
-        try press(.openBackup, in: delegate)
+        try press(.openCopy, in: delegate)
 
         let opened = try XCTUnwrap(delegate.browser)
         XCTAssertEqual(Set(opened.state.spaces.values.map(\.name)), ["Home", "Trips"])
@@ -478,12 +584,12 @@ final class LibraryOpenFailureTests: ShellTestCase {
     func testTryAgainIsOfferedOnlyWhereTryingAgainCanHelp() {
         let cases: [(Error, LibraryOpenProblem, tryAgain: Bool)] = [
             (CoreError.database(code: SQLITE_CORRUPT, message: "database disk image is malformed"),
-             .damaged("The library file is damaged, so Loon can’t read it."), false),
+             .damaged("The library file is damaged."), false),
             (CoreError.database(code: SQLITE_NOTADB, message: "file is not a database"),
-             .damaged("The library file is damaged, so Loon can’t read it."), false),
+             .damaged("The library file is damaged."), false),
             (CoreError.database(code: SQLITE_CORRUPT | (5 << 8), message: "database disk image is malformed"),
-             .damaged("The library file is damaged, so Loon can’t read it."), false),
-            (CoreError.notALoonDatabase, .damaged("The library file isn’t a Loon library, so Loon can’t read it."), false),
+             .damaged("The library file is damaged."), false),
+            (CoreError.notALoonDatabase, .damaged("The library file isn’t a Loon library."), false),
             (CoreError.schemaTooNew(found: 9, supported: 3), .tooNew(found: 9, supported: 3), false),
             (CoreError.storeLocked, .inUse, true),
             (CoreError.database(code: SQLITE_FULL, message: "database or disk is full"), .diskFull, true),
@@ -494,12 +600,16 @@ final class LibraryOpenFailureTests: ShellTestCase {
             (CoreError.database(code: EACCES, message: "cannot open lock file: Permission denied"),
              .other("Loon couldn’t read the library file (cannot open lock file: Permission denied)."), true),
             (CoreError.database(code: SQLITE_IOERR, message: "disk I/O error"),
-             .other("Loon couldn’t read the library file (disk I/O error)."), true),
+             .unreadable("Loon couldn’t read the library file (disk I/O error)."), true),
+            (CoreError.database(code: EIO, message: "cannot open lock file: Input/output error"),
+             .unreadable("Loon couldn’t read the library file (cannot open lock file: Input/output error)."), true),
+            (CoreError.upgradeFailed("no such column"), .notUpdated, false),
+            (CoreError.libraryMissing, .missing, false),
         ]
         for (error, expected, tryAgain) in cases {
             let problem = LibraryOpenProblem(error)
             XCTAssertEqual(problem, expected, "\(error)")
-            XCTAssertEqual(problem.actions(backup: nil, runningCopy: false).contains(.tryAgain), tryAgain, "\(error)")
+            XCTAssertEqual(problem.actions(copies: [], runningCopy: false).contains(.tryAgain), tryAgain, "\(error)")
         }
     }
 
@@ -553,13 +663,19 @@ final class LibraryOpenFailureTests: ShellTestCase {
 
     private func companion(_ suffix: String) -> URL { dataDirectory.appending(path: StorageNames.database + suffix) }
 
-    /// A whole copy of a library with a space named `spaceName` in the Backups folder, saved at `saved`.
-    private func plantBackup(_ name: String, spaceName: String, saved: Date) throws -> URL {
-        try FileManager.default.createDirectory(at: backups, withIntermediateDirectories: true)
-        let copy = backups.appending(path: name)
+    /// A whole copy of a library with a space named `spaceName`, saved at `saved`, in the Backups folder unless told.
+    private func plantBackup(_ name: String, spaceName: String, saved: Date, in folder: URL? = nil) throws -> URL {
+        let folder = folder ?? backups
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let copy = folder.appending(path: name)
         let store = try LoonStore(url: copy)
         try store.perform(.createSpace(profileID: store.state.selectedProfile.id, name: spaceName))
         store.close()
+        // One file, as LoonCore writes its copies: closing a library leaves its log beside it.
+        var handle: OpaquePointer?
+        XCTAssertEqual(sqlite3_open(copy.path(percentEncoded: false), &handle), SQLITE_OK)
+        XCTAssertEqual(sqlite3_exec(handle, "PRAGMA journal_mode = DELETE", nil, nil, nil), SQLITE_OK)
+        sqlite3_close(handle)
         try? FileManager.default.removeItem(at: URL(filePath: copy.path(percentEncoded: false) + ".lock"))
         try FileManager.default.setAttributes([.modificationDate: saved], ofItemAtPath: copy.path(percentEncoded: false))
         return copy

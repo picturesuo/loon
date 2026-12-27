@@ -106,9 +106,13 @@ class ChromiumServicePage: NSObject, LCBrowserDelegate {
     func browser(_ browser: LCBrowser, unhandledKeyEvent event: NSEvent) {}
     func browserDidTakeFocus(_ browser: LCBrowser) {}
     func browserDidReceiveTextInput(_ browser: LCBrowser) {}
+    func browser(_ browser: LCBrowser, passkeyRequest id: Int32, json: String?, gesture: Bool, origin: String) {
+        if json != nil { browser.answerPasskeyRequest(id, json: PasskeyAnswer.engine.json) }
+    }
     func browser(_ browser: LCBrowser, fullscreenChanged fullscreen: Bool) {}
     func browser(_ browser: LCBrowser, mediaCaptureChangedVideo video: Bool, audio: Bool) {}
     func browser(_ browser: LCBrowser, webAudioRunningChanged running: Bool) {}
+    func browserWasHeard(_ browser: LCBrowser) {}
 }
 
 /// Loads, turns on and off, and removes a Chromium profile's extensions through Chromium's own chrome://extensions

@@ -21,6 +21,12 @@ final class ReleaseScriptTests: XCTestCase {
         "com.apple.security.cs.disable-library-validation": true,
     ]
 
+    /// Building, signing and imaging real apps takes two and a half minutes, and few changes touch what it checks.
+    override func setUpWithError() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["LOON_ALL_SEEDS"] == "1",
+                          "set LOON_ALL_SEEDS=1 to run the release script, as the run before a release does")
+    }
+
     /// Release script: code is signed deepest first and Loon.app last, never with --deep; each helper app keeps
     /// the entitlements its build gave it and Loon.app gets macOS/App/Loon.entitlements with the hardened runtime.
     func testSigningGoesInsideOutAndEachHelperKeepsItsEntitlements() throws {
@@ -355,6 +361,28 @@ final class ReleaseScriptTests: XCTestCase {
         XCTAssertEqual(allowed.status, 0, allowed.output)
         let record = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: next.appending(path: "release.json"))) as? [String: Any])
         XCTAssertEqual(record["notesId"] as? String, notesId)
+    }
+
+    /// A bug fix: after 0.1.1 the notes grew to 3,765 characters, which made What's New taller than the screen. A body of
+    /// 1,000 characters is read, so the run goes on to the notary check; one more is refused before anything is signed.
+    func testNotesTooLongForWhatsNewAreRefused() throws {
+        let fixture = try Fixture(test: self)
+        let out = fixture.releases.appending(path: "Loon-\(fixture.version)-424")
+        func release(characters: Int) throws -> (status: Int32, output: String) {
+            // An apostrophe that takes three bytes, as in the real notes, so that bytes are not what is counted.
+            let notes = ["id": "long", "title": "What’s New in Loon", "body": String(repeating: "’", count: characters)]
+            try JSONEncoder().encode(notes).write(to: fixture.stubApp.appending(path: "Contents/Resources/ReleaseNotes.json"))
+            return try fixture.release(["--app", fixture.stubApp.path, "--out", out.path], build: "424",
+                                       extra: ["LOON_NOTARY_PROFILE": "loon-notary"])
+        }
+        let fits = try release(characters: 1000)
+        XCTAssertEqual(fits.status, 64, fits.output)
+        XCTAssertTrue(fits.output.contains("LOON_NOTARY_PROFILE is set without LOON_SIGN_IDENTITY"), fits.output)
+
+        let long = try release(characters: 1001)
+        XCTAssertEqual(long.status, 65, long.output)
+        XCTAssertTrue(long.output.contains("has a body of 1001 characters"), long.output)
+        XCTAssertEqual(try fixture.calls(nil), [], "nothing was signed, imaged or submitted")
     }
 
     /// Automatic updates: a release must be installable by existing copies, which trust only their embedded update key.

@@ -63,6 +63,23 @@ final class AddressInputTests: XCTestCase {
         }
     }
 
+    /// Intent: an edit of the open https page's address keeps the `https://` the field hides while its host stays, and
+    /// is never searched for (docs/privacy.md, Searches).
+    func testAnEditOfThePagesAddressStaysOnHTTPSWhileItsHostStays() throws {
+        func edited(_ text: String, of page: String) throws -> String? {
+            AddressInput.editedAddress(text, of: try XCTUnwrap(URL(string: page)))?.absoluteString
+        }
+        let salaries = "https://intranet/hr/salaries?id=7"
+        XCTAssertEqual(try edited("intranet/hr/salaries?id=8", of: salaries), "https://intranet/hr/salaries?id=8")
+        XCTAssertEqual(try edited(" Intranet:8443/hr/annual review ", of: salaries), "https://Intranet:8443/hr/annual%20review")
+        XCTAssertEqual(try edited("localhost:8443/admin/users", of: "https://localhost:8443/admin"), "https://localhost:8443/admin/users")
+        XCTAssertEqual(try edited("192.168.1.1/status", of: "https://192.168.1.1/"), "https://192.168.1.1/status")
+        for text in ["wiki/hr/salaries?id=7", "intranet outage", "intranet.example.com", "ana@intranet", "http://intranet/hr", ""] {
+            XCTAssertNil(try edited(text, of: salaries), "\(text) is read as typed")
+        }
+        XCTAssertNil(try edited("router/status", of: "http://router/"), "a page over plain http is not moved to https")
+    }
+
     func testSearchEncoding() {
         XCTAssertEqual(input.resolve("a&b=c #1+2")?.url.absoluteString, "https://search.example/?q=a%26b%3Dc%20%231%2B2")
         XCTAssertEqual(input.resolve("café")?.url.absoluteString, "https://search.example/?q=caf%C3%A9")
@@ -272,17 +289,19 @@ final class LaunchOptionsTests: XCTestCase {
 @MainActor
 final class SidebarChromeTests: XCTestCase {
     /// Headings, hints, enabled buttons and the address field's placeholder reach WCAG small-text
-    /// contrast (4.5:1, WCAG 2 AA) over every preset accent and every hue the sidebar look editor offers, at every
-    /// whole-percent strength it offers (5 to 40 %, the approved sidebar plan's piece 7), in light and dark mode.
+    /// contrast (4.5:1, WCAG 2 AA) over the color every space can draw (every preset accent, hues all around the wheel
+    /// as an Arc space can bring, and gray), at every whole-percent strength the sidebar look editor offers (5 to 40 %,
+    /// the approved sidebar plan's piece 7), in light and dark mode.
     func testChromeStaysReadableOverEveryTint() throws {
         let wcagSmallText = 4.5
-        let hues = Theme.accentPresets + SidebarLookController.hues.map { RGBAColor(sidebarHue: $0) }
+        let accents = Theme.accentPresets
+            + stride(from: 0.0, to: 360, by: 15).map { RGBAColor(sidebarHue: $0, saturation: 1) }
+            + [RGBAColor(red: 0.5, green: 0.5, blue: 0.5)]
         for name in [NSAppearance.Name.aqua, .darkAqua] {
             let appearance = try XCTUnwrap(NSAppearance(named: name))
-            for accent in hues {
+            for settings in accents.map({ SpaceSettings(accent: $0) }) {
                 for percent in [0] + Array(5...40) {
-                    let alpha = Double(percent) / 100
-                    let tint = RGBAColor(red: accent.red, green: accent.green, blue: accent.blue, alpha: alpha)
+                    let tint = settings.shownTint(under: percent == 0 ? .neutral : .tinted, strength: Double(percent) / 100)
                     let chrome = SidebarChrome.make(tint: tint, appearance: appearance)
                     XCTAssertGreaterThanOrEqual(chrome.contrast(of: chrome.secondary), wcagSmallText,
                                                 "\(name.rawValue) \(tint)")

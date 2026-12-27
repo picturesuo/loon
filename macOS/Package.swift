@@ -42,6 +42,7 @@ let package = Package(
                 .product(name: "LoonCore", package: "LoonCore"),
                 .product(name: "LoonExtensions", package: "LoonExtensions"),
                 .product(name: "LoonRuntime", package: "LoonRuntime"),
+                .product(name: "LoonWebKit", package: "LoonRuntime"),
                 .product(name: "Sparkle", package: "Sparkle"),
                 "LoonChromium",
             ],
@@ -54,7 +55,7 @@ let package = Package(
         .target(
             name: "LoonChromium",
             cxxSettings: cefCxxSettings,
-            linkerSettings: cefLinkerSettings + [.linkedFramework("AppKit")]
+            linkerSettings: cefLinkerSettings + [.linkedFramework("AppKit"), .linkedFramework("CoreServices")]
         ),
         // Every Chromium child process runs this program; the app bundles it as Loon Helper and its variants.
         .executableTarget(
@@ -70,7 +71,8 @@ let package = Package(
             dependencies: ["LoonBrowser", .product(name: "LoonCore", package: "LoonCore"),
                            .product(name: "LoonCoreTestSupport", package: "LoonCore"),
                            .product(name: "LoonExtensions", package: "LoonExtensions"),
-                           .product(name: "LoonRuntime", package: "LoonRuntime")],
+                           .product(name: "LoonRuntime", package: "LoonRuntime"),
+                           .product(name: "LoonWebKit", package: "LoonRuntime")],
             resources: [.copy("Fixtures")]
         ),
     ],

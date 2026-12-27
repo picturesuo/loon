@@ -8,32 +8,21 @@ import LoonCore
 import LoonExtensions
 import UniformTypeIdentifiers
 
-/// Settings > Extensions, for one profile at a time: add a folder or ZIP the person chose, review
-/// what it asks for, grant only what they approve, enable or disable, opt into private
-/// windows, uninstall, and see load errors and what will not work in Loon.
+/// Settings > Extensions, for one profile at a time: its extensions as one list with their switches, and behind each a
+/// page with its permissions, sites, problems and Uninstall. An extension just added, or off with nothing decided yet,
+/// shows its review there instead, where the person allows only what they switch on before it first runs.
 ///
-/// The wording is deliberately no stronger than what WebKit lets Loon observe: "loaded" does
-/// not mean the background worker runs, and declared content rules are never shown as active.
+/// The wording is deliberately no stronger than what the engine lets Loon observe: "loaded" does not mean the
+/// background worker runs, and declared content rules are never shown as active.
 @MainActor
-final class ExtensionsSettingsController: NSViewController, NSTableViewDataSource, NSTableViewDelegate {
+final class ExtensionsSettingsController: NSViewController {
     /// The pane of an open Settings window that has shown it; nil until the Extensions pane first shows, so a
     /// Settings window that never showed it reads no profile's extensions.
     static func shared(for application: BrowserApplication) -> ExtensionsSettingsController? {
         SettingsWindowController.shared(for: application)?.extensionsIfShown
     }
 
-    /// Drops the Settings window of a browser that is shutting down.
-    static func forget(_ application: BrowserApplication) {
-        // The closed window can still lay out the pane's table after the browser is gone, and the pane holds the
-        // browser unowned, so the table stops asking it for rows first.
-        if let pane = shared(for: application) {
-            pane.table.delegate = nil
-            pane.table.dataSource = nil
-        }
-        SettingsWindowController.forget(application)
-    }
-
-    /// Opens Settings on the Extensions pane, showing `profile`'s extensions (the selected profile's when nil).
+    /// Opens Settings on the list of `profile`'s extensions (the selected profile's when nil).
     @discardableResult
     static func show(for application: BrowserApplication, profile: ProfileID?) -> ExtensionsSettingsController {
         SettingsWindowController.show(for: application, pane: .extensions, profile: profile).extensions
@@ -41,26 +30,48 @@ final class ExtensionsSettingsController: NSViewController, NSTableViewDataSourc
 
     unowned let application: BrowserApplication
     private(set) var profileID: ProfileID
+    /// The extension whose page is shown; nil shows the list.
     private(set) var selectedID: ExtensionID?
     private(set) var reports: [ExtensionID: ExtensionCapabilityReport] = [:]
-    /// The extension just added, shown with its requests to approve before it runs.
+    /// The packages whose report was read, or could not be, since the profile was chosen.
+    private var read: Set<Package> = []
+    /// The extension whose page shows its requests to approve before it runs.
     private(set) var reviewingID: ExtensionID?
-    /// Requests ticked in the review, by permission name or host pattern.
+    /// Requests switched on in the review, by permission name or host pattern.
     private(set) var reviewChoices: Set<String> = []
+    /// The last change that failed, and the extension it was asked of; gone once the person leaves the page showing it.
     private(set) var lastError: String?
+    private var lastErrorID: ExtensionID?
 
-    let profilePopup = SettingsPopUpButton()
-    let addButton = SettingsButton(title: "Add Extension…", target: nil, action: nil)
-    let table = NSTableView()
-    let detail = NSStackView()
-    let emptyLabel = NSTextField(wrappingLabelWithString: "")
-    private(set) var permissionControls: [String: NSSegmentedControl] = [:]
-    private(set) var reviewCheckboxes: [String: NSButton] = [:]
-    let enableCheckbox = SettingsButton(checkboxWithTitle: "Enabled", target: nil, action: nil)
-    let privateCheckbox = SettingsButton(checkboxWithTitle: "Allow in private windows", target: nil, action: nil)
-    let uninstallButton = SettingsButton(title: "Uninstall…", target: nil, action: nil)
-    let approveButton = SettingsButton(title: "Allow Selected and Turn On", target: nil, action: nil)
-    let keepOffButton = SettingsButton(title: "Keep Turned Off", target: nil, action: nil)
+    /// What takes the place of the page's title: the list's title, profile and Add…, or an extension's name and switch.
+    let header = NSView()
+    let profileMenu = BoostMenuTile(label: "Profile", form: .pill, tone: .quiet)
+    let addButton = BoostTile(label: "Add…", symbol: nil, form: .pill)
+    let backButton = BoostTile(label: "Back to Extensions", symbol: "chevron.left", form: .plain)
+    let enableSwitch = SettingsSwitch(label: "Enabled")
+    private let listHeader = NSStackView()
+    private let detailHeader = NSStackView()
+    private let iconView = NSImageView()
+    private let nameLabel = NSTextField(labelWithString: "")
+    private let versionLabel = SettingsForm.value("")
+
+    let listPage = SettingsPage("extensions.list")
+    let detailPage = SettingsPage("extensions.detail")
+    private let listError = ExtensionsSettingsController.problemNote("")
+    private let list = SettingsGroup(nil)
+    private(set) var rows: [ExtensionRow] = []
+    let emptyView = NSStackView()
+    private let addFirstButton = BoostTile(label: "Add Extension…", symbol: nil, form: .pill)
+
+    private(set) var permissionControls: [String: BoostMenuTile] = [:]
+    private(set) var reviewSwitches: [String: SettingsSwitch] = [:]
+    let privateSwitch = SettingsSwitch(label: "Allow in private windows")
+    let optionsButton = BoostTile(label: "Options", symbol: nil, form: .pill)
+    let uninstallButton = BoostTile(label: "Uninstall…", symbol: nil, form: .pill, tone: .destructive)
+    private let footer = SettingsFooter()
+    private var footerHeight: NSLayoutConstraint?
+    let approveButton = BoostTile(label: "Allow and Turn On", symbol: nil, form: .pill, tone: .solid)
+    let keepOffButton = BoostTile(label: "Keep Off", symbol: nil, form: .pill, tone: .quiet)
 
     init(application: BrowserApplication) {
         self.application = application
@@ -71,7 +82,7 @@ final class ExtensionsSettingsController: NSViewController, NSTableViewDataSourc
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
     /// The Settings window the pane is in.
-    var window: NSWindow? { SettingsWindowController.shared(for: application)?.window }
+    var window: NSWindow? { isClosed ? nil : SettingsWindowController.shared(for: application)?.window }
 
     override func loadView() {
         view = NSView(frame: NSRect(origin: .zero, size: SettingsWindowController.pageSize))
@@ -79,100 +90,119 @@ final class ExtensionsSettingsController: NSViewController, NSTableViewDataSourc
         build()
     }
 
-    var host: (any ProfileExtensions)? { application.context(for: profileID)?.profile.extensionStore }
-    /// The engine that runs the chosen profile's extensions, as the settings name it.
-    var engineName: String { application.state.profiles[profileID]?.engine == .chromium ? "Chromium" : "WebKit" }
+    /// The library closed with its Settings window. A change still waiting on the engine ends later and must not read
+    /// the library then: it may be gone.
+    private var isClosed = false
+
+    func close() {
+        isClosed = true
+        refreshTask?.cancel()
+    }
+
+    var host: (any ProfileExtensions)? {
+        isClosed ? nil : application.context(for: profileID)?.profile.extensionStore
+    }
     var installed: [InstalledExtension] { host?.installedExtensions ?? [] }
+    private var selected: InstalledExtension? { installed.first { $0.id == selectedID } }
 
     // MARK: Layout
 
     private func build() {
-        let root = view
-        let intro = NSTextField(wrappingLabelWithString: "Extensions run in this profile only, on its engine: WebKit or Chromium. Loon adds only folders or .zip files you choose, and extensions you bring over from Arc; it does not download from extension stores, and nothing runs until you turn it on.")
-        intro.font = .systemFont(ofSize: 12)
-        intro.textColor = .secondaryLabelColor
-        intro.translatesAutoresizingMaskIntoConstraints = false
-        profilePopup.target = self
-        profilePopup.action = #selector(profileChosen)
-        profilePopup.identifier = NSUserInterfaceItemIdentifier("extensions.profile")
-        profilePopup.setAccessibilityLabel("Profile")
-        addButton.target = self
-        addButton.action = #selector(addExtension)
-        addButton.identifier = NSUserInterfaceItemIdentifier("extensions.add")
-        let topRow = NSStackView(views: [NSTextField(labelWithString: "Profile:"), profilePopup, NSView(), addButton])
-        topRow.translatesAutoresizingMaskIntoConstraints = false
-
-        let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("extension"))
-        table.addTableColumn(column)
-        table.headerView = nil
-        table.rowHeight = 44
-        table.style = .inset
-        table.dataSource = self
-        table.delegate = self
-        table.identifier = NSUserInterfaceItemIdentifier("extensions.list")
-        table.setAccessibilityLabel("Extensions in this profile")
-        let listScroll = ListContainerScrollView()
-        listScroll.documentView = table
-        // The list's own white would be lost on the page's white card.
-        table.backgroundColor = .clear
-        listScroll.backgroundColor = BoostTile.fill
-        listScroll.hasVerticalScroller = true
-        listScroll.autohidesScrollers = true
-        listScroll.translatesAutoresizingMaskIntoConstraints = false
-
-        detail.orientation = .vertical
-        detail.alignment = .leading
-        detail.spacing = 8
-        detail.translatesAutoresizingMaskIntoConstraints = false
-        let flipped = FlippedView()
-        flipped.translatesAutoresizingMaskIntoConstraints = false
-        flipped.addSubview(detail)
-        let detailScroll = NSScrollView()
-        detailScroll.documentView = flipped
-        detailScroll.hasVerticalScroller = true
-        detailScroll.autohidesScrollers = true
-        detailScroll.drawsBackground = false
-        detailScroll.translatesAutoresizingMaskIntoConstraints = false
-
-        for control in [enableCheckbox, privateCheckbox] { control.target = self }
-        enableCheckbox.action = #selector(enableToggled)
-        enableCheckbox.identifier = NSUserInterfaceItemIdentifier("extensions.enabled")
-        privateCheckbox.action = #selector(privateToggled)
-        privateCheckbox.identifier = NSUserInterfaceItemIdentifier("extensions.private")
-        uninstallButton.target = self
-        uninstallButton.action = #selector(uninstallClicked)
-        uninstallButton.identifier = NSUserInterfaceItemIdentifier("extensions.uninstall")
-        approveButton.target = self
-        approveButton.action = #selector(approveClicked)
+        let actions: [(NSControl, Selector, String)] = [
+            (addButton, #selector(addExtension), "extensions.add"),
+            (addFirstButton, #selector(addExtension), "extensions.addFirst"),
+            (backButton, #selector(goBack), "extensions.back"),
+            (enableSwitch, #selector(enableToggled), "extensions.enabled"),
+            (privateSwitch, #selector(privateToggled), "extensions.private"),
+            (optionsButton, #selector(optionsClicked), "extensions.options"),
+            (uninstallButton, #selector(uninstallClicked), "extensions.uninstall"),
+            (approveButton, #selector(approveClicked), "extensions.approve"),
+            (keepOffButton, #selector(keepOffClicked), "extensions.keepOff"),
+        ]
+        for (control, action, identifier) in actions {
+            control.target = self
+            control.action = action
+            control.identifier = NSUserInterfaceItemIdentifier(identifier)
+        }
+        addButton.setAccessibilityLabel("Add Extension…")
+        backButton.keyEquivalent = "\u{1b}"
         approveButton.keyEquivalent = "\r"
-        approveButton.identifier = NSUserInterfaceItemIdentifier("extensions.approve")
-        keepOffButton.target = self
-        keepOffButton.action = #selector(keepOffClicked)
-        keepOffButton.identifier = NSUserInterfaceItemIdentifier("extensions.keepOff")
-        emptyLabel.textColor = .secondaryLabelColor
+        optionsButton.toolTip = "Open this extension’s own settings"
+        profileMenu.identifier = NSUserInterfaceItemIdentifier("extensions.profile")
+        profileMenu.choices = { [weak self] in self?.profileChoices ?? [] }
 
-        for view in [intro, topRow, listScroll, detailScroll] { root.addSubview(view) }
+        buildHeader()
+        listPage.show([listError, list])
+        buildEmptyView()
+        footer.show([keepOffButton, approveButton])
+        for part in [listPage, detailPage, emptyView, footer] {
+            part.translatesAutoresizingMaskIntoConstraints = false
+            view.addSubview(part)
+        }
+        let footerHeight = footer.heightAnchor.constraint(equalToConstant: 0)
+        self.footerHeight = footerHeight
         NSLayoutConstraint.activate([
-            intro.topAnchor.constraint(equalTo: root.topAnchor, constant: 6),
-            intro.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 20),
-            intro.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -20),
-            topRow.topAnchor.constraint(equalTo: intro.bottomAnchor, constant: 12),
-            topRow.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 20),
-            topRow.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -20),
-            listScroll.topAnchor.constraint(equalTo: topRow.bottomAnchor, constant: 12),
-            listScroll.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 20),
-            listScroll.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -16),
-            listScroll.widthAnchor.constraint(equalToConstant: 180),
-            detailScroll.topAnchor.constraint(equalTo: listScroll.topAnchor),
-            detailScroll.leadingAnchor.constraint(equalTo: listScroll.trailingAnchor, constant: 16),
-            detailScroll.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -16),
-            detailScroll.bottomAnchor.constraint(equalTo: listScroll.bottomAnchor),
-            flipped.widthAnchor.constraint(equalTo: detailScroll.contentView.widthAnchor),
-            detail.topAnchor.constraint(equalTo: flipped.topAnchor, constant: 4),
-            detail.leadingAnchor.constraint(equalTo: flipped.leadingAnchor, constant: 4),
-            detail.trailingAnchor.constraint(equalTo: flipped.trailingAnchor, constant: -4),
-            detail.bottomAnchor.constraint(equalTo: flipped.bottomAnchor, constant: -4),
-        ])
+            footerHeight,
+            footer.leadingAnchor.constraint(equalTo: view.leadingAnchor), footer.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            footer.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            emptyView.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            // The page starts below its title, so its own middle would sit low on the card.
+            emptyView.centerYAnchor.constraint(equalTo: view.centerYAnchor, constant: -20),
+        ] + [listPage, detailPage].flatMap { page in [
+            page.topAnchor.constraint(equalTo: view.topAnchor), page.bottomAnchor.constraint(equalTo: footer.topAnchor),
+            page.leadingAnchor.constraint(equalTo: view.leadingAnchor), page.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+        ] })
+    }
+
+    private func buildHeader() {
+        let title = NSTextField(labelWithString: SettingsPane.extensions.title)
+        for label in [title, nameLabel] {
+            label.font = .systemFont(ofSize: 15, weight: .semibold)
+            label.lineBreakMode = .byTruncatingTail
+        }
+        nameLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        profileMenu.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        profileMenu.widthAnchor.constraint(lessThanOrEqualToConstant: 180).isActive = true
+        iconView.imageScaling = .scaleProportionallyUpOrDown
+        iconView.setAccessibilityElement(false)
+        iconView.widthAnchor.constraint(equalToConstant: ExtensionRow.iconSide).isActive = true
+        iconView.heightAnchor.constraint(equalToConstant: ExtensionRow.iconSide).isActive = true
+        let names = NSStackView(views: [nameLabel, versionLabel])
+        names.alignment = .firstBaseline
+        names.spacing = 4
+        listHeader.setViews([title], in: .leading)
+        listHeader.setViews([profileMenu, addButton], in: .trailing)
+        detailHeader.setViews([backButton, iconView, names], in: .leading)
+        detailHeader.setViews([enableSwitch], in: .trailing)
+        detailHeader.setCustomSpacing(4, after: backButton)
+        let margin = SettingsForm.margin
+        // A label draws its words 2 points in, and the back arrow's plate is wider than the arrow.
+        for (stack, leading) in [(listHeader, margin - 2), (detailHeader, margin - 8)] {
+            stack.spacing = 8
+            stack.translatesAutoresizingMaskIntoConstraints = false
+            header.addSubview(stack)
+            NSLayoutConstraint.activate([
+                stack.centerYAnchor.constraint(equalTo: header.centerYAnchor),
+                stack.leadingAnchor.constraint(equalTo: header.leadingAnchor, constant: leading),
+                stack.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: -margin),
+            ])
+        }
+        header.heightAnchor.constraint(equalToConstant: BoostTile.pillHeight).isActive = true
+    }
+
+    private func buildEmptyView() {
+        let icon = NSImageView(image: Theme.symbol(SettingsPane.extensions.symbol, "", pointSize: 34, weight: .regular) ?? NSImage())
+        icon.contentTintColor = .tertiaryLabelColor
+        icon.setAccessibilityElement(false)
+        let title = NSTextField(labelWithString: "No extensions")
+        title.font = .systemFont(ofSize: 15, weight: .semibold)
+        let line = SettingsForm.note("Add a folder or .zip file.")
+        line.font = .systemFont(ofSize: 12)
+        emptyView.orientation = .vertical
+        emptyView.spacing = 6
+        for part in [icon, title, line, addFirstButton] { emptyView.addArrangedSubview(part) }
+        emptyView.setCustomSpacing(12, after: icon)
+        emptyView.setCustomSpacing(16, after: line)
     }
 
     // MARK: Model
@@ -181,9 +211,9 @@ final class ExtensionsSettingsController: NSViewController, NSTableViewDataSourc
         guard application.state.profiles[profile] != nil else { return }
         if profile != profileID {
             profileID = profile
-            selectedID = nil
-            reviewingID = nil
             reports.removeAll()
+            read.removeAll()
+            leavePage()
         }
         reload()
     }
@@ -191,110 +221,171 @@ final class ExtensionsSettingsController: NSViewController, NSTableViewDataSourc
     /// The profile shown was deleted: show one that exists (the selected profile) instead.
     func profileWasDeleted(_ id: ProfileID) {
         guard profileID == id else { return }
-        reload()
+        select(profile: application.state.selectedProfile.id)
     }
 
     /// Redraws from the host, fetching fresh capability reports.
     func reload() {
-        if application.state.profiles[profileID] == nil { profileID = application.state.selectedProfile.id }
-        profilePopup.removeAllItems()
-        for profile in application.state.orderedProfiles {
-            profilePopup.addItem(withTitle: profile.name)
-            profilePopup.lastItem?.representedObject = profile.id
-            if profile.id == profileID { profilePopup.select(profilePopup.lastItem) }
-        }
-        if selectedID.map({ id in !installed.contains { $0.id == id } }) ?? true { selectedID = installed.first?.id }
-        table.reloadData()
-        if let selectedID, let row = installed.firstIndex(where: { $0.id == selectedID }) {
-            table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
-        }
+        guard !isClosed else { return }
+        guard application.state.profiles[profileID] != nil else { return profileWasDeleted(profileID) }
+        // The newest reading is the one shown.
+        refreshTask?.cancel()
         refreshTask = Task { await refreshReports() }
-        rebuildDetail()
+        render()
     }
 
     private(set) var refreshTask: Task<Void, Never>?
 
     func refreshReports() async {
-        // Settings closing with its library cancels the refresh (`SettingsWindowController.forget`); a refresh that
-        // runs later must not read the library, which may be gone.
         guard !Task.isCancelled, let host else { return }
         for item in host.installedExtensions {
-            if let report = try? await host.capabilityReport(for: item.id) { reports[item.id] = report }
+            let report = try? await host.capabilityReport(for: item.id)
+            guard !Task.isCancelled else { return }
+            if let report { reports[item.id] = report }
+            read.insert(Package(item))
         }
-        guard !Task.isCancelled else { return }
-        table.reloadData()
-        rebuildDetail()
+        render()
+    }
+
+    /// Shows the page of extension `id`, or its review while it waits for one.
+    func open(_ id: ExtensionID) {
+        leavePage()
+        selectedID = id
+        render()
+    }
+
+    func showList() {
+        guard selectedID != nil else { return }
+        leavePage()
+        render()
+    }
+
+    @objc func goBack() { showList() }
+
+    private func leavePage() {
+        // One that failed meanwhile and is not on this page has yet to be shown.
+        if selectedID == nil || lastErrorID == selectedID { fail(nil) }
+        selectedID = nil
+        reviewingID = nil
+        reviewChoices = []
+    }
+
+    private func fail(_ message: String?, on id: ExtensionID? = nil) {
+        lastError = message
+        lastErrorID = message == nil ? nil : id
     }
 
     /// Copies a package into the profile, disabled with nothing granted, and opens its review.
     @discardableResult
     func installPackage(at url: URL) async -> ExtensionID? {
+        guard !isClosed else { return nil }
         guard let host else {
-            lastError = application.context(for: profileID)?.profile.extensionError ?? "Extensions are unavailable."
-            rebuildDetail()
+            fail(application.context(for: profileID)?.profile.extensionError ?? "Extensions are unavailable.")
+            render()
             return nil
         }
+        let profile = profileID
         do {
             let installed = try await host.install(from: url, origin: nil, replacing: nil)
+            reports[installed.id] = try? await host.capabilityReport(for: installed.id)
+            read.insert(Package(installed))
+            leavePage()
             selectedID = installed.id
             reviewingID = installed.id
-            reviewChoices = []
-            lastError = nil
-            reports[installed.id] = try? await host.capabilityReport(for: installed.id)
             reload()
             await refreshTask?.value
             return installed.id
         } catch {
-            lastError = "Couldn’t add that extension: \(error.localizedDescription)"
-            rebuildDetail()
+            leavePage()
+            // The person can have moved on to another profile's list, where the failure is not its own.
+            let place = profile == profileID ? "" : application.state.profiles[profile].map { " to \($0.name)" } ?? ""
+            fail("Couldn’t add that extension\(place): \(error.localizedDescription)")
+            render()
             return nil
         }
     }
 
     func setReviewChoice(_ name: String, _ chosen: Bool) {
         if chosen { reviewChoices.insert(name) } else { reviewChoices.remove(name) }
-        reviewCheckboxes[name]?.state = chosen ? .on : .off
+        reviewSwitches[name]?.state = chosen ? .on : .off
     }
 
-    /// Grants exactly the ticked requests, then turns the extension on.
+    /// Grants exactly the requests switched on, then turns the extension on.
     func approveReview() async {
         guard let id = reviewingID, let host, let report = reports[id] else { return }
+        // What was on at the click: the page can show another extension's review before the last grant is recorded.
+        let choices = reviewChoices
         do {
-            for permission in report.permissions where reviewChoices.contains(permission.name) {
+            for permission in report.permissions where choices.contains(permission.name) {
                 try await host.setPermission(permission.name, .grant(), for: id)
             }
-            for access in report.hostAccess where reviewChoices.contains(access.pattern) {
+            for access in report.hostAccess where choices.contains(access.pattern) {
                 try await host.setHostAccess(access.pattern, .grant(), for: id)
             }
-            reviewingID = nil
+            endReview(of: id)
             try await host.enable(id)
             coordinator?.send(.loaded(id.rawValue, problem: host.installedExtension(id)?.loadError))
-            lastError = nil
+            fail(nil)
         } catch {
-            lastError = error.localizedDescription
+            fail(error.localizedDescription, on: id)
         }
         await finishChange()
     }
 
     func keepReviewOff() async {
-        if let reviewingID { keptOff.insert(reviewingID) }
-        reviewingID = nil
+        guard let id = reviewingID else { return }
+        endReview(of: id)
+        showList()
         await finishChange()
     }
 
-    /// Extensions brought over from Arc that the person kept off from their review in this window, which then
-    /// shows their ordinary settings instead.
-    private var keptOff: Set<ExtensionID> = []
+    private func endReview(of id: ExtensionID) {
+        markReviewed(id)
+        guard reviewingID == id else { return }
+        reviewingID = nil
+        reviewChoices = []
+    }
 
-    /// An extension brought over from another browser that is off with nothing decided yet: it waits for the same
-    /// review as one the person just added.
+    /// One installed copy of an extension. Another copy can replace it under the same id and version, with nothing
+    /// decided.
+    private struct Package: Hashable {
+        let id: ExtensionID
+        let installedAt: Date
+
+        init(_ item: InstalledExtension) {
+            id = item.id
+            installedAt = item.installedAt
+        }
+    }
+
+    /// Packages the person has decided about in this window. One of them that is off with nothing decided shows its
+    /// ordinary page and switch rather than its review again.
+    private var reviewed: Set<Package> = []
+
+    private func markReviewed(_ id: ExtensionID) {
+        if let item = host?.installedExtension(id) { reviewed.insert(Package(item)) }
+    }
+
+    /// Off, with every request it makes still undecided: it is reviewed before it is first turned on.
     static func awaitsReview(_ item: InstalledExtension, report: ExtensionCapabilityReport?) -> Bool {
-        guard item.origin != nil, !item.isEnabled, let report else { return false }
-        return report.permissions.allSatisfy { $0.status == .notDecided } && report.hostAccess.allSatisfy { $0.status == .notDecided }
+        guard !item.isEnabled, let report else { return false }
+        let statuses = report.permissions.filter { $0.support == .recognized }.map(\.status)
+            + report.hostAccess.filter { $0.support == .recognized }.map(\.status)
+        return !statuses.isEmpty && statuses.allSatisfy { $0 == .notDecided }
+    }
+
+    private func awaitsReview(_ item: InstalledExtension) -> Bool {
+        !reviewed.contains(Package(item)) && Self.awaitsReview(item, report: reports[item.id])
+    }
+
+    /// Whether the switch of `item` can act. Until its requests are read, one that is off may still need its review.
+    private func canSwitch(_ item: InstalledExtension) -> Bool {
+        item.isEnabled || read.contains(Package(item))
     }
 
     func setEnabled(_ enabled: Bool, for id: ExtensionID) async {
         guard let host else { return }
+        markReviewed(id)
         do {
             if enabled {
                 try await host.enable(id)
@@ -303,9 +394,9 @@ final class ExtensionsSettingsController: NSViewController, NSTableViewDataSourc
                 try await host.disable(id)
                 coordinator?.send(.disabled(id.rawValue))
             }
-            lastError = nil
+            fail(nil)
         } catch {
-            lastError = error.localizedDescription
+            fail(error.localizedDescription, on: id)
         }
         await finishChange()
     }
@@ -313,6 +404,7 @@ final class ExtensionsSettingsController: NSViewController, NSTableViewDataSourc
     /// Records the person's decision for a permission name or host pattern; nil forgets it.
     func decide(_ name: String, grant: Bool?, for id: ExtensionID) async {
         guard let host, let report = reports[id] else { return }
+        markReviewed(id)
         let decision: ExtensionPermissionDecision = grant.map { $0 ? .grant() : .deny() } ?? .reset
         do {
             if report.hostAccess.contains(where: { $0.pattern == name }) {
@@ -320,9 +412,9 @@ final class ExtensionsSettingsController: NSViewController, NSTableViewDataSourc
             } else {
                 try await host.setPermission(name, decision, for: id)
             }
-            lastError = nil
+            fail(nil)
         } catch {
-            lastError = error.localizedDescription
+            fail(error.localizedDescription, on: id)
         }
         await finishChange()
     }
@@ -330,8 +422,9 @@ final class ExtensionsSettingsController: NSViewController, NSTableViewDataSourc
     func setPrivateAccess(_ allowed: Bool, for id: ExtensionID) async {
         do {
             try await host?.setPrivateBrowsingAccess(allowed, for: id)
+            fail(nil)
         } catch {
-            lastError = error.localizedDescription
+            fail(error.localizedDescription, on: id)
         }
         await finishChange()
     }
@@ -347,175 +440,274 @@ final class ExtensionsSettingsController: NSViewController, NSTableViewDataSourc
             try await host.uninstall(id)
             coordinator?.send(.uninstalled(id.rawValue))
             reports[id] = nil
-            if selectedID == id { selectedID = nil }
-            if reviewingID == id { reviewingID = nil }
+            if selectedID == id { leavePage() }
         } catch {
             // The uninstall unloaded it before it failed.
             coordinator?.send(.disabled(id.rawValue))
-            lastError = error.localizedDescription
+            fail(error.localizedDescription, on: id)
         }
         await finishChange()
     }
 
     /// The profile's extension action core.
-    private var coordinator: ExtensionCoordinator? { application.extensionCoordinators[profileID] }
+    private var coordinator: ExtensionCoordinator? { isClosed ? nil : application.extensionCoordinators[profileID] }
 
     private func finishChange() async {
+        guard !isClosed else { return }
         application.extensionsDidChange(in: profileID)
         await refreshTask?.value
     }
 
-    // MARK: Detail
+    // MARK: Drawing
 
-    private func rebuildDetail() {
-        // The detail's controls are new each time, so the Tab loop is linked again.
-        defer { SettingsForm.linkKeyViews(in: view) }
-        detail.arrangedSubviews.forEach { detail.removeArrangedSubview($0); $0.removeFromSuperview() }
-        permissionControls.removeAll()
-        reviewCheckboxes.removeAll()
-        if let lastError { detail.addArrangedSubview(Self.banner(lastError)) }
-        if let error = application.context(for: profileID)?.profile.extensionError {
-            detail.addArrangedSubview(Self.banner("Extensions can’t run in this profile: \(error)"))
-            return
-        }
-        guard let id = selectedID, let item = installed.first(where: { $0.id == id }) else {
-            emptyLabel.stringValue = "No extensions in this profile. Use Add Extension… to choose an unpacked folder or a .zip of a WebExtension (Manifest V3 works best)."
-            detail.addArrangedSubview(emptyLabel)
-            return
-        }
-        let title = NSTextField(labelWithString: "\(item.displayName)  \(item.version)")
-        title.font = .systemFont(ofSize: 16, weight: .semibold)
-        detail.addArrangedSubview(title)
-        detail.addArrangedSubview(Self.secondary(Self.status(of: item, report: reports[id], held: application.holdsRestore,
-                                                             engine: engineName)))
-        let report = reports[id]
-        if reviewingID != id, !keptOff.contains(id), Self.awaitsReview(item, report: report) {
-            reviewingID = id
-            reviewChoices = []
-        }
+    /// The extension whose page was last drawn, nil for the list.
+    private var drawnID: ExtensionID?
 
-        if reviewingID == id, let report {
-            detail.addArrangedSubview(Self.heading("Review before turning on"))
-            detail.addArrangedSubview(Self.secondary("Nothing is allowed yet. Tick only what you want this extension to have."))
-            for permission in report.permissions where permission.support == .recognized {
-                addReviewBox(permission.name, Self.describe(permission: permission.name), required: permission.requirement == .required)
-            }
-            for access in report.hostAccess where access.support == .recognized {
-                addReviewBox(access.pattern, "Read and change pages on \(Self.describe(pattern: access.pattern))",
-                             required: access.requirement == .required)
-            }
-            addUnsupported(report)
-            detail.addArrangedSubview(NSStackView(views: [keepOffButton, approveButton]))
-            return
-        }
-
-        enableCheckbox.state = item.isEnabled ? .on : .off
-        privateCheckbox.state = item.allowsPrivateBrowsing ? .on : .off
-        detail.addArrangedSubview(enableCheckbox)
-        if host?.offersPrivateBrowsingAccess != false {
-            detail.addArrangedSubview(privateCheckbox)
-            detail.addArrangedSubview(Self.secondary("Private windows opened from this profile run it only while this is ticked. It is off unless you turn it on."))
+    private func render() {
+        guard isViewLoaded, !isClosed else { return }
+        let settings = SettingsWindowController.shared(for: application)
+        let held = settings?.window?.firstResponder
+        if selected == nil, selectedID != nil { leavePage() }
+        if let item = selected {
+            if item.isEnabled, reviewingID == item.id { endReview(of: item.id) }
+            if reviewingID == nil, awaitsReview(item) { reviewingID = item.id }
+            renderDetail(item)
         } else {
-            detail.addArrangedSubview(Self.secondary("Private windows open from this profile run on WebKit, so this extension does not run there."))
+            renderList()
         }
-        if let loadError = item.loadError { detail.addArrangedSubview(Self.banner("Startup problem: \(loadError)")) }
-        guard let report else {
-            detail.addArrangedSubview(Self.secondary("Reading what this extension asks for…"))
-            detail.addArrangedSubview(uninstallButton)
-            return
+        let onList = selected == nil
+        if !onList { emptyView.isHidden = true }
+        listHeader.isHidden = !onList
+        listPage.isHidden = !onList
+        detailHeader.isHidden = onList
+        detailPage.isHidden = onList
+        footer.isHidden = reviewingID == nil
+        footerHeight?.constant = reviewingID == nil ? 0 : SettingsFooter.height
+        // Hidden, a key equivalent can still act.
+        backButton.isEnabled = !onList
+        approveButton.isEnabled = reviewingID != nil
+
+        let left = drawnID
+        let moved = left != selectedID
+        drawnID = selectedID
+        if moved { detailPage.scrollToTop() }
+        // The pages' controls can be new, so the Tab loop is linked again.
+        SettingsForm.linkKeyViews(in: view)
+        settings?.restoreKeyboard(held, in: [header, view], moved: moved,
+                                  next: onList ? rows.first { $0.id == left }.map { $0.openButton.isHidden ? $0.reviewButton : $0.openButton } : nil)
+    }
+
+    private func renderList() {
+        let items = installed
+        let blocked = application.context(for: profileID)?.profile.extensionError
+        profileMenu.value = application.state.profiles[profileID]?.name ?? ""
+        profileMenu.isHidden = application.state.orderedProfiles.count < 2
+        addButton.isEnabled = blocked == nil
+        addButton.isHidden = items.isEmpty && blocked == nil
+        emptyView.isHidden = !items.isEmpty || blocked != nil
+        if rows.map(\.package) != items.map(ExtensionRow.Package.init) {
+            rows = items.map { item in
+                let row = ExtensionRow(item, icon: icon(of: item))
+                row.onOpen = { [weak self] in self?.open(item.id) }
+                row.onSwitch = { [weak self] on in Task { await self?.setEnabled(on, for: item.id) } }
+                return row
+            }
+            list.show(rows)
         }
-        if !report.permissions.isEmpty {
-            detail.addArrangedSubview(Self.heading("Permissions"))
-            for permission in report.permissions {
-                addDecisionRow(permission.name, Self.describe(permission: permission.name), requirement: permission.requirement,
-                               support: permission.support, status: permission.status)
+        for (row, item) in zip(rows, items) {
+            row.refresh(item, problem: problem(of: item), awaitsReview: awaitsReview(item), canSwitch: canSwitch(item))
+        }
+        list.isHidden = rows.isEmpty
+        let failed = items.first { $0.id == lastErrorID }
+        let error = blocked.map { "Extensions can’t run in this profile: \($0)" }
+            ?? newError(on: lastErrorID, besides: failed.flatMap(problem(of:))).flatMap { error -> String? in
+                // An extension this list does not have is another profile's.
+                lastErrorID == nil ? error : failed.map { "\($0.displayName): \(error)" }
+            }
+        listError.stringValue = error ?? ""
+        listError.isHidden = error == nil
+    }
+
+    /// The message of the last failed change when it was asked of `id`, unless `problem` already says it.
+    private func newError(on id: ExtensionID?, besides problem: String?) -> String? {
+        guard lastErrorID == id else { return nil }
+        return lastError.flatMap { problem?.contains($0) == true ? nil : $0 }
+    }
+
+    private func icon(of item: InstalledExtension) -> NSImage {
+        host?.packageFolder(item.id).flatMap { ExtensionIcon.own(in: $0, pixels: 64, side: ExtensionRow.iconSide) }
+            ?? Theme.monogram(for: item.displayName, size: ExtensionRow.iconSide)
+    }
+
+    /// One part of an extension's page. The page is built anew only when its parts differ; otherwise its controls stay,
+    /// with the keyboard and a switch's motion, and only their values change.
+    private enum Part: Equatable {
+        struct Request: Equatable {
+            let name: String
+            let text: String
+        }
+        case problems([String])
+        case note(String)
+        case review(String, [Request])
+        case decisions(String, [Request])
+        case reports(String, [String])
+        case privateWindows
+        case buttons(hasOptions: Bool)
+    }
+    private var drawnParts: (id: ExtensionID, parts: [Part])?
+
+    private func renderDetail(_ item: InstalledExtension) {
+        nameLabel.stringValue = item.displayName
+        nameLabel.toolTip = item.displayName
+        versionLabel.stringValue = item.version
+        enableSwitch.setAccessibilityLabel("Enable \(item.displayName)")
+        enableSwitch.isHidden = reviewingID != nil
+        enableSwitch.state = item.isEnabled ? .on : .off
+        enableSwitch.isEnabled = canSwitch(item)
+        privateSwitch.state = item.allowsPrivateBrowsing ? .on : .off
+        let parts = parts(of: item)
+        if drawnParts?.id != item.id || drawnParts?.parts != parts {
+            drawnParts = (item.id, parts)
+            iconView.image = icon(of: item)
+            permissionControls.removeAll()
+            reviewSwitches.removeAll()
+            detailPage.show(parts.map(view(for:)))
+        }
+        for (name, toggle) in reviewSwitches { toggle.state = reviewChoices.contains(name) ? .on : .off }
+        guard let report = reports[item.id] else { return }
+        let statuses = report.permissions.map { ($0.name, $0.status) } + report.hostAccess.map { ($0.pattern, $0.status) }
+        for (name, status) in statuses {
+            permissionControls[name]?.value = Self.name(of: status)
+            permissionControls[name]?.isOn = status == .granted
+        }
+    }
+
+    private func parts(of item: InstalledExtension) -> [Part] {
+        let problem = problem(of: item)
+        let startup = item.isLoaded ? item.loadError.map { "Startup problem: \($0)" } : nil
+        let wrong = [problem, newError(on: item.id, besides: problem), startup].compactMap { $0 }
+        var parts = wrong.isEmpty ? [] : [Part.problems(wrong)]
+        guard let report = reports[item.id] else {
+            return parts + [.note("Reading what this extension asks for…"), .buttons(hasOptions: false)]
+        }
+        let reviews = reviewingID == item.id
+        let permissions = report.permissions.filter { $0.support == .recognized }.map {
+            Part.Request(name: $0.name, text: Self.describe(permission: $0.name) + ($0.requirement == .optional ? " (optional)" : ""))
+        }
+        let sites = report.hostAccess.filter { $0.support == .recognized }.map { access in
+            let site = Self.describe(pattern: access.pattern)
+            let text = reviews ? "Read and change pages on \(site)" : site == access.pattern ? site : "All websites"
+            return Part.Request(name: access.pattern, text: text + (access.requirement == .optional ? " (optional)" : ""))
+        }
+        if reviews {
+            parts.append(.note(permissions.isEmpty && sites.isEmpty ? "It asks for no permissions."
+                : "Nothing is allowed yet. Turn on only what you want it to have."))
+        }
+        let requests = reviews ? Part.review : Part.decisions
+        if !permissions.isEmpty { parts.append(requests("Permissions", permissions)) }
+        if !sites.isEmpty { parts.append(requests("Sites", sites)) }
+        let unsupported = report.permissions.map { ($0.name, $0.support) } + report.hostAccess.map { ($0.pattern, $0.support) }
+        var reasons: [(reason: String, names: [String])] = []
+        for (name, support) in unsupported where support != .recognized {
+            let reason = Self.reason(support)
+            if let index = reasons.firstIndex(where: { $0.reason == reason }) {
+                reasons[index].names.append(name)
+            } else {
+                reasons.append((reason, [name]))
             }
         }
-        if !report.hostAccess.isEmpty {
-            detail.addArrangedSubview(Self.heading("Site access"))
-            for access in report.hostAccess {
-                addDecisionRow(access.pattern, Self.describe(pattern: access.pattern), requirement: access.requirement,
-                               support: access.support, status: access.status)
-            }
-        }
-        addUnsupported(report)
+        let wontWork = reasons.isEmpty ? []
+            : [Part.reports("Won’t work in Loon", reasons.map { "\($0.names.joined(separator: ", ")): \($0.reason)" })]
+        guard !reviews else { return parts + wontWork }
+        parts.append(host?.offersPrivateBrowsingAccess == false ? .note("Private windows can’t run this extension.") : .privateWindows)
         switch report.contentRules {
         case .none: break
         case .inactive(let reason, let rulesets):
-            detail.addArrangedSubview(Self.heading("Content rules"))
-            detail.addArrangedSubview(Self.secondary("\(Self.rulesText(rulesets)) declared, not applied: \(reason)"))
+            parts.append(.reports("Content rules", ["\(Self.rulesText(rulesets)) declared, not applied: \(reason)"]))
         case .permittedUnconfirmed(let rulesets):
-            detail.addArrangedSubview(Self.heading("Content rules"))
-            detail.addArrangedSubview(Self.secondary(engineName == "Chromium"
-                ? "\(Self.rulesText(rulesets)) allowed. Chromium applies them while the extension is on."
-                : "\(Self.rulesText(rulesets)) allowed. WebKit compiles them in the background and does not report when they take effect, so Loon can’t confirm filtering is active."))
+            parts.append(.reports("Content rules", ["\(Self.rulesText(rulesets)) allowed. Loon can’t confirm when they take effect."]))
         }
+        parts += wontWork
         let problems = report.engineWarnings + report.runtimeErrors
-        if !problems.isEmpty {
-            detail.addArrangedSubview(Self.heading("Reported by \(engineName)"))
-            for problem in problems { detail.addArrangedSubview(Self.secondary(problem)) }
-        }
-        detail.addArrangedSubview(uninstallButton)
+        if !problems.isEmpty { parts.append(.reports("Reported problems", problems)) }
+        return parts + [.buttons(hasOptions: host?.optionsPageURL(for: item.id) != nil)]
     }
 
-    private func addReviewBox(_ name: String, _ text: String, required: Bool) {
-        let box = SettingsButton(checkboxWithTitle: required ? text : "\(text) (optional)", target: self, action: #selector(reviewToggled(_:)))
-        box.identifier = NSUserInterfaceItemIdentifier("review.\(name)")
-        box.state = reviewChoices.contains(name) ? .on : .off
-        box.toolTip = name
-        reviewCheckboxes[name] = box
-        detail.addArrangedSubview(box)
+    private func view(for part: Part) -> NSView {
+        switch part {
+        case .problems(let lines): return Self.notes(lines.map(Self.problemNote))
+        case .note(let text): return Self.notes([SettingsForm.note(text)])
+        case .reports(let title, let lines): return SettingsGroup(title, [Self.notes(lines.map(SettingsForm.note))])
+        case .privateWindows: return SettingTile(privateSwitch.label, controls: [privateSwitch])
+        case .buttons(let hasOptions):
+            let buttons = NSStackView()
+            buttons.setViews(hasOptions ? [optionsButton, uninstallButton] : [uninstallButton], in: .leading)
+            return buttons
+        case .review(let title, let requests):
+            return SettingsGroup(title, requests.map { request in
+                let toggle = SettingsSwitch(label: request.text)
+                toggle.identifier = NSUserInterfaceItemIdentifier("review.\(request.name)")
+                toggle.target = self
+                toggle.action = #selector(reviewToggled(_:))
+                reviewSwitches[request.name] = toggle
+                return tile(request, control: toggle)
+            })
+        case .decisions(let title, let requests):
+            return SettingsGroup(title, requests.map { request in
+                let menu = BoostMenuTile(label: request.text, form: .plain)
+                menu.identifier = NSUserInterfaceItemIdentifier("perm.\(request.name)")
+                menu.choices = { [weak self] in self?.choices(for: request.name) ?? [] }
+                permissionControls[request.name] = menu
+                // The menu draws its arrows 8 points in from its edge, so they end where a switch does.
+                return tile(request, control: menu, trailingInset: 4)
+            })
+        }
     }
 
-    private func addUnsupported(_ report: ExtensionCapabilityReport) {
-        guard !report.unsupportedRequests.isEmpty else { return }
-        detail.addArrangedSubview(Self.heading("Won’t work in Loon"))
-        for permission in report.permissions where permission.support != .recognized {
-            detail.addArrangedSubview(Self.secondary("\(permission.name): \(Self.reason(permission.support, engine: engineName))"))
-        }
-        for access in report.hostAccess where access.support != .recognized {
-            detail.addArrangedSubview(Self.secondary("\(access.pattern): \(Self.reason(access.support, engine: engineName))"))
+    private func tile(_ request: Part.Request, control: NSView, trailingInset: CGFloat = 12) -> SettingTile {
+        let tile = SettingTile(request.text, controls: [control], wraps: true, trailingInset: trailingInset)
+        tile.toolTip = request.name
+        return tile
+    }
+
+    /// The three states of a request. The tile shows the host's answer, not the pick, so a refused change shows as it is.
+    private func choices(for name: String) -> [SiteSettingRow.Choice] {
+        guard let id = selectedID, let report = reports[id] else { return [] }
+        let status = report.permissions.first { $0.name == name }?.status ?? report.hostAccess.first { $0.pattern == name }?.status
+        let states: [(ExtensionCapabilityReport.Status, Bool?)] = [(.granted, true), (.denied, false), (.notDecided, nil)]
+        return states.map { state, grant in
+            .init(title: Self.name(of: state), isSelected: status == state) { [weak self] in
+                Task { await self?.decide(name, grant: grant, for: id) }
+            }
         }
     }
 
-    private func addDecisionRow(_ name: String, _ text: String, requirement: ExtensionCapabilityReport.Requirement,
-                                support: ExtensionCapabilityReport.Support, status: ExtensionCapabilityReport.Status) {
-        let label = NSTextField(wrappingLabelWithString: requirement == .optional ? "\(text) (optional)" : text)
-        label.font = .systemFont(ofSize: 12)
-        label.toolTip = name
-        label.preferredMaxLayoutWidth = 280
-        guard support == .recognized else {
-            let row = NSStackView(views: [label, Self.secondary("not available")])
-            detail.addArrangedSubview(row)
-            return
+    private var profileChoices: [SiteSettingRow.Choice] {
+        application.state.orderedProfiles.map { profile in
+            .init(title: profile.name, isSelected: profile.id == profileID) { [weak self] in self?.select(profile: profile.id) }
         }
-        let control = SettingsSegmentedControl(labels: ["Allow", "Deny"], trackingMode: .selectOne, target: self,
-                                               action: #selector(decisionChanged(_:)))
-        control.identifier = NSUserInterfaceItemIdentifier("perm.\(name)")
-        control.controlSize = .small
-        control.selectedSegment = switch status {
-        case .granted: 0
-        case .denied: 1
-        case .notDecided: -1
-        }
-        control.setAccessibilityLabel("\(text): \(status == .granted ? "allowed" : status == .denied ? "denied" : "not decided")")
-        permissionControls[name] = control
-        let state = Self.secondary(status == .notDecided ? "not decided" : "")
-        detail.addArrangedSubview(NSStackView(views: [label, control, state]))
     }
 
     // MARK: Text
 
+    private func problem(of item: InstalledExtension) -> String? { Self.problem(of: item, held: application.holdsRestore) }
+
+    /// What keeps an extension from running as its switch says, nil when nothing Loon knows of does.
     /// `held`: safe mode (`LaunchRecovery`) holds the profile's extensions back, so one turned on has not started
     /// yet rather than failed to.
-    static func status(of item: InstalledExtension, report: ExtensionCapabilityReport?, held: Bool = false,
-                       engine: String = "WebKit") -> String {
-        if !item.isEnabled { return item.loadError.map { "Off. Last start failed: \($0)" } ?? "Off" }
+    static func problem(of item: InstalledExtension, held: Bool = false) -> String? {
+        if !item.isEnabled { return item.loadError.map { "Off. Last start failed: \($0)" } }
         if !item.isLoaded, held { return "On, waiting for Continue Normally" }
         if !item.isLoaded { return "On, but not running: \(item.loadError ?? "it did not start")" }
-        if item.loadError != nil { return "On and loaded, but its background script reported a problem" }
-        return report?.hasBackgroundContent == true && engine == "WebKit"
-            ? "On and loaded (WebKit doesn’t confirm its background script runs)" : "On and loaded"
+        return item.loadError == nil ? nil : "On and loaded, but its background script reported a problem"
+    }
+
+    static func name(of status: ExtensionCapabilityReport.Status) -> String {
+        switch status {
+        case .granted: "Allowed"
+        case .denied: "Denied"
+        case .notDecided: "Not decided"
+        }
     }
 
     static func describe(permission name: String) -> String {
@@ -537,10 +729,10 @@ final class ExtensionsSettingsController: NSViewController, NSTableViewDataSourc
         pattern == "<all_urls>" || pattern == "*://*/*" ? "all websites" : pattern
     }
 
-    static func reason(_ support: ExtensionCapabilityReport.Support, engine: String = "WebKit") -> String {
+    static func reason(_ support: ExtensionCapabilityReport.Support) -> String {
         switch support {
         case .recognized: "supported"
-        case .unrecognizedByEngine: "\(engine) doesn’t support this; the extension runs without it."
+        case .unrecognizedByEngine: "not supported. The extension can still run."
         case .unavailableInHost(let reason): reason
         }
     }
@@ -550,32 +742,29 @@ final class ExtensionsSettingsController: NSViewController, NSTableViewDataSourc
         return "\(rulesets.count) rule set\(rulesets.count == 1 ? "" : "s") (\(rules) rule\(rules == 1 ? "" : "s"))"
     }
 
-    static func heading(_ text: String) -> NSTextField {
-        let field = NSTextField(labelWithString: text)
-        field.font = .systemFont(ofSize: 12, weight: .semibold)
-        return field
+    /// Notes one under another, starting where a group's heading does.
+    private static func notes(_ lines: [NSTextField]) -> NSView {
+        let stack = NSStackView(views: lines)
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 4
+        stack.edgeInsets = NSEdgeInsets(top: 0, left: 2, bottom: 0, right: 2)
+        for line in lines { line.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -4).isActive = true }
+        return stack
     }
 
-    static func secondary(_ text: String) -> NSTextField {
-        let field = NSTextField(wrappingLabelWithString: text)
-        field.font = .systemFont(ofSize: 11)
-        field.textColor = .secondaryLabelColor
-        field.preferredMaxLayoutWidth = 440
-        return field
+    /// A problem in the page's own words, wrapping at the page's width.
+    static func problemNote(_ text: String) -> NSTextField {
+        let note = SettingsForm.note(text)
+        note.textColor = problemInk
+        note.identifier = NSUserInterfaceItemIdentifier("extensions.error")
+        return note
     }
 
-    static func banner(_ text: String) -> NSTextField {
-        let field = secondary(text)
-        field.textColor = .systemOrange
-        field.identifier = NSUserInterfaceItemIdentifier("extensions.error")
-        return field
-    }
+    /// Orange that reads at the size of a note on a light card too.
+    static let problemInk = Theme.adaptive(light: NSColor(srgbRed: 0.7, green: 0.33, blue: 0, alpha: 1), dark: .systemOrange)
 
     // MARK: Actions
-
-    @objc func profileChosen() {
-        (profilePopup.selectedItem?.representedObject as? ProfileID).map(select(profile:))
-    }
 
     @objc func addExtension() {
         let panel = NSOpenPanel()
@@ -592,88 +781,104 @@ final class ExtensionsSettingsController: NSViewController, NSTableViewDataSourc
         }
     }
 
-    @objc func reviewToggled(_ sender: NSButton) {
-        guard let name = reviewCheckboxes.first(where: { $0.value === sender })?.key else { return }
+    @objc private func reviewToggled(_ sender: SettingsSwitch) {
+        guard let name = reviewSwitches.first(where: { $0.value === sender })?.key else { return }
         setReviewChoice(name, sender.state == .on)
     }
 
-    @objc func approveClicked() { Task { await approveReview() } }
-    @objc func keepOffClicked() { Task { await keepReviewOff() } }
+    @objc private func approveClicked() { Task { await approveReview() } }
+    @objc private func keepOffClicked() { Task { await keepReviewOff() } }
 
-    @objc func enableToggled() {
+    @objc private func enableToggled() {
         guard let id = selectedID else { return }
-        Task { await setEnabled(enableCheckbox.state == .on, for: id) }
+        let on = enableSwitch.state == .on
+        Task { await setEnabled(on, for: id) }
     }
 
-    @objc func privateToggled() {
+    @objc private func privateToggled() {
         guard let id = selectedID else { return }
-        Task { await setPrivateAccess(privateCheckbox.state == .on, for: id) }
+        let on = privateSwitch.state == .on
+        Task { await setPrivateAccess(on, for: id) }
     }
 
-    @objc func uninstallClicked() {
+    @objc private func optionsClicked() {
+        guard let id = selectedID else { return }
+        ExtensionOptionsWindowController.show(id, profile: profileID, in: application)
+    }
+
+    @objc private func uninstallClicked() {
         guard let id = selectedID else { return }
         Task { await uninstall(id) }
     }
-
-    @objc func decisionChanged(_ sender: NSSegmentedControl) {
-        guard let id = selectedID, let name = permissionControls.first(where: { $0.value === sender })?.key else { return }
-        Task { await decide(name, grant: sender.selectedSegment == 0, for: id) }
-    }
-
-    // MARK: Table
-
-    func numberOfRows(in tableView: NSTableView) -> Int { installed.count }
-
-    func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
-        let item = installed[row]
-        let name = NSTextField(labelWithString: item.displayName)
-        name.font = .systemFont(ofSize: 13, weight: .medium)
-        var text = item.isEnabled ? (item.loadError == nil ? "On" : "On, with a problem") : "Off"
-        if item.origin?.browser == ArcImportController.arcOrigin { text += " · from Arc" }
-        let status = Self.secondary(text)
-        if item.loadError != nil { status.textColor = .systemOrange }
-        let stack = NSStackView(views: [name, status])
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = 1
-        return stack
-    }
-
-    func tableViewSelectionDidChange(_ notification: Notification) {
-        guard table.selectedRow >= 0, table.selectedRow < installed.count else { return }
-        let id = installed[table.selectedRow].id
-        guard id != selectedID else { return }
-        selectedID = id
-        rebuildDetail()
-    }
 }
 
-/// The extensions list's container: a rounded well with a hairline edge, so the list stands apart from the
-/// window background, which on current macOS is the same color as the list's.
+/// An extension's tile in the list: its icon and name over what is wrong with it, if anything, then its switch and an
+/// arrow to its page. One still waiting for its review has Review in their place, so nothing turns it on unreviewed.
 @MainActor
-final class ListContainerScrollView: NSScrollView {
-    override init(frame: NSRect) {
-        super.init(frame: frame)
-        borderType = .noBorder
-        drawsBackground = true
-        backgroundColor = .controlBackgroundColor
-        wantsLayer = true
-        layer?.cornerRadius = 6
-        layer?.masksToBounds = true
-        layer?.borderWidth = 1
-        applyBorderColor()
-    }
+final class ExtensionRow: SettingTile {
+    static let iconSide: CGFloat = 26
 
-    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+    /// What the tile's name and icon come from.
+    struct Package: Equatable {
+        let id: ExtensionID
+        let name: String
+        let version: String
 
-    override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        applyBorderColor()
-    }
-
-    private func applyBorderColor() {
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            layer?.borderColor = NSColor.separatorColor.cgColor
+        init(_ item: InstalledExtension) {
+            id = item.id
+            name = item.displayName
+            version = item.version
         }
+    }
+
+    let package: Package
+    var id: ExtensionID { package.id }
+    let reviewButton = BoostTile(label: "Review", symbol: nil, form: .pill)
+    let enabled: SettingsSwitch
+    let openButton = BoostTile(label: "Open", symbol: "chevron.right", form: .plain)
+    var onOpen: () -> Void = {}
+    var onSwitch: (Bool) -> Void = { _ in }
+
+    init(_ item: InstalledExtension, icon: NSImage) {
+        package = Package(item)
+        enabled = SettingsSwitch(label: "Enable \(item.displayName)")
+        super.init(item.displayName, detail: "", icon: icon, controls: [reviewButton, enabled, openButton])
+        titleLabel.toolTip = item.displayName
+        reviewButton.setAccessibilityLabel("Review \(item.displayName)")
+        openButton.setAccessibilityLabel("Open \(item.displayName)")
+        let controls: [(NSControl, Selector, String)] = [
+            (reviewButton, #selector(openPage), "review"), (enabled, #selector(switched), "enabled"),
+            (openButton, #selector(openPage), "open"),
+        ]
+        for (control, action, name) in controls {
+            control.target = self
+            control.action = action
+            control.identifier = NSUserInterfaceItemIdentifier("extensions.\(name).\(item.id.rawValue)")
+        }
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    func refresh(_ item: InstalledExtension, problem: String?, awaitsReview: Bool, canSwitch: Bool) {
+        let line = problem ?? (awaitsReview ? "Nothing allowed yet" : nil)
+        detailLabel?.stringValue = line ?? ""
+        detailLabel?.isHidden = line == nil
+        detailLabel?.textColor = problem == nil ? .secondaryLabelColor : ExtensionsSettingsController.problemInk
+        detailLabel?.toolTip = problem
+        reviewButton.isHidden = !awaitsReview
+        enabled.isHidden = awaitsReview
+        openButton.isHidden = awaitsReview
+        // The arrow stands inside its button, which would leave it farther in than a pill or a switch.
+        trailingInset = awaitsReview ? 12 : 4
+        enabled.state = item.isEnabled ? .on : .off
+        enabled.isEnabled = canSwitch
+    }
+
+    @objc private func openPage() { onOpen() }
+    @objc private func switched() { onSwitch(enabled.state == .on) }
+
+    override func mouseUp(with event: NSEvent) {
+        guard bounds.contains(convert(event.locationInWindow, from: nil)) else { return }
+        onOpen()
     }
 }

@@ -32,7 +32,9 @@ AI tool, say so in the pull request; you remain responsible for having the right
 
 ## Before you submit
 
-Run the checks in [docs/macos.md](docs/macos.md#tests) from the repository root on a Mac with
+Run your change's own tests with the commands below, adding `--filter` and those tests' names to
+`scripts/test.sh`. The full suites run once for a group of changes, as
+[docs/macos.md](docs/macos.md#tests) describes. Run the commands from the repository root on a Mac with
 Xcode and the macOS 15.4 SDK or later, and CMake. The macOS checks download and cache the Chromium
 Embedded Framework the first time (see [Requirements](docs/macos.md#requirements)):
 
@@ -40,6 +42,7 @@ Embedded Framework the first time (see [Requirements](docs/macos.md#requirements
 scripts/test.sh --package-path Packages/LoonCore
 scripts/test.sh --package-path Packages/LoonRuntime
 scripts/test.sh --package-path Packages/LoonExtensions
+scripts/test.sh --package-path Living
 scripts/test.sh --package-path macOS --skip PackagedAppTests
 node --test site/join/worker.test.mjs    # the website's sign-up service; Node 24 or later
 ```

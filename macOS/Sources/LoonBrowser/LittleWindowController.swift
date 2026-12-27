@@ -21,7 +21,8 @@ public final class LittleWindowController: PageWindowController {
     let openedURL: URL?
     let addressField = AddressField()
     let copyLinkButton = BarButton(symbol: "link", label: "Copy Link", id: "little.copyLink", side: 24)
-    let openInSpaceButton = NSButton(title: "", target: nil, action: nil)
+    private lazy var copiedSign = CopiedSign(on: copyLinkButton, pointSize: 14)
+    let openInSpacePlate = OpenInSpacePlate()
 
     init(application: BrowserApplication, nodeID: NodeID, openedURL: URL?) {
         self.openedURL = openedURL
@@ -44,28 +45,29 @@ public final class LittleWindowController: PageWindowController {
             tab.load(tab.context.addressInput.search(typed).url)
         }
         addressField.translatesAutoresizingMaskIntoConstraints = false
-        openInSpaceButton.bezelStyle = .accessoryBarAction
-        openInSpaceButton.image = Theme.symbol("sidebar.left", "Open in Space", pointSize: 12)
-        openInSpaceButton.imagePosition = .imageLeading
-        openInSpaceButton.font = .systemFont(ofSize: 12, weight: .medium)
-        openInSpaceButton.identifier = NSUserInterfaceItemIdentifier("little.openInSpace")
-        openInSpaceButton.target = self
-        openInSpaceButton.action = #selector(openInSpaceButtonPressed)
-        openInSpaceButton.translatesAutoresizingMaskIntoConstraints = false
-        openInSpaceButton.setContentCompressionResistancePriority(.required, for: .horizontal)
+        openInSpacePlate.openButton.target = self
+        openInSpacePlate.openButton.action = #selector(openInSpaceButtonPressed)
+        openInSpacePlate.otherSpacesButton.target = self
+        openInSpacePlate.otherSpacesButton.action = #selector(chooseSpace(_:))
+        // A narrow window gives up the address field's room first, then the plate's, and is never held wider than its
+        // minimum: both give way below the window's own size (`windowSizeStayPut`, 500).
+        openInSpacePlate.setContentCompressionResistancePriority(.init(480), for: .horizontal)
+        addressField.setContentCompressionResistancePriority(.init(470), for: .horizontal)
         bar.addSubview(addressField)
         bar.addSubview(copyLinkButton)
-        bar.addSubview(openInSpaceButton)
+        bar.addSubview(openInSpacePlate)
         installBar(height: 40) { buttons in [
             addressField.leadingAnchor.constraint(equalTo: buttons.trailingAnchor, constant: 8),
             addressField.centerYAnchor.constraint(equalTo: bar.centerYAnchor),
             addressField.heightAnchor.constraint(equalToConstant: 28),
-            addressField.widthAnchor.constraint(equalToConstant: 460).withPriority(.defaultHigh),
+            addressField.widthAnchor.constraint(equalToConstant: 460).withPriority(.init(470)),
+            addressField.widthAnchor.constraint(lessThanOrEqualToConstant: 460),
+            addressField.widthAnchor.constraint(greaterThanOrEqualToConstant: 120),
             copyLinkButton.leadingAnchor.constraint(equalTo: addressField.trailingAnchor, constant: 4),
             copyLinkButton.centerYAnchor.constraint(equalTo: bar.centerYAnchor),
-            openInSpaceButton.leadingAnchor.constraint(greaterThanOrEqualTo: copyLinkButton.trailingAnchor, constant: 8),
-            openInSpaceButton.trailingAnchor.constraint(equalTo: bar.trailingAnchor, constant: -10),
-            openInSpaceButton.centerYAnchor.constraint(equalTo: bar.centerYAnchor),
+            openInSpacePlate.leadingAnchor.constraint(greaterThanOrEqualTo: copyLinkButton.trailingAnchor, constant: 8),
+            openInSpacePlate.trailingAnchor.constraint(equalTo: bar.trailingAnchor, constant: -10),
+            openInSpacePlate.centerYAnchor.constraint(equalTo: bar.centerYAnchor),
         ] }
         // Centered on the screen the person is using; the frame is never saved, so each one opens the same way.
         let screen = NSScreen.main ?? NSScreen.screens.first
@@ -88,8 +90,7 @@ public final class LittleWindowController: PageWindowController {
         content.apply(settings)
         applyTint()
         let name = spaceID.flatMap { application.state.spaces[$0]?.name } ?? "Space"
-        openInSpaceButton.title = "Open in \(name)"
-        openInSpaceButton.toolTip = "Open in \(name) (⌘O). Hold Option to choose the space (⌥⌘O)."
+        openInSpacePlate.spaceName = name
         refresh()
     }
 
@@ -104,11 +105,15 @@ public final class LittleWindowController: PageWindowController {
         forwardButton.isEnabled = tab?.canGoForward ?? false
         reloadButton.isEnabled = tab.map { !BrowserTab.isBlankURL($0.url) } ?? false
         copyLinkButton.isEnabled = !(tab?.addressDisplay.link.isEmpty ?? true)
+        copiedSign.pageShows(tab?.addressDisplay.link ?? "")
         addressField.show(tab?.addressDisplay ?? AddressDisplay(text: "", security: .local))
         window?.title = tab.map { $0.displayTitle.isEmpty ? "Little Window" : $0.displayTitle } ?? "Little Window"
     }
 
-    func focusAddressField() { addressField.focus() }
+    func focusAddressField() {
+        fullScreenCover.leave()
+        addressField.focus()
+    }
 
     private func focusPage() {
         guard let window, let page = tab?.pageView, page.window === window else { return }
@@ -120,7 +125,7 @@ public final class LittleWindowController: PageWindowController {
         addressField.revalidateSiteCompletion()
         if let site = addressField.completedSite {
             tab.load(site.homeURL, typed: true)
-        } else if let url = addressField.uneditedAddress {
+        } else if let url = addressField.pageAddress {
             tab.load(url, typed: true)
         } else if let destination = tab.context.addressInput.resolve(addressField.stringValue) {
             let typed = if case .url = destination { true } else { false }
@@ -154,12 +159,12 @@ public final class LittleWindowController: PageWindowController {
         return browser
     }
 
-    /// ⌥⌘O, and Open in <space> with Option held: asks which of the profile's spaces to open the page in.
+    /// ⌥⌘O, the plate's arrow, and Open in <space> with Option held: asks which of the profile's spaces to open the page in.
     @objc func chooseSpace(_ sender: Any?) {
         let menu = spaceMenu()
         guard !application.isHidden, let view = window?.contentView else { return }
-        let below = NSPoint(x: openInSpaceButton.frame.minX, y: openInSpaceButton.frame.minY - 4)
-        menu.popUp(positioning: nil, at: bar.convert(below, to: view), in: view)
+        let below = NSPoint(x: openInSpacePlate.plate.minX, y: openInSpacePlate.plate.minY - 4)
+        menu.popUp(positioning: nil, at: openInSpacePlate.convert(below, to: view), in: view)
     }
 
     /// One item per space of the page's profile, in order, its own space ticked.
@@ -191,10 +196,13 @@ public final class LittleWindowController: PageWindowController {
     @objc func goForward(_ sender: Any?) { tab?.goForward() }
     @objc func reloadPage(_ sender: Any?) { tab?.reload() }
     @objc func stopLoading(_ sender: Any?) { tab?.stopLoading() }
-    @objc func copyLink(_ sender: Any?) { addressField.copyLink() }
+    /// The sign goes on this window's own button, which is always in view, not in the address field beside it.
+    @objc func copyLink(_ sender: Any?) {
+        let address = addressField.display.link
+        if addressField.copyLink(address) { copiedSign.show(for: address) }
+    }
     @objc func openLocation(_ sender: Any?) { focusAddressField() }
     @objc func closeTab(_ sender: Any?) { window?.performClose(sender) }
-    @objc func findInPage(_ sender: Any?) { content.showFind() }
     @objc func findNextMatch(_ sender: Any?) { content.findNext() }
     @objc func findPreviousMatch(_ sender: Any?) { content.findPrevious() }
     @objc func zoomInPage(_ sender: Any?) { application.zoom(tab, steps: 1) }
@@ -241,7 +249,7 @@ public final class LittleWindowController: PageWindowController {
         if !released, application.state.nodes[nodeID] != nil {
             // Closing the window closes its tab as ⌘W would in a browser window: archived, unless it is a blank
             // page nobody typed in, which goes without a trace.
-            application.saveSessionNow(nodeID)
+            application.prepareToClose([nodeID])
             let blank = BrowserTab.isBlankURL(node?.url)
             application.perform([blank ? .deleteNode(nodeID) : .closeTab(nodeID)], in: nil)
         }
@@ -259,11 +267,159 @@ extension LittleWindowController: NSMenuItemValidation {
         case #selector(copyLink(_:)): return copyLinkButton.isEnabled
         case #selector(findInPage(_:)): return content.canFind
         case #selector(findNextMatch(_:)), #selector(findPreviousMatch(_:)): return content.canFindAgain
-        case #selector(zoomInPage(_:)): return application.zoom(of: tab, steps: 1) != nil
-        case #selector(zoomOutPage(_:)): return application.zoom(of: tab, steps: -1) != nil
-        case #selector(actualSizePage(_:)): return application.zoom(of: tab, steps: 0) != nil
+        case #selector(zoomInPage(_:)): return application.canZoom(tab, steps: 1)
+        case #selector(zoomOutPage(_:)): return application.canZoom(tab, steps: -1)
+        case #selector(actualSizePage(_:)): return application.canZoom(tab, steps: 0)
         case #selector(reopenClosedTab(_:)): return profileID.map { !application.state.archiveEntries(in: $0).isEmpty } ?? false
         default: return true
         }
+    }
+}
+
+/// The little window's Open in <space>, as Arc's: one flat plate like the address field's, holding a button that opens
+/// the page in its space and, past a hairline, an arrow that lists the profile's spaces. With too little room the
+/// shortcut goes first, then the end of the space's name.
+@MainActor
+final class OpenInSpacePlate: NSView {
+    static let height: CGFloat = 28
+    let openButton = OpenInSpaceButton()
+    let otherSpacesButton = BarButton(symbol: "chevron.down", label: "Open in Other Space", id: "little.otherSpaces",
+                                      side: OpenInSpacePlate.height, pointSize: 10)
+    private var hovered: NSButton? { didSet { if hovered !== oldValue { needsDisplay = true } } }
+    private var pressed: NSButton? { didSet { if pressed !== oldValue { needsDisplay = true } } }
+
+    var spaceName = "" {
+        didSet {
+            guard spaceName != oldValue else { return }
+            openButton.spaceName = spaceName
+            invalidateIntrinsicContentSize()
+            needsLayout = true
+        }
+    }
+
+    /// Where the plate is drawn: the trailing part of the view. The view keeps the room the shortcut left, up to its
+    /// width, so the shortcut comes back as soon as the window is wide enough, ahead of the address field growing.
+    private(set) var plate = NSRect.zero { didSet { if plate != oldValue { needsDisplay = true } } }
+
+    init() {
+        super.init(frame: .zero)
+        translatesAutoresizingMaskIntoConstraints = false
+        trackPointer([.mouseEnteredAndExited, .mouseMoved, .activeInActiveApp])
+        otherSpacesButton.toolTip = "Open in Other Space (⌥⌘O)"
+        otherSpacesButton.contentTintColor = .secondaryLabelColor
+        // A menu opens as the button goes down, so one press can go on to a space.
+        otherSpacesButton.sendAction(on: .leftMouseDown)
+        for button in [openButton, otherSpacesButton] {
+            button.pressed = { [weak self, unowned button] down in
+                guard let self else { return }
+                pressed = down ? button : nil
+                // The menu took the pointer's moves while it was open.
+                if !down, let window { hover(at: window.mouseLocationOutsideOfEventStream) }
+            }
+            addSubview(button)
+        }
+        NSLayoutConstraint.activate([
+            heightAnchor.constraint(equalToConstant: Self.height),
+            otherSpacesButton.trailingAnchor.constraint(equalTo: trailingAnchor),
+            otherSpacesButton.centerYAnchor.constraint(equalTo: centerYAnchor),
+        ])
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    override var intrinsicContentSize: NSSize {
+        NSSize(width: openButton.width(showingShortcut: true) + Self.height, height: Self.height)
+    }
+
+    override func layout() {
+        super.layout()
+        let room = bounds.width - Self.height
+        openButton.showsShortcut = room >= openButton.width(showingShortcut: true)
+        let width = min(room, openButton.width(showingShortcut: openButton.showsShortcut))
+        openButton.frame = NSRect(x: room - width, y: 0, width: width, height: bounds.height)
+        plate = NSRect(x: room - width, y: 0, width: width + Self.height, height: bounds.height)
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        NSBezierPath(roundedRect: plate, xRadius: Theme.sidebarCorner, yRadius: Theme.sidebarCorner).addClip()
+        Theme.sidebarFill.setFill()
+        plate.fill(using: .sourceOver)
+        if let lit = pressed ?? hovered {
+            (pressed == nil ? Theme.hoverFill : Theme.pressFill).setFill()
+            lit.frame.fill(using: .sourceOver)
+        }
+        Theme.sidebarDivider.setFill()
+        NSRect(x: otherSpacesButton.frame.minX, y: bounds.midY - 7, width: 1, height: 14).fill(using: .sourceOver)
+    }
+
+    override func mouseEntered(with event: NSEvent) { hover(at: event.locationInWindow) }
+    override func mouseMoved(with event: NSEvent) { hover(at: event.locationInWindow) }
+    override func mouseExited(with event: NSEvent) { hovered = nil }
+
+    private func hover(at point: NSPoint) {
+        let point = convert(point, from: nil)
+        hovered = [openButton, otherSpacesButton].first { $0.frame.contains(point) }
+    }
+}
+
+/// The words and shortcut of an `OpenInSpacePlate`, which draws the plate behind them.
+@MainActor
+final class OpenInSpaceButton: PressButton {
+    private static let leading: CGFloat = 10, trailing: CGFloat = 8, gap: CGFloat = 6
+    private static let shortcut = NSAttributedString(string: "⌘O", attributes: [
+        .font: NSFont.systemFont(ofSize: 11, weight: .medium), .foregroundColor: NSColor.secondaryLabelColor,
+    ])
+    private static let chip = NSSize(width: ceil(shortcut.size().width) + 10, height: 18)
+
+    var spaceName = "" {
+        didSet {
+            let oneLine = NSMutableParagraphStyle()
+            oneLine.lineBreakMode = .byTruncatingTail
+            let words = NSMutableAttributedString(string: "Open in ", attributes: [
+                .font: NSFont.systemFont(ofSize: 13), .foregroundColor: NSColor.secondaryLabelColor,
+            ])
+            words.append(NSAttributedString(string: spaceName, attributes: [
+                .font: NSFont.systemFont(ofSize: 13, weight: .semibold), .foregroundColor: NSColor.labelColor,
+            ]))
+            words.addAttribute(.paragraphStyle, value: oneLine, range: NSRange(location: 0, length: words.length))
+            attributedTitle = words
+            toolTip = "\(words.string) (⌘O)"
+        }
+    }
+    var showsShortcut = true { didSet { if showsShortcut != oldValue { needsDisplay = true } } }
+
+    init() {
+        super.init(frame: .zero)
+        isBordered = false
+        identifier = NSUserInterfaceItemIdentifier("little.openInSpace")
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    /// The width that shows the whole name.
+    func width(showingShortcut: Bool) -> CGFloat {
+        Self.leading + ceil(attributedTitle.size().width) + (showingShortcut ? Self.gap + Self.chip.width : 0) + Self.trailing
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let size = attributedTitle.size()
+        var end = bounds.maxX - Self.trailing
+        if showsShortcut {
+            let chip = NSRect(x: end - Self.chip.width, y: (bounds.height - Self.chip.height) / 2,
+                              width: Self.chip.width, height: Self.chip.height)
+            Theme.sidebarFill.setFill()
+            NSBezierPath(roundedRect: chip, xRadius: 5, yRadius: 5).fill()
+            let text = Self.shortcut.size()
+            Self.shortcut.draw(at: NSPoint(x: chip.midX - text.width / 2, y: chip.midY - text.height / 2))
+            end = chip.minX - Self.gap
+        }
+        attributedTitle.draw(with: NSRect(x: Self.leading, y: (bounds.height - size.height) / 2,
+                                          width: end - Self.leading, height: size.height),
+                             options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
+    }
+
+    override var focusRingMaskBounds: NSRect { bounds }
+    override func drawFocusRingMask() {
+        NSBezierPath(roundedRect: bounds, xRadius: Theme.sidebarCorner, yRadius: Theme.sidebarCorner).fill()
     }
 }

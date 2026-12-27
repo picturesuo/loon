@@ -138,6 +138,9 @@ NS_SWIFT_UI_ACTOR
 - (void)browser:(LCBrowser *)browser mediaFrameGone:(NSString *)frame;
 /// Whether the page has an audio context running (Web Audio) changed.
 - (void)browser:(LCBrowser *)browser webAudioRunningChanged:(BOOL)running;
+/// The page went from silent to making sound that can be heard, or could be if it were not muted. Chromium does not
+/// say when it falls silent.
+- (void)browserWasHeard:(LCBrowser *)browser;
 /// The main frame committed a new document.
 - (void)browser:(LCBrowser *)browser didCommitMainFrameURL:(NSString *)url;
 /// The main frame's document finished loading.
@@ -182,6 +185,11 @@ NS_SWIFT_UI_ACTOR
 - (void)browserDidTakeFocus:(LCBrowser *)browser;
 /// A document of the page received text input for the first time.
 - (void)browserDidReceiveTextInput:(LCBrowser *)browser;
+/// The page's document, whose origin its renderer gives as `origin`, asks for a passkey, or with no `json` no longer
+/// wants the one it asked for under `identifier`. `gesture` is whether the person had just clicked or pressed a key
+/// in it. Answer with `answerPasskeyRequest:json:`. Embedded frames never ask.
+- (void)browser:(LCBrowser *)browser passkeyRequest:(int)identifier json:(nullable NSString *)json gesture:(BOOL)gesture
+         origin:(NSString *)origin;
 /// The page entered or left full screen.
 - (void)browser:(LCBrowser *)browser fullscreenChanged:(BOOL)fullscreen;
 /// The page started or stopped capturing the camera or microphone.
@@ -224,6 +232,9 @@ NS_SWIFT_UI_ACTOR
 @property (nonatomic, readonly) BOOL hasOnlySecureContent;
 /// Page zoom as a factor; 1 is actual size.
 @property (nonatomic) double zoomFactor;
+/// Gives every page its zoom again, for when a page comes on screen or leaves it. Chromium keeps one zoom for all
+/// of a profile's pages on a host, so the pages on screen set it, and those of one host share their smallest.
++ (void)settleZooms;
 /// Whether every sound of the page is silenced, Web Audio included: Chromium's own answer once the page exists, and
 /// kept until then for the page Chromium creates.
 @property (nonatomic) BOOL audioMuted;
@@ -253,6 +264,8 @@ NS_SWIFT_UI_ACTOR
 /// Lets the page's renderer save work while it is not on screen.
 - (void)setHidden:(BOOL)hidden;
 - (void)setFocused:(BOOL)focused;
+/// Ends the page's full screen; `browser:fullscreenChanged:` tells of it. Nothing happens when it is not in full screen.
+- (void)exitFullscreen;
 /// Shows macOS's print panel for the page.
 - (void)print NS_SWIFT_NAME(showPrintPanel());
 /// A left click at `point`, in points from the page's top left, as Chromium gets one from the mouse: the page
@@ -263,9 +276,15 @@ NS_SWIFT_UI_ACTOR
 /// Sends `command` to the media of `frame`, as `browser:mediaInFrame:…` named it: "pause" pauses what plays,
 /// "play" plays again what "pause" paused.
 - (void)sendMediaCommand:(NSString *)command toFrame:(NSString *)frame;
+/// Answers the shown document's passkey request `identifier`.
+- (void)answerPasskeyRequest:(int)identifier json:(NSString *)json;
 /// Closes the page; `browserDidClose:` follows.
 - (void)close;
 @end
+
+/// The scripts of `LoonPasskeyScript.h`, which Chromium pages get from their helper and WebKit pages from Loon.
+FOUNDATION_EXPORT NSString *const LCPasskeyPageScript;
+FOUNDATION_EXPORT NSString *const LCPasskeyGestureScript;
 
 /// One page in a browser's back and forward history.
 @interface LCHistoryEntry : NSObject
@@ -279,6 +298,31 @@ NS_SWIFT_UI_ACTOR
 /// Sends each later update of the download to `handler`, until it completes, is cancelled or is interrupted.
 + (void)observe:(uint32_t)identifier handler:(void (^)(LCDownloadUpdate *update))handler;
 + (void)cancel:(uint32_t)identifier;
+@end
+
+/// The way to macOS's Spotlight service for Loon and for Chromium, with a time limit. Spotlight can stop
+/// answering, and a call to it then never returns; nothing may wait on one without a limit. The engine sends
+/// through `shared` the call Chromium makes as a download ends, to record where the file came from, which
+/// Chromium itself makes with no limit and waits on before it reports the download complete.
+///
+/// One call is out at a time. A caller whose answer has not come within the limit gets nil, and while that call
+/// is still out every caller gets nil at once, so a silent Spotlight costs one wait rather than one for each
+/// file. Any thread may ask.
+NS_SWIFT_SENDABLE
+@interface LCSpotlight : NSObject
+/// The one Loon's calls and Chromium's own go through: 2 seconds.
+@property (class, nonatomic, readonly) LCSpotlight *shared;
+- (instancetype)init NS_UNAVAILABLE;
+/// `limit` is how long a caller waits for its answer, in seconds.
+- (instancetype)initWithLimit:(NSTimeInterval)limit NS_DESIGNATED_INITIALIZER;
+/// Runs `ask`, which calls Spotlight, on another thread and returns its answer, or nil when it gave none in time.
+/// An answer that comes late is dropped.
+- (nullable id)ask:(NS_SWIFT_SENDABLE id _Nullable (^)(void))ask;
+/// How many times `ask:` was called, answered or not (for tests).
+@property (readonly) NSUInteger asked;
+/// For tests: while YES every call is held before it reaches Spotlight, as a Spotlight that has stopped answering
+/// holds it; NO lets the held calls go on.
+@property BOOL givesNoAnswer;
 @end
 
 NS_ASSUME_NONNULL_END

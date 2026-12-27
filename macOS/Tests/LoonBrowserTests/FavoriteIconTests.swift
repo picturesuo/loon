@@ -68,7 +68,7 @@ final class FavoriteIconTests: ShellTestCase {
         XCTAssertNotNil(FavoriteIcons(directory: cache.directory).image(for: declared), "stored open row can reuse its known art on relaunch")
         let neighbor = NodeID()
         try browser.tryPerform([.openTab(id: neighbor, url: declared.appending(path: "notes"), title: "Field notes",
-                                         at: Location(.kept(window.spaceID)))])
+                                         at: Location(.kept(window.profileID)))])
         try performMenu("Tabs", "Add to Favorites")
         try await wait("declared artwork displayed") { cache.image(for: declared) != nil }
         let tile = try XCTUnwrap(window.sidebar.favoritesGrid.tiles.first)
@@ -333,7 +333,7 @@ final class FavoriteIconTests: ShellTestCase {
         // Approved plan: the launch fetch skips a profile whose extensions may filter requests, since its own
         // session would carry them past the blocker.
         try browser.tryPerform([.openTab(url: try XCTUnwrap(URL(string: "https://localhost:\(assets.port)/inbox")), title: "Inbox",
-                                         at: Location(.kept(window.spaceID)))])
+                                         at: Location(.kept(window.profileID)))])
         XCTAssertNil(browser.fetchMissingIcons(in: window.context), "no launch fetch for a profile a blocker may filter")
 
         let ridge = try XCTUnwrap(URL(string: "https://ridge.invalid/"))
@@ -629,9 +629,7 @@ final class FavoriteIconTests: ShellTestCase {
         }
 
         for (compact, height) in [(false, CGFloat(47)), (true, 38)] {
-            var settings = window.space.settings
-            settings.compactMode = compact
-            browser.perform([.updateSpaceSettings(window.spaceID, settings)], in: window)
+            browser.perform([.setCompactSidebar(compact)], in: window)
             window.sidebar.view.layoutSubtreeIfNeeded()
             XCTAssertEqual(tile.frame.height, height)
             XCTAssertEqual(tile.icon.frame.size, NSSize(width: 16, height: 16))
@@ -754,7 +752,7 @@ final class FavoriteIconTests: ShellTestCase {
         ])
         defer { window.window?.appearance = nil }
         window.showLibrary(nil)
-        let archive = try XCTUnwrap(window.shelf).overlay.archive
+        let archive = try XCTUnwrap(window.shelf).view.archive
         func icon(in appearance: NSAppearance.Name) throws -> NSImage? {
             window.window?.appearance = NSAppearance(named: appearance)
             window.window?.contentView?.layoutSubtreeIfNeeded()
@@ -968,14 +966,65 @@ final class FavoriteIconTests: ShellTestCase {
     }
 
     func testLocalVectorSetDecodesWithoutAnApplicationBundle() throws {
-        for name in ["sidebar.left", "chevron.left", "chevron.right", "arrow.left", "arrow.right", "arrow.clockwise",
-                     "tray.and.arrow.down", "plus", "xmark"] {
+        for name in ["sidebar.left", "chevron.left", "chevron.right", "arrow.left", "arrow.right", "arrow.backward", "arrow.forward",
+                     "arrow.clockwise", "tray.and.arrow.down", "plus", "xmark"] {
             let image = try XCTUnwrap(ChromeGlyph.image(name, label: name, size: 16))
             XCTAssertTrue(image.isTemplate)
             XCTAssertEqual(image.size, NSSize(width: 16, height: 16))
             XCTAssertNotNil(image.tiffRepresentation)
         }
         XCTAssertNil(ChromeGlyph.image("unknown", label: "", size: 16))
+    }
+
+    /// "Make sure the default is the size ARC's default": in the person's own 2x picture of Arc, Back and Forward draw
+    /// 14.5 pt wide and 12 pt tall.
+    func testBackAndForwardDrawAtArcsSize() throws {
+        for button in [window.sidebar.backButton, window.sidebar.forwardButton] {
+            let image = try XCTUnwrap(button.image), scale = 10
+            let rep = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(image.size.width) * scale,
+                pixelsHigh: Int(image.size.height) * scale, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+            image.draw(in: NSRect(x: 0, y: 0, width: rep.pixelsWide, height: rep.pixelsHigh))
+            NSGraphicsContext.restoreGraphicsState()
+            let inked = (0..<rep.pixelsHigh).flatMap { y in (0..<rep.pixelsWide).map { (x: $0, y: y) } }
+                .filter { (rep.colorAt(x: $0.x, y: $0.y)?.alphaComponent ?? 0) > 0.5 }
+            let columns = inked.map(\.x), rows = inked.map(\.y)
+            let width = CGFloat(try XCTUnwrap(columns.max()) - XCTUnwrap(columns.min()) + 1) / CGFloat(scale)
+            let height = CGFloat(try XCTUnwrap(rows.max()) - XCTUnwrap(rows.min()) + 1) / CGFloat(scale)
+            XCTAssertEqual(width, 14.5, accuracy: 0.25, button.accessibilityLabel() ?? "")
+            XCTAssertEqual(height, 12, accuracy: 0.25, button.accessibilityLabel() ?? "")
+        }
+    }
+
+    /// "Something about these icons is slightly off": a site's full square stood sharp-cornered beside round icons.
+    /// Arc rounds a square icon's corners by 4 pt in its tiles; the middle of each edge still reaches the full 16 pt.
+    func testASquareIconsCornersAreRoundedInItsTile() async throws {
+        let tab = try await openTab("/page/seed", title: "Page seed")
+        try performMenu("Tabs", "Add to Favorites")
+        let tile = try XCTUnwrap(window.sidebar.favoritesGrid.tiles.first)
+        XCTAssertEqual(tile.nodeID, tab.nodeID)
+        tile.icon.image = NSImage(size: NSSize(width: 48, height: 48), flipped: false) { rect in
+            NSColor(deviceRed: 1, green: 0.99, blue: 0, alpha: 1).setFill()
+            rect.fill()
+            return true
+        }
+        window.sidebar.view.layoutSubtreeIfNeeded()
+        let rep = try XCTUnwrap(tile.bitmapImageRepForCachingDisplay(in: tile.bounds))
+        tile.cacheDisplay(in: tile.bounds, to: rep)
+        let scale = CGFloat(rep.pixelsWide) / tile.bounds.width, icon = tile.icon.frame
+        func isYellow(_ x: CGFloat, _ y: CGFloat) throws -> Bool {
+            let color = try XCTUnwrap(rep.shownColor(x: Int(x * scale), y: Int(y * scale)))
+            return color.alphaComponent > 0.9 && color.redComponent > 0.8 && color.blueComponent < 0.3
+        }
+        for (x, y) in [(icon.minX + 0.5, icon.minY + 0.5), (icon.maxX - 1, icon.minY + 0.5),
+                       (icon.minX + 0.5, icon.maxY - 1), (icon.maxX - 1, icon.maxY - 1)] {
+            XCTAssertFalse(try isYellow(x, y), "the corner at \(x), \(y)")
+        }
+        for (x, y) in [(icon.midX, icon.minY + 0.5), (icon.midX, icon.maxY - 1), (icon.minX + 0.5, icon.midY), (icon.maxX - 1, icon.midY)] {
+            XCTAssertTrue(try isYellow(x, y), "the edge at \(x), \(y)")
+        }
     }
 
     func testUnreferencedArtAndMissesStayBounded() throws {
@@ -1083,7 +1132,7 @@ final class FavoriteIconTests: ShellTestCase {
         let parent = try XCTUnwrap(cache.image(for: field))
         // A kept row keeps the parent's icon saved once the tab moves on.
         let notes = NodeID()
-        try browser.tryPerform([.openTab(id: notes, url: field.appending(path: "notes"), title: "Field notes", at: Location(.kept(window.spaceID)))])
+        try browser.tryPerform([.openTab(id: notes, url: field.appending(path: "notes"), title: "Field notes", at: Location(.kept(window.profileID)))])
         try performMenu("Tabs", "Add to Favorites")
         let tile = try XCTUnwrap(window.sidebar.favoritesGrid.tiles.first)
 
@@ -1195,7 +1244,7 @@ final class FavoriteIconTests: ShellTestCase {
         defer { hole.stop() }
         let target = try XCTUnwrap(URL(string: "https://localhost:\(hole.port)/signin"))
         // A kept row on the site, so its saved icon is kept: icons of sites no row refers to are dropped.
-        try browser.tryPerform([.openTab(url: target.deletingLastPathComponent().appending(path: "inbox"), title: "Inbox", at: Location(.kept(window.spaceID)))])
+        try browser.tryPerform([.openTab(url: target.deletingLastPathComponent().appending(path: "inbox"), title: "Inbox", at: Location(.kept(window.profileID)))])
         let cache = window.context.favoriteIcons
         cache.store(try XCTUnwrap(FavoriteIcons.thumbnail(try moorArtwork())), origin: try XCTUnwrap(FavoriteIcons.origin(target)), persistent: true)
         let saved = try XCTUnwrap(cache.image(for: target))
@@ -1241,7 +1290,7 @@ final class FavoriteIconTests: ShellTestCase {
         try browser.tryPerform([.createProfile(id: other, name: "Another profile", firstSpaceID: otherSpace)])
         for site in sites {
             try browser.tryPerform([.openTab(url: try XCTUnwrap(URL(string: "https://localhost:\(site.port)/inbox")), title: "Inbox",
-                                             at: Location(.kept(otherSpace)))])
+                                             at: Location(.kept(other)))])
         }
         // The test holds the profile's context only in this scope: WebKit refuses to remove a store still in use.
         let pass: Task<Void, Never>
@@ -1294,7 +1343,7 @@ final class FavoriteIconTests: ShellTestCase {
         cache.fetcher = SiteIconFetcher(anchors: [certificate.certificate])
         defer { cache.fetcher = SiteIconFetcher.shared }
         let url = try XCTUnwrap(URL(string: "https://localhost:\(site.port)/inbox"))
-        try browser.tryPerform([.openTab(url: url, title: "Inbox", at: Location(.kept(window.spaceID)))])
+        try browser.tryPerform([.openTab(url: url, title: "Inbox", at: Location(.kept(window.profileID)))])
 
         let pass = try XCTUnwrap(browser.fetchMissingIcons(in: window.context))
         await pass.value
@@ -1345,12 +1394,12 @@ final class FavoriteIconTests: ShellTestCase {
         var rows: [NodeID] = []
         for (index, url) in urls.enumerated() {
             let id = NodeID()
-            let place = index == 5 ? Location(.favorites(window.profileID)) : Location(.kept(window.spaceID))
+            let place = index == 5 ? Location(.favorites(window.profileID)) : Location(.kept(window.profileID))
             try browser.tryPerform([.openTab(id: id, url: url.appending(path: "inbox"), title: "Site \(index)", at: place)])
             rows.append(id)
         }
         let savedURL = try XCTUnwrap(URL(string: "https://localhost:\(saved.port)/"))
-        try browser.tryPerform([.openTab(url: savedURL, title: "Saved", at: Location(.kept(window.spaceID)))])
+        try browser.tryPerform([.openTab(url: savedURL, title: "Saved", at: Location(.kept(window.profileID)))])
         cache.store(try XCTUnwrap(FavoriteIcons.thumbnail(art)), origin: try XCTUnwrap(FavoriteIcons.origin(savedURL)), persistent: true)
 
         let pass = try XCTUnwrap(browser.fetchMissingIcons(in: window.context))
@@ -1399,7 +1448,7 @@ final class FavoriteIconTests: ShellTestCase {
         cache.fetcher = SiteIconFetcher(anchors: [certificate.certificate], connectionsPerHost: 8)
         defer { cache.fetcher = SiteIconFetcher.shared }
         try browser.tryPerform([.openTab(url: try XCTUnwrap(URL(string: "https://localhost:\(bare.port)/inbox")), title: "Bare",
-                                         at: Location(.kept(window.spaceID)))])
+                                         at: Location(.kept(window.profileID)))])
         browser.startFetchingMissingIcons()
         await browser.iconFetchPasses[window.profileID]?.value
         XCTAssertEqual(bare.requests.map(\.path), ["/inbox", "/favicon.ico"], "the launch pass asked the kept row's site, which has no icon")

@@ -44,11 +44,18 @@ final class RawDatabase {
     @discardableResult
     func execute(_ sql: String) -> Int32 { sqlite3_exec(handle, sql, nil, nil, nil) }
 
-    /// Removes schema 6 Boosts and rebuilds `profiles` as schemas 1 to 4 made it, without the engine column, for a test that needs a
+    /// Takes a library written by this build back to how schemas 1 to 6 kept pinned items: each row names a space, here
+    /// its profile's last selected one, and no row holds a layout for every space.
+    static let keptPerSpace = """
+        UPDATE nodes SET owner_id = (SELECT last_space_id FROM profiles WHERE profiles.id = nodes.owner_id) WHERE section = 'kept';
+        DELETE FROM meta WHERE key = 'sidebar_layout';
+        """
+
+    /// Gives kept items back to spaces (`keptPerSpace`), removes schema 6 Boosts and rebuilds `profiles` as schemas 1 to 4 made it, without the engine column, for a test that needs a
     /// library from before engines. SQLite cannot drop a column its own check names. Returns SQLite's result.
     @discardableResult
-    func removeBoostsAndProfileEngines() -> Int32 {
-        execute("""
+    func removeWhatCameAfterHistory() -> Int32 {
+        execute(Self.keptPerSpace + """
         DROP TABLE boosts;
         CREATE TABLE profiles_before (
             id TEXT PRIMARY KEY, name TEXT NOT NULL, position INTEGER NOT NULL, last_space_id TEXT NOT NULL
@@ -97,7 +104,7 @@ extension LoonStore {
     @discardableResult
     func folder(_ title: String, in container: Container? = nil, parent: NodeID? = nil) throws -> NodeID {
         let id = NodeID()
-        try perform(.createFolder(id: id, title: title, at: Location(container ?? .kept(space), parent: parent)))
+        try perform(.createFolder(id: id, title: title, at: Location(container ?? .kept(profile), parent: parent)))
         return id
     }
 

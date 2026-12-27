@@ -67,8 +67,8 @@ case "$repository" in
   *) die 64 "LOON_RELEASE_REPOSITORY must be a GitHub OWNER/NAME, not '$repository'" ;;
 esac
 
-# Reads ReleaseNotes.json as the app does (id, title and body must not be blank), finds the newest
-# earlier release record, and writes release-notes.md and release.json.
+# Reads ReleaseNotes.json as the app does (id, title and body must not be blank), refuses a body too long for
+# What's New, finds the newest earlier release record, and writes release-notes.md and release.json.
 IFS= read -r -d '' release_py <<'PY' || true
 import hashlib, json, os, re, sys
 
@@ -84,6 +84,9 @@ def load_notes(path):
         fail(f"cannot read the release notes {path}: {error}")
     if not isinstance(notes, dict) or not all(isinstance(notes.get(key), str) and notes[key].strip() for key in ("id", "title", "body")):
         fail(f"{path} needs an id, a title and a body that are not blank")
+    # What's New shows the whole body at once, and a longer one does not fit on a small screen.
+    if len(notes["body"]) > 1000:
+        fail(f"{path} has a body of {len(notes['body'])} characters; What's New has room for 1000, so cut it")
     return notes
 
 def sha256(path):

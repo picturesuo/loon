@@ -6,31 +6,38 @@
 import AppKit
 import LoonCore
 
-/// The sidebar look editor: Neutral or Tinted Glass and, under Tinted, one hue and strength. It is one setting for
-/// the library, saved once (`LoonStore.sidebarTint`), and every window recolors with each choice. It opens in a
-/// popover from a click on the space's heading or a space button's Edit Sidebar Look…, and is drawn in the welcome window
-/// and, from the Boost panel's tiles, in Settings > Appearance.
+/// The sidebar look editor: Neutral or Tinted Glass and, under Tinted, a hue and a strength. The glass and the strength
+/// are one setting for the library (`LoonStore.sidebarStrength`); the hue is one space's accent. Every window recolors
+/// with each choice. It opens in a popover from a space button's Edit Sidebar Look… or the space panel, and is
+/// drawn in the welcome window and, from the Boost panel's tiles, in Settings > Appearance.
 @MainActor
 final class SidebarLookController: NSViewController, NSPopoverDelegate {
-    /// The hues offered, in degrees, in the order shown; the first is the default.
+    /// The hues offered, in degrees, in the order shown; the first is the default. `Theme.accentPresets` holds the accents
+    /// they save.
     static let hues: [Double] = [232, 175, 24, 330, 268, 110, 205, 38]
 
     unowned let application: BrowserApplication
     weak var browserWindow: BrowserWindowController?
+    /// The space whose menu or panel the editor was opened from; nil edits the space shown.
+    private let chosenSpace: SpaceID?
     /// Closes the popover; nil where the editor is drawn without one.
     var dismiss: (() -> Void)?
     enum Place { case popover, welcome, settings }
     /// Outside its popover the editor is drawn without its own title, note and Done button, and with every control in
     /// the Tab loop.
     let place: Place
-    /// Called when choosing a glass showed or hid the hue and strength.
-    var contentSizeChanged: (() -> Void)?
+    /// Called when the editor shows a new look, for what draws the look beside it.
+    var lookChanged: (() -> Void)?
 
     let neutralButton: GlassChoiceButton
     let tintedButton: GlassChoiceButton
     /// One round swatch per hue in `hues`, in the same order.
     private(set) var hueButtons: [any MarkedSwatch] = []
     let hueRow = NSStackView()
+    /// Says which space the hue is for, over the hues.
+    let hueLabel = NSTextField(labelWithString: "")
+    /// Under the popover's title: what applies to every space.
+    let note = NSTextField(labelWithString: "")
     let strengthLabel = NSTextField(labelWithString: "")
     let strengthSlider = SettingsSlider(value: SpaceSettings.defaultTintStrength * 100,
                                   minValue: SpaceSettings.tintStrengthRange.lowerBound * 100,
@@ -48,8 +55,9 @@ final class SidebarLookController: NSViewController, NSPopoverDelegate {
     /// constraints and AppKit squeezes or drops one.
     static let width = CGFloat(hues.count) * hueSize + CGFloat(hues.count - 1) * hueSpacing + 2 * margin
 
-    init(application: BrowserApplication, window: BrowserWindowController?, place: Place = .popover) {
+    init(application: BrowserApplication, window: BrowserWindowController?, space: SpaceID? = nil, place: Place = .popover) {
         self.application = application
+        chosenSpace = space
         self.browserWindow = window
         self.place = place
         neutralButton = GlassChoiceButton(title: "Neutral Glass", asTile: place == .settings)
@@ -58,6 +66,12 @@ final class SidebarLookController: NSViewController, NSPopoverDelegate {
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    /// The space whose color the hues set.
+    var spaceID: SpaceID {
+        [chosenSpace, browserWindow?.spaceID].compactMap { $0 }.first { application.state.spaces[$0] != nil }
+            ?? application.state.selectedSpaceID
+    }
 
     override func loadView() {
         for (button, id) in [(neutralButton, "neutral"), (tintedButton, "tinted")] {
@@ -81,6 +95,10 @@ final class SidebarLookController: NSViewController, NSPopoverDelegate {
             button.identifier = NSUserInterfaceItemIdentifier("sidebarLook.hue.\(Int(hue))")
             return button
         }
+        hueLabel.lineBreakMode = .byTruncatingTail
+        hueLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        hueLabel.textColor = .secondaryLabelColor
+        hueLabel.font = .systemFont(ofSize: 11)
         strengthSlider.isContinuous = true
         strengthSlider.setAccessibilityLabel("Tint strength for every space")
         strengthSlider.target = self
@@ -98,8 +116,13 @@ final class SidebarLookController: NSViewController, NSPopoverDelegate {
         let looks = NSStackView(views: [neutralButton, tintedButton])
         looks.distribution = .fillEqually
         looks.spacing = 8
-        let hues = NSStackView(views: hueButtons)
-        hues.distribution = .equalSpacing
+        let row = NSStackView(views: hueButtons)
+        row.distribution = .equalSpacing
+        let hues = NSStackView(views: [hueLabel, row])
+        hues.orientation = .vertical
+        hues.alignment = .leading
+        hues.spacing = 6
+        row.widthAnchor.constraint(equalTo: hues.widthAnchor).isActive = true
         strengthLabel.font = .monospacedDigitSystemFont(ofSize: 12, weight: .medium)
         strengthLabel.textColor = .secondaryLabelColor
         strengthLabel.alignment = .right
@@ -128,7 +151,6 @@ final class SidebarLookController: NSViewController, NSPopoverDelegate {
 
         let title = NSTextField(labelWithString: "Sidebar look")
         title.font = .systemFont(ofSize: 13, weight: .semibold)
-        let note = NSTextField(labelWithString: "Applies to every space")
         note.font = .systemFont(ofSize: 11)
         note.textColor = .secondaryLabelColor
         let swatches = NSStackView(views: [neutralButton, tintedButton])
@@ -143,7 +165,7 @@ final class SidebarLookController: NSViewController, NSPopoverDelegate {
         tintedControls.orientation = .vertical
         tintedControls.alignment = .leading
         tintedControls.spacing = 6
-        for view in [hueRow, strengthLabel, strengthSlider] { tintedControls.addArrangedSubview(view) }
+        for view in [hueLabel, hueRow, strengthLabel, strengthSlider] { tintedControls.addArrangedSubview(view) }
         tintedControls.setCustomSpacing(12, after: hueRow)
 
         doneButton.bezelStyle = .push
@@ -174,19 +196,11 @@ final class SidebarLookController: NSViewController, NSPopoverDelegate {
             swatches.widthAnchor.constraint(equalTo: stack.widthAnchor),
             tintedControls.widthAnchor.constraint(equalTo: stack.widthAnchor),
             hueRow.widthAnchor.constraint(equalTo: tintedControls.widthAnchor),
+            hueLabel.widthAnchor.constraint(lessThanOrEqualTo: tintedControls.widthAnchor),
             strengthSlider.widthAnchor.constraint(equalTo: tintedControls.widthAnchor),
         ])
         doneButton.trailingAnchor.constraint(equalTo: stack.trailingAnchor).isActive = true
         return root
-    }
-
-    /// The offered hue nearest `degrees`, when it is within a few degrees; a hue saved before the editor may match
-    /// none, and then none is marked until one is chosen.
-    static func offeredHue(near degrees: Double) -> Double? {
-        hues.first { hue in
-            let apart = abs(hue - degrees).truncatingRemainder(dividingBy: 360)
-            return min(apart, 360 - apart) < 4
-        }
     }
 
     /// Whether the hue and strength were last shown, so a window's state changes that leave the mode alone do not
@@ -197,25 +211,26 @@ final class SidebarLookController: NSViewController, NSPopoverDelegate {
     /// from the stored look every time: a click on the chosen swatch toggles its mark before anything is saved.
     func reload() {
         guard isViewLoaded else { return }
-        let tint = application.sidebarTint, tinted = application.sidebarGlass == .tinted
+        let space = spaceID, tinted = application.sidebarGlass == .tinted
+        let accent = application.state.spaces[space]?.settings.accent, tint = application.tintedLook(of: space)
         neutralButton.state = tinted ? .off : .on
         tintedButton.state = tinted ? .on : .off
         tintedButton.tint = tint
         tintedButton.swatch = NSColor(RGBAColor(red: tint.red, green: tint.green, blue: tint.blue, alpha: 1))
-        let marked = Self.offeredHue(near: tint.hueDegrees)
-        for (button, hue) in zip(hueButtons, Self.hues) { button.isOn = hue == marked }
+        hueLabel.stringValue = "This space’s color: \(application.state.spaces[space]?.name ?? "")"
+        note.stringValue = tinted ? "Glass and strength apply to every space" : "Applies to every space"
+        let marked = accent.flatMap(Theme.accentPreset(near:))
+        for (index, button) in hueButtons.enumerated() { button.isOn = index == marked }
         // The strength drawn, which a library from before the editor can hold outside the slider's range; the
         // slider shows the nearest it offers until it is moved.
         let percent = (min(tint.alpha, SpaceSettings.tintStrengthRange.upperBound) * 100).rounded()
         strengthSlider.doubleValue = percent
         showStrength(percent)
+        defer { lookChanged?() }
         guard shownTinted != tinted else { return }
         shownTinted = tinted
         tintedControls.isHidden = !tinted
-        if place != .popover {
-            contentSizeChanged?()
-            return
-        }
+        guard place == .popover else { return }
         // A popover holds the view at the size it last asked for, so the view's own fitting size would never
         // shrink; the content's height is measured instead. Only the popover sizes the view: one sized here first
         // sees no change in the size asked for, stays as it was and clips the view's top.
@@ -224,13 +239,13 @@ final class SidebarLookController: NSViewController, NSPopoverDelegate {
     }
 
     @objc func chooseGlass(_ sender: NSButton) {
-        application.setSidebarGlass(sender === tintedButton ? .tinted : .neutral, in: browserWindow)
+        application.setSidebarGlass(sender === tintedButton ? .tinted : .neutral, showing: spaceID, in: browserWindow)
         reload()
     }
 
     @objc func chooseHue(_ sender: NSButton) {
         guard let index = hueButtons.firstIndex(where: { $0 === sender }) else { return }
-        application.setSidebarTint(hue: Self.hues[index], in: browserWindow)
+        application.setAccent(Theme.accentPresets[index], of: spaceID, in: browserWindow)
         reload()
     }
 
@@ -238,11 +253,12 @@ final class SidebarLookController: NSViewController, NSPopoverDelegate {
     /// puts the slider back to the saved one.
     @objc func strengthChanged() {
         let percent = strengthSlider.doubleValue.rounded()
-        guard application.setSidebarTint(strength: percent / 100, in: browserWindow) else {
+        guard application.setSidebarStrength(percent / 100, in: browserWindow) else {
             reload()
             return
         }
         showStrength(percent)
+        lookChanged?()
     }
 
     /// The tile in Settings names the strength beside the slider, so only the percentage stands after it.
@@ -268,7 +284,7 @@ final class GlassChoiceButton: NSButton {
     var swatch: NSColor? { didSet { needsDisplay = true } }
     /// Whether Tab reaches the button with Keyboard Navigation off, as in Settings.
     var takesKeyboardFocus = false
-    /// The look a tile is filled with: the shared tint at its strength, or no tint for the neutral one.
+    /// The look a tile is filled with: the edited space's color at the library's strength, or no tint for the neutral one.
     var tint = RGBAColor(red: 0, green: 0, blue: 0, alpha: 0) { didSet { needsDisplay = true } }
     private let asTile: Bool
 
@@ -342,16 +358,19 @@ final class GlassChoiceButton: NSButton {
 
 extension BrowserWindowController {
     /// Opens the sidebar look editor: a popover in a visible window, or a controller kept for drawing and driving
-    /// in hidden runs.
-    func presentSidebarLook(from anchorView: NSView? = nil) {
+    /// in hidden runs. Its hues set the color of `space`, or of the space shown when nil.
+    func presentSidebarLook(for space: SpaceID? = nil, from anchorView: NSView? = nil) {
         dismissSidebarLook()
-        let controller = SidebarLookController(application: application, window: self)
+        let controller = SidebarLookController(application: application, window: self, space: space)
         sidebarLook = controller
         // A hidden sidebar peeks out first, so the editor opens from the strip as it does from the docked sidebar;
         // the popover then keeps the peek out until it closes.
-        if anchorView == nil, peek.isSidebarAway { peek.show() }
+        if anchorView == nil {
+            closeLibrary()
+            peek.reveal()
+        }
         let anchor: NSView = anchorView ??
-            sidebar.spaceBar.chips.first(where: { $0.isSelectedSpace && !$0.isHiddenOrHasHiddenAncestor }) ?? sidebar.spaceBar
+            sidebar.spaceBar.chips.first(where: { $0.spaceID == controller.spaceID && !$0.isHiddenOrHasHiddenAncestor }) ?? sidebar.spaceBar
         guard !application.isHidden, anchor.window != nil else {
             _ = controller.view
             return
@@ -372,6 +391,6 @@ extension BrowserWindowController {
     }
 
     @objc func showSidebarLook(_ sender: Any?) {
-        presentSidebarLook()
+        presentSidebarLook(for: (sender as? NSMenuItem)?.representedObject as? SpaceID)
     }
 }

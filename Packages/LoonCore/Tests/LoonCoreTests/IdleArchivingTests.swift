@@ -23,7 +23,7 @@ import Testing
         let stale = try store.openTab("stale")
         let focused = try store.openTab("focused")
         let beside = try store.openTab("beside")
-        let kept = try store.openTab("kept", in: .kept(space))
+        let kept = try store.openTab("kept", in: .kept(store.profile))
         try store.perform(.setSplitView(space, SplitView(leading: focused, trailing: beside)))
         try store.perform(.activate(focused))
         clock.advance(SpaceSettings.defaultArchiveAfter + 1)
@@ -32,6 +32,27 @@ import Testing
         #expect(effects.closedTabs == [stale])
         #expect(store.state.archive[stale]?.reason == .idle)
         for id in [focused, beside, kept, fresh] { #expect(store.state.nodes[id] != nil) }
+        store.close()
+    }
+
+    /// A tab a window shows is in use: the sweep that spares it counts it as active then, so a page read for longer
+    /// than the interval is archived only once it has been off screen for the interval, not at the next sweep.
+    @Test func aTabTheSweepKeepsCountsAsActiveFromThatSweep() throws {
+        let clock = TestClock()
+        let store = try LoonStore(url: dir.database, clock: { clock.now })
+        let read = try store.openTab("read")
+        let other = try store.openTab("other")
+        try store.perform(.activate(read))
+        try store.perform(.activate(other))
+        clock.advance(SpaceSettings.defaultArchiveAfter + 1)
+        // A second window has shown `read` all along.
+        #expect(try store.perform(.archiveIdleTabs(keeping: [read])).closedTabs.isEmpty)
+        #expect(store.state.nodes[read]?.lastActiveAt == clock.now)
+        // That window moves on; the next sweep finds it idle for minutes, not hours.
+        clock.advance(10 * 60)
+        #expect(try store.perform(.archiveIdleTabs(keeping: [])).closedTabs.isEmpty)
+        clock.advance(SpaceSettings.defaultArchiveAfter)
+        #expect(try store.perform(.archiveIdleTabs(keeping: [])).closedTabs == [read])
         store.close()
     }
 

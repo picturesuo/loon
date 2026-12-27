@@ -16,31 +16,37 @@ final class AddressSiteTests: ShortcutTestCase {
     let shiftCommand: CGEventFlags = [.maskCommand, .maskShift]
 
     /// A pasteboard of the test's own, so the person's clipboard is never read or changed.
-    func ownPasteboard() -> NSPasteboard {
+    func ownPasteboard(for field: AddressField? = nil) -> NSPasteboard {
         let pasteboard = NSPasteboard(name: NSPasteboard.Name("loon.test.\(UUID().uuidString)"))
         addTeardownBlock { @MainActor in pasteboard.releaseGlobally() }
         pasteboard.clearContents()
-        field.pasteboard = pasteboard
+        (field ?? self.field).pasteboard = pasteboard
         return pasteboard
     }
 
-    func pointer(_ entered: Bool) {
+    func pointer(_ entered: Bool, over field: AddressField? = nil) {
+        let field = field ?? self.field
         let event = NSEvent.enterExitEvent(with: entered ? .mouseEntered : .mouseExited, location: .zero, modifierFlags: [],
-                                           timestamp: 0, windowNumber: window.window?.windowNumber ?? 0, context: nil,
+                                           timestamp: 0, windowNumber: field.window?.windowNumber ?? 0, context: nil,
                                            eventNumber: 0, trackingNumber: 0, userData: nil)!
         if entered { field.mouseEntered(with: event) } else { field.mouseExited(with: event) }
     }
 
-    func clickField() throws {
-        let center = field.textField.convert(NSPoint(x: field.textField.bounds.midX, y: field.textField.bounds.midY), to: nil)
-        let event = try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseDown, location: center, modifierFlags: [], timestamp: 0,
-                                                     windowNumber: window.window?.windowNumber ?? 0, context: nil,
+    /// A click at the middle of the address, or of `spot`, a button of the field that is hidden.
+    func clickField(_ field: AddressField? = nil, at spot: NSView? = nil, type: NSEvent.EventType = .leftMouseDown) throws {
+        let field = field ?? self.field
+        let spot = spot ?? field.textField
+        let center = spot.convert(NSPoint(x: spot.bounds.midX, y: spot.bounds.midY), to: nil)
+        let event = try XCTUnwrap(NSEvent.mouseEvent(with: type, location: center, modifierFlags: [], timestamp: 0,
+                                                     windowNumber: field.window?.windowNumber ?? 0, context: nil,
                                                      eventNumber: 0, clickCount: 1, pressure: 1))
         // The pointer lands on the site label, which passes it to the text field beneath.
         let hit = try XCTUnwrap(field.hitTest(try XCTUnwrap(field.superview).convert(center, from: nil)))
         XCTAssertTrue(hit === field.textField, "a click on the site reaches the text field, not \(hit)")
-        hit.mouseDown(with: event)
+        if type == .rightMouseDown { hit.rightMouseDown(with: event) } else { hit.mouseDown(with: event) }
     }
+
+    var showsCopied: Bool { showsCopied(field.copyButton) }
 
     func assertShowsSite(_ site: String, link: String, file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertFalse(field.isEditing, file: file, line: line)
@@ -89,18 +95,22 @@ final class AddressSiteTests: ShortcutTestCase {
         try assertEditsWholeAddress("www.docs.example/field-notes/coastal-birds?tide=low")
     }
 
-    /// Intent: Return opens the address the field reads, also when the page went on to another one meanwhile.
-    func testTheUneditedAddressIsTheOneTheFieldReadsUntilSomethingElseIsTyped() throws {
+    /// Intent: Return opens the address the field reads, as it was or edited, also when the page went on to another site
+    /// meanwhile.
+    func testThePageAddressIsTheOneTheFieldReadsUntilSomethingElseIsTyped() throws {
         func display(_ address: String) -> AddressDisplay { .make(url: URL(string: address), hasOnlySecureContent: true) }
         field.abandonEditing()
         field.show(display("https://intranet/hr/salaries?id=7"))
         field.focus()
-        field.show(display("https://intranet/hr/reviews"))
+        field.show(display("https://wiki/reviews"))
         XCTAssertEqual(field.stringValue, "intranet/hr/salaries?id=7", "the page never overwrites the field while it is edited")
-        XCTAssertEqual(field.uneditedAddress?.absoluteString, "https://intranet/hr/salaries?id=7")
+        XCTAssertEqual(field.pageAddress?.absoluteString, "https://intranet/hr/salaries?id=7")
 
-        try XCTUnwrap(field.textField.currentEditor() as? NSTextView).insertText("loons", replacementRange: NSRange(location: 0, length: 25))
-        XCTAssertNil(field.uneditedAddress)
+        let editor = try XCTUnwrap(field.textField.currentEditor() as? NSTextView)
+        editor.insertText("8", replacementRange: NSRange(location: 24, length: 1))
+        XCTAssertEqual(field.pageAddress?.absoluteString, "https://intranet/hr/salaries?id=8")
+        editor.insertText("loons", replacementRange: NSRange(location: 0, length: 25))
+        XCTAssertNil(field.pageAddress)
     }
 
     func testABlankPageShowsThePlaceholderAndNothingToCopy() async throws {
@@ -135,12 +145,16 @@ final class AddressSiteTests: ShortcutTestCase {
             XCTAssertEqual(button.frame.size, NSSize(width: 28, height: 28), "the plate is 28 pt square")
             XCTAssertEqual(button.frame.midY, field.bounds.midY, accuracy: 0.5, "and centered in the field")
         }
+        pointer(false)
+        XCTAssertTrue(field.copyButton.isHidden)
+        pointer(true)
         var pasteboard = ownPasteboard()
         field.copyButton.performClick(nil)
         XCTAssertEqual(pasteboard.string(forType: .string), address)
         XCTAssertEqual(pasteboard.string(forType: .URL), address)
         pointer(false)
-        XCTAssertTrue(field.copyButton.isHidden)
+        XCTAssertTrue(showsCopied, "the checkmark outlasts a pointer that leaves right after the click")
+        try await wait("the checkmark to go") { self.field.copyButton.isHidden }
 
         pointer(true)
         field.focus()
@@ -155,6 +169,74 @@ final class AddressSiteTests: ShortcutTestCase {
         try XCTUnwrap(tab.webView).window?.makeFirstResponder(tab.webView)
         try await expectPress(cKey, shiftCommand, performs: ["Copy Link"], "⇧⌘C with the page focused")
         XCTAssertEqual(pasteboard.string(forType: .string), address)
+        XCTAssertTrue(showsCopied, "the keys show the same checkmark")
+        field.show(AddressDisplay.make(url: server.url("/page/next"), hasOnlySecureContent: false))
+        XCTAssertFalse(showsCopied, "another page's address was not copied")
+    }
+
+    /// Intent: no button that could open nothing. A little window and an address that opened no page have no site panel, so
+    /// there the pointer brings only Copy Link, at the field's end.
+    func testWithoutASitePanelCopyLinkIsTheOnlyButtonAndTakesTheFieldsEnd() async throws {
+        // Web pages may not use port 6000, so this address opens no page, without waiting on a network.
+        try typeAddress("http://127.0.0.1:6000/")
+        XCTAssertNotNil(window.selectedTab?.pageError)
+        let little = try XCTUnwrap(browser.openLittleWindow(url: server.url("/page/handed")))
+        try await waitForLoad(try XCTUnwrap(little.tab), title: "Page handed")
+
+        for (name, field, page) in [("no-page", field, ":6000/"), ("little-window", little.addressField, "/page/handed")] {
+            let pasteboard = ownPasteboard(for: field)
+            pointer(true, over: field)
+            field.window?.layoutIfNeeded()
+            if field === self.field {
+                try await saveScreenshot("address-hover-\(name)")
+            } else {
+                try saveViewScreenshot("address-hover-\(name)", view: little.bar)
+            }
+            XCTAssertFalse(field.copyButton.isHidden, name)
+            XCTAssertTrue(field.siteControlsButton.isHidden, "\(name) has no site panel to open")
+            XCTAssertEqual(field.bounds.maxX - field.copyButton.frame.midX, 18, accuracy: 0.5, "\(name): no gap at the end")
+
+            pointer(false, over: field)
+            try clickField(field, at: field.copyButton)
+            XCTAssertEqual(pasteboard.string(forType: .string)?.hasSuffix(page), true, "\(name): a click there copies the address")
+        }
+    }
+
+    /// Records the menu a right-click would open and opens none: a menu on screen would hold the test until it is closed.
+    private final class MenuRecorder: NSTextView {
+        static var offered: NSMenu?
+        override func menu(for event: NSEvent) -> NSMenu? {
+            Self.offered = super.menu(for: event)
+            return nil
+        }
+    }
+
+    /// Intent: a right-click on the address at rest does what it does in any Mac text field, which is to select it all, in
+    /// view, and offer Cut, Copy and Paste. The rest of the field has no menu of its own.
+    func testARightClickOnTheAddressSelectsItAndOffersTheTextMenu() async throws {
+        _ = try await openTab("/page/one", title: "Page one")
+        let nsWindow = try XCTUnwrap(window.window)
+        nsWindow.layoutIfNeeded()
+        let editor = try XCTUnwrap(nsWindow.fieldEditor(true, for: field.textField))
+        let editorClass: AnyClass = try XCTUnwrap(object_getClass(editor))
+        object_setClass(editor, MenuRecorder.self)
+        defer {
+            object_setClass(editor, editorClass)
+            MenuRecorder.offered = nil
+        }
+
+        try clickField(type: .rightMouseDown)
+        try assertEditsWholeAddress(server.url("/page/one").absoluteString)
+        let actions = try XCTUnwrap(MenuRecorder.offered).items.compactMap(\.action)
+        for action in [#selector(NSText.cut(_:)), #selector(NSText.copy(_:)), #selector(NSText.paste(_:))] {
+            XCTAssertTrue(actions.contains(action), "\(action) is in \(actions)")
+        }
+
+        field.abandonEditing()
+        let edge = try XCTUnwrap(NSEvent.mouseEvent(with: .rightMouseDown, location: .zero, modifierFlags: [], timestamp: 0,
+                                                    windowNumber: nsWindow.windowNumber, context: nil, eventNumber: 0,
+                                                    clickCount: 1, pressure: 1))
+        XCTAssertNil(field.menu(for: edge))
     }
 
     // The report this pins: on a real screen the buttons once stayed hidden with the pointer moving over the field, until
@@ -200,7 +282,8 @@ final class AddressSiteTests: ShortcutTestCase {
 
     // The report this pins: "copy url button doesnt work in loon", on WebKit and Chromium profiles alike. On a real
     // screen the field once missed the pointer coming in, so the buttons stayed hidden and a click on the link icon's
-    // place started editing the address and copied nothing. These clicks come with no pointer-entered event first.
+    // place started editing the address and copied nothing. The first click comes with no pointer-entered event.
+    // "copy link buttons doesn't show that you copied the URL" is the second report: each click shows a checkmark.
     func testClickingCopyLinkCopiesTheAddressOnWebKit() async throws { try await checkCopyLinkClick(on: .webkit) }
 
     func testClickingCopyLinkCopiesTheAddressOnChromium() async throws {
@@ -222,7 +305,7 @@ final class AddressSiteTests: ShortcutTestCase {
         window.focusShownPage()
         let pasteboard = ownPasteboard()
         try clickWhereCopyLinkSits()
-        try await saveScreenshot("copy-link-click-\(engine)")
+        XCTAssertTrue(showsCopied, "a checkmark says the address was copied")
         XCTAssertEqual(pasteboard.string(forType: .string), address)
         XCTAssertEqual(pasteboard.string(forType: .URL), address)
         if field.isEditing {
@@ -230,6 +313,15 @@ final class AddressSiteTests: ShortcutTestCase {
             field.abandonEditing()
             return XCTFail("the click started editing the address instead of copying it")
         }
+
+        pointer(true)
+        try await wait("the link icon to come back") { !self.showsCopied }
+        XCTAssertEqual(field.copyButton.image?.accessibilityDescription, "Copy Link")
+        pasteboard.clearContents()
+        try clickWhereCopyLinkSits()
+        XCTAssertTrue(showsCopied, "and so does a click on the icon itself")
+        try await saveScreenshot("copy-link-click-\(engine)")
+        XCTAssertEqual(pasteboard.string(forType: .string), address)
 
         // Away from the buttons, a click on the field at rest still edits the whole address.
         pointer(false)

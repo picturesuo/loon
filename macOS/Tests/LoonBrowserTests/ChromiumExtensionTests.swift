@@ -51,16 +51,16 @@ final class ChromiumExtensionTests: ShellTestCase {
 
     func fixture(_ name: String) -> URL { ExtensionIntegrationTests.fixtures.appending(path: name, directoryHint: .isDirectory) }
 
-    /// Adds a package through the settings window, ticks the given requests in its review and turns it on.
+    /// Adds a package through the settings window, switches on the given requests in its review and turns it on.
     func install(_ package: URL, allow: [String]? = nil) async throws -> ExtensionID {
         let added = await settings.installPackage(at: package)
         let id = try XCTUnwrap(added, settings.lastError ?? "not added")
         XCTAssertEqual(settings.reviewingID, id)
         XCTAssertEqual(store.installedExtension(id)?.isEnabled, false, "nothing runs before the review")
         XCTAssertNil(store.chromiumID(id), "Chromium does not hear of it before the review")
-        for name in allow ?? Array(settings.reviewCheckboxes.keys) {
-            let box = try XCTUnwrap(settings.reviewCheckboxes[name], "review offers \(name)")
-            XCTAssertEqual(box.state, .off, "nothing is pre-ticked")
+        for name in allow ?? Array(settings.reviewSwitches.keys) {
+            let box = try XCTUnwrap(settings.reviewSwitches[name], "review offers \(name)")
+            XCTAssertEqual(box.state, .off, "nothing is switched on for the person")
             box.performClick(nil)
         }
         await settings.approveReview()
@@ -399,6 +399,41 @@ final class ChromiumExtensionTests: ShellTestCase {
         try await Task.sleep(for: .seconds(3))
         XCTAssertEqual(try ChromiumNetLog.hosts().subtracting(["127.0.0.1", "localhost"]), [],
                        "turning it off and removing it contacts no one")
+    }
+
+    /// Options opens a Chromium extension's own settings page in a window of its own, as in a WebKit profile, and
+    /// turning the extension off or ⌘W closes it.
+    func testOptionsOpensTheExtensionsOwnSettingsPageInItsOwnWindow() async throws {
+        let id = try await install(fixture("options"), allow: [])
+        let chromiumID = try XCTUnwrap(store.chromiumID(id))
+        XCTAssertEqual(store.optionsPageURL(for: id)?.absoluteString, "chrome-extension://\(chromiumID)/options.html")
+        XCTAssertTrue(settings.optionsButton.isDescendant(of: settings.detailPage))
+        settings.optionsButton.performClick(nil)
+        let options = try XCTUnwrap(ExtensionOptionsWindowController.shown(in: browser).first)
+        let page = try XCTUnwrap(options.chromiumPage)
+        try await page.waitUntilLoaded()
+        let title = try await page.evaluate("return document.title") as? String
+        XCTAssertEqual(title, "Options of Loon Fixture Options", "the extension's own page, with its runtime")
+
+        // Chromium hands back a key its page left. The menu names the window, since a hidden run has no window in front.
+        let previousMenu = NSApp.mainMenu
+        defer { NSApp.mainMenu = previousMenu }
+        let file = NSMenu()
+        file.addItem(withTitle: "Close Tab", action: #selector(ExtensionOptionsWindowController.closeTab(_:)), keyEquivalent: "w").target = options
+        let menu = NSMenu()
+        menu.addItem(withTitle: "File", action: nil, keyEquivalent: "").submenu = file
+        NSApp.mainMenu = menu
+        let commandW = try XCTUnwrap(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: .command, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: 0,
+            context: nil, characters: "w", charactersIgnoringModifiers: "w", isARepeat: false, keyCode: 13))
+        page.browser(try XCTUnwrap(page.browser), unhandledKeyEvent: commandW)
+        XCTAssertTrue(ExtensionOptionsWindowController.shown(in: browser).isEmpty, "⌘W closes the window from its page")
+        settings.optionsButton.performClick(nil)
+        XCTAssertEqual(ExtensionOptionsWindowController.shown(in: browser).count, 1)
+
+        await settings.setEnabled(false, for: id)
+        XCTAssertNil(store.optionsPageURL(for: id))
+        XCTAssertTrue(ExtensionOptionsWindowController.shown(in: browser).isEmpty, "turning it off closes the window")
     }
 
     /// uBlock Origin Lite, as released, blocks an ad request with its default lists. The package comes from

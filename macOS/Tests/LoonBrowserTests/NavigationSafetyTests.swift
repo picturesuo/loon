@@ -79,7 +79,7 @@ final class DownloadOnlyTabTests: ShellTestCase {
     func testKeptTabKeepsItsRowButForgetsTheDownloadAddress() async throws {
         let id = NodeID()
         try browser.tryPerform([.openTab(id: id, url: server.url("/file?name=kept.pdf"), title: "Quarterly",
-                                         at: Location(.kept(window.spaceID), index: 0))])
+                                         at: Location(.kept(window.profileID), index: 0))])
         window.select(node: id)
         try await waitForDownload("kept.pdf", .finished)
         try await wait("address forgotten") { BrowserTab.isBlankURL(self.browser.state.nodes[id]?.url) }
@@ -87,7 +87,7 @@ final class DownloadOnlyTabTests: ShellTestCase {
         let node = try XCTUnwrap(browser.state.nodes[id], "the kept row stays")
         XCTAssertTrue(node.isKept)
         XCTAssertEqual(node.title, "Quarterly")
-        XCTAssertEqual(node.container, .kept(window.spaceID))
+        XCTAssertEqual(node.container, .kept(window.profileID))
         XCTAssertEqual(server.count("/file"), 1)
 
         for _ in 1...2 {
@@ -143,7 +143,7 @@ final class DownloadOnlyTabTests: ShellTestCase {
                         in container: Container? = nil) throws -> NodeID {
         let id = NodeID()
         try browser.tryPerform([.addWebApp(id: id, url: server.url("/file?name=\(file)"), title: title, displayMode: mode,
-                                           at: Location(container ?? .kept(window.spaceID), index: 0))])
+                                           at: Location(container ?? .kept(window.profileID), index: 0))])
         return id
     }
 
@@ -164,7 +164,7 @@ final class DownloadOnlyTabTests: ShellTestCase {
         try await waitForDownload("app-tab.pdf", .finished)
         try await wait("address forgotten") { BrowserTab.isBlankURL(self.browser.state.nodes[id]?.url) }
         try assertSettledApp(id)
-        XCTAssertEqual(browser.state.nodes[id]?.container, .kept(window.spaceID))
+        XCTAssertEqual(browser.state.nodes[id]?.container, .kept(window.profileID))
         XCTAssertEqual(server.count("/file"), 1)
         let shown = try XCTUnwrap(window.selectedTab)
         XCTAssertNil(shown.webView?.backForwardList.currentItem, "no page was committed")
@@ -258,7 +258,7 @@ final class DownloadOnlyTabTests: ShellTestCase {
             let id = NodeID()
             let page = server.url("/file-link?name=app-\(mode).pdf")
             try browser.tryPerform([.addWebApp(id: id, url: page, title: "Linked \(mode)", displayMode: mode,
-                                               at: Location(.kept(window.spaceID), index: 0))])
+                                               at: Location(.kept(window.profileID), index: 0))])
             let tab: BrowserTab
             if mode == .tab { window.select(node: id); tab = try XCTUnwrap(window.selectedTab) }
             else { tab = try XCTUnwrap(browser.openAppWindow(id)?.tab) }
@@ -280,7 +280,7 @@ final class DownloadOnlyTabTests: ShellTestCase {
         XCTAssertNotEqual(work.profileID, window.profileID)
         let id = NodeID()
         try browser.tryPerform([.addWebApp(id: id, url: server.url("/file?name=work-app.pdf"), title: "Work App", displayMode: .tab,
-                                           at: Location(.kept(work.spaceID), index: 0))])
+                                           at: Location(.kept(work.profileID), index: 0))])
         work.select(node: id)
         try await waitForDownload("work-app.pdf", .finished)
         try await wait("address forgotten") { BrowserTab.isBlankURL(self.browser.state.nodes[id]?.url) }
@@ -313,7 +313,7 @@ final class UserInfoTests: ShellTestCase {
         XCTAssertEqual(field.display.security, .loopback)
 
         // Even in the narrowest sidebar the first thing visible is the real host.
-        window.splitController.splitView.setPosition(SpaceSettings.sidebarWidthRange.lowerBound, ofDividerAt: 0)
+        window.splitController.splitView.setPosition(SidebarLayout.widthRange.lowerBound, ofDividerAt: 0)
         window.sidebar.view.layoutSubtreeIfNeeded()
         XCTAssertTrue(field.textField.stringValue.hasPrefix("http://127.0.0.1"))
         XCTAssertFalse(field.textField.stringValue.contains("@"))

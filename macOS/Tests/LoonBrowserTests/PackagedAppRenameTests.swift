@@ -257,7 +257,8 @@ extension PackagedAppTests {
         XCTAssertEqual(try fm.contentsOfDirectory(atPath: build.loon.appending(path: "Backups").path(percentEncoded: false))
             .filter { $0.hasPrefix("loo") }.sorted().first, "loon-daily-2026-12-09.sqlite", round, file: file, line: line)
         let preferences = SystemPreferenceDomains()
-        XCTAssertNil(preferences.domain(build.earlier), "\(round): the earlier preferences are gone", file: file, line: line)
+        // A removed domain reads back as nil on macOS 26 and as an empty one on macOS 27.
+        XCTAssertEqual(preferences.domain(build.earlier)?.count ?? 0, 0, "\(round): the earlier preferences are gone", file: file, line: line)
         let moved = preferences.domain(build.current) ?? [:]
         XCTAssertEqual(moved[AppIcon.Choice.key] as? String, "stargazer", "\(round): the App Icon choice", file: file, line: line)
         // The renamed build's window takes the Loom-named frame over under its Loon name when it saves a frame

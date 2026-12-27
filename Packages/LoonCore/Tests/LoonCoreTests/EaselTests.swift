@@ -33,7 +33,7 @@ import Testing
     @discardableResult
     func easel(in container: Container? = nil, parent: NodeID? = nil) throws -> NodeID {
         let id = NodeID()
-        try store.perform(.createEasel(id: id, at: Location(container ?? .kept(store.space), parent: parent)))
+        try store.perform(.createEasel(id: id, at: Location(container ?? .kept(store.profile), parent: parent)))
         return id
     }
 
@@ -141,40 +141,35 @@ import Testing
         #expect(store.state.easelItems[kept] == nil)
         #expect(try RawDatabase(dir.database).scalar("SELECT count(*) FROM easel_items") == 0)
 
-        // A space or a profile that holds an easel asks first too, and names it when it goes.
+        // A space goes without the easels, which every space shows; the profile that holds one asks first and names it.
         let second = SpaceID()
         try store.perform(.createSpace(id: second, profileID: profile, name: "Second"))
-        let inSecond = try easel(in: .kept(second))
-        expectError(.wouldDiscardKeptItems(DiscardSummary(keptTabs: 0, webApps: 0, folders: 0, easels: 1))) { () throws(CoreError) in
-            try store.perform(.deleteSpace(second))
-        }
-        #expect(try store.perform(.deleteSpace(second, discardKeptItems: true)).removedEaselFiles
-                == [EaselFiles(profileID: profile, easelID: inSecond)])
+        #expect(try store.perform(.deleteSpace(second)).removedEaselFiles.isEmpty)
 
         try store.perform(.createProfile(name: "Spare"))
+        expectError(.wouldDiscardKeptItems(DiscardSummary(keptTabs: 0, webApps: 0, folders: 0, easels: 1))) { () throws(CoreError) in
+            try store.perform(.deleteProfile(profile))
+        }
         let byProfile = try store.perform(.deleteProfile(profile, discardKeptItems: true))
         #expect(byProfile.removedEaselFiles == [EaselFiles(profileID: profile, easelID: board)])
         #expect(byProfile.deletedProfiles == [profile])
         _ = try reopened()
     }
 
-    @Test func anEaselMovesBetweenSpacesButNotProfiles() throws {
+    @Test func anEaselMovesBetweenFoldersButNotProfiles() throws {
         let board = try easel()
         let item = EaselItemID()
         try store.perform(.addEaselItem(id: item, easel: board, content: .note(text: "keep"), frame: frame(5, 5)))
-        let second = SpaceID()
-        try store.perform(.createSpace(id: second, profileID: store.profile, name: "Second"))
-        try store.perform(.move([board], to: Location(.kept(second))))
-        #expect(store.state.nodes[board]?.container == .kept(second))
+        let folder = try store.folder("Holder")
+        try store.perform(.move([board], to: Location(.kept(store.profile), parent: folder)))
+        #expect(store.state.nodes[board]?.parentID == folder)
         #expect(store.state.easelItems[item]?.easelID == board)
 
         let work = ProfileID(), workSpace = SpaceID()
         try store.perform(.createProfile(id: work, name: "Work", firstSpaceID: workSpace))
-        let folder = try store.folder("Holder", in: .kept(second))
-        try store.perform(.move([board], to: Location(.kept(second), parent: folder)))
         for moving in [board, folder] {
             expectError(.invalidOperation("an easel can’t move to another profile")) { () throws(CoreError) in
-                try store.perform(.move([moving], to: Location(.kept(workSpace)), crossProfile: .confirmed))
+                try store.perform(.move([moving], to: Location(.kept(work)), crossProfile: .confirmed))
             }
         }
         _ = try reopened()
@@ -189,6 +184,7 @@ import Testing
         try Persistence.migrate(db, migrations: [Schema.migrations[0]])
         try Persistence.transaction(db) { () throws(CoreError) in
             try Persistence.write(from: nil, to: state, in: db, schema: StoredSchema(reading: db))
+            try db.execute(RawDatabase.keptPerSpace)
             try db.execute("DELETE FROM profiles WHERE id NOT IN (\(state.profiles.keys.map { "'\($0)'" }.joined(separator: ",")))")
             try db.execute("DELETE FROM spaces WHERE id NOT IN (\(state.spaces.keys.map { "'\($0)'" }.joined(separator: ",")))")
             if let damage { try db.execute(damage) }
@@ -203,7 +199,7 @@ import Testing
         let missing = SpaceID()
         try writeFirstSchemaLibrary(.initial(), then: "UPDATE meta SET value = '\(missing)' WHERE key = 'selected_space_id'")
         let before = try logicalDump(dir.database)
-        expectError(.invalidState("selected space \(missing) missing")) { () throws(CoreError) in
+        expectError(.upgradeFailed("selected space \(missing) missing")) { () throws(CoreError) in
             try LoonStore(url: dir.database)
         }
         #expect(try RawDatabase(dir.database).scalar("PRAGMA user_version") == 1)
@@ -215,11 +211,11 @@ import Testing
         // a split view row and Tinted Glass chosen with a space at 0.12, a strength the open retires only from a
         // library saved before the setting.
         var earlier = BrowserState.initial()
-        let space = earlier.selectedSpaceID
+        let space = earlier.selectedSpaceID, profile = earlier.selectedProfile.id
         let folder = NodeID(), kept = NodeID(), loose = NodeID(), other = NodeID()
         (earlier, _) = try earlier.applying([
-            .createFolder(id: folder, title: "Reading", at: Location(.kept(space))),
-            .openTab(id: kept, url: page("article"), title: "Article", at: Location(.kept(space), parent: folder)),
+            .createFolder(id: folder, title: "Reading", at: Location(.kept(profile))),
+            .openTab(id: kept, url: page("article"), title: "Article", at: Location(.kept(profile), parent: folder)),
             .openTab(id: loose, url: page("news"), title: "News", at: Location(.temporary(space))),
             .openTab(id: other, url: page("chat"), title: "Chat", at: Location(.temporary(space))),
             .setSplitView(space, SplitView(leading: loose, trailing: other)),
@@ -235,7 +231,7 @@ import Testing
         #expect(upgraded.sidebarGlass == .tinted)
         #expect(try RawDatabase(dir.database).scalar("PRAGMA user_version") == currentSchemaVersion)
         let board = NodeID()
-        try upgraded.perform(.createEasel(id: board, at: Location(.kept(space), parent: folder)))
+        try upgraded.perform(.createEasel(id: board, at: Location(.kept(profile), parent: folder)))
         try upgraded.perform(.addEaselItem(easel: board, content: .note(text: "new"), frame: frame(0, 0)))
         let after = upgraded.state
         upgraded.close()

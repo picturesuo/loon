@@ -24,6 +24,8 @@ public final class DownloadCenter: NSObject {
         public internal(set) var filename: String
         public internal(set) var sourceURL: URL?
         public internal(set) var pageURL: URL?
+        /// A private window's download, whose saved file does not say where it came from.
+        let isPrivate: Bool
         /// Its phase, progress and end, as LoonRuntime's `DownloadsCore` keeps them (machine 7 of
         /// docs/state-machines.md). Changed only through `DownloadCenter.send`, and directly by tests.
         var core: DownloadItem
@@ -55,7 +57,7 @@ public final class DownloadCenter: NSObject {
         var webKitDownload: WKDownload? { if case .webkit(let download) = transfer { download } else { nil } }
         var progressObservation: NSKeyValueObservation?
 
-        init(transfer: Transfer, profileID: ProfileID, sourceURL: URL?, pageURL: URL?) {
+        init(transfer: Transfer, profileID: ProfileID, sourceURL: URL?, pageURL: URL?, isPrivate: Bool = false) {
             let id = UUID()
             self.id = id
             self.core = DownloadItem(id: id)
@@ -64,6 +66,7 @@ public final class DownloadCenter: NSObject {
             self.filename = sourceURL?.lastPathComponent ?? "download"
             self.sourceURL = sourceURL
             self.pageURL = pageURL
+            self.isPrivate = isPrivate
         }
     }
 
@@ -76,15 +79,16 @@ public final class DownloadCenter: NSObject {
     /// and `quarantineProperties`), so tests never add records to the system's LaunchServices
     /// quarantine database.
     var quarantineWriteOverride: ((URL, [String: Any]) throws -> Void)?
+    private let stops = DownloadStops()
 
     public init(directory: URL) {
         self.directory = directory
     }
 
     @discardableResult
-    func adopt(_ download: WKDownload, profileID: ProfileID, pageURL: URL?) -> Item {
+    func adopt(_ download: WKDownload, profileID: ProfileID, pageURL: URL?, isPrivate: Bool = false) -> Item {
         let item = Item(transfer: .webkit(download), profileID: profileID, sourceURL: download.originalRequest?.url,
-                        pageURL: pageURL)
+                        pageURL: pageURL, isPrivate: isPrivate)
         items.append(item)
         download.delegate = self
         let id = item.id
@@ -107,6 +111,23 @@ public final class DownloadCenter: NSObject {
 
     public func cancel(_ item: Item) {
         send(.cancel(at: Date()), to: item)
+    }
+
+    /// The downloads still running, oldest first.
+    public var running: [Item] { items.filter { $0.state == .inProgress } }
+
+    /// Cancels every running download before a quit, and calls `done` once WebKit has stopped each one and what it
+    /// left in the folder is removed: a process that ended sooner would leave the hidden partial files behind for
+    /// good, since nothing looks for them at the next launch. `done` runs after `patience` at the latest, so a WebKit
+    /// that never answers cannot keep Loon from quitting, and never before this returns, so the caller can tell
+    /// AppKit to wait for it first.
+    func cancelAll(patience: Duration = .seconds(5), then done: @escaping @MainActor () -> Void) {
+        running.forEach(cancel)
+        Task { @MainActor [stops] in
+            stops.wait(then: done)
+            try? await Task.sleep(for: patience)
+            stops.goOn()
+        }
     }
 
     func item(for download: WKDownload) -> Item? {
@@ -177,7 +198,13 @@ public final class DownloadCenter: NSObject {
                 }
                 switch item.transfer {
                 case .webkit(let download):
-                    download.cancel { _ in Task { @MainActor in removePartial() } }
+                    stops.began()
+                    download.cancel { [stops] _ in
+                        Task { @MainActor in
+                            removePartial()
+                            stops.ended()
+                        }
+                    }
                 case .chromium(let identifier):
                     LCDownloads.cancel(identifier)
                     removePartial()
@@ -205,7 +232,8 @@ public final class DownloadCenter: NSObject {
         // The rename detaches the file from WebKit's own late bookkeeping on the partial path.
         try FileManager.default.moveItem(at: partial, to: destination)
         do {
-            let properties = Self.quarantineProperties(sourceURL: item.sourceURL, pageURL: item.pageURL)
+            let properties = Self.quarantineProperties(sourceURL: item.isPrivate ? nil : item.sourceURL,
+                                                       pageURL: item.isPrivate ? nil : item.pageURL)
             if let override = quarantineWriteOverride {
                 try override(destination, properties)
             } else {
@@ -283,5 +311,32 @@ extension DownloadCenter: WKDownloadDelegate {
         guard let item = item(for: download) else { return }
         item.progressObservation = nil
         send(.failed(error.localizedDescription, at: Date()), to: item)
+    }
+}
+
+/// The cancelled downloads WebKit is still stopping, which end in any order, and the quit held back until all have.
+@MainActor
+final class DownloadStops {
+    private var inFlight = 0
+    private var held: (@MainActor () -> Void)?
+
+    func began() { inFlight += 1 }
+
+    func ended() {
+        inFlight -= 1
+        if inFlight == 0 { goOn() }
+    }
+
+    /// Runs `done` once nothing is still stopping, which may be now.
+    func wait(then done: @escaping @MainActor () -> Void) {
+        held = done
+        if inFlight == 0 { goOn() }
+    }
+
+    /// Runs what is held, once: the last download stopped, or the wait for it ran out.
+    func goOn() {
+        let done = held
+        held = nil
+        done?()
     }
 }

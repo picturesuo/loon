@@ -83,7 +83,7 @@ A page's address is searched; for a page that is not open its site shows after t
 
 ## With nothing typed
 
-Up to five open or kept tabs from every space of the profile, the most recently active first, without the
+Up to five of the profile's tabs, kept or open in any space, the most recently active first, without the
 tab the window shows, and nothing else. Favorites are not listed here. Tabs active at the same moment are
 ordered by title. Nothing is saved for this: the order comes from when each tab was last active, which Loon
 already keeps. Spaces and commands are found by typing.
@@ -95,10 +95,10 @@ Five rows at most, in this order:
 - **Top hit**, selected: an open tab on the visited site completed in the field (below), else that
   site, else the best match of all. The tab the window already shows is never preferred: it ranks
   after the other matches of its kind of match and does not take the top from its site.
-- A tab, kept tab, web app or folder of **another space** is never the top hit, so Return never carries you
+- An open tab of **another space** is never the top hit, so Return never carries you
   into another space unless you choose its row: a match in this space that matches as well (by the order
-  below) takes the top instead, and when there is none, the typed text's row leads and is selected. Spaces and favorites,
-  which belong to no other space, can still be the top hit.
+  below) takes the top instead, and when there is none, the typed text's row leads and is selected. Spaces, favorites and
+  kept items, which belong to no other space, can still be the top hit.
 - The **Visited site** row comes next when a tab took the top.
 - Then **Search Google for “…”** (named after the profile's search engine) or **Open …**, the typed text (below).
 - Then the **search suggestions** of the profile's engine, as in Arc, each with a magnifier (below).
@@ -120,15 +120,15 @@ then the "hello" tab with Switch to Tab. Return searches; ↓ to the tab and Ret
 | Close Tab | File menu (⌘W); closes the shown tab, as in Arc |
 | Copy Link | Edit menu (⇧⌘C), Arc's Copy Current URL: the page's address without tracking parameters; listed while the address field shows one |
 | Print, Share, Copy Link as Markdown, Duplicate Tab | File > Print… (⌘P), File > Share…, Edit menu (⌥⇧⌘C), Tabs menu; listed only while the page with the keyboard is loaded |
-| New Boost, Zap | The site controls' Boosts row; the wand at the end of the address field opens the site's own Boost first. Listed only on a page that can have a Boost. A new Boost is saved with its first change |
+| New Boost, Zap | The site controls' Boosts row; the Boost button at the end of the address field opens the site's own Boost first. Listed only on a page that can have a Boost. A new Boost is saved with its first change |
 | Clear Tabs | Tabs menu (⇧⌘K); archives the space's tabs no window shows; listed only when there is one |
 | Open in Split View, Remove from Split View, Close Split View | Tabs menu (⌃⇧=, ⌃⇧-); listed only when they can act. Remove from Split View takes the page with the keyboard out of the split on screen and leaves it open as a tab |
 | Customize Space | Spaces > Customize Space… (⌃⌘,) |
 | Settings | Loon > Settings… (⌘,), on the pane it showed last |
 | General Settings, Appearance Settings, Privacy Settings, Boosts Settings | Settings on that pane |
-| Extensions | Settings on its Extensions pane, the extension manager, where nothing is allowed until you tick it |
-| Library (opens Archived tabs) | History > Show Library (⇧⌘L) |
-| File Library, Capture Page | View > Show File Library (⇧⌘J), File > Capture Page (⇧⌘2) |
+| Extensions | Settings on its Extensions pane, the extension manager, where nothing is allowed until you switch it on |
+| Library (opens Archived Tabs) | History > Show Library (⇧⌘L) |
+| File Library, Downloads, Capture Page | View > Show File Library (⌥⌘L), View > Show Downloads (⇧⌘J), File > Capture Page (⇧⌘2) |
 | Toggle Sidebar | View menu (⌘S) |
 | Focus Sidebar | View menu (⌥⌘S, also ⌃Space after the page); move the keyboard to the shown row or favorite without docking a hidden sidebar |
 | About Loon | Loon > About Loon, or Help > Acknowledgements: the standard About panel with the app's name, version and credits, the licences of Loon and the software it includes |
@@ -228,16 +228,15 @@ so Return never acts on a row you did not choose.
 
 ## What Return does
 
-- **Tab, kept tab, favorite:** shows it in this window, switching to its space first when it lives
-  in another one, and opens any closed folders it is in. The page is the same live page: it is not
+- **Tab, kept tab, favorite:** shows it in this window, switching to its space first when it is an open tab
+  of another one, and opens any closed folders it is in. The page is the same live page: it is not
   reloaded or duplicated, and its scripts and typed input stay. The page gets keyboard focus. In a split
   view, a page of this space that is not in the split takes the place of the page in the pane with the
   keyboard, which stays in the sidebar as an ordinary tab; a page already in the split just gets the keyboard
   in its own pane. In Add Pane mode the chosen tab fills the empty pane and no page leaves the split.
 - **Space:** shows that space, as its button does, and focuses its page.
-- **Folder:** switches to the folder's space if needed, opens the folder and the folders around
-  it in the sidebar, and scrolls it into view. Focus goes back to where it was, or to the page
-  shown when the space changed.
+- **Folder:** opens the folder and the folders around
+  it in the sidebar, and scrolls it into view. The space stays, and focus goes back to where it was.
 - **Web app:** opens the way the app is set to open: in its own window (brought forward if already
   open) or as a tab in this window.
 - **Command:** does what its menu item does. Focus goes back where it was, unless the command moves

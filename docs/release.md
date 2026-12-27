@@ -32,8 +32,9 @@ every step passed, so a failed run leaves nothing behind.
 
 ## Before a release
 
-Run the macOS tests with every seed of the random-journey tests, which routine runs cut to a fifth, and the
-download tests that need a disposable Mac or virtual machine ([Tests](macos.md#tests)):
+Run the macOS tests with `LOON_ALL_SEEDS=1`, which adds what routine runs leave out: the release script's tests
+and most of the random journeys. Also run the download tests that need a disposable Mac or virtual machine
+([Tests](macos.md#tests)):
 
 ```sh
 LOON_ALL_SEEDS=1 scripts/test.sh --package-path macOS --skip PackagedAppTests
@@ -62,13 +63,14 @@ LOON_APP_PATH=/tmp/loon-app/Loon.app scripts/test.sh --package-path macOS --filt
    previous release's; without `LOON_BUILD_NUMBER`, a shallow clone is refused, since its commit count is too
    low. A notary profile without a signing identity is refused before anything is built. The id in
    `ReleaseNotes.json` must differ from the previous release's unless `--same-notes` is passed, so each
-   release says what is new (the app shows notes whose id changed; see
+   release says what is new. Their body may hold at most 1,000 characters, which What's New has room for
+   (the app shows notes whose id changed; see
    [What's New in a build](macos.md#whats-new-in-a-build)).
 2. **Builds** with `scripts/build-macos.sh --output macOS/.build/release`, SwiftPM's release products
    folder, so the everyday build in `macOS/.build/app` stays as it is. `--app` skips the build.
 3. **Numbers the release copy.** The copy of Loon.app in the release folder gets `CFBundleVersion` set to the
    build number and a `LoonSourceCommit` key naming the commit. The committed `macOS/App/Info.plist` keeps
-   `0.1.1` build `1`, so two builds of the same source stay identical (`BuildHygieneTests`). The version,
+   `0.1.2` build `1`, so two builds of the same source stay identical (`BuildHygieneTests`). The version,
    `CFBundleShortVersionString`, comes from that file; change it there for a new version.
 4. **Keeps the symbols.** `Loon.app.dSYM` is zipped into the release at once, because the next
    `scripts/build-macos.sh` run deletes it, and the ZIP's UUIDs must match `dwarfdump --uuid` of the shipped
@@ -346,15 +348,16 @@ recorders, and stand-ins for `xcrun` and `spctl` answer for Apple's notary servi
 check the signing order, each helper's entitlements, the image, ZIP, symbols, notes, records and sums, the
 notarization steps and their order, the cask, and that an unsigned dylib, a dirty work tree, a shallow clone
 without `LOON_BUILD_NUMBER`, a notary profile without a signing identity, a build number that does not go up, a
-repeated notes id and a signer other than the previous release's are each refused. The tests that name a
-stand-in identity sign ad hoc through a `codesign` stand-in, which reports a certificate's designated
+repeated notes id, notes over 1,000 characters and a signer other than the previous release's are each refused. The
+tests that name a stand-in identity sign ad hoc through a `codesign` stand-in, which reports a certificate's designated
 requirement.
 
 `SigningCertificateScriptTests` run `scripts/make-signing-certificate.sh` with the real `openssl` and a
 `security` stand-in, so no keychain is read or changed. They check the certificate, the backup and its
 passphrase, that the passphrase is on no command line, and that an existing certificate or backup is refused.
-Both run in the macOS suite:
+Both are in the macOS suite, but `ReleaseScriptTests` are skipped without `LOON_ALL_SEEDS=1`. Run this after a
+change to `scripts/release-macos.sh`, `macOS/App/Info.plist` or `macOS/App/Loon.entitlements`:
 
 ```sh
-scripts/test.sh --package-path macOS --filter 'ReleaseScriptTests|SigningCertificateScriptTests'
+LOON_ALL_SEEDS=1 scripts/test.sh --package-path macOS --filter 'ReleaseScriptTests|SigningCertificateScriptTests'
 ```

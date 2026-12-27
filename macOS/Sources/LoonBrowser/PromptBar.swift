@@ -24,6 +24,8 @@ final class PromptBar: NSView {
     let inputField = NSTextField()
     /// Keeps a camera or microphone answer for the site, shown when the page's own site asks.
     let rememberCheckbox = NSButton(checkboxWithTitle: "Remember for This Site", target: nil, action: nil)
+    /// One button for each account a passkey can sign in to.
+    let accounts = NSStackView()
     let primaryButton = NSButton(title: "", target: nil, action: nil)
     let secondaryButton = NSButton(title: "", target: nil, action: nil)
     var onAnswer: ((PagePrompt, PagePrompt.Response) -> Void)?
@@ -119,7 +121,11 @@ final class PromptBar: NSView {
         request.orientation = .horizontal
         request.alignment = .centerY
         request.spacing = 7
-        let body = NSStackView(views: [request, bodyLabel, inputField, rememberCheckbox])
+        accounts.orientation = .vertical
+        accounts.alignment = .leading
+        accounts.spacing = 6
+        accounts.identifier = NSUserInterfaceItemIdentifier("prompt.accounts")
+        let body = NSStackView(views: [request, bodyLabel, inputField, rememberCheckbox, accounts])
         body.orientation = .vertical
         body.alignment = .leading
         body.spacing = 8
@@ -145,6 +151,7 @@ final class PromptBar: NSView {
             body.trailingAnchor.constraint(equalTo: stack.trailingAnchor),
             buttons.trailingAnchor.constraint(equalTo: stack.trailingAnchor),
             inputField.trailingAnchor.constraint(equalTo: body.trailingAnchor),
+            accounts.trailingAnchor.constraint(equalTo: body.trailingAnchor),
         ])
     }
 
@@ -205,6 +212,9 @@ final class PromptBar: NSView {
         inputField.isHidden = true
         rememberCheckbox.isHidden = !prompt.offersRemember
         rememberCheckbox.state = prompt.remembersAnswer ? .on : .off
+        accounts.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        accounts.isHidden = true
+        primaryButton.isHidden = false
         secondaryButton.isHidden = false
         secondaryButton.image = nil
         requestGlyph.isHidden = true
@@ -219,10 +229,21 @@ final class PromptBar: NSView {
             // Refusing is the default action so a stray Return never grants access.
             primaryButton.keyEquivalent = ""
             secondaryButton.keyEquivalent = "\r"
-        case .alert, .externalApp:
+        case .alert, .externalApp, .passkeyNotice:
             primaryButton.title = "OK"
             primaryButton.keyEquivalent = "\r"
-            secondaryButton.isHidden = true
+            secondaryButton.title = "Use USB Key"
+            secondaryButton.keyEquivalent = ""
+            secondaryButton.isHidden = prompt.kind != .passkeyNotice(.none(takesKeys: true))
+        case .passkeyAccount(let names):
+            // No account is the default, so a stray Return signs in to none.
+            for (index, name) in names.enumerated() { accounts.addArrangedSubview(accountButton(name, index)) }
+            for button in accounts.arrangedSubviews { button.widthAnchor.constraint(equalTo: accounts.widthAnchor).isActive = true }
+            accounts.isHidden = false
+            primaryButton.isHidden = true
+            primaryButton.keyEquivalent = ""
+            secondaryButton.title = "Cancel"
+            secondaryButton.keyEquivalent = "\u{1b}"
         case .confirm:
             primaryButton.title = "OK"
             secondaryButton.title = "Cancel"
@@ -240,6 +261,21 @@ final class PromptBar: NSView {
         bodyLabel.isHidden = prompt.message.isEmpty
         setAccessibilityLabel(prompt.title)
         needsLayout = true
+    }
+
+    private func accountButton(_ name: String, _ index: Int) -> NSButton {
+        let button = NSButton(title: name, target: self, action: #selector(accountChosen))
+        button.bezelStyle = .push
+        button.controlSize = .large
+        button.image = NSImage(systemSymbolName: "person.crop.circle", accessibilityDescription: nil)
+        button.imagePosition = .imageLeading
+        button.imageHugsTitle = true
+        button.lineBreakMode = .byTruncatingMiddle
+        button.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        button.toolTip = name
+        button.tag = index
+        button.identifier = NSUserInterfaceItemIdentifier("prompt.account.\(index)")
+        return button
     }
 
     func clear() {
@@ -260,7 +296,7 @@ final class PromptBar: NSView {
     func answer(key event: NSEvent) -> Bool {
         guard prompt != nil, Self.answers(event) else { return false }
         answeringKeyCode = event.keyCode
-        if event.charactersIgnoringModifiers == "\u{1b}" { secondary() } else { defaultButton?.performClick(nil) }
+        if event.charactersIgnoringModifiers == "\u{1b}" { escape() } else { defaultButton?.performClick(nil) }
         return true
     }
 
@@ -315,15 +351,26 @@ final class PromptBar: NSView {
         guard let prompt else { return }
         let response: PagePrompt.Response = switch prompt.kind {
         case .permission: .allow
-        case .alert, .confirm, .externalApp: .ok
+        case .alert, .confirm, .externalApp, .passkeyNotice: .ok
         case .textInput: .text(inputField.stringValue)
+        case .passkeyAccount: .cancel
         }
         onAnswer?(prompt, response)
     }
 
     @objc func secondary() {
+        guard let prompt, prompt.kind == .passkeyNotice(.none(takesKeys: true)) else { return escape() }
+        onAnswer?(prompt, .allow)
+    }
+
+    private func escape() {
         guard let prompt else { return }
         onAnswer?(prompt, prompt.safeDefault)
+    }
+
+    @objc private func accountChosen(_ sender: NSButton) {
+        guard let prompt else { return }
+        onAnswer?(prompt, .account(sender.tag))
     }
 
     @objc private func rememberToggled() {
@@ -338,7 +385,7 @@ extension PromptBar: NSTextFieldDelegate {
             return false
         }
         if let event = NSApp.currentEvent, event.type == .keyDown { answeringKeyCode = event.keyCode }
-        if selector == #selector(NSResponder.cancelOperation(_:)) { secondary() } else { defaultButton?.performClick(nil) }
+        if selector == #selector(NSResponder.cancelOperation(_:)) { escape() } else { defaultButton?.performClick(nil) }
         return true
     }
 

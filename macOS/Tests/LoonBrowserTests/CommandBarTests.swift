@@ -39,7 +39,7 @@ final class CommandBarTests: ShellTestCase {
     }
 
     /// Home: a temporary tab, a kept tab in Research > Papers, a favorite, a window web app.
-    /// Work: a kept tab and a temporary one. A second profile holds a tab that must never show up.
+    /// Work: two temporary tabs. A second profile holds a tab that must never show up.
     func makeLibrary() throws -> Library {
         let home = window.spaceID
         let work = try XCTUnwrap(window.createSpace(in: window.profileID, name: "Work"))
@@ -48,13 +48,13 @@ final class CommandBarTests: ShellTestCase {
         let other = ProfileID(), otherSpace = SpaceID()
         try browser.tryPerform([
             .openTab(id: alpha, url: server.url("/page/alpha"), title: "Page alpha", at: Location(.temporary(home), index: 0)),
-            .createFolder(id: research, title: "Research", at: Location(.kept(home))),
-            .createFolder(id: papers, title: "Papers", at: Location(.kept(home), parent: research)),
-            .openTab(id: kept, url: server.url("/form"), title: "Form", at: Location(.kept(home), parent: papers)),
+            .createFolder(id: research, title: "Research", at: Location(.kept(window.profileID))),
+            .createFolder(id: papers, title: "Papers", at: Location(.kept(window.profileID), parent: research)),
+            .openTab(id: kept, url: server.url("/form"), title: "Form", at: Location(.kept(window.profileID), parent: papers)),
             .openTab(id: favorite, url: server.url("/page/fav"), title: "Page fav", at: Location(.favorites(window.profileID))),
             .addWebApp(id: app, url: server.url("/app?\(server.port)"), title: "Fixture App", displayMode: .window,
-                       at: Location(.kept(home))),
-            .openTab(id: workPage, url: server.url("/page/work"), title: "Page work", at: Location(.kept(work))),
+                       at: Location(.kept(window.profileID))),
+            .openTab(id: workPage, url: server.url("/page/work"), title: "Page work", at: Location(.temporary(work))),
             .openTab(id: workTemp, url: server.url("/page/errand"), title: "Errand", at: Location(.temporary(work))),
             .createProfile(id: other, name: "Other", firstSpaceID: otherSpace, firstSpaceName: "Elsewhere"),
             .openTab(id: foreign, url: server.url("/page/alpha-other"), title: "Page alpha other",
@@ -183,9 +183,10 @@ final class CommandBarTests: ShellTestCase {
         // The fixture's pages were all made at one moment, so the recent tabs are listed by title.
         XCTAssertEqual(listed, ["Errand", "Form", "Page alpha", "Page work"],
                        "open and kept tabs of every space and nothing else: spaces and actions are found by typing")
-        XCTAssertEqual(bar.rows.prefix(4).map(\.detail), ["Work", "Home · kept", "Home", "Work · kept"])
+        XCTAssertEqual(bar.rows.prefix(4).map(\.detail), ["Work", "Kept tab", "Home", "Work"])
         XCTAssertEqual(commandTitles, ["New Window", "New Private Window", "New Little Window", "New Space", "New Folder",
-                                       "Close Tab", "Clear Tabs", "Open in Split View", "File Library", "Customize Space", "Settings", "General Settings",
+                                       "Close Tab", "Clear Tabs", "Open in Split View", "File Library", "Downloads", "Customize Space",
+                                       "Settings", "General Settings",
                                        "Appearance Settings", "Privacy Settings", "Boosts Settings", "Extensions", "Library",
                                        "Toggle Sidebar", "Focus Sidebar", "About Loon"],
                        "only commands that can act now: nothing closed to reopen, no split to close, no page to capture; "
@@ -198,12 +199,12 @@ final class CommandBarTests: ShellTestCase {
         XCTAssertEqual(try entry("Home").detail, "Space · Current")
         XCTAssertEqual(try entry("Work").detail, "Space")
         XCTAssertEqual(try entry("Page fav").detail, "Favorite · every space")
-        XCTAssertEqual(try entry("Papers").detail, "Folder · Home › Research")
-        XCTAssertEqual(try entry("Form").detail, "Kept tab · Home › Research › Papers")
+        XCTAssertEqual(try entry("Papers").detail, "Folder · Research")
+        XCTAssertEqual(try entry("Form").detail, "Kept tab · Research › Papers")
         XCTAssertEqual(try entry("Form").address, "127.0.0.1:\(server.port)/form")
         XCTAssertEqual(try entry("Fixture App").kind, .webApp)
         XCTAssertEqual(try entry("Page alpha").detail, "Tab · Home")
-        XCTAssertEqual(try entry("Page work").detail, "Kept tab · Work")
+        XCTAssertEqual(try entry("Page work").detail, "Tab · Work")
         XCTAssertEqual(try entry("Settings").detail, "", "a command's title says what it does")
         // Focus Sidebar: the command shows its primary shortcut, not its alternate.
         XCTAssertEqual(try entry("Focus Sidebar").address, "⌥⌘S")
@@ -435,6 +436,7 @@ final class CommandBarTests: ShellTestCase {
     /// (docs/command-bar.md, "How it looks").
     func testOpenTabsSayFromTheStartWhatReturnDoesAndOtherRowsWhenChosen() throws {
         let library = try makeLibrary()
+        try browser.tryPerform([.keepTab(library.workPage)])
         // Gives the kept Page work a live page, as if it had been shown earlier, so its row is an open tab.
         _ = browser.liveTab(for: library.workPage, host: window)
         try open()
@@ -475,10 +477,35 @@ final class CommandBarTests: ShellTestCase {
         XCTAssertEqual(try right(0), "Open →")
 
         try browser.tryPerform([.openTab(id: NodeID(), url: URL(fileURLWithPath: "/Users/someone/notes.html"),
-                                         title: "Local notes", at: Location(.kept(library.home)))])
+                                         title: "Local notes", at: Location(.kept(window.profileID)))])
         bar.setQuery("local notes")
         let notes = try XCTUnwrap(bar.rows.firstIndex { $0.title == "Local notes" })
         XCTAssertTrue(try cell(notes).suffixLabel.isHidden, "a file page has no site to show, not the first folder of its path")
+    }
+
+    /// Intent: a page that is not open reads as its title, a space, the dash, a space and its site (docs/command-bar.md,
+    /// "How it looks"). The labels overlapped, so the row drew "Form- 127.0.0.1" while their strings kept the space;
+    /// this reads the drawn row.
+    func testASitesRowIsDrawnWithASpaceOnEachSideOfTheDash() throws {
+        _ = try makeLibrary()
+        try open()
+        let row = try XCTUnwrap(bar.rows.firstIndex { $0.title == "Form" })
+        let cell = try XCTUnwrap(bar.overlay.table.view(atColumn: 0, row: row, makeIfNecessary: true) as? CommandBarCell)
+        XCTAssertEqual(cell.titleLabel.stringValue + cell.suffixLabel.stringValue, "Form - 127.0.0.1")
+        cell.layoutSubtreeIfNeeded()
+        let scale: CGFloat = 4
+        let rep = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(cell.bounds.width * scale),
+                                                 pixelsHigh: Int(cell.bounds.height * scale), bitsPerSample: 8,
+                                                 samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                                 colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+        rep.size = cell.bounds.size
+        cell.cacheDisplay(in: cell.bounds, to: rep)
+        let inked = (Int(cell.titleLabel.frame.minX * scale)..<Int(cell.suffixLabel.frame.maxX * scale)).filter { x in
+            (0..<rep.pixelsHigh).contains { (rep.colorAt(x: x, y: $0)?.alphaComponent ?? 0) > 0.2 }
+        }
+        // At this size letters stand at most 2 pt apart, and a space leaves more than 3.
+        let spaces = zip(inked, inked.dropFirst()).map { CGFloat($1 - $0 - 1) / scale }.filter { $0 > 3 }
+        XCTAssertEqual(spaces.count, 2, "one before the dash and one after it, in points: \(spaces)")
     }
 
     /// Intent: a click on the list must not move the keyboard out of the field (docs/command-bar.md, "Keys"),
@@ -566,11 +593,11 @@ final class CommandBarTests: ShellTestCase {
         XCTAssertEqual(window.sidebar.row(of: formTab.nodeID), window.sidebar.outlineView.selectedRow)
     }
 
-    func testReturnOnAKeptTabInAnotherSpaceSwitchesWithoutLoadingOtherPages() throws {
+    func testReturnOnATabInAnotherSpaceSwitchesWithoutLoadingOtherPages() throws {
         let library = try makeLibrary()
         let remembered = NodeID()
         try browser.tryPerform([.openTab(id: remembered, url: server.url("/page/remembered"), title: "Remembered",
-                                         at: Location(.kept(library.work)))])
+                                         at: Location(.temporary(library.work)))])
         // Home is shown; Work remembers another page than the one searched for.
         try browser.tryPerform([.activate(remembered), .selectSpace(library.home)])
         window.show(space: library.home)
@@ -587,7 +614,7 @@ final class CommandBarTests: ShellTestCase {
         XCTAssertEqual(window.selectedNodeID, library.workPage)
         XCTAssertNotNil(browser.liveTabs[library.workPage])
         XCTAssertNil(browser.liveTabs[remembered], "the space's other remembered page was not opened on the way")
-        XCTAssertEqual(state.nodes[library.workPage]?.container, .kept(library.work), "nothing was duplicated or moved")
+        XCTAssertEqual(state.nodes[library.workPage]?.container, .temporary(library.work), "nothing was duplicated or moved")
     }
 
     /// Intent: typing the name of a tab open in another space must not make switching to it the default; Return
@@ -685,8 +712,8 @@ final class CommandBarTests: ShellTestCase {
         let library = try makeLibrary()
         let ideas = NodeID(), easel = NodeID()
         try browser.tryPerform([
-            .createFolder(id: ideas, title: "Ideas", at: Location(.kept(library.work))),
-            .createEasel(id: easel, title: "Moodboard", at: Location(.kept(library.work), parent: ideas)),
+            .createFolder(id: ideas, title: "Ideas", at: Location(.kept(window.profileID))),
+            .createEasel(id: easel, title: "Moodboard", at: Location(.kept(window.profileID), parent: ideas)),
             .setFolderExpanded(ideas, false),
         ])
         // The window showed Work's page, then went home, and that page was released.
@@ -713,12 +740,10 @@ final class CommandBarTests: ShellTestCase {
 
         try open()
         try type("papers")
-        XCTAssertEqual(bar.selectedEntry?.kind, .searchWeb, "a folder of another space is not chosen first")
-        try arrow(down: true)
         XCTAssertEqual(selectedTitle(), "Papers")
         try returnKey()
         XCTAssertFalse(bar.isOpen)
-        XCTAssertEqual(window.spaceID, library.home, "the folder's space is shown")
+        XCTAssertEqual(window.spaceID, library.work, "a folder shows in every space, so the space stays")
         XCTAssertTrue(state.nodes[library.research]?.isExpanded == true)
         XCTAssertTrue(state.nodes[library.papers]?.isExpanded == true, "the folder and the ones around it are open")
         let row = window.sidebar.row(of: library.papers)
@@ -726,6 +751,7 @@ final class CommandBarTests: ShellTestCase {
         XCTAssertTrue(window.sidebar.outlineView.isItemExpanded(window.sidebar.item(.node(library.papers))))
         XCTAssertGreaterThanOrEqual(window.sidebar.row(of: try XCTUnwrap(state.children(ofFolder: library.papers).first?.id)), 0)
 
+        window.show(space: library.home)
         try open()
         try type("work")
         XCTAssertEqual(titles, ["Work", "Page work"])
@@ -753,9 +779,8 @@ final class CommandBarTests: ShellTestCase {
         XCTAssertEqual(row, window.sidebar.outlineView.selectedRow)
     }
 
-    func testRevealingAFolderInAnotherSpaceFocusesTheShownPage() async throws {
+    func testRevealingAFolderKeepsTheSpaceAndFocusesTheShownPage() async throws {
         let library = try makeLibrary()
-        let homeTab = try await openTab("/page/home", title: "Page home")
         window.show(space: library.work)
         let workTab = try await openTab("/page/away", title: "Page away")
         let workView = try XCTUnwrap(workTab.webView)
@@ -763,15 +788,12 @@ final class CommandBarTests: ShellTestCase {
 
         try open()
         try type("papers")
-        XCTAssertEqual(bar.selectedEntry?.kind, .searchWeb, "a folder of another space is not chosen first")
-        try arrow(down: true)
         XCTAssertEqual(selectedTitle(), "Papers")
         try returnKey()
         XCTAssertFalse(bar.isOpen)
-        XCTAssertEqual(window.spaceID, library.home)
-        XCTAssertNotEqual(workView.window, window.window, "the previous page left the window with its space")
-        XCTAssertTrue(window.selectedTab === homeTab)
-        assertFocus(on: try XCTUnwrap(homeTab.webView))
+        XCTAssertEqual(window.spaceID, library.work)
+        XCTAssertTrue(window.selectedTab === workTab)
+        assertFocus(on: workView)
     }
 
     func testReturnOnWebAppsFollowsTheirDisplayMode() async throws {
@@ -804,10 +826,9 @@ final class CommandBarTests: ShellTestCase {
         window.show(space: library.work)
         try open()
         try type("fixture")
-        XCTAssertEqual(bar.selectedEntry?.kind, .searchWeb, "a web app of another space is not chosen first")
-        try arrow(down: true)
+        XCTAssertEqual(selectedTitle(), "Fixture App")
         try returnKey()
-        XCTAssertEqual(window.spaceID, library.home)
+        XCTAssertEqual(window.spaceID, library.work, "a kept app shows in every space, so the space stays")
         XCTAssertEqual(window.selectedNodeID, library.appWindow)
         XCTAssertNil(browser.appWindows[library.appWindow])
         let shown = try XCTUnwrap(window.selectedTab)
@@ -834,11 +855,11 @@ final class CommandBarTests: ShellTestCase {
         try performMenu("History", "Show Library")
         XCTAssertEqual(window.window?.isVisible, false, "hidden mode never shows a window")
         let shelf = try XCTUnwrap(window.shelf)
-        XCTAssertEqual(shelf.category, .archived)
+        XCTAssertEqual(shelf.section, .archived)
 
         // Closing a temporary tab archives it: the Library lists it, the bar does not offer it.
         try browser.tryPerform([.closeTab(fixture.alpha)])
-        XCTAssertTrue(shelf.overlay.archive.tabs.contains { $0.title == "Page alpha" }, "the Library lists the archived tab")
+        XCTAssertTrue(shelf.view.archive.tabs.contains { $0.title == "Page alpha" }, "the Library lists the archived tab")
         try open()
         XCTAssertFalse(shelf.isOpen, "the launcher and the Library never show at once")
         try type("page alpha")
@@ -856,7 +877,7 @@ final class CommandBarTests: ShellTestCase {
         try performMenu("History", "Show Library")
         XCTAssertFalse(bar.isOpen)
         XCTAssertTrue(shelf.isOpen)
-        XCTAssertEqual(shelf.overlay.archive.search.stringValue, "")
+        XCTAssertEqual(shelf.view.archive.search.stringValue, "")
     }
 
     // MARK: Stale entries
@@ -994,7 +1015,7 @@ final class LauncherTests: ShellTestCase {
         XCTAssertNotNil(ExtensionsSettingsController.shared(for: browser), "the extension manager opened, hidden")
         try run("library", expecting: "Library")
         XCTAssertEqual(window.shelf?.isOpen, true, "the sidebar Library opened")
-        XCTAssertEqual(window.shelf?.category, .archived)
+        XCTAssertEqual(window.shelf?.section, .archived)
         window.shelf?.close(restoringFocus: false)
         try run("customize", expecting: "Customize Space")
         XCTAssertNotNil(window.customization)
@@ -1059,7 +1080,7 @@ extension CommandBarTests {
         _ = icons.beginDiscovery(origin: origin, limited: false)
         view.loadSimulatedRequest(URLRequest(url: page), responseHTML: "<title>Field station</title><h1>Field notes</h1>")
         try await waitForLoad(tab, title: "Field station")
-        try browser.tryPerform([.openTab(url: page.appending(path: "lake"), title: "Field journal", at: Location(.kept(window.spaceID)))])
+        try browser.tryPerform([.openTab(url: page.appending(path: "lake"), title: "Field journal", at: Location(.kept(window.profileID)))])
         try open()
         try type("fie")
         XCTAssertEqual(bar.rows.first?.kind, .visitedSite)

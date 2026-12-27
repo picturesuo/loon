@@ -12,6 +12,9 @@ import XCTest
 /// The Boost sharing goal: a Boost someone else made cannot make a page fetch any font it declared, whatever it does
 /// to letter case or generated content. A loopback server counts the font files WebKit asks for while a page that
 /// declares fonts it never uses takes each look a shared Boost may carry.
+///
+/// And the goal of the font itself: one picked in a Boost changes a site's words and leaves its code and icon fonts as
+/// the site made them.
 @MainActor
 final class BoostFontTests: ShellTestCase {
     var fonts: FixtureServer!
@@ -149,6 +152,77 @@ final class BoostFontTests: ShellTestCase {
             let tab = try await openPage(name)
             try await draw(boost.style, in: tab)
             try await wait("\(name) to fetch \(font)") { self.unused(name).contains(font) }
+        }
+    }
+
+    /// Markup copied from sites whose code or icons a chosen font used to change: MDN, a GitHub file and diff, docs.rs,
+    /// CodeMirror, Font Awesome, Bootstrap 3, WordPress, Angular Material and Material Web. `data-font` is the font the
+    /// site's own CSS gives an element that keeps it; every element marked `data-words` takes the chosen one.
+    nonisolated static let codeAndIcons = """
+        <!doctype html><html lang="en"><meta charset="utf-8"><title>Code and icons</title>
+        <style>
+        body, h1, a, label, button, input, textarea, .diffstat { font-family: Site }
+        pre, code, kbd, .code-header, .react-code-text, .blob-code-inner, .cm-scroller, .diffstat { font-family: Mono }
+        .fa { font-family: FontAwesome } .fa-star::before { content: "\\f005" }
+        .glyphicon { font-family: 'Glyphicons Halflings' } .glyphicon-search::before { content: "\\e003" }
+        .dashicons { font-family: dashicons } .dashicons-menu::before { content: "\\f333" }
+        .material-symbols-outlined, md-icon { font-family: 'Material Symbols Outlined' }
+        .iconfont { font-family: iconfont }
+        </style><body>
+        <h1 data-words>font-family</h1><p data-words>The <b data-words>font-family</b> property takes <code data-font="Mono">&lt;family-name&gt;</code>.</p>
+        <pre class="brush: css" data-font="Mono"><code data-font="Mono"><span class="token property" data-font="Mono">font-family</span>: serif;</code></pre>
+        <p data-words>Press <kbd data-font="Mono">T</kbd> to find a file.</p>
+        <div class="react-code-text react-code-line-contents" data-font="Mono"><div><div class="react-file-line html-div"><span class="pl-k" data-font="Mono">public</span></div></div></div>
+        <table><tr><td class="blob-code blob-code-addition"><span class="blob-code-inner blob-code-marker" data-font="Mono">let <span class="pl-c1" data-font="Mono">x</span></span></td></tr></table>
+        <section class="method"><h4 class="code-header" data-font="Mono">fn <a class="fn" href="#">serialize</a></h4></section>
+        <div class="cm-editor"><div class="cm-scroller" data-font="Mono"><div class="cm-content"><div class="cm-line" data-font="Mono">console.log(1)</div></div></div></div>
+        <a href="#" data-words><i class="fa fa-star" data-font="FontAwesome"></i> Star</a>
+        <button data-words><span class="glyphicon glyphicon-search" data-font="Glyphicons Halflings"></span> Search</button>
+        <span class="dashicons dashicons-menu" data-font="dashicons"></span>
+        <span class="material-symbols-outlined" data-font="Material Symbols Outlined">home</span>
+        <md-icon data-font="Material Symbols Outlined">expand_more</md-icon><i class="iconfont" data-font="iconfont">&#xe600;</i>
+        <label data-words>Name <input data-words placeholder="Your name"></label><textarea data-words></textarea>
+        <span class="diffstat" data-words>50 changes</span><i data-words>Loon</i><q data-words>quoted words</q>
+        </body></html>
+        """
+
+    /// A font picked in a Boost reaches every word and no code or icon, and a plain rule in the Boost's own CSS still
+    /// decides over it, as before.
+    func testAChosenFontChangesWordsAndLeavesCodeAndIcons() async throws {
+        let site = try FixtureServer { _ in .init(body: Data(Self.codeAndIcons.utf8)) }
+        defer { site.stop() }
+        let tab = try XCTUnwrap(window.selectedTab)
+        tab.load(site.url("/"))
+        try await waitForLoad(tab, title: "Code and icons")
+        /// The elements `selector` finds that `font`, a script given the element `e`, does not match.
+        func others(_ selector: String, than font: String) async throws -> [String] {
+            let found = try await js("""
+                const all = [...document.querySelectorAll('\(selector)')];
+                if (!all.length) return ['nothing matches'];
+                const family = e => getComputedStyle(e).fontFamily.split(',')[0].replace(/["']/g, '');
+                return all.filter(e => family(e) !== (\(font))).map(e => family(e) + ': ' + e.outerHTML.slice(0, 90));
+                """, in: tab)
+            return try XCTUnwrap(found as? [String])
+        }
+        let siteCode = try await others("[data-font]", than: "e.dataset.font")
+        XCTAssertEqual(siteCode, [], "the site's own code and icon fonts")
+
+        var boost = try XCTUnwrap(Boost(name: "Font", url: site.url("/")))
+        boost.look.font = "Georgia"
+        try browser.tryPerform([.addBoost(boost)])
+        try await waitAsync("the chosen font") {
+            (try? await self.js("return getComputedStyle(document.body).fontFamily", in: tab)) as? String == "Georgia"
+        }
+        let words = try await others("[data-words]", than: "'Georgia'")
+        XCTAssertEqual(words, [], "words without the chosen font")
+        let kept = try await others("[data-font]", than: "e.dataset.font")
+        XCTAssertEqual(kept, [], "code or icons that lost the site's font")
+        try await saveScreenshot("boost-font-code-and-icons")
+
+        boost.css = "q { font-family: Charter !important }"
+        try browser.tryPerform([.changeBoost(boost)])
+        try await waitAsync("the Boost's own CSS over its font") {
+            (try? await self.js("return getComputedStyle(document.querySelector('q')).fontFamily", in: tab)) as? String == "Charter"
         }
     }
 }

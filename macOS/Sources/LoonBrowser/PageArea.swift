@@ -34,8 +34,20 @@ final class PageAreaController: NSViewController {
     private(set) var isSidebarHidden = false
     /// How far the page reaches past the page area's right edge while the sidebar slides (`SidebarSlide`), where it
     /// keeps the size it has with the sidebar hidden; 0 at rest.
-    var overhang: CGFloat = 0 { didSet { if overhang != oldValue { updateIslandAppearance() } } }
-    private var fillsWindow: Bool { isSidebarHidden || overhang > 0 }
+    private(set) var overhang: CGFloat = 0
+    /// Whether the page reaching past the edge is the one that fills the window once the sidebar is hidden, rather than
+    /// the card beside a sidebar that gets wider.
+    private var overhangFillsWindow = false
+    private var fillsWindow: Bool { isSidebarHidden || overhangFillsWindow }
+
+    func reach(past overhang: CGFloat, fillingWindow: Bool) {
+        let fills = fillingWindow && overhang > 0
+        guard overhang != self.overhang || fills != overhangFillsWindow else { return }
+        self.overhang = overhang
+        overhangFillsWindow = fills
+        updateIslandAppearance()
+    }
+
     /// The page card's distances from the page area's edges.
     var insets: NSEdgeInsets {
         if fillsWindow && !isSplit { return NSEdgeInsetsZero }
@@ -51,9 +63,7 @@ final class PageAreaController: NSViewController {
     private(set) var extraPanes: [ContentViewController] = []
     let grid = PaneGridView()
     /// The pages' layout and shares while a split is shown.
-    private(set) var shownLayout: SplitView? { didSet { if (oldValue == nil) != (shownLayout == nil) { onSplitChange?() } } }
-    /// Called when a split takes the place of a page shown alone, and the other way around.
-    var onSplitChange: (() -> Void)?
+    private(set) var shownLayout: SplitView?
     /// Called while the person drags a divider, with the split's new shares.
     var onUserResize: ((_ widths: [Double], _ topShare: Double) -> Void)?
     /// Configures a newly made pane the way the window configures the first one.

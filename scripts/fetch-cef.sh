@@ -15,9 +15,10 @@
 # The ready-made distribution leaves out H.264, AAC and Widevine, which only a source build can add.
 set -euo pipefail
 
-CEF_VERSION="158.0.7+g8900448+chromium-158.0.8127.108"
-CEF_FILE="cef_binary_${CEF_VERSION}_macosarm64_minimal"
-CEF_SHA1="065a3f6ef3b792f634a000043e66904435a40b9f"
+CEF_VERSION="160.1.0+g2ac1e63+chromium-160.0.8195.19"
+# A build from CEF's beta channel carries _beta before _minimal; its stable builds carry nothing there.
+CEF_FILE="cef_binary_${CEF_VERSION}_macosarm64_beta_minimal"
+CEF_SHA1="410dbb172645042c4a77c17f007bdc3f30983fae"
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cache="${LOON_CEF_CACHE:-$HOME/Library/Caches/loon-build/cef}"
@@ -49,12 +50,12 @@ done
 trap 'rmdir "$lock" 2>/dev/null || true' EXIT
 
 if [ ! -f "$dist/.unpacked" ]; then
-  archive="$cache/$CEF_FILE.tar.bz2"
+  archive="$cache/$CEF_FILE.tar.xz"
   if [ ! -f "$archive" ] || [ "$(shasum -a 1 "$archive" | cut -d' ' -f1)" != "$CEF_SHA1" ]; then
-    say "downloading CEF $CEF_VERSION (about 140 MB)"
+    say "downloading CEF $CEF_VERSION (about 115 MB)"
     # '+' in the file name must be percent-encoded in the address.
     curl --fail --location --silent --show-error --retry 3 -o "$archive.part" \
-      "https://cef-builds.spotifycdn.com/${CEF_FILE//+/%2B}.tar.bz2"
+      "https://cef-builds.spotifycdn.com/${CEF_FILE//+/%2B}.tar.xz"
     actual="$(shasum -a 1 "$archive.part" | cut -d' ' -f1)"
     if [ "$actual" != "$CEF_SHA1" ]; then
       rm -f "$archive.part"
@@ -66,7 +67,7 @@ if [ ! -f "$dist/.unpacked" ]; then
   say "unpacking"
   rm -rf "$dist" "$dist.part"
   mkdir -p "$dist.part"
-  tar -xjf "$archive" -C "$dist.part"
+  tar -xJf "$archive" -C "$dist.part"
   mv "$dist.part/$CEF_FILE" "$dist"
   rmdir "$dist.part"
   touch "$dist/.unpacked"

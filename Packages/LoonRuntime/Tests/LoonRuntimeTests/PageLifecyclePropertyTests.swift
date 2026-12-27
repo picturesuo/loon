@@ -126,6 +126,10 @@ import Testing
                 failures.append("P9: the zoom chosen before the commit was not remembered for \(site)")
             }
         }
+        // The approved plan for fitted pages: a fit is never saved as the site's zoom.
+        for case .rememberZoom(_, let zoom) in effects where (zoom ?? 1) != after.zoom {
+            failures.append("\(event) remembered \(zoom ?? 1), not the person's zoom \(after.zoom)")
+        }
         // P11
         if case .titleChanged(_, loading: true) = event, before.current == nil,
            effects.contains(where: { if case .record = $0 { true } else { false } }) {
@@ -238,7 +242,7 @@ struct EventGenerator {
         case 19: .urlChanged(optionalURL(), loading: bool())
         case 20: .secureContentChanged(bool())
         case 21: .loadingChanged(bool())
-        case 22: bool() ? .progressChanged(pick([0, 0.1, 0.5, 1])) : .siteZoomChanged(zoom())
+        case 22: pick([.progressChanged(pick([0, 0.1, 0.5, 1])), .siteZoomChanged(zoom()), .fit(pick([1, 0.93, 0.8]))])
         case 23: Bool.random(using: &random) ? .willStartNavigation(url()) : .didStartProvisional(token(), url: optionalURL())
         default: .didCommit(token(), document: document(), rememberedZoom: zoom())
         }

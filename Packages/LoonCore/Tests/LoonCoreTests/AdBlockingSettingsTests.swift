@@ -9,7 +9,7 @@ import Testing
 @testable import LoonCore
 
 /// The ad and tracker blocker starts on (the approved plan's answer to "should blocking start on, with a per-site
-/// switch?"), View > Block Ads and Trackers turns it off for every profile, and Allow Ads on This Site is
+/// switch?"), View > Block Ads and Trackers turns it off for every profile, and the site panel's Allow Ads is
 /// remembered per profile for the site, stored the way per-site zoom is.
 @MainActor
 @Suite struct AdBlockingSettingsTests {

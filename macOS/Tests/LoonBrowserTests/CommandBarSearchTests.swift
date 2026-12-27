@@ -36,20 +36,20 @@ final class CommandBarSearchTests: XCTestCase {
         try apply([
             .createSpace(id: work, profileID: profile, name: "Work"),
             .createSpace(id: studio, profileID: profile, name: "Studio"),
-            .createFolder(id: research, title: "Research", at: Location(.kept(home))),
+            .createFolder(id: research, title: "Research", at: Location(.kept(profile))),
             .createProfile(id: other, name: "Guest", firstSpaceID: otherSpace, firstSpaceName: "Elsewhere"),
             .openTab(id: elsewhere, url: URL(string: "https://tides.example/guest")!, title: "Tide tables for guests",
                      at: Location(.temporary(otherSpace))),
             .openTab(id: blank, url: URL(string: "about:blank")!, at: Location(.temporary(home))),
         ], minutes: 60)
         try apply([.openTab(id: calendar, url: URL(string: "https://calendar.example/week")!, title: "Team calendar",
-                            at: Location(.kept(home)))], minutes: 7)
+                            at: Location(.kept(profile)))], minutes: 7)
         try apply([.openTab(id: mail, url: URL(string: "https://mail.example/inbox")!, title: "Mail",
                             at: Location(.favorites(profile)))], minutes: 6)
         try apply([.openTab(id: weather, url: URL(string: "https://weather.example/forecast/inverness-ca")!,
                             title: "Weather – Inverness", at: Location(.temporary(home)))], minutes: 5)
         try apply([.openTab(id: reading, url: URL(string: "https://readlater.example/list")!, title: "Reading list",
-                            at: Location(.kept(home), parent: research))], minutes: 4)
+                            at: Location(.kept(profile), parent: research))], minutes: 4)
         try apply([.openTab(id: tides, url: URL(string: "https://tides.example/stations/9415020")!,
                             title: "Tide tables – Point Reyes", at: Location(.temporary(home)))], minutes: 3)
         try apply([.openTab(id: standup, url: URL(string: "https://docs.example/standup")!, title: "Standup notes",
@@ -88,8 +88,8 @@ final class CommandBarSearchTests: XCTestCase {
         XCTAssertEqual(titles(recent), ["Trip budget", "Standup notes", "Tide tables – Point Reyes", "Reading list",
                                         "Weather – Inverness"],
                        "the five newest open or kept tabs of every space without the shown one; no space or action")
-        XCTAssertEqual(recent.map(\.detail), ["Work", "Work", "Home", "Home · kept", "Home"],
-                       "a recent tab says its space, and that it is kept")
+        XCTAssertEqual(recent.map(\.detail), ["Work", "Work", "Home", "Kept tab", "Home"],
+                       "a recent tab says its space, or that it is kept, which is in every space")
     }
 
     func testNothingTypedWithNoOtherTabListsNothing() throws {
@@ -170,7 +170,7 @@ final class CommandBarSearchTests: XCTestCase {
     }
 
     /// Intent: the owner's "i dont want you to be able to search and transfer as the main thing into a tab already
-    /// open in another space that shouldnt be the default go to". A tab, kept tab or folder of another space is
+    /// open in another space that shouldnt be the default go to". A tab open in another space is
     /// listed below the typed text's row, never chosen first, and a match in the window's space still is.
     func testAMatchInAnotherSpaceNeverTakesTheTop() throws {
         let state = try library()
@@ -182,6 +182,22 @@ final class CommandBarSearchTests: XCTestCase {
         XCTAssertEqual(titles(typed(state, "sheets", site: "https://sheets.example")),
                        ["sheets.example", "Search the web for “sheets”", "Trip budget"],
                        "an open tab of another space on the completed site leaves the top to the site")
+    }
+
+    /// Intent: the owner's "folders follow you like bookmarks, but every space shows the same ones". A kept tab or
+    /// folder is in the window's space whichever that is, so it leads and says no space.
+    func testKeptItemsLeadInEverySpace() throws {
+        let state = try library()
+        for space in [home, work, studio] {
+            let entries = CommandBarSearch.entries(in: state, profile: profile, currentSpace: space)
+            for (query, title, detail) in [("reading", "Reading list", "Kept tab · Research"), ("team", "Team calendar", "Kept tab"),
+                                           ("research", "Research", "Folder")] {
+                let rows = CommandBarSearch.typedRows(entries, query: query, site: nil,
+                                                      action: CommandBarSearch.action(for: query, input: AddressInput())) { _ in false }
+                XCTAssertEqual(rows.first?.title, title)
+                XCTAssertEqual(rows.first?.detail, detail)
+            }
+        }
     }
 
     /// Intent: the engine's suggestions follow the search row as in Arc's bar, and the best matches keep two rows so

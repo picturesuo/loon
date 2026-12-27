@@ -31,7 +31,7 @@ final class HistoryButton: BarButton {
         let label = direction == .back ? "Back" : "Forward"
         super.init(side: size, plateCorner: plateCorner)
         image = arrows
-            ? Theme.symbol(direction == .back ? "arrow.left" : "arrow.right", label, pointSize: 15, weight: .medium)
+            ? Theme.symbol(direction == .back ? "arrow.backward" : "arrow.forward", label, pointSize: 15, weight: .medium)
             : Theme.symbol(direction == .back ? "chevron.left" : "chevron.right", label, pointSize: 14, weight: .medium)
         imagePosition = .imageOnly
         setAccessibilityLabel(label)

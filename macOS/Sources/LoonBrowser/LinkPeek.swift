@@ -5,6 +5,7 @@
 
 import AppKit
 import LoonCore
+import LoonRuntime
 
 /// Which link clicks open in a Peek, chosen in Settings > General. Both are on by default, as in Arc. Kept in the
 /// library's folder, so each library (and each test run) has its own.
@@ -197,8 +198,8 @@ final class LinkPeek: NSObject {
         guard let shown = tab?.addressDisplay.link, !shown.isEmpty else { return }
         let link = CleanLink.cleaned(shown)
         pasteboard.declareTypes([.string, .URL], owner: nil)
-        pasteboard.setString(link, forType: .string)
-        pasteboard.setString(link, forType: .URL)
+        guard pasteboard.setString(link, forType: .string), pasteboard.setString(link, forType: .URL) else { return }
+        view?.copiedSign.show(for: shown)
     }
 
     // MARK: View
@@ -209,6 +210,7 @@ final class LinkPeek: NSObject {
         overlay.onOpenAsTab = { [weak self] in self?.openAsTab() }
         overlay.onOpenInSplitView = { [weak self] in self?.openInSplitView() }
         overlay.onCopyLink = { [weak self] in self?.copyLink() }
+        overlay.onReload = { [weak self] in self?.tab?.reload() }
         let root = browser.pageArea.view
         overlay.translatesAutoresizingMaskIntoConstraints = false
         root.addSubview(overlay, positioned: .above, relativeTo: nil)
@@ -258,9 +260,12 @@ extension LinkPeek: TabHost, TabPresenting {
     /// Extensions meet the page if it becomes a tab (`BrowserWindowController.take`).
     func tabDidCreateWebView(_ tab: BrowserTab) {}
 
-    /// A popup from the Peek opens as a tab, as one from any page does.
+    /// A popup from the Peek opens as a tab, as one from any page does, and the Peek's page becomes the tab above
+    /// it first. Showing the popup closes a Peek, and a sign-in popup reports back to the page that opened it, so a
+    /// page still in the Peek would be gone, with what was typed in it, before the sign-in could finish.
     func tab(_ tab: BrowserTab, openPopup source: BrowserTab.PopupSource, requestedURL: URL?) -> BrowserTab? {
-        browser.tab(tab, openPopup: source, requestedURL: requestedURL)
+        if tab === self.tab, adoptAsTab() != nil { browser.take(tab) }
+        return browser.tab(tab, openPopup: source, requestedURL: requestedURL)
     }
 
     func tab(_ tab: BrowserTab, openInNewTab url: URL, activate: Bool) {
@@ -291,7 +296,8 @@ extension LinkPeek: TabHost, TabPresenting {
 // MARK: - LinkPeekView
 
 /// The Peek over the page area: the page dimmed, and a rounded panel 90 % of the area's width and height
-/// with a bar (the site, Close, Copy Link, Open in Split View, Open as Tab) above the Peek's page.
+/// with a bar (the site, Close, Copy Link, Open in Split View, Open as Tab) above the Peek's page, or above what
+/// stopped that page when it has none to show.
 @MainActor
 final class LinkPeekView: NSView {
     static let share: CGFloat = 0.9
@@ -300,6 +306,8 @@ final class LinkPeekView: NSView {
     let panel = NSView()
     let bar = NSView()
     let pageContainer = NSView()
+    /// Over the page rather than in its place: the page keeps the keyboard, so Escape still closes the Peek.
+    let problemView = ProblemView()
     let site = NSTextField(labelWithString: "")
     let closeButton = BarButton(symbol: "xmark", label: "Close Peek (Esc)", id: "linkPeek.close", side: 26)
     let copyLinkButton = BarButton(symbol: "link", label: "Copy Link", id: "linkPeek.copyLink", side: 26)
@@ -307,10 +315,12 @@ final class LinkPeekView: NSView {
                                 id: "linkPeek.split", side: 26)
     let openAsTabButton = BarButton(symbol: "arrow.up.left.and.arrow.down.right", label: "Open as Tab (⌘O)",
                                     id: "linkPeek.openAsTab", side: 26)
+    private(set) lazy var copiedSign = CopiedSign(on: copyLinkButton, pointSize: 14)
     var onDismiss: (() -> Void)?
     var onOpenAsTab: (() -> Void)?
     var onOpenInSplitView: (() -> Void)?
     var onCopyLink: (() -> Void)?
+    var onReload: (() -> Void)?
     private weak var hostedPage: (any PageView)?
 
     init() {
@@ -348,7 +358,10 @@ final class LinkPeekView: NSView {
             child.translatesAutoresizingMaskIntoConstraints = false
             bar.addSubview(child)
         }
-        for child in [bar, pageContainer] {
+        problemView.isHidden = true
+        problemView.actionButton.target = self
+        problemView.actionButton.action = #selector(reloadPressed)
+        for child in [bar, pageContainer, problemView] {
             child.translatesAutoresizingMaskIntoConstraints = false
             panel.addSubview(child)
         }
@@ -374,6 +387,10 @@ final class LinkPeekView: NSView {
             pageContainer.leadingAnchor.constraint(equalTo: panel.leadingAnchor),
             pageContainer.trailingAnchor.constraint(equalTo: panel.trailingAnchor),
             pageContainer.bottomAnchor.constraint(equalTo: panel.bottomAnchor),
+            problemView.topAnchor.constraint(equalTo: pageContainer.topAnchor),
+            problemView.leadingAnchor.constraint(equalTo: pageContainer.leadingAnchor),
+            problemView.trailingAnchor.constraint(equalTo: pageContainer.trailingAnchor),
+            problemView.bottomAnchor.constraint(equalTo: pageContainer.bottomAnchor),
 
             closeButton.leadingAnchor.constraint(equalTo: bar.leadingAnchor, constant: 6),
             closeButton.centerYAnchor.constraint(equalTo: bar.centerYAnchor),
@@ -412,11 +429,15 @@ final class LinkPeekView: NSView {
         }
     }
 
-    /// The site the Peek shows, by host, never by title.
+    /// The site the Peek shows, by host, never by title, and what stopped its page, if anything did.
     func refresh(_ tab: BrowserTab) {
-        site.stringValue = SplitPaneHeader.siteName(tab.url) ?? tab.displayTitle
-        site.toolTip = tab.displayTitle
+        // After a failed load `tab.url` is still the page before it, or nil when there was none.
+        let name = SplitPaneHeader.siteName(PageLifecycle.addressURL(tab.page) ?? tab.url) ?? tab.displayTitle
+        site.stringValue = name
+        site.toolTip = tab.pageError == nil ? tab.displayTitle : name
         copyLinkButton.isEnabled = !tab.addressDisplay.link.isEmpty
+        copiedSign.pageShows(tab.addressDisplay.link)
+        problemView.show(problemOf: tab)
     }
 
     override func updateLayer() {
@@ -450,4 +471,5 @@ final class LinkPeekView: NSView {
     @objc private func copyLinkPressed() { onCopyLink?() }
     @objc private func splitPressed() { onOpenInSplitView?() }
     @objc private func openAsTabPressed() { onOpenAsTab?() }
+    @objc private func reloadPressed() { onReload?() }
 }

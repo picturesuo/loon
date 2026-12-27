@@ -26,11 +26,11 @@ import Testing
         return plan
     }
 
-    /// A space's kept tree, depth first, as "depth|title|address" (no address for a folder).
-    func outline(_ state: BrowserState, _ space: SpaceID) -> [String] {
+    /// A profile's kept tree, depth first, as "depth|title|address" (no address for a folder).
+    func outline(_ state: BrowserState, _ profile: ProfileID) -> [String] {
         var lines: [String] = []
         func walk(_ parent: NodeID?, _ depth: Int) {
-            for node in state.children(of: .kept(space), parent: parent) {
+            for node in state.children(of: .kept(profile), parent: parent) {
                 lines.append("\(depth)|\(node.title)" + (node.url.map { "|\($0.absoluteString)" } ?? ""))
                 if node.kind == .folder { walk(node.id, depth + 1) }
             }
@@ -41,13 +41,13 @@ import Testing
 
     // MARK: Identity across versions
 
-    /// The IDs one import gives its space, folders and tabs, for a profile with a fixed ID. A re-import
+    /// The IDs one import gives its folders and tabs, for a profile with a fixed ID. A re-import
     /// recognizes what an earlier one added only through these, so they may not change between versions.
     @Test func theIDsAnImportGivesArePinned() throws {
         let store = try LoonStore(url: dir.database)
         let profile = ProfileID(UUID(uuidString: "6A1E2C3D-0000-4000-8000-00000000A4C1")!)
         try store.perform(.createProfile(id: profile, name: "Pinned"))
-        let plan = try importText("""
+        try importText("""
             - https://example.test/top
             # Space
             - [A](https://example.test/a)
@@ -58,17 +58,15 @@ import Testing
             - https://example.test/c
 
             """, into: store, profile: profile)
-        let space = plan.spaceID
-        var ids: [String] = ["space|\(space.rawValue.uuidString)"]
+        var ids: [String] = []
         func walk(_ parent: NodeID?) {
-            for node in store.state.children(of: .kept(space), parent: parent) {
+            for node in store.state.children(of: .kept(profile), parent: parent) {
                 ids.append("\(node.url?.absoluteString ?? node.title)|\(node.id.rawValue.uuidString)")
                 if node.kind == .folder { walk(node.id) }
             }
         }
         walk(nil)
         #expect(ids == [
-            "space|1363000F-5F3E-856D-83A7-B02CF4DDE94A",
             "https://example.test/top|993A2247-3A08-8E88-8961-FB58618B1222",
             "Space|0ECA64E5-0BA3-8557-B2BF-1ED17BBFAEEE",
             "https://example.test/a|AEE53C77-3462-8213-97FC-83B71A1A7C44",
@@ -107,7 +105,7 @@ import Testing
             """, into: store)
         #expect(plan.linksToAdd == 2)
         #expect(plan.alreadyImported == 2, "the two folders")
-        #expect(outline(store.state, first.spaceID) == [
+        #expect(outline(store.state, first.profileID) == [
             "0|Space",
             "1|Pinned",
             "2||https://example.test/home-1",
@@ -129,7 +127,7 @@ import Testing
         let plan = try importText("# Space\n- [New name](https://example.test/a)\n- [Theirs](https://example.test/b)\n", into: store)
         #expect(plan.isEmpty)
         #expect(plan.alreadyImported == 3)
-        #expect(store.state.children(of: .kept(first.spaceID)).first.map { store.state.children(ofFolder: $0.id).map(\.displayTitle) }
+        #expect(store.state.children(of: .kept(first.profileID)).first.map { store.state.children(ofFolder: $0.id).map(\.displayTitle) }
                 == ["Old name", "Renamed in Loon"])
         store.close()
     }
@@ -143,7 +141,7 @@ import Testing
         let plan = try importText("# Cafe\u{301}\n- https://example.test/a\n", into: store)
         #expect(plan.foldersToAdd == 1)
         #expect(plan.linksToAdd == 1)
-        let folders = store.state.children(of: .kept(first.spaceID))
+        let folders = store.state.children(of: .kept(first.profileID))
         #expect(folders.map { Array($0.title.utf8) } == [Array("Caf\u{E9}".utf8), Array("Cafe\u{301}".utf8)])
         store.close()
     }
@@ -206,13 +204,13 @@ import Testing
         #expect(reopened.state == before)
         let retry = try importText(text, into: reopened)
         #expect(retry.alreadyImported == 0)
-        #expect(retry.linksToAdd == 3 && retry.foldersToAdd == 2 && retry.createsSpace)
+        #expect(retry.linksToAdd == 3 && retry.foldersToAdd == 2)
         let saved = reopened.state
         reopened.close()
         let again = try LoonStore(url: dir.database)
         #expect(again.state == saved)
         #expect(again.state.nodes[tab] != nil)
-        #expect(outline(again.state, retry.spaceID) == [
+        #expect(outline(again.state, retry.profileID) == [
             "0|Space",
             "1||https://example.test/a",
             "1|Sub",

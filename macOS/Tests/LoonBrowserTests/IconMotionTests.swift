@@ -15,7 +15,7 @@ final class IconMotionTests: ShellTestCase {
     var sidebar: SidebarViewController { window.sidebar }
 
     override func tearDown() async throws {
-        ShelfController.reduceMotionOverride = nil
+        Motion.reducedOverride = nil
         try await super.tearDown()
     }
 
@@ -29,11 +29,11 @@ final class IconMotionTests: ShellTestCase {
     func folderIcon(_ id: NodeID) throws -> NSImageView { try XCTUnwrap(cell(of: id)).icon }
 
     func testAFolderTipsOpenAsItOpensAndShutAsItCloses() async throws {
-        ShelfController.reduceMotionOverride = false
-        let folder = NodeID(), space = window.spaceID
+        Motion.reducedOverride = false
+        let folder = NodeID()
         try browser.tryPerform([
-            .createFolder(id: folder, title: "Reading", at: Location(.kept(space))),
-            .openTab(id: NodeID(), url: server.url("/page/a"), title: "Page a", at: Location(.kept(space), parent: folder)),
+            .createFolder(id: folder, title: "Reading", at: Location(.kept(window.profileID))),
+            .openTab(id: NodeID(), url: server.url("/page/a"), title: "Page a", at: Location(.kept(window.profileID), parent: folder)),
             .setFolderExpanded(folder, false),
         ])
         let shut = try picture(of: folderIcon(folder))
@@ -54,14 +54,14 @@ final class IconMotionTests: ShellTestCase {
         try await wait("the front to come to rest") { cell(of: folder)?.folderMotion == nil }
         XCTAssertEqual(try picture(of: folderIcon(folder)), shut, "shut again, it is drawn as it was")
 
-        ShelfController.reduceMotionOverride = true
+        Motion.reducedOverride = true
         window.setFolder(folder, expanded: true)
         XCTAssertNil(try XCTUnwrap(cell(of: folder)).folderMotion, "with Reduce Motion it opens without moving")
         XCTAssertEqual(try picture(of: folderIcon(folder)), open)
     }
 
     func testOpeningASpaceHopsItsIconAndNoOtherOne() async throws {
-        ShelfController.reduceMotionOverride = false
+        Motion.reducedOverride = false
         let home = window.spaceID, research = SpaceID(), garden = SpaceID()
         try browser.tryPerform([
             .createSpace(id: research, profileID: window.profileID, name: "Research", icon: "book"),
@@ -86,7 +86,7 @@ final class IconMotionTests: ShellTestCase {
         XCTAssertNotNil(try chip(garden).hopStart)
         XCTAssertNil(try chip(research).hopStart, "the space left does not hop")
 
-        ShelfController.reduceMotionOverride = true
+        Motion.reducedOverride = true
         window.show(space: home)
         XCTAssertNil(try chip(home).hopStart, "with Reduce Motion the space opens without a hop")
     }
