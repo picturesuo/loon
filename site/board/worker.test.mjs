@@ -243,12 +243,25 @@ test('a long email, or one the AI cannot answer for, goes to the owner without a
   assert.match(sent[0].text, /The AI did not answer/);
 });
 
-// LOON-941's review: an email saying a fixed bug came back must not be dropped as a repeat of the fixed one.
+// An email saying a fixed bug came back must not be dropped as a repeat of the fixed one, whether the fixed item is
+// Loon's own or came from an email.
 test('a fixed item is not offered as a repeat and takes no votes', async () => {
-  await email('Hi, adding a tab to Favorites crashes Loon again since today.');
-  assert.deepEqual(asked[0].user.known, ['1. Keep a playing video in view in a small window']);
-  assert.equal((await vote('favorites-crash', 1, 1)).status, 404);
-  assert.equal((await vote('video-window', 1, 1)).status, 200);
+  ai = () => good({ kind: 'bug', title: 'Pinned tabs vanish after sleep', line: 'They come back after a restart.' });
+  await email('Hello, the pinned ones are not there any more each morning, until I quit the app.');
+  await daily();
+  const [{ id: fixed }] = rows('items');
+  await email('Hello, the pinned ones are not there any more each morning, until I quit the app.');
+  assert.deepEqual(asked[1].user.known, ['1. Keep a playing video in view in a small window', '2. Pinned tabs vanish after sleep']);
+  OURS.items.push({ id: fixed, email: true, done: '2026-12-28T10:00:00Z' });
+  try {
+    await email('Hi, adding a tab to Favorites crashes Loon again since today.');
+    assert.deepEqual(asked[2].user.known, ['1. Keep a playing video in view in a small window']);
+    assert.equal((await vote('favorites-crash', 1, 1)).status, 404);
+    assert.equal((await vote(fixed, 1, 1)).status, 404);
+    assert.equal((await vote('video-window', 1, 1)).status, 200);
+  } finally {
+    OURS.items.pop();
+  }
 });
 
 test('mail that asks for nothing new keeps nothing', async () => {

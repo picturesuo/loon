@@ -47,8 +47,9 @@ for arg in "$@"; do
 done
 if [ "$forward" = next ]; then echo "--forward-to needs a URL" >&2; exit 2; fi
 if [ "$version" = next ]; then echo "--version needs a version" >&2; exit 2; fi
-# A Turnstile site key is public; it is matched whole because it goes into the page.
-if [ -n "$board" ] && ! printf '%s' "$board" | grep -Eqx '[0-9A-Za-z_-]{1,64}'; then echo "--board needs a Turnstile site key" >&2; exit 2; fi
+# A Turnstile site key, such as 0x4AAAAAAA..., is public; it is matched whole because it goes into the page, and its
+# shape keeps a following switch from being taken for it.
+if [ -n "$board" ] && ! printf '%s' "$board" | grep -Eqx '[0-9]x[0-9A-Za-z_-]{1,64}'; then echo "--board needs a Turnstile site key" >&2; exit 2; fi
 rm -rf "$out"
 mkdir -p "$out"
 if [ -n "$forward" ]; then

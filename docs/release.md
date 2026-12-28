@@ -134,6 +134,8 @@ against `LSMinimumSystemVersion` before copying the app, so macOS 15.0 through 1
    and the ZIP it names matches the checksum. Publishing as latest makes the update available to installed copies. Each published release needs a new version, since the tag is the version.
 3. Copy `loon.rb` to `Casks/loon.rb` in [picturesuo/homebrew-tap](https://github.com/picturesuo/homebrew-tap)
    and commit it. The cask declares `auto_updates true`; use `brew upgrade --cask --greedy loon` to force a manual check.
+4. In `site/board.json`, add `"version": "VERSION"` to each done item this release carries, so the
+   [request board](#the-request-board) says it is out instead of coming with the next Loon.
 
 ## Signing without a Developer ID
 
@@ -370,7 +372,7 @@ back becomes a new item, and it takes votes only on open items.
 
 `site/board/` is the service behind the request board, a second Cloudflare Worker beside `site/join/`, with one D1
 database, Workers AI and Turnstile, all on Cloudflare's free plan. When the day's free AI is used up, requests to it fail
-and nothing is billed. It is not live yet; `requests.html` uses it once `build.sh --board` turns the board on.
+and nothing is billed. `requests.html` uses it once `build.sh --board` turns the board on.
 
 Mail to support@loonbrowser.com goes through it:
 

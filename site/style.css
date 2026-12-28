@@ -263,8 +263,9 @@ code { padding: 7px 13px; border-radius: 9px; background: var(--well); color: va
 .vote button { display: grid; place-items: center; width: 44px; height: 26px; padding: 0; border: 0; border-radius: 10px; background: none; color: var(--ink-2); cursor: pointer; }
 .vote button[aria-pressed=true] { color: var(--lake-2); }
 @media (hover: hover) { .vote button:hover { color: var(--ink); } .vote button[aria-pressed=true]:hover { color: var(--lake-2); } }
+.vote button[aria-disabled=true] { opacity: .4; cursor: default; }
 .vote svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .ck { width: 28px; height: 28px; margin: 0 auto; border-radius: 50%; background: rgba(48, 209, 88, .16); fill: none; stroke: var(--pine); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .board .all { min-height: 44px; margin-top: 8px; padding: 0; border: 0; background: none; color: var(--lake); font: 600 16px var(--font); cursor: pointer; }
-.board .check:not(:empty) { margin: 10px 0; }
+.board .check:not(:empty) { margin: 10px 0 0; }
 @media (max-width: 620px) { .board-top { grid-template-columns: 1fr; } .tabs { margin-top: 40px; } }

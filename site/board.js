@@ -79,8 +79,8 @@
   }
   groups.forEach(show);
 
-  // Every vote needs a fresh answer from the robot check.
-  var check = null, widget = null, waiting = null;
+  // Every vote needs a fresh answer from the robot check, shown in the row voted on and removed once it has answered.
+  var check = null;
   function load() {
     if (check) return check;
     check = new Promise(function (done, failed) {
@@ -94,56 +94,75 @@
     check.catch(function () { check = null; });
     return check;
   }
-  function pass() {
+  function pass(row) {
     return load().then(function () {
       return new Promise(function (done, failed) {
-        waiting = { done: done, failed: failed };
-        if (widget === null) {
-          var box = document.createElement('div');
-          box.className = 'check';
-          board.querySelector('#open').insertBefore(box, said.nextSibling);
-          widget = window.turnstile.render(box, {
-            sitekey: key,
-            appearance: 'interaction-only',
-            callback: function (token) { if (waiting) waiting.done(token); waiting = null; },
-            'error-callback': function () { if (waiting) waiting.failed(); waiting = null; },
-            'expired-callback': function () { window.turnstile.reset(widget); }
-          });
-        } else {
-          window.turnstile.reset(widget);
+        var box = document.createElement('div');
+        box.className = 'check';
+        row.appendChild(box);
+        var widget = null;
+        function end(token) {
+          if (widget !== null) window.turnstile.remove(widget);
+          box.remove();
+          if (token) done(token); else failed();
         }
+        widget = window.turnstile.render(box, {
+          sitekey: key,
+          appearance: 'interaction-only',
+          callback: end,
+          'error-callback': function () { end(null); },
+          'expired-callback': function () { end(null); },
+          'timeout-callback': function () { end(null); }
+        });
       });
     });
   }
 
+  // One vote at a time: while it is checked and sent, the pressed arrow shows the new vote and the others wait, dimmed.
   var busy = false;
+  function wait(on) {
+    groups.forEach(function (group) {
+      group.querySelectorAll('button').forEach(function (button) {
+        if (on) button.setAttribute('aria-disabled', 'true'); else button.removeAttribute('aria-disabled');
+      });
+    });
+  }
   board.addEventListener('click', function (event) {
     var button = event.target.closest('.vote button');
     if (!button || busy) return;
     var group = button.closest('.vote'), item = group.getAttribute('data-item');
+    var row = group.parentNode.querySelector('.tx');
     var pressed = Number(button.getAttribute('data-vote'));
     var vote = given[item] === pressed ? 0 : pressed;
     busy = true;
+    wait(true);
+    group.querySelectorAll('button').forEach(function (each) {
+      each.setAttribute('aria-pressed', String(Number(each.getAttribute('data-vote')) === vote));
+    });
+    row.appendChild(said);
     said.textContent = '';
-    pass().then(function (token) {
+    pass(row).then(function (token) {
       var form = new URLSearchParams({ item: item, browser: browser, vote: String(vote), 'cf-turnstile-response': token });
-      return fetch(SERVICE + '/vote', { method: 'POST', body: form }).then(function (answer) {
-        return answer.json().then(function (body) { return { status: answer.status, score: body.score }; });
+      var stop = new AbortController();
+      var timer = setTimeout(function () { stop.abort(); }, 15000);
+      return fetch(SERVICE + '/vote', { method: 'POST', body: form, signal: stop.signal }).then(function (answer) {
+        return answer.json().then(function (body) { clearTimeout(timer); return { status: answer.status, score: body.score }; });
       });
     }).then(function (answer) {
       if (typeof answer.score === 'number') group.querySelector('b').textContent = answer.score;
-      if (answer.status === 429) {
-        said.textContent = 'Your network has given all its votes for today. Try again tomorrow.';
-      } else if (answer.status === 200) {
+      if (answer.status === 200) {
         if (vote) given[item] = vote; else delete given[item];
         store.setItem('loon-browser', browser);
         store.setItem('loon-votes', JSON.stringify(given));
-        show(group);
       } else {
-        said.textContent = 'That vote didn’t count. Try again.';
+        said.textContent = answer.status === 429 ? 'Your network has given all its votes for today. Try again tomorrow.' : 'That vote didn’t count. Try again.';
       }
     }, function () {
       said.textContent = 'That vote didn’t count. Try again.';
-    }).then(function () { busy = false; });
+    }).then(function () {
+      show(group);
+      busy = false;
+      wait(false);
+    });
   });
 })();

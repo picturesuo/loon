@@ -62,11 +62,11 @@ async function take(email, env) {
 // here, before anything is stored.
 async function summarize(email, env) {
   const { subject, text, names } = strip(email);
-  const [{ results: shown }, own] = await Promise.all([
-    env.DB.prepare("SELECT title FROM items WHERE state = 'public' ORDER BY day DESC LIMIT 200").all(),
-    ours().catch(() => [])
+  const [{ results: shown }, { open, done }] = await Promise.all([
+    env.DB.prepare("SELECT id, title FROM items WHERE state = 'public' ORDER BY day DESC LIMIT 200").all(),
+    listed().catch(() => ({ open: [], done: new Set() }))
   ]);
-  const known = [...own, ...shown].map((item) => item.title);
+  const known = [...open, ...shown.filter((item) => !done.has(item.id))].map((item) => item.title);
   let form;
   try {
     const said = await env.AI.run(MODEL, {
@@ -109,12 +109,14 @@ repeat: the number of the item in "known" that asks for the same thing, or 0.
 sure: true only if the email is clearly about Loon, makes sense, and is polite and safe to show to anyone.
 For "neither", use "" for title and line.`;
 
-// Loon's open items, which the site publishes from site/board.json. A done item is left out, so an email saying a fixed
-// bug came back is a new item, not a repeat of the fixed one, and nobody votes on what is done.
-async function ours() {
+// What the site publishes from site/board.json: Loon's open items, and the ids of every item marked done there, emailed
+// ones included. A done item is left out, so an email saying a fixed bug came back is a new item, not a repeat of the
+// fixed one, and nobody votes on what is done.
+async function listed() {
   const response = await fetch(`${SITE}/board.json`);
   if (!response.ok) throw new Error(`The site answered ${response.status}`);
-  return (await response.json()).items.filter((item) => !item.done);
+  const { items } = await response.json();
+  return { open: items.filter((item) => !item.done), done: new Set(items.filter((item) => item.done).map((item) => item.id)) };
 }
 
 // The daily step
@@ -225,8 +227,11 @@ async function human(token, { TURNSTILE_SECRET: secret }) {
 }
 
 async function onBoard(id, { DB: db }) {
-  if (await db.prepare("SELECT 1 FROM items WHERE id = ?1 AND state = 'public'").bind(id).first()) return true;
-  return (await ours()).some((item) => item.id === id);
+  if (await db.prepare("SELECT 1 FROM items WHERE id = ?1 AND state = 'public'").bind(id).first()) {
+    // When the site does not answer, an emailed item keeps its votes rather than refusing them all.
+    return !(await listed().catch(() => null))?.done.has(id);
+  }
+  return (await listed()).open.some((item) => item.id === id);
 }
 
 // The key for today's network codes. A new day gets a new key and deletes the codes of the day before.
