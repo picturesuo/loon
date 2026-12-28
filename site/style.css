@@ -251,11 +251,11 @@ code { padding: 7px 13px; border-radius: 9px; background: var(--well); color: va
 .board .note:empty { display: none; }
 .board .note[role=status] { color: var(--warn); }
 .board ul { list-style: none; }
-.it { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 16px; align-items: start; padding: 16px 0; border-bottom: 1px solid var(--rule); }
+.it { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 0 16px; align-items: start; padding: 16px 0; border-bottom: 1px solid var(--rule); }
 .it > .tx:first-child { grid-column: 1 / -1; }
 .it h3 { font-size: 18px; font-weight: 600; line-height: 1.3; text-wrap: pretty; }
 .it h3:focus { outline: 0; }
-.it .tx > p:not(.about) { margin-top: 4px; color: #d2d2d7; font-size: 16px; }
+.it .tx > p:not(.about, .note) { margin-top: 4px; color: #d2d2d7; font-size: 16px; }
 .about { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin-top: 6px; color: var(--ink-2); font-size: 15px; }
 .tag { padding: 0 8px; border-radius: 6px; background: var(--well); color: var(--ink); font-size: 13px; font-weight: 600; line-height: 22px; }
 .vote { display: grid; justify-items: center; padding: 4px 0; border-radius: 12px; background: var(--well); }
@@ -267,5 +267,6 @@ code { padding: 7px 13px; border-radius: 9px; background: var(--well); color: va
 .vote svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .ck { width: 28px; height: 28px; margin: 0 auto; border-radius: 50%; background: rgba(48, 209, 88, .16); fill: none; stroke: var(--pine); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .board .all { min-height: 44px; margin-top: 8px; padding: 0; border: 0; background: none; color: var(--lake); font: 600 16px var(--font); cursor: pointer; }
-.board .check:not(:empty) { margin: 10px 0 0; }
+.board .check { grid-column: 1 / -1; }
+.board .check:not(:empty) { margin-top: 10px; }
 @media (max-width: 620px) { .board-top { grid-template-columns: 1fr; } .tabs { margin-top: 40px; } }

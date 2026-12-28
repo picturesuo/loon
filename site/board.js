@@ -94,12 +94,12 @@
     check.catch(function () { check = null; });
     return check;
   }
-  function pass(row) {
+  function pass(item) {
     return load().then(function () {
       return new Promise(function (done, failed) {
         var box = document.createElement('div');
         box.className = 'check';
-        row.appendChild(box);
+        item.appendChild(box);
         var widget = null;
         function end(token) {
           if (widget !== null) window.turnstile.remove(widget);
@@ -109,6 +109,8 @@
         widget = window.turnstile.render(box, {
           sitekey: key,
           appearance: 'interaction-only',
+          // The normal box is 300 px wide, more than a narrow phone's row.
+          size: item.clientWidth < 300 ? 'compact' : 'normal',
           callback: end,
           'error-callback': function () { end(null); },
           'expired-callback': function () { end(null); },
@@ -120,10 +122,10 @@
 
   // One vote at a time: while it is checked and sent, the pressed arrow shows the new vote and the others wait, dimmed.
   var busy = false;
-  function wait(on) {
+  function wait(pressed) {
     groups.forEach(function (group) {
       group.querySelectorAll('button').forEach(function (button) {
-        if (on) button.setAttribute('aria-disabled', 'true'); else button.removeAttribute('aria-disabled');
+        if (pressed && button !== pressed) button.setAttribute('aria-disabled', 'true'); else button.removeAttribute('aria-disabled');
       });
     });
   }
@@ -131,15 +133,15 @@
     var button = event.target.closest('.vote button');
     if (!button || busy) return;
     var group = button.closest('.vote'), item = group.getAttribute('data-item');
-    var row = group.parentNode.querySelector('.tx');
+    var row = group.parentNode, text = row.querySelector('.tx');
     var pressed = Number(button.getAttribute('data-vote'));
     var vote = given[item] === pressed ? 0 : pressed;
     busy = true;
-    wait(true);
+    wait(button);
     group.querySelectorAll('button').forEach(function (each) {
       each.setAttribute('aria-pressed', String(Number(each.getAttribute('data-vote')) === vote));
     });
-    row.appendChild(said);
+    text.appendChild(said);
     said.textContent = '';
     pass(row).then(function (token) {
       var form = new URLSearchParams({ item: item, browser: browser, vote: String(vote), 'cf-turnstile-response': token });
@@ -162,7 +164,7 @@
     }).then(function () {
       show(group);
       busy = false;
-      wait(false);
+      wait(null);
     });
   });
 })();
