@@ -203,26 +203,31 @@ app. An ad hoc release is "rejected" by `spctl` too; its checksum still verifies
 ## The website
 
 The launch page lives in `site/`: the home page and the Arc backup guide, their stylesheet, a small script,
-the demo clips (MP4 with a JPEG poster each), a working drawing of Loon's window (`site/demo/`) and one typeface,
-with no build tools. The look is a lake by a pine
-wood: Nunito (`site/fonts/`, under the SIL Open Font License beside it), round white cards and frames, and a
-sky-and-water wash behind the window whose colours change with the open tab, lake after dark at night, with
-rings spreading like ripples around the start tab's drawing of Loon. The home page is drawn as Loon's own window: a sidebar with Back and
-Forward, an address pill, four favourites (Download, the source, the Arc guide and the support address), the
-Loon start tab and numbered tabs 1 to 6, one per section, which open in a raised card beside it (keys 1 to 6,
-Esc for the start tab). A seventh, Sign up, shows when the build passes `--sign-up` ([below](#the-sign-up-tab)). The start tab
-shows what Loon does, the Download button with the release's version and the [drawing of Loon's window](#the-drawing-of-loon). On a phone the tabs become a strip of numbered keys above the card; without JavaScript
-it is one scrolling page. Each tab keeps its `#address`, and the page's earlier addresses (`#tour`, `#more`,
-`#cost`, `#install`, `#support`) still open the tab their part moved into. The script switches the tabs, plays
-each clip only while its tab is open and remembers the Dark mode choice.
+the paintings in `site/art/`, the small working Loon in `site/demo/` and the recording of a move from Arc, with no build
+tools. The home page opens on a painting with a headline and a Download, and [a story](#the-story) then brings in the
+small Loon and moves it as the page scrolls. The rest of the site - Coming from Arc, Get Loon and Contact, in `id="parts"` - opens as pages inside the small Loon. Without JavaScript a still picture of it shows
+(`demo/still.jpg`, a screenshot to take again after a change to its look) and those parts follow on the page. The page's
+earlier addresses (`#tour`, `#more`, `#cost`, `#install`, `#support` and others) lead to the part that took them in.
+[The small Loon](#the-small-loon) says what works in it.
+
+A recording of the real app is on the page only when its file is in `site/`: `clip-folders`, `clip-favorites`,
+`clip-spaces` and `clip-split`, each an `.mp4` of 4 to 3 with a `.jpg` poster. `build.sh` leaves out the ones that are
+missing, and the whole part when all are. The link to the board of requests carries `data-when="board"` and stays hidden
+until the board has a page and `build.sh` a switch for it.
+
 `.github/workflows/pages.yml` publishes it with GitHub Pages from the public repository on each push to
 `main` that changes `site/` or `.github/FUNDING.yml` and each time a release is published or deleted. Pages
 deploys only from `main`, so a release's run starts a fresh run on `main`, which deploys. Its Download button
-reads Coming soon until the repository has a published release (`build.sh` then reads the release's version
-with `gh`, or takes `--version`), its Homebrew line stays hidden until
-`picturesuo/homebrew-tap` has a `loon` cask, and its Sponsor on GitHub button stays hidden until the
-repository has `.github/FUNDING.yml`, which is added once the GitHub Sponsors profile exists; the workflow
-checks all three when it builds.
+reads Coming soon until the repository has a published release, its Homebrew line stays hidden until
+`picturesuo/homebrew-tap` has a `loon` cask, and its Sponsor Loon link opens an email instead of
+GitHub Sponsors until the repository has `.github/FUNDING.yml`, which is added once the GitHub Sponsors profile exists;
+the workflow checks all three when it builds.
+
+What the page says of a release comes from the release: `build.sh` reads the latest one with `gh`, points its
+Download buttons at its disk image and fills in the version, the size and `release.json`'s `minimumSystemVersion`. The steps for
+an app macOS stops once show until `release.json` says `notarized`, and the warning about the optional Chromium engine
+until a release's notes no longer say that its engine "predates" Chrome's security updates. What `gh` cannot read keeps the
+warnings, and the buttons link to the latest release's page.
 
 The page's address is `loonbrowser.com`. It is served by the `loonbrowser/loonbrowser.github.io` repository's
 GitHub Pages site with `loonbrowser.com` as its custom domain, so GitHub sends `loonbrowser.github.io` there
@@ -239,30 +244,61 @@ site/build.sh --release --cask --sponsors --sign-up
 python3 -m http.server --directory site/_site
 ```
 
-### The drawing of Loon
+### The story
 
-`site/demo/demo.js` and `demo.css` draw a window of Loon that visitors use on the start tab: favorites, kept tabs, a
-folder and today's tabs in three spaces, the launcher (T, as a page cannot take ⌘T), dragging a tab to the page's left
-or right third to split, Peek from a kept tab's link, and a web search. Five steps under it tick as each is done, and
-Show me does a step for a phone or the keyboard. It follows the page's Light or Dark, keeps still with Reduce Motion
-and shows a split in rows on a phone.
+`site/story.js` keeps the small Loon on screen while the page scrolls and moves it from one idea to the next. Each idea is
+a `<section>` in `class="beats"` in `site/index.html`: a headline, a line, the side its words stand on, `data-look` (how
+the small Loon is framed, in `story.js`) and `data-scenes` (what it shows, in `scene` in `demo.js`). Scrolling changes only
+transforms and opacity. With reduced motion the small Loon stands still and only what it shows changes. Without JavaScript,
+or on a screen under 540 pixels tall, the words follow it down the page. What a visitor does in the small Loon stays until
+the page has scrolled a whole idea away.
 
-- The page includes the script once, after the figure with `id="loon-demo"`. The script swaps the figure's picture for
-  the drawing once its stylesheet has loaded, so without JavaScript the picture stays.
-- Nothing is fetched until a visitor searches. The search goes to Wikipedia's search API and a chosen result to its
-  page summary, since a web page cannot read a search engine's results. A link under the results opens the same search
+- An idea the released Loon does not have yet carries a `class="soon"` label. With `data-from="0.1.2"`, `build.sh` drops
+  the label once the release it reads is 0.1.2 or later. The small video window has no version yet: give its label a
+  `data-from` when one is known. Show nothing that is not built.
+- The paintings behind the story are in `site/art/`: `lake`, `green` and `slope`, each a wide `.webp` of 3 to 2 and a
+  `-tall.webp` of 9 to 16 for phones. To change one, replace both files under the same names, then put their sizes and an
+  `alt` in the list in `class="art"` in `site/index.html`. Keep the loon in the upper two thirds, since the words stand at
+  the foot, and each file under 300 KB. They were drawn by code, so do not call them painted by hand.
+- `perch`, 2160 by 772 with a 930 by 772 `-tall`, is the loon that sits on the edge above the last Download.
+- `data-art` on an idea brings in a painting, which stays, darkened behind the small Loon, until an idea names the next
+  one. A `class="plate"` idea shows its painting alone with the words, and needs `light` with it when the painting is
+  pale. Each painting is fetched only once it is the next one.
+
+### The small Loon
+
+`site/demo/demo.js` draws a small Loon that works: its spaces, the launcher (T, since a browser keeps ⌘T for itself),
+dragging a tab to the page's left or right third to split, folders, favorites, Peek, Site Controls and a web search. The
+guide under it shows one of eight steps at a time, does it for the visitor on Show me, and ticks it once it is done.
+
+- A favorite or a pinned tab opens its page, and two or three can sit side by side. Gmail, YouTube and Spotify open plain
+  drawn pages with made-up people, videos and playlists: put in no real mail, thumbnail, song title or cover.
+- picturesuo.com loads live, when a visitor opens it and not before.
+- Otherwise nothing is fetched until a visitor searches. The search goes to Wikipedia's search API and a chosen result to
+  its page summary, since a web page cannot read a search engine's results. A link under the results opens the same search
   on DuckDuckGo in a new tab.
-- It is drawn by hand after the app, so a change to the look of the sidebar, launcher, split header or Peek bar is made
-  here too.
+- Every space shares the pinned tabs and folders, as in the app.
+- <a id="icons"></a>**Icons.** Every site shows its owner's own icon file, unchanged, and the page's footer says whose
+  they are and that Loon is not affiliated with them. If an owner asks for an icon to come out, take it out the same day:
+  in `SITE` at the top of `site/demo/demo.js`, put `plain.svg` in place of the file named in that site's line, and take the
+  name out of the footer's line (`id="icons"` in `site/index.html`). `still.jpg` shows none of Google's, YouTube's or
+  Spotify's icons, so it can stay; keep their tiles empty when it is taken again.
+- Wikipedia's words, the photo and the OpenStreetMap map each carry a link and a credit line; keep them.
+- The sidebar shows only what a person can make in the app they download, at the app's own sizes: every length is the
+  app's in points times `--ld-u`. The sizes and the colors are the first two blocks of `site/demo/demo.css`, the spaces'
+  icons and accents are in `S` in `demo.js`, and `SitePageTests` holds the main ones to the app's. Leave a planned look out
+  until it has shipped. The two tabs only the story needs, a film and a sign-in, come and go with it.
+- The rest is drawn by hand after the app, so a change to the look of the launcher, split header or Peek bar is made here
+  too.
 
-`SitePageTests` search in it against a stand-in for Wikipedia.
+`SitePageTests` use it in WebKit, with stand-ins for Wikipedia and for `gh`. They also measure the page at phone to
+desktop widths: nothing scrolls sideways and no heading leaves its last word alone.
 
-### The Sign up tab
+### The sign-up form
 
-Tab 7, `#join`, takes an email address for a message when a new Loon is out. It makes no account. The tab, the link
-to it on the start tab and the words on tab 5 that go with it carry `data-when="sign-up"`; the words they replace
-carry `data-when="no-sign-up"`. `build.sh --sign-up` swaps them, and both workflows that build the site pass it.
-Without it `#join` opens the start tab.
+The form at `#join` takes an email address for a message when a new Loon is out. It makes no account. It carries
+`data-when="sign-up"`; `build.sh --sign-up` shows it, and both workflows that build the site pass it. Without it `#join`
+opens Contact, the page it belongs to.
 
 `site/join/` is the service behind it, a Cloudflare Worker with one D1 database, on Cloudflare's free plan. The page
 needs this of `https://join.loonbrowser.com`:
@@ -338,6 +374,19 @@ A release email may count as commercial under the US CAN-SPAM Act, so treat it a
 
 To answer mail at support@loonbrowser.com from that address, add it under Gmail's **Send mail as** with
 [Resend](https://resend.com)'s mail server.
+
+### The Christmas look
+
+`build.sh --christmas` dresses the page for Christmas: the icon is a loon in a Santa hat, the loons on the lake
+wear one too, and the headline is "Arc left us a Christmas present: it shut down." Without it the page is as usual. Its parts carry `data-when="christmas"` and the ones they
+replace carry `data-when="no-christmas"`.
+
+Both workflows that build the page pass it only before January 25, 2027 (UTC), one month after Christmas Day 2026.
+From that day the page is as usual with no further change. To show the
+look longer or again, change that date in both workflows and check that each of its lines is true on the day it goes on.
+
+`site/christmas.png` is `site/plain/christmas.svg` as a browser draws it at 408 by 408. Render it again after a change
+to the drawing.
 
 ## Tests
 
