@@ -416,6 +416,9 @@ npx wrangler@4.177.0 secret put TURNSTILE_SECRET   # of a Turnstile widget for l
 ```
 
 Set both before the support@ rule in Email Routing changes from forwarding to this Worker, or mail cannot be forwarded.
+Its daily steps are Cron Triggers, which need the account's workers.dev subdomain: Cloudflare makes one the first time
+the Workers page in the dashboard opens, and refuses the schedules on deploy until it exists. `workers_dev: false` keeps
+this Worker off it.
 To take an item down, delete it and its votes by its id:
 
 ```sh
