@@ -374,7 +374,9 @@ back becomes a new item, and it takes votes only on open items.
 database, Workers AI and Turnstile, all on Cloudflare's free plan. When the day's free AI is used up, requests to it fail
 and nothing is billed. `requests.html` uses it once `build.sh --board` turns the board on.
 
-Mail to support@loonbrowser.com goes through it:
+Once the support@ rule in Email Routing points to this Worker, mail to support@loonbrowser.com goes through it. The rule
+still forwards, and the board takes no mail, until reading an email takes less than the free plan's 10 ms of processor
+time; timed emails took 5 to 46 ms. The page and `privacy.md` say mail is only forwarded until then. Its steps:
 
 1. The email is forwarded to the owner's mailbox, unchanged, before anything reads it. If that fails, the sender's mail
    server tries again. Nothing after it can lose an email.

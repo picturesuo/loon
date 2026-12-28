@@ -62,7 +62,6 @@ def kinds: { bug: "Bug", feature: "Feature" };
     | "    <div class=\"speed\"><b>\($middle)</b><p>Half of our \($n) bug \(if $n == 1 then "fix" else "fixes" end) took less than this. The longest took \($fixes[-1] | span).</p></div>" end),
   lists: ("  <nav class=\"tabs\" aria-label=\"Lists\"><a href=\"#open\">Open <span>\($open | length)</span></a><a href=\"#done\">Done <span>\($done | length)</span></a></nav>\n"
     + "  <div class=\"list\" id=\"open\"><h2>Open</h2>"
-    + (if $votes and ([$all[] | select(.email)] | length) == 0 then "<p class=\"note\">Nobody has written in yet. We found these ourselves.</p>" else "" end)
     + "<p class=\"note\" role=\"status\" data-said></p>"
     + "<ul>\([$open[] | item(false)] | join(""))</ul></div>\n"
     + "  <div class=\"list\" id=\"done\"><h2>Done</h2><ul>\([$done[] | item(true)] | join(""))</ul></div>")

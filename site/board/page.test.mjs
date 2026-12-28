@@ -85,7 +85,6 @@ test('with the service answering, the board shows every item, its votes and the 
   assert.match(html, /data-item="spelling"[^]*?<b title="Votes">5<\/b>/);
   assert.match(html, /<h3>Show a clock in the sidebar<\/h3><p>It would sit under the tabs\.<\/p>[^]*?From an email<\/span>/);
   assert.match(html, /id="board" data-key="1x00000000000000000000AA"/);
-  assert.doesNotMatch(html, /Nobody has written in yet/);
   // The most voted comes first.
   assert.ok(html.indexOf('id="spelling"') < html.indexOf('id="9f2c4e1a7b3d5f60"'));
 });
@@ -122,13 +121,12 @@ test('with no answer, or a broken one, Loon’s own items show without votes', (
     assert.match(html, /Open <span>3<\/span>/);
     assert.match(html, /Done <span>4<\/span>/);
     assert.equal(count(html, /class="vote"/g), 0);
-    assert.doesNotMatch(html, /Nobody has written in yet|From an email/);
+    assert.doesNotMatch(html, /From an email/);
   }
 });
 
-test('on the first day, with nobody writing in yet, the board says so', () => {
+test('on the first day, with nothing from the service yet, Loon’s own open items take votes', () => {
   const html = page(build(['--board', '1x00000000000000000000AA'], JSON.stringify({ items: [], votes: {} })));
-  assert.match(html, /Nobody has written in yet\. We found these ourselves\./);
   assert.equal(count(html, /class="vote"/g), 3);
 });
 

@@ -233,7 +233,6 @@ code { padding: 7px 13px; border-radius: 9px; background: var(--well); color: va
 .board-top { display: grid; grid-template-columns: minmax(0, 1fr) 250px; gap: 28px 40px; align-items: end; }
 .board-top .pill { margin-top: 22px; background: var(--button); color: #fff; font-weight: 600; }
 @media (hover: hover) { .board-top .pill:hover { background: #147ce5; } }
-.board-top .fine { margin-top: 12px; }
 .speed { padding: 22px 24px; border-radius: 18px; background: var(--card); }
 .speed b { display: block; color: var(--pine); font-size: 40px; font-weight: 700; line-height: 1.05; letter-spacing: -.02em; }
 .speed p { margin-top: 8px; color: var(--ink-2); font-size: 15px; line-height: 1.4; }

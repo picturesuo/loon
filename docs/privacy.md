@@ -218,11 +218,8 @@ browser loads Cloudflare's robot check, which sees your IP address and browser d
 that number, the item and the vote. To limit cheating we keep a code made from your network address for up to one day,
 then delete it. There are no cookies and no logs of requests.
 
-Cloudflare forwards mail you send to support@loonbrowser.com to the Loon maker's Gmail. An AI model run by Cloudflare
-also reads its text and writes a short public summary if you ask for a feature or report a bug. We keep only that
-summary and the day, never your name, address or own words. Write "keep this private" and we post nothing. If something
-about you slipped through, write to us and we take it down. Answers go out
-from Gmail through [Resend](https://resend.com/legal/privacy-policy)'s mail server, so Resend handles them too.
+Cloudflare forwards mail you send to support@loonbrowser.com to the Loon maker's Gmail, and nothing from it goes on the
+board. Answers go out from Gmail through [Resend](https://resend.com/legal/privacy-policy)'s mail server, so Resend handles them too.
 
 ## Checking it yourself
 
