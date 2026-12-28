@@ -178,10 +178,13 @@ code { padding: 7px 13px; border-radius: 9px; background: var(--well); color: va
   .ld-part h2 { font-size: 15.5px; }
   .ld-part .button.big { padding: 0 4px; font-size: 11px; }
 }
-/* The same width with a scroll bar that takes room of its own. */
-@container ldpage (max-width: 110px) {
+/* The same width with a scroll bar that takes room of its own. WebKit sizes the container with the bar in it, so this
+   cannot tell a 114 px page from 99 px beside a bar: it is set for both. */
+@container ldpage (max-width: 120px) {
   .ld-part h2 { font-size: 13px; overflow-wrap: anywhere; }
   .ld-part .button.big { white-space: normal; line-height: 1.15; }
+  .ld-part details { font-size: 11px; overflow-wrap: anywhere; }
+  .ld-part details ul { padding-left: 14px; }
 }
 
 /* A treeline, the lake under it, and three loons on the water. */

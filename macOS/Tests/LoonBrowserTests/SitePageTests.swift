@@ -198,7 +198,7 @@ final class SitePageTests: XCTestCase {
     /// small Loon and shows the next thing in it, and none of it ticks a step or leaves the page. The maker then asked for
     /// "art incorporation": a painting opens the page and others carry it on, two of them alone with their words.
     func testScrollingMovesTheSmallLoonThroughOneIdeaAtATime() async throws {
-        try await open("", signUp: false)
+        try await open("", signUp: false, motion: true)
         try await run("document.documentElement.style.scrollBehavior = 'auto'")
         let shown = "[...document.querySelectorAll('.beats section')].filter(s => +s.style.opacity === 1).map(s => s.querySelector('h2').innerText.replace(/\\s+/g, ' ')).join() + ' | ' + "
         let painting = "[...document.querySelectorAll('.art picture')].filter(p => +p.style.opacity === 1 && p.firstElementChild.nextElementSibling.naturalWidth).map(p => p.dataset.art).join() + "
@@ -271,10 +271,10 @@ final class SitePageTests: XCTestCase {
         }
     }
 
-    /// Its maker asked for no sideways scroll and no last word of a heading alone on its line.
+    /// Its maker asked for no sideways scroll and no last word of a heading alone on its line, also where scroll bars take room.
     func testNothingScrollsSidewaysOrStrandsAWord() async throws {
         for flags in [["--release", "--cask"], ["--release", "--cask", "--christmas"]] {
-            try await open("", signUp: true, flags: flags, release: Self.release())
+            try await open("", signUp: true, flags: flags, release: Self.release(), scrollBars: true)
             for width in [320, 390, 620, 900, 999, 1000, 1100, 1239, 1440, 1920] {
                 page.setFrameSize(CGSize(width: width, height: 844))
                 try await expect("innerWidth", "\(width)")
@@ -449,7 +449,7 @@ final class SitePageTests: XCTestCase {
 
     private var sent: [String] { service.requests.map { "\($0.method) \($0.path) \($0.body)" } }
 
-    private func open(_ hash: String, signUp: Bool, flags: [String] = [], answer: String = "200 OK", held: Bool = false, wikipedia: Bool = false, javaScript: Bool = true, release: [String: String] = [:]) async throws {
+    private func open(_ hash: String, signUp: Bool, flags: [String] = [], answer: String = "200 OK", held: Bool = false, wikipedia: Bool = false, javaScript: Bool = true, release: [String: String] = [:], motion: Bool = false, scrollBars: Bool = false) async throws {
         site?.stop()
         service?.stop()
         service = try FixtureServer { path in
@@ -498,6 +498,23 @@ final class SitePageTests: XCTestCase {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
         configuration.defaultWebpagePreferences.allowsContentJavaScript = javaScript
+        // The page's scripts are told the visitor has not asked for reduced motion, whatever the Mac running the test is
+        // set to: hosted macOS runners have Reduce Motion on, where the small Loon stands still by design.
+        if motion {
+            configuration.userContentController.addUserScript(WKUserScript(source: """
+                const asked = window.matchMedia.bind(window)
+                window.matchMedia = query => asked(query.replace('(prefers-reduced-motion: reduce)', 'not all'))
+                """, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        }
+        // Scroll bars that take room, as on a Mac set to show them always or with a mouse plugged in. Overlay scroll bars,
+        // the default with a trackpad, take none and hide a page or pane that is a few pixels too narrow.
+        if scrollBars {
+            configuration.userContentController.addUserScript(WKUserScript(source: """
+                const bars = document.createElement('style')
+                bars.textContent = '::-webkit-scrollbar { width: 17px; height: 17px; background: #ccc }'
+                document.head.append(bars)
+                """, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+        }
         page = WKWebView(frame: CGRect(x: 0, y: 0, width: 1280, height: 800), configuration: configuration)
         page.load(URLRequest(url: URL(string: site.base.absoluteString + "/" + hash)!))
         try await expect("location.protocol + document.readyState", "http:complete")
