@@ -1,489 +1,228 @@
-/* Loon's page: a lake at the edge of a pine wood. The window sits on a sky-and-water wash whose colours change
-   with the open tab, the way a browser's space tints its sidebar; the open section is a white card with round
-   corners, and rings spread like ripples around Loon's own window. Nunito (fonts/, SIL Open Font License) is the
-   one typeface and ships with the page, so nothing is fetched from another site. Night is the same lake after
-   dark. The colours follow the system unless the page's Dark mode button saved a choice on <html data-theme>. */
-@font-face {
-  font-family: 'Nunito';
-  font-style: normal;
-  font-weight: 200 1000;
-  font-display: swap;
-  src: url(fonts/Nunito.woff2) format('woff2');
-}
-/* Registered so the wash fades from one tab's colours to the next instead of cutting. */
-@property --sky-a { syntax: '<color>'; inherits: true; initial-value: #a6d6ea; }
-@property --sky-b { syntax: '<color>'; inherits: true; initial-value: #b3dfc3; }
+/* SPDX-License-Identifier: MPL-2.0
+   This Source Code Form is subject to the terms of the Mozilla Public
+   License, v. 2.0. If a copy of the MPL was not distributed with this
+   file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
+/* The website: paintings, black, few words, one small Loon, one accent (blue, for Download and links).
+   demo/demo.css draws the small Loon with the variables below. */
 :root {
-  --ink: #0d2430;
-  --ink-2: #36505b;
-  --ink-3: #587079;
-  --card: #fdfefd;
-  --well: #f1f6f4;
-  --rule: #dbe7e4;
-  --lake: #1d6e8f;
-  --lake-2: #3a9cc4;
-  --pine: #1f5a44;
-  --moss: #8bbd8a;
-  --acc: #0f4c64;
-  --acc-ink: #ffffff;
-  --glass: rgba(255, 255, 255, .42);
-  --glass-2: rgba(255, 255, 255, .7);
-  --ring: rgba(29, 110, 143, .34);
-  --shadow: rgba(13, 52, 68, .16);
-  --sky-a: #a6d6ea;
-  --sky-b: #b3dfc3;
-  --bad: #a8322b;
-  --font: 'Nunito', ui-rounded, system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
-  /* A fine grain over the wash, drawn here (no image file). */
-  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .05 0 0 0 0 .2 0 0 0 0 .25 0 0 0 .55 -.3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
-  /* A ridge of pines, used as a mask so it takes the colour it is painted with. */
-  --pines: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 40'%3E%3Cpath d='M0 40V31l8-9 4 5 7-14 7 13 5-7 8 12 6-11 9-15 9 17 5-8 7 12 8-15 8 13 5-6 6 9 9-20 9 18 5-7 8 11 7-12 9 15 6-8 8 10 9-18 9 16 5-6 6 8 8-13 7 12V40Z'/%3E%3C/svg%3E");
-  color-scheme: light;
-}
-/* Each tab's sky and water. The start tab is the lake at noon. */
-:root[data-space='tabs'] { --sky-a: #9fcdee; --sky-b: #74b2d8; }
-:root[data-space='split'] { --sky-a: #abd8b6; --sky-b: #6dab8a; }
-:root[data-space='arc'] { --sky-a: #c9bde9; --sky-b: #f2b9a2; }
-:root[data-space='built-in'] { --sky-a: #d0e4a4; --sky-b: #8fc287; }
-:root[data-space='free'] { --sky-a: #eee0ba; --sky-b: #b2d9c6; }
-:root[data-space='download'] { --sky-a: #f8cc9a; --sky-b: #9fd2e6; }
-:root[data-space='join'] { --sky-a: #f4c9c6; --sky-b: #a9d3e6; }
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) {
-    --ink: #e4f1ef; --ink-2: #aac3c6; --ink-3: #87a3a8; --card: #0c1d25; --well: #12272f; --rule: #1f3a44;
-    --lake: #6fcbe6; --lake-2: #8fd9ee; --pine: #8fd0a8; --moss: #7fb98a; --acc: #7fd3ea; --acc-ink: #06202b;
-    --glass: rgba(255, 255, 255, .07); --glass-2: rgba(255, 255, 255, .13); --ring: rgba(127, 211, 234, .28);
-    --shadow: rgba(0, 0, 0, .45); --sky-a: #0f2a38; --sky-b: #11332b; --bad: #ff9d92;
-    color-scheme: dark;
-  }
-  :root:not([data-theme='light'])[data-space='tabs'] { --sky-a: #0c2738; --sky-b: #123f55; }
-  :root:not([data-theme='light'])[data-space='split'] { --sky-a: #0d2b22; --sky-b: #184331; }
-  :root:not([data-theme='light'])[data-space='arc'] { --sky-a: #211d3b; --sky-b: #3a2532; }
-  :root:not([data-theme='light'])[data-space='built-in'] { --sky-a: #1a2c18; --sky-b: #23402a; }
-  :root:not([data-theme='light'])[data-space='free'] { --sky-a: #25251c; --sky-b: #17302b; }
-  :root:not([data-theme='light'])[data-space='download'] { --sky-a: #2e2318; --sky-b: #10303b; }
-  :root:not([data-theme='light'])[data-space='join'] { --sky-a: #3a2230; --sky-b: #10303b; }
-}
-:root[data-theme='dark'] {
-  --ink: #e4f1ef; --ink-2: #aac3c6; --ink-3: #87a3a8; --card: #0c1d25; --well: #12272f; --rule: #1f3a44;
-  --lake: #6fcbe6; --lake-2: #8fd9ee; --pine: #8fd0a8; --moss: #7fb98a; --acc: #7fd3ea; --acc-ink: #06202b;
-  --glass: rgba(255, 255, 255, .07); --glass-2: rgba(255, 255, 255, .13); --ring: rgba(127, 211, 234, .28);
-  --shadow: rgba(0, 0, 0, .45); --sky-a: #0f2a38; --sky-b: #11332b; --bad: #ff9d92;
+  --ink: #f5f5f7; --ink-2: #a1a1a6; --lake: #2997ff; --lake-2: #64b5ff; --button: #0071e3; --pine: #30d158; --warn: #ff8a82;
+  --card: #1c1c1f; --well: rgba(255, 255, 255, .1); --glass-2: rgba(255, 255, 255, .16); --rule: rgba(255, 255, 255, .14); --shadow: rgba(0, 0, 0, .6);
+  --font: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Helvetica Neue', 'Segoe UI', Roboto, Arial, sans-serif;
+  --bar: 48px; --first: max(100svh - var(--bar), 440px); --side: clamp(22px, 5.5vw, 96px); --gap: clamp(96px, 13vw, 176px);
   color-scheme: dark;
 }
-:root[data-theme='dark'][data-space='tabs'] { --sky-a: #0c2738; --sky-b: #123f55; }
-:root[data-theme='dark'][data-space='split'] { --sky-a: #0d2b22; --sky-b: #184331; }
-:root[data-theme='dark'][data-space='arc'] { --sky-a: #211d3b; --sky-b: #3a2532; }
-:root[data-theme='dark'][data-space='built-in'] { --sky-a: #1a2c18; --sky-b: #23402a; }
-:root[data-theme='dark'][data-space='free'] { --sky-a: #25251c; --sky-b: #17302b; }
-:root[data-theme='dark'][data-space='download'] { --sky-a: #2e2318; --sky-b: #10303b; }
-:root[data-theme='dark'][data-space='join'] { --sky-a: #3a2230; --sky-b: #10303b; }
-
-* { box-sizing: border-box; }
-html { background: var(--sky-b); -webkit-text-size-adjust: 100%; scroll-behavior: smooth; transition: --sky-a .6s ease, --sky-b .6s ease; }
-body {
-  margin: 0;
-  min-height: 100vh;
-  background: var(--grain), linear-gradient(160deg, var(--sky-a), var(--sky-b));
-  background-size: 200px, auto;
-  color: var(--ink);
-  font: 400 18px/1.55 var(--font);
-  -webkit-font-smoothing: antialiased;
-}
-::selection { background: var(--lake-2); color: #fff; }
-a { color: inherit; text-decoration-thickness: 1.5px; text-underline-offset: 3px; text-decoration-color: var(--ring); }
-a:hover { color: var(--lake); text-decoration-color: currentColor; }
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; scroll-padding-top: 32px; }
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+body { margin: 0; background: #000; color: var(--ink); font: 400 18px/1.5 var(--font); -webkit-font-smoothing: antialiased; overflow-x: clip; }
 [hidden] { display: none !important; }
-.sr-only, .sr-status {
-  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
-  overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0;
-}
-a:focus-visible, button:focus-visible, input:focus-visible, video:focus-visible { outline: 2.5px solid var(--lake-2); outline-offset: 3px; border-radius: 10px; }
-/* A key cap: round, with a thick bottom edge, filled with the lake when lit. */
-kbd {
-  display: inline-grid; place-items: center; min-width: 1.75em; height: 1.75em; padding: 0 .35em; margin: 0 1px;
-  border: 1.5px solid color-mix(in srgb, currentColor 55%, transparent); border-bottom-width: 3px; border-radius: 8px;
-  background: var(--card); font: 800 .78em/1 var(--font); font-variant-numeric: tabular-nums; vertical-align: .05em;
-}
+:where(h1, h2, h3, p, ul, ol, figure) { margin: 0; padding: 0; }
+img, video { display: block; max-width: 100%; height: auto; }
+a { color: inherit; text-decoration-thickness: 1.5px; text-underline-offset: 4px; }
+:where(a, button, input, summary):focus-visible { outline: 2.5px solid var(--lake-2); outline-offset: 3px; border-radius: 6px; }
+h1, h2 { font-weight: 700; letter-spacing: -.02em; line-height: 1.05; text-wrap: balance; }
+h2 { font-size: clamp(34px, 4.2vw, 52px); }
+.line { margin-top: 16px; color: var(--ink-2); font-size: clamp(18px, 1.5vw, 20px); text-wrap: balance; }
+.fine { color: var(--ink-2); font-size: 15px; }
+/* A mark for an address the page used to have; it takes no room. */
+.was { position: absolute; }
 
-/* --- The page: Loon's own window ------------------------------------------------------------------------------
-   Without JavaScript it is one scrolling page in this order: the start tab's words and Loon's window, the tabs as
-   contents, every section on a card of its own, then the favourites and the colophon. The sidebar and the card
-   take no box of their own there (display: contents), so their parts can be put in that order. The window chrome
-   needs the script, so it shows only with it. */
-.win { display: flex; flex-direction: column; max-width: 1080px; margin: 0 auto; padding: 24px 28px 0; }
-.side, .card { display: contents; }
-.chrome, .addr, .tab.start { display: none; }
-.pane { order: 3; }
-.pane.home { order: 1; }
-.tablist { order: 2; }
-.favs { order: 4; }
-.foot { order: 5; }
+.button, .pill { display: inline-flex; align-items: center; justify-content: center; gap: 9px; border: 0; border-radius: 99px; font: 600 17px/1.2 var(--font); text-decoration: none; white-space: nowrap; cursor: pointer; }
+.button { min-height: 52px; padding: 0 26px; background: var(--button); color: #fff; }
+.button.big { min-height: 60px; padding: 0 34px; font-size: 19px; }
+.button.soon { background: var(--well); color: var(--ink-2); cursor: default; }
+.pill { min-height: 40px; padding: 0 18px; background: var(--well); color: var(--ink); font-size: 15px; }
+@media (hover: hover) { a.button:hover { background: #147ce5; } .pill:hover { background: var(--glass-2); } a:not(.button, .pill):hover { color: var(--lake-2); } }
+.button:focus-visible, .pill:focus-visible { border-radius: 99px; }
+.link { padding: 0; border: 0; background: none; color: var(--ink); font: inherit; font-weight: 700; text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 4px; cursor: pointer; }
 
-.home { text-align: center; }
-.home .brand { display: flex; flex-direction: column; align-items: center; }
-.name {
-  display: flex; flex-direction: column; align-items: center; gap: 8px; margin: 0;
-  font-size: clamp(3.4rem, 7.4vw, 5.6rem); font-weight: 950; line-height: .92; letter-spacing: -.045em;
-}
-.mark { display: block; width: 64px; height: 64px; border-radius: 16px; box-shadow: 0 10px 24px var(--shadow), 0 0 0 4px var(--glass-2); }
-.pitch { margin: 16px auto 0; max-width: 17em; font-size: clamp(1.5rem, 2.5vw, 1.95rem); font-weight: 850; line-height: 1.15; letter-spacing: -.02em; }
-.line { margin: 10px 0 0; color: var(--ink-2); font-size: 1.12rem; font-weight: 600; }
-.brand .cta { margin-top: 26px; }
-/* Clear of the outer ripple, which reaches 11% of the clip's height above it. */
-.shot { margin-top: 84px; }
-.home .shot figcaption { text-align: center; }
+.top, main section { width: 100%; max-width: 1408px; margin: 0 auto; }
+.top, .hero, :where(main section) { padding-inline: var(--side); }
+.top { position: relative; z-index: 2; display: flex; align-items: center; justify-content: space-between; max-width: none; height: var(--bar); background: #000; font-size: 14px; }
+.top a { text-decoration: none; }
+.top nav { display: flex; align-items: center; gap: 28px; }
+.top nav a { color: var(--ink-2); }
+.home { display: flex; align-items: center; gap: 9px; font-size: 17px; font-weight: 600; }
+.home img { border-radius: 6px; }
 
-/* Ripples: rings spreading from Loon's window, as on a lake where a loon has just dived. */
-.pond { position: relative; isolation: isolate; }
-.ripples { position: absolute; inset: -11% -8%; z-index: -1; pointer-events: none; }
-/* The caption sits clear of the outer ring. */
-.shot figcaption { position: relative; margin-top: 44px; }
-.ripples i {
-  position: absolute; inset: calc(var(--n) * 5.5%) calc(var(--n) * 4.5%); border: 2px solid var(--ring);
-  border-radius: 50%; opacity: calc(1 - var(--n) * .22);
-  animation: ripple 5.5s cubic-bezier(.2, .6, .3, 1) calc(var(--n) * -1.2s) 3 both;
-}
-.ripples i:nth-child(1) { --n: 0; }
-.ripples i:nth-child(2) { --n: 1; }
-.ripples i:nth-child(3) { --n: 2; }
-.ripples i:nth-child(4) { --n: 3; }
-@keyframes ripple {
-  0% { transform: scale(.94); }
-  60% { transform: scale(1.03); }
-  100% { transform: scale(1); }
-}
+main section { position: relative; }
+:where(main section:not(.hero)) { padding-top: var(--gap); }
 
-/* The tabs, read as contents: each section's number drawn as the key that opens it, then its name. */
-.tablist ol { margin: 0; padding: 0; list-style: none; }
-.tab { display: flex; align-items: center; gap: 12px; padding: 7px 9px; border-radius: 12px; color: var(--ink); text-decoration: none; }
-.tab .key { flex: none; min-width: 26px; height: 26px; margin: 0; font-size: .74rem; color: var(--ink-2); transition: transform .08s ease-out; }
-.tab-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tab:hover { color: var(--ink); }
-.tab:hover .key, .tab[aria-current] .key { border-color: var(--acc); background: var(--acc); color: var(--acc-ink); }
-.tab:active .key { transform: translateY(1.5px); }
-.tablist {
-  width: min(100%, 28rem); margin: 32px auto 32px; padding: 10px; border-radius: 22px;
-  background: var(--glass); font-size: 1.1rem; font-weight: 750;
-}
+/* The first screen is a painting with the headline at its foot; the small Loon follows it down the page. */
+.stage { position: relative; }
+.art { position: absolute; inset: 0 0 auto; height: var(--first); overflow: hidden; background: #2a7f9f; }
+.art :is(picture, i) { position: absolute; inset: 0; }
+.art img { width: 100%; height: 100%; object-fit: cover; }
+.dim { background: #000; opacity: 0; }
+.shade { background: linear-gradient(rgba(0, 0, 0, 0) 35%, rgba(0, 0, 0, .8)); }
+.stage > .hero { max-width: none; padding: 0; }
+.pitch { position: relative; display: flex; flex-direction: column; justify-content: end; min-height: var(--first); padding: 40px var(--side) clamp(36px, 7vh, 72px); }
+.pitch > * { max-width: 1100px; }
+h1 { font-size: clamp(42px, 6.3vw, 100px); }
+.pitch .line { margin-top: 22px; color: #e8e8ed; font-size: clamp(19px, 1.9vw, 27px); line-height: 1.35; }
+.pitch .fine { margin-top: 14px; color: #d2d2d7; }
+.cta { margin-top: 28px; }
+.pond { position: relative; width: calc(100% - 2 * var(--side)); max-width: 880px; margin: 72px auto 0; isolation: isolate; }
+#loon-demo > img { border-radius: 22px; }
 
-/* The favourites: Download, the source, the Arc guide and the support address, each an icon on a round tile. */
-.favs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 24px 0 0; list-style: none; }
-.fav {
-  position: relative; display: flex; align-items: center; justify-content: center; gap: 10px; min-width: 0; min-height: 44px; padding: 0 12px;
-  border-radius: 14px; background: var(--glass); color: var(--ink); text-decoration: none; font-size: .9rem; font-weight: 700;
+/* The story. As it stands here it reads down the page: without scripts, and on a screen too short to hold a window and
+   words. story.js adds .on, which pins the stage and stacks the words on it; the script then moves only transforms and
+   opacity, so nothing is laid out again while the page scrolls. */
+.beats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 44px 36px; max-width: 1408px; margin: 88px auto 0; padding-inline: var(--side); }
+.beats section { padding: 0; }
+.beats h2 { font-size: 28px; }
+.beats p { margin-top: 12px; color: #d2d2d7; font-size: clamp(17px, 1.5vw, 23px); line-height: 1.4; text-wrap: balance; }
+.beats .soon { width: fit-content; padding: 5px 13px; border-radius: 99px; background: var(--glass-2); color: var(--ink); font-size: 14px; font-weight: 600; }
+.ld-guide { width: calc(100% - 2 * var(--side)); max-width: 860px; margin: 40px auto 0; }
+.close { max-width: none; padding-inline: 0; text-align: center; }
+.close img { width: 100%; }
+.close h2 { margin-top: clamp(56px, 7vw, 96px); padding-inline: var(--side); }
+.close h2 { font-size: clamp(42px, 6.3vw, 88px); }
+.story.on { --cap: clamp(290px, 27vw, 420px); height: calc(100svh + var(--beats) * 95svh); margin-top: calc(var(--bar) * -1); }
+.story.on .stage { position: sticky; top: 0; height: 100vh; height: 100svh; overflow: clip; }
+.story.on .art { height: 100%; }
+.story.on .hero { position: static; }
+.story.on .pitch { position: absolute; inset: 0; z-index: 1; min-height: 0; pointer-events: none; }
+.story.on .pitch > * { pointer-events: auto; }
+.story.on .pond { position: absolute; top: 0; left: 0; width: min(62vw, 880px); margin: 0; transform-origin: 0 0; }
+.story.on.moving :is(.pond, .art picture) { will-change: transform, opacity; }
+.story.on .beats { display: block; margin: 0; padding: 0; }
+.story.on .beats section { position: absolute; top: 0; left: var(--side); display: flex; flex-direction: column; justify-content: center; width: var(--cap); height: 100%; margin: 0; opacity: 0; pointer-events: none; }
+.story.on .beats [data-side=right] { right: var(--side); left: auto; }
+.story.on .beats h2 { font-size: clamp(38px, 4.1vw, 66px); }
+.story.on .beats p { margin-top: 18px; }
+.story.on .beats [data-side=top] { right: 0; left: 0; justify-content: start; width: auto; height: auto; padding-top: 28px; text-align: center; }
+.story.on .beats [data-side=top] h2 { font-size: clamp(34px, 3.6vw, 54px); }
+.story.on .beats [data-side=top] p { margin-top: 8px; }
+@media (min-width: 1000px) { .story.on.calm .beats [data-side=right] { right: auto; left: var(--side); } }
+@media (max-width: 999px) {
+  .story.on .pond { width: calc(100% - 2 * var(--side)); max-width: 760px; }
+  .story.on .beats section, .story.on .beats [data-side] { right: 0; left: 0; justify-content: start; width: auto; height: auto; padding: 26px var(--side) 0; text-align: center; }
+  .story.on .beats h2, .story.on .beats [data-side=top] h2 { font-size: clamp(27px, 7.4vw, 48px); }
+  .story.on .beats p, .story.on .beats [data-side=top] p { margin-top: 8px; font-size: clamp(16px, 2.4vw, 21px); }
+  .story.on .beats .soon { margin: 10px auto 0; font-size: 13px; }
 }
-.fav:hover { background: var(--glass-2); color: var(--ink); }
-.fav svg { flex: none; }
-.fav-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A painting on its own, with its words where the first screen has them. */
+.story.on .beats .plate { inset: 0; justify-content: end; width: auto; height: 100%; padding: 0 var(--side) clamp(36px, 7vh, 72px); text-align: left; }
+.story.on .beats .plate h2 { max-width: 1100px; font-size: clamp(42px, 6.3vw, 100px); }
+.story.on .beats .plate p { margin-top: 22px; font-size: clamp(19px, 1.9vw, 27px); line-height: 1.35; }
+.story.on .plate.light :is(h2, p) { color: #1d1d1f; }
+.story.on .plate.light p { font-weight: 500; }
+@media (max-height: 539px) { h1 { font-size: clamp(33px, 4.4vw, 46px); } .pitch .line { margin-top: 12px; font-size: 18px; } .cta { margin-top: 18px; } }
+/* On the smallest phones the words would reach up over the loon in the painting. */
+@media (max-width: 360px) { h1, .story.on .beats .plate h2 { font-size: 33px; } .pitch .line, .story.on .beats .plate p { margin-top: 12px; font-size: 17px; } .cta { margin-top: 20px; } }
 
-.foot { position: relative; display: flex; flex-direction: column; align-items: center; margin-top: 24px; padding-bottom: 40px; color: var(--ink-2); font-size: .84rem; text-align: center; }
-.theme {
-  display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 2px; border: 0;
-  background: transparent; color: var(--ink-2); font: inherit; font-weight: 700; cursor: pointer; user-select: none;
-}
-.theme:hover { color: var(--lake); }
-.theme .sun, .theme[aria-pressed='true'] .moon { display: none; }
-.theme[aria-pressed='true'] .sun { display: inline; }
-.colophon p { margin: 4px 0 0; }
+.show, .get, .ask { text-align: center; }
+.show > .line, .get > .line, .ask > .line { max-width: 620px; margin-inline: auto; }
+.show video { width: 100%; border-radius: 22px; background: var(--card); }
+.show > video { max-width: 1080px; margin: 52px auto 0; }
+.reel { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 40px 28px; margin-top: 52px; }
+.reel figcaption { margin-top: 14px; color: var(--ink-2); }
+.reel figcaption b { color: var(--ink); font-weight: 600; }
+.more { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 30px; margin-top: 30px; font-weight: 700; }
 
-.cta { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 10px; }
-.button {
-  display: inline-flex; align-items: center; gap: 9px;
-  padding: 11px 22px; border: 0; border-radius: 999px;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--acc) 82%, #fff), var(--acc)); color: var(--acc-ink);
-  box-shadow: 0 1px 0 rgba(255, 255, 255, .35) inset, 0 6px 16px var(--shadow);
-  font-size: 1.02rem; font-weight: 800; text-decoration: none; transition: transform .12s ease-out, box-shadow .12s ease-out;
-}
-a.button:hover { color: var(--acc-ink); transform: translateY(-2px); box-shadow: 0 1px 0 rgba(255, 255, 255, .35) inset, 0 10px 22px var(--shadow); }
-a.button:active { transform: translateY(0); }
-.button.ghost { background: var(--glass-2); color: var(--ink); box-shadow: 0 0 0 1.5px var(--ring) inset; }
-a.button.ghost:hover { color: var(--ink); box-shadow: 0 0 0 1.5px var(--lake) inset, 0 8px 18px var(--shadow); }
-.button.soon { background: transparent; color: var(--ink-2); box-shadow: 0 0 0 1.5px var(--ring) inset; }
-.fine { margin: 14px 0 0; color: var(--ink-2); font-size: .9rem; }
-.home-note { margin: 20px 0 0; max-width: 30em; color: var(--ink-2); font-size: .95rem; }
-.home-note a { color: var(--ink); font-weight: 800; }
-/* The Christmas ad (build.sh --christmas). */
-.santa-loon { display: block; margin-bottom: 14px; border-radius: 20px; box-shadow: 0 10px 24px var(--shadow), 0 0 0 4px var(--glass-2); }
-[data-when='christmas'] { text-wrap: balance; }
-.home-note[data-when='christmas']:not([hidden]) ~ .home-note { margin-top: 10px; }
+.get .cta { margin-top: 34px; }
+.facts { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 20px; margin-top: 20px; color: var(--ink-2); font-size: 16px; }
+.facts small { margin-left: 16px; font-size: inherit; }
+.facts small:empty { display: none; }
+.help { max-width: 560px; margin: 20px auto 0; color: var(--ink-2); font-size: 16px; text-wrap: balance; }
+.folds { display: grid; gap: 14px; justify-items: center; margin-top: 34px; }
+details { max-width: 100%; color: var(--ink-2); font-size: 16px; }
+summary { width: fit-content; margin: 0 auto; color: var(--ink); font-weight: 700; cursor: pointer; }
+details :is(p, ul) { max-width: 560px; margin: 14px auto 0; text-wrap: balance; }
+details ul { width: fit-content; padding-left: 20px; text-align: left; }
+code { padding: 7px 13px; border-radius: 9px; background: var(--well); color: var(--ink); font: 14px/1.6 ui-monospace, Menlo, monospace; overflow-wrap: anywhere; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 
-/* The sections. In the scrolling page each is a card of its own on the wash. */
-.pane {
-  margin: 0 0 20px; padding: 48px clamp(22px, 4vw, 48px); border-radius: 28px;
-  background: var(--card); box-shadow: 0 1px 2px var(--shadow), 0 18px 40px -18px var(--shadow); scroll-margin-top: 12px;
-}
-.home.pane { padding-top: clamp(36px, 7vh, 72px); background: transparent; box-shadow: none; }
-.section-head { max-width: 40em; margin-bottom: 28px; }
-h2 { margin: 0 0 12px; font-size: clamp(2.1rem, 3.6vw, 2.8rem); font-weight: 950; line-height: 1.05; letter-spacing: -.035em; }
-.section-head p { margin: 0 0 10px; color: var(--ink-2); font-size: 1.08rem; }
-.section-head .lede { color: var(--ink); font-size: 1.2rem; font-weight: 600; }
-/* A section's heading takes focus when it opens, for screen readers; it is not a control, so no ring. */
-.pane h2:focus { outline: none; }
-h3 { margin: 0 0 8px; font-size: 1.14rem; font-weight: 850; letter-spacing: -.01em; }
-
-figure { margin: 0; }
-.clips { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 24px; }
-/* Each section with clips leads with them, then its words. */
-.pane > figure, .pane > .clips { margin-bottom: 32px; }
-.pane.tabs > figure:last-child { max-width: 560px; margin: 32px 0 0; }
-/* A section's old #address: an empty mark at the part it became. */
-.was { display: block; }
-/* The scrolling page shows the tabs clip on the start tab just above the Tabs section, so that section repeats
-   it only in the window, where one tab shows at a time. */
-.repeat { display: none; }
-/* Loon's window in a round frame, like a photo on the shore. */
-.clip {
-  display: block; width: 100%; height: auto; border: 6px solid var(--glass-2); border-radius: 22px;
-  background: var(--card); box-shadow: 0 0 0 1px var(--rule), 0 24px 48px -16px var(--shadow);
-}
-figcaption { margin-top: 12px; color: var(--ink-2); font-size: .95rem; }
-figcaption strong { color: var(--ink); font-weight: 850; }
-
-.ticks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 40px; margin: 0; padding: 0; list-style: none; }
-.ticks li { position: relative; padding-left: 34px; font-weight: 600; }
-.ticks li::before {
-  content: ""; position: absolute; left: 0; top: .2em; width: 22px; height: 22px; border-radius: 50%;
-  background: color-mix(in srgb, var(--moss) 35%, transparent);
-}
-.ticks li::after {
-  content: ""; position: absolute; left: 6px; top: .52em; width: 9px; height: 5px;
-  border: solid var(--pine); border-width: 0 0 2.2px 2.2px; transform: rotate(-45deg);
-}
-.note { margin: 26px 0 0; max-width: 42em; padding: 14px 18px; border-radius: 16px; background: var(--well); color: var(--ink-2); font-size: .98rem; }
-
-.list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin: 0; }
-.list > div { padding: 18px 20px; border-radius: 18px; background: var(--well); }
-.list dt { margin-bottom: 4px; font-weight: 850; }
-.list dd { margin: 0; color: var(--ink-2); font-size: .98rem; }
-
-.free table { width: 100%; max-width: 760px; border-collapse: separate; border-spacing: 0; border-radius: 18px; background: var(--well); overflow: hidden; }
-.free th, .free td { padding: 14px 18px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--rule); }
-.free tbody tr:last-child > * { border-bottom: 0; }
-.free thead th { color: var(--ink-3); font-size: .78rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
-.free tbody th { width: 38%; padding-right: 24px; font-weight: 800; }
-.free td strong { color: var(--pine); font-size: 1.14rem; font-weight: 900; }
-
-.ways { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-.way { padding: 20px 22px; border-radius: 20px; background: var(--well); }
-.way p { margin: 0; color: var(--ink-2); font-size: .98rem; }
-.way .brew + p { margin-top: 12px; }
-.brew { display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 14px; border-radius: 14px; background: var(--card); box-shadow: 0 0 0 1px var(--rule) inset; }
-.brew code { flex: 1; min-width: 0; font: 14px var(--mono); overflow-wrap: anywhere; }
-.brew button {
-  flex: none; padding: 6px 14px; border: 0; border-radius: 999px; cursor: pointer;
-  background: var(--acc); color: var(--acc-ink); font: 800 .9rem var(--font);
-}
-.brew button:hover { background: var(--lake); }
-.sponsor { max-width: 40em; margin-top: 40px; padding: 24px 26px; border-radius: 22px; background: var(--well); scroll-margin-top: 64px; }
-.sponsor p { margin: 0 0 14px; color: var(--ink-2); }
-.pane .cta { justify-content: flex-start; }
-.download > .cta { margin-bottom: 24px; }
-.sponsor .fine { margin: 12px 0 0; }
-
-/* --- The window (with JavaScript) ------------------------------------------------------------------------------
-   One section at a time. On a wide screen the sidebar sits on the wash at the left and the open section in a
-   white card that scrolls on its own; on a narrow one the address and a strip of numbered tabs sit above the card
-   and the page scrolls. */
-.js .win { display: grid; max-width: none; padding: 0; }
-.js .home, .js .tablist, .js .pane, .js .favs, .js .foot { order: 0; }
-.js .chrome { display: flex; align-items: center; gap: 2px; }
-.js .dots { display: flex; gap: 7px; margin-right: auto; padding-left: 4px; }
-.js .dots i { width: 12px; height: 12px; border-radius: 50%; background: #f0695f; box-shadow: 0 0 0 .5px rgba(0, 0, 0, .12) inset; }
-.js .dots i:nth-child(2) { background: #f5bf4f; }
-.js .dots i:nth-child(3) { background: #5ec26a; }
-.nav-b {
-  display: grid; place-items: center; width: 30px; height: 28px; padding: 0; border: 0; border-radius: 9px;
-  background: transparent; color: var(--ink-2); cursor: pointer;
-}
-.nav-b:hover:not(:disabled) { background: var(--glass); color: var(--ink); }
-.nav-b:disabled { opacity: .35; cursor: default; }
-.js .addr {
-  display: block; margin: 0; padding: 8px 12px; border-radius: 12px; background: var(--glass);
-  color: var(--ink-2); font: 600 12.5px/1.3 var(--font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
-.addr b { color: var(--ink); font-weight: 850; }
-.js .tab.start { display: flex; }
-.tab.start img { width: 26px; height: 26px; border-radius: 8px; }
-.js .tablist { width: auto; margin: 0; padding: 0; background: none; }
-.js .tab:hover { background: var(--glass); }
-/* The open tab is a white pill on the wash, as a browser marks the page you are on. */
-.js .tab[aria-current] { background: var(--card); box-shadow: 0 1px 2px var(--shadow), 0 4px 12px -4px var(--shadow); }
-.js .card { display: block; min-width: 0; background: var(--card); }
-.js .pane { display: none; margin: 0; padding: clamp(28px, 5vh, 52px) clamp(22px, 4.5vw, 64px) 56px; border-radius: 0; background: none; box-shadow: none; scroll-margin-top: 0; }
-.js .pane.on { display: block; }
-.js .pane > * { max-width: 980px; }
-.js .pane .repeat { display: block; }
-/* In the window an old #address opens its whole tab, so its mark takes no box the browser could scroll to. */
-.js .was { display: none; }
-.js .home { text-align: left; }
-.js .home .brand { align-items: flex-start; }
-.js .home .name { flex-direction: row; gap: 18px; font-size: clamp(3rem, 5.4vw, 4.2rem); }
-.js .home .mark { width: 60px; height: 60px; }
-.js .home .pitch { margin-left: 0; }
-.js .home .brand .cta { justify-content: flex-start; margin-top: 24px; }
-.js .home .shot { margin-top: 44px; }
-.js .home .shot figcaption { text-align: left; }
-/* The start tab: a lake beneath the words, with a ridge of pines along its far shore. */
-.js .card:has(.home.on) {
-  background:
-    radial-gradient(120% 70% at 85% 100%, color-mix(in srgb, var(--lake-2) 16%, transparent), transparent 70%),
-    var(--card);
-}
-
-@media (min-width: 900px) {
-  .js .win { grid-template-columns: 268px minmax(0, 1fr); height: 100vh; height: 100svh; min-height: 540px; }
-  .js .side { display: flex; flex-direction: column; gap: 12px; min-height: 0; overflow-y: auto; padding: 14px 10px 14px 14px; }
-  .js .addr { flex: none; }
-  .js .favs { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; padding: 2px 0 0; }
-  .js .fav { min-height: 42px; padding: 0; border-radius: 12px; }
-  /* A tile's name shows as a tip under it while pointed at or focused, as a browser's favourite does. */
-  .js .fav-name {
-    position: absolute; top: calc(100% - 8px); left: 50%; z-index: 3; transform: translateX(-50%); display: none; overflow: visible;
-    padding: 3px 9px; border-radius: 8px; background: var(--ink); color: var(--card); font-size: 12px; font-weight: 700; pointer-events: none;
-  }
-  .js .favs li:first-child .fav-name { left: 0; transform: none; }
-  .js .favs li:last-child .fav-name { left: auto; right: 0; transform: none; }
-  .js .fav:hover .fav-name, .js .fav:focus-visible .fav-name { display: block; }
-  .js .tablist { display: flex; flex-direction: column; gap: 2px; font-size: 1rem; font-weight: 700; }
-  .js .tab { padding: 7px 9px; }
-  .js .tablist ol { display: flex; flex-direction: column; gap: 2px; margin-top: 8px; padding-top: 10px; border-top: 1.5px solid var(--glass-2); }
-  .js .foot { align-items: flex-start; margin-top: auto; padding: 56px 4px 0; text-align: left; font-size: .78rem; }
-  /* The sidebar's far shore: a row of pines above the colophon. */
-  .js .foot::before {
-    content: ""; position: absolute; top: 0; left: -18px; width: calc(100% + 32px); height: 44px; background: var(--pine); opacity: .22;
-    -webkit-mask: var(--pines) bottom / 100% 100% no-repeat; mask: var(--pines) bottom / 100% 100% no-repeat;
-  }
-  .js .theme { min-height: 32px; }
-  /* Hidden sideways so the ripples around Loon's window, under the words below 1440px, never add a sideways scroll bar. */
-  .js .card { margin: 10px 10px 10px 0; border-radius: 20px; box-shadow: 0 1px 2px var(--shadow), 0 20px 50px -20px var(--shadow), 0 0 0 1px var(--glass); overflow: hidden auto; }
-}
-/* With room for both, the start tab sets its words beside Loon's window; the window needs about 560px to be tried
-   at a readable size, so narrower screens put it under the words. */
-@media (min-width: 1440px) {
-  .js .home .hero { display: grid; grid-template-columns: minmax(0, 26rem) minmax(0, 1fr); column-gap: clamp(40px, 3.2vw, 64px); align-items: center; max-width: 1240px; min-height: calc(100svh - 160px); }
-  .js .home .shot { margin: 0; }
-}
-
-@media (max-width: 899.98px) {
-  .js .win {
-    grid-template-columns: auto minmax(0, 1fr); column-gap: 8px;
-    grid-template-areas: "chrome addr" "tabs tabs" "card card" "favs favs" "foot foot";
-  }
-  .js .chrome { grid-area: chrome; padding: 10px 0 0 10px; }
-  .js .dots { display: none; }
-  .js .addr { grid-area: addr; margin: 10px 10px 0 0; }
-  /* The tabs become a strip of numbered keys that stays at the top; only the open tab shows its name. */
-  .js .tablist {
-    grid-area: tabs; position: sticky; top: 0; z-index: 2; display: flex; gap: 4px; padding: 8px 10px;
-    overflow-x: auto; background: var(--sky-a); font-size: .95rem;
-  }
-  .js .tablist ol { display: flex; gap: 4px; }
-  .js .tab { flex: none; gap: 8px; padding: 6px 8px; }
-  /* Seven keys and the start tab fit a 390-point phone only when set closer. */
-  .js .tablist:has([data-when='sign-up']:not([hidden])) :is(ol, .tab) { gap: 2px; }
-  .js .tablist:has([data-when='sign-up']:not([hidden])) .tab { gap: 7px; padding: 6px 5px; }
-  .js .tab .tab-name { display: none; }
-  .js .tab[aria-current] .tab-name { display: inline; }
-  /* Clipped sideways so the ripples around Loon's window never widen the page. */
-  .js .card { grid-area: card; margin: 0 8px; border-radius: 22px; box-shadow: 0 1px 2px var(--shadow), 0 18px 40px -18px var(--shadow); overflow-x: clip; }
-  .js .favs { grid-area: favs; margin: 24px 16px 0; padding-top: 0; }
-  .js .foot { grid-area: foot; }
-}
-
-/* --- Sign up: the last step of Loon's first launch, with an email field --------------------------------------------- */
-.join { display: flex; flex-direction: column; align-items: center; text-align: center; }
-.js .join.on { display: flex; justify-content: center; min-height: 100%; }
-.pane.join > form { max-width: 430px; }
-.pane.join > .maker { max-width: 490px; }
-.join-mark { position: relative; isolation: isolate; margin: 24px 0 44px; }
-.join-mark img { display: block; border-radius: 22px; box-shadow: 0 10px 24px var(--shadow); }
-.join-mark::before, .join-mark::after { content: ""; position: absolute; z-index: -1; inset: -10px -34px; border: 2px solid var(--ring); border-radius: 50%; }
-.join-mark::after { inset: -20px -64px; opacity: .55; }
-.join h2 { margin: 0; }
-.join-line { margin: 10px 0 0; color: var(--ink-2); font-size: 1.12rem; overflow-wrap: anywhere; }
-.join form { display: flex; gap: 8px; width: 100%; margin-top: 24px; }
-.join input[type='email'] {
-  flex: 1; min-width: 0; height: 48px; padding: 0 20px; border: 0; border-radius: 999px; background: var(--well);
-  box-shadow: 0 0 0 1.5px var(--rule) inset; color: var(--ink); font: 600 1rem var(--font);
-}
-.join input[type='email']:focus-visible { border-radius: 999px; }
-.join input::placeholder { color: var(--ink-3); opacity: 1; }
-.join input[aria-invalid='true'] { box-shadow: 0 0 0 2px var(--bad) inset; }
+.join { max-width: 440px; margin: 72px auto 0; }
+.join h3 { font-size: 19px; font-weight: 600; text-wrap: balance; }
+#join-line { margin-top: 6px; color: var(--ink-2); overflow-wrap: anywhere; }
+.join form { display: flex; align-items: center; gap: 8px; margin-top: 16px; padding: 6px; border-radius: 99px; background: var(--well); }
+.join form:focus-within { box-shadow: 0 0 0 2px var(--lake); }
+.join input { flex: 1; min-width: 0; height: 44px; padding: 0 16px; border: 0; outline: 0; background: none; color: var(--ink); font: 600 17px var(--font); }
+.join input::placeholder { color: var(--ink-2); opacity: 1; }
+.join form .pill { min-height: 44px; background: var(--glass-2); }
+/* Out of sight for people, in reach of the programs that fill in every field. */
 .join-trap { position: absolute; left: -9999px; }
-.join .button { justify-content: center; height: 48px; padding: 0 26px; font-family: inherit; cursor: pointer; }
-.join .button:focus-visible { border-radius: 999px; }
-.join [aria-disabled='true'] { opacity: .65; cursor: default; }
-.join-done { display: flex; flex-direction: column; align-items: center; margin-top: 24px; }
-.join-done .button { min-width: 260px; }
-.join-error { margin: 12px 0 0; color: var(--bad); font-size: .92rem; font-weight: 700; }
-.join-error:empty { display: none; }
-.join .link { padding: 0; border: 0; background: none; color: var(--ink); font: inherit; font-weight: 700; text-decoration: underline; text-decoration-color: var(--ring); text-underline-offset: 3px; cursor: pointer; }
-.join .link:hover { color: var(--lake); text-decoration-color: currentColor; }
-.quiet { margin-top: 8px; padding: 8px 14px; border: 0; background: none; color: var(--ink-2); font: 700 .92rem var(--font); text-decoration: none; cursor: pointer; }
-.quiet:hover { color: var(--lake); }
-.maker { display: flex; gap: 14px; width: 100%; margin-top: 24px; padding: 16px 18px; border-radius: 18px; background: color-mix(in srgb, var(--moss) 24%, var(--card)); text-align: left; }
-.maker svg { flex: none; color: var(--pine); }
-.maker h3 { margin: 0; font-size: .92rem; line-height: 1.35; }
-.maker p { margin: 2px 0 0; color: var(--ink-2); font-size: .88rem; line-height: 1.45; }
+.join .fine { margin-top: 12px; }
+.join-error { color: var(--warn); font-size: 16px; }
+.join-error:not(:empty) { margin-top: 10px; }
+.join > .link { margin-top: 14px; }
 
-/* --- The Arc guide: a long-form article on a white card over the same lake ------------------------------------ */
-.top {
-  display: flex; align-items: center; gap: 16px;
-  max-width: 1080px; margin: 0 auto; padding: 18px 28px;
+/* A part shown as a page in the small Loon (demo.js) takes the pane's own width and type. */
+.ld-part section { padding: 0; }
+.ld-part h2 { font-size: clamp(22px, 7cqi, 36px); }
+.ld-part .line { margin-top: 10px; font-size: clamp(14px, 3cqi, 17px); }
+.ld-part video { margin-top: 24px; border-radius: 14px; }
+.ld-part :is(.more, .cta, .folds) { margin-top: 22px; font-size: clamp(14px, 3cqi, 16px); }
+.ld-part .button.big { min-height: 52px; padding: 0 clamp(14px, 4cqi, 28px); font-size: clamp(14px, 3.4cqi, 17px); }
+.ld-part :is(.facts, .help, details, .fine, .join-error) { font-size: clamp(13px, 2.8cqi, 15px); }
+.ld-part .join { margin-top: 36px; }
+.ld-part .join h3 { font-size: clamp(15px, 3.2cqi, 18px); }
+@container ldpage (max-width: 170px) {
+  .ld-part .button.big svg { display: none; }
 }
-.top .brand { display: flex; align-items: center; gap: 10px; margin-right: auto; font-size: 1.4rem; font-weight: 950; letter-spacing: -.03em; text-decoration: none; }
-.top .brand img { border-radius: 8px; }
-.top nav { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; font-size: .98rem; font-weight: 750; }
-.top nav a { padding: 6px 14px; border-radius: 999px; color: var(--ink-2); text-decoration: none; }
-.top nav a:hover { background: var(--glass); color: var(--ink); }
-.top nav a[aria-current] { background: var(--card); color: var(--ink); box-shadow: 0 1px 2px var(--shadow); }
-.guide {
-  max-width: 780px; margin: 8px auto 0; padding: 48px clamp(22px, 5vw, 56px) 32px; border-radius: 28px;
-  background: var(--card); box-shadow: 0 1px 2px var(--shadow), 0 24px 56px -24px var(--shadow);
+@container ldpage (max-width: 330px) {
+  .ld-part h2 { font-size: clamp(18px, 12cqi, 24px); }
+  .ld-part .button.big { gap: 6px; min-height: 44px; padding: 0 10px; font-size: clamp(12px, 8.4cqi, 13.5px); }
+  .ld-part .button.big svg { flex: none; width: 13px; }
+  .ld-part .more { gap: 8px 16px; font-size: clamp(11px, 6.4cqi, 12.5px); overflow-wrap: anywhere; }
+  .ld-part :is(.facts, .help, details, .fine) { font-size: 12.5px; }
+  .join form { flex-direction: column; border-radius: 20px; }
+  .join input { flex: none; width: 100%; padding: 0 6px; font-size: 16px; text-align: center; }
+  .join input::placeholder { font-size: 14px; }
+  .join form .pill { width: 100%; }
 }
-.guide h1 { margin: 0 0 24px; font-size: clamp(2.1rem, 4.6vw, 2.9rem); font-weight: 950; line-height: 1.06; letter-spacing: -.035em; }
-.guide h2 { margin: 44px 0 12px; font-size: 1.55rem; font-weight: 900; letter-spacing: -.02em; }
-.guide p, .guide li { margin: 0 0 12px; }
-.guide ol, .guide ul { padding-left: 24px; margin: 0 0 16px; }
-.guide li { padding-left: 4px; }
-.guide li::marker { color: var(--lake); font-weight: 800; }
-.guide .note { max-width: none; font-size: inherit; }
-.guide code { font: .82em var(--mono); padding: 2px 6px; border-radius: 6px; background: var(--well); overflow-wrap: anywhere; }
-.table { overflow-x: auto; margin: 0 0 16px; border-radius: 18px; background: var(--well); }
-.guide table { width: 100%; border-collapse: collapse; font-size: .95rem; }
-.guide th, .guide td { padding: 12px 16px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--rule); }
-.guide tbody tr:last-child > * { border-bottom: 0; }
-.guide thead th { color: var(--ink-3); font-size: .78rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
-.guide tbody th { font-weight: 800; min-width: 140px; }
-body > footer {
-  max-width: 780px; margin: 0 auto; padding: 28px 24px 48px; color: var(--ink-2); font-size: .88rem;
+/* The narrowest phones, where the small Loon's sidebar at its least leaves the page about 120 px. */
+@container ldpage (max-width: 150px) {
+  .ld-part h2 { font-size: 15.5px; }
+  .ld-part .button.big { padding: 0 4px; font-size: 11px; }
 }
-body > footer p { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 6px; }
-body > footer img { border-radius: 5px; }
+/* The same width with a scroll bar that takes room of its own. WebKit sizes the container with the bar in it, so this
+   cannot tell a 114 px page from 99 px beside a bar: it is set for both. */
+@container ldpage (max-width: 120px) {
+  .ld-part h2 { font-size: 13px; overflow-wrap: anywhere; }
+  .ld-part .button.big { white-space: normal; line-height: 1.15; }
+  .ld-part details { font-size: 11px; overflow-wrap: anywhere; }
+  .ld-part details ul { padding-left: 14px; }
+}
 
-@media (max-width: 640px) {
-  body { font-size: 17px; }
-  .clips, .ticks, .list, .ways { grid-template-columns: 1fr; }
-  .win { padding: 16px 14px 0; }
-  .pane { padding: 36px 20px; border-radius: 22px; }
-  .favs { grid-template-columns: 1fr; }
-  .ripples { inset: -12% -3%; }
-  .maker { gap: 10px; padding: 14px; }
-  .maker h3 { font-size: .87rem; }
-  .join form { flex-direction: column; }
-  .join input[type='email'] { flex: none; }
-  .free tbody th { width: 44%; }
-  .free th, .free td { padding: 12px 14px; }
-  .top { flex-direction: column; align-items: flex-start; padding: 16px 20px; }
-  .top nav { justify-content: flex-start; margin-left: -14px; }
-  .guide { margin: 0 10px; padding: 30px 20px 20px; border-radius: 22px; }
-  .guide th, .guide td { padding: 9px 11px; }
+/* A treeline, the lake under it, and three loons on the water. */
+.lake { position: relative; margin-top: var(--gap); padding: 168px var(--side) 44px; background: linear-gradient(#16404e, #0d2a36) 0 74px / 100% 100% no-repeat; color: var(--ink-2); font-size: 14.5px; text-align: center; }
+.lake::before { content: ''; position: absolute; inset: 0 0 auto; height: 75px; background: #0b2420; --trees: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 207 40'%3E%3Cpath d='M0 40V31l8-9 4 5 7-14 7 13 5-7 8 12 6-11 9-15 9 17 5-8 7 12 8-15 8 13 5-6 6 9 9-20 9 18 5-7 8 11 7-12 9 15 6-8 8 10 9-18 9 16 5-6 6 8 8-13 7 12V40Z'/%3E%3C/svg%3E") 0 100% / 388px 75px repeat-x; -webkit-mask: var(--trees); mask: var(--trees); }
+.lake p { max-width: 660px; margin: 10px auto 0; text-wrap: balance; }
+.lake .more { margin-bottom: 18px; color: var(--ink); font-size: 16px; }
+.swim { position: absolute; top: 74px; left: 0; width: 100%; height: 64px; overflow: hidden; }
+.swim svg { position: absolute; top: 18px; left: 62%; width: 64px; height: 34px; overflow: visible; }
+.swim svg:nth-child(2) { top: 30px; left: 74%; width: 48px; }
+.swim svg:nth-child(3) { top: 12px; left: 84%; width: 40px; }
+@media (prefers-reduced-motion: no-preference) {
+  .swim svg { animation: swim 46s linear infinite alternate; }
+  .swim svg:nth-child(2) { animation-duration: 64s; animation-delay: -30s; }
+  .swim svg:nth-child(3) { animation-duration: 80s; animation-delay: -12s; }
 }
-@media (prefers-reduced-motion: reduce) {
-  html { scroll-behavior: auto; transition: none; }
-  .win, .win * { transition: none !important; animation: none !important; }
+@keyframes swim { from { left: 42%; } to { left: 86%; } }
+
+@media (max-width: 620px) {
+  .top nav a:not(.pill) { display: none; }
+  .show > video { margin-top: 36px; border-radius: 14px; }
 }
+
+/* arc-backup.html: a long page to read, on the same black. */
+.reading > header { max-width: 820px; }
+.guide { max-width: 820px; margin: 0 auto; padding: 44px var(--side) 0; color: #d2d2d7; line-height: 1.6; }
+.guide :is(h1, h2, h3, strong, th) { color: var(--ink); }
+.guide h1 { margin: 0; font-size: clamp(32px, 5vw, 46px); }
+.guide h2 { margin-top: 64px; font-size: 30px; }
+.guide h3 { margin-top: 34px; font-size: 21px; font-weight: 600; line-height: 1.25; }
+.guide :is(p, ul, ol, .table) { margin-top: 16px; }
+.guide :is(ul, ol) { padding-left: 24px; }
+.guide li + li { margin-top: 10px; }
+.guide a { color: var(--lake); }
+.guide code { padding: 2px 7px; border-radius: 6px; font-size: 15px; }
+.guide .table { overflow-x: auto; }
+.guide table { width: 100%; border-collapse: collapse; font-size: 16px; }
+.guide :is(th, td) { padding: 14px 16px 14px 0; border-bottom: 1px solid var(--rule); text-align: left; vertical-align: top; }
+.guide th[scope=row] { width: 32%; }
+.reading > footer { max-width: 820px; margin: 0 auto; padding: 72px var(--side) 48px; color: var(--ink-2); font-size: 14.5px; }
+.reading > footer img { display: inline; border-radius: 5px; vertical-align: -5px; }
