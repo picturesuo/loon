@@ -112,6 +112,9 @@
           // The normal box is 300 px wide, more than a narrow phone's row.
           size: item.clientWidth < 300 ? 'compact' : 'normal',
           callback: end,
+          // The box holds an empty widget until the check asks for a click; it gets room only then, so the rows below
+          // do not move on a vote that needs none.
+          'before-interactive-callback': function () { box.classList.add('shown'); },
           'error-callback': function () { end(null); },
           'expired-callback': function () { end(null); },
           'timeout-callback': function () { end(null); }
