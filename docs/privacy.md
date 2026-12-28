@@ -204,17 +204,16 @@ it once more to have it deleted.
 - **What Cloudflare sees:** your IP address as the request passes, as any web host does. The service logs no requests.
 - **What leaving does:** it deletes the address from that database at once. For 7 days after that, Cloudflare can still
   restore the database to an earlier moment, as it can for every database it holds; then the address is gone from there too.
-- **Release emails:** none has gone out yet, and the list is only in that database.
-  [Buttondown](https://buttondown.com/legal/privacy) will send them, each to one person. It gets the list just before the
-  first one goes out and keeps an address until that person leaves. From then on, leaving on the site or through the link
-  in an email deletes the address from both. Buttondown's backups can hold it for 2 more days. Once Buttondown
-  is set up, leaving on the site also sends the address there to be deleted, even if Buttondown never had it. Its log of
-  requests keeps the address, [by its own account](https://buttondown.com/blog/the-great-pruning) for around 90 days. Loon
-  will keep Buttondown's open and click tracking off.
+- **Release emails:** [Buttondown](https://buttondown.com/legal/privacy) sends them, each to one person. Just before
+  each one goes out it gets a copy of the list, and it keeps an address until that person leaves. Leaving on the site or
+  through the link in an email deletes the address from both, and leaving on the site asks Buttondown to delete it even
+  if Buttondown never had it. Buttondown's backups can hold it for 2 more days, and its log of requests keeps it,
+  [by its own account](https://buttondown.com/blog/the-great-pruning) for around 90 days. Buttondown's open and click
+  tracking are off.
 - **No email confirms a sign-up,** so someone else could type your address. Leave any time removes it, whoever added it.
 
 Cloudflare forwards mail you send to support@loonbrowser.com to the Loon maker's Gmail, so both handle it. Answers go out
-from Gmail, and will go through [Resend](https://resend.com/legal/privacy-policy) once that is set up.
+from Gmail through [Resend](https://resend.com/legal/privacy-policy)'s mail server, so Resend handles them too.
 
 ## Checking it yourself
 
