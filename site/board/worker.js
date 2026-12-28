@@ -3,9 +3,9 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-// The service behind the site's request board, a Cloudflare Worker at board.loonbrowser.com. Mail to
-// support@loonbrowser.com passes through it: the email goes on to the owner untouched, then an AI writes a short public
-// summary, and only a summary that passes the checks in mail.js joins the board, once a day. GET /board.json is the
+// The service behind the site's request board, a Cloudflare Worker at board.loonbrowser.com. Once the support@ rule in
+// Email Routing points here (docs/release.md says when), each email goes on to the owner untouched, then an AI writes a
+// short public summary, and only a summary that passes the checks in mail.js joins the board, once a day. GET /board.json is the
 // public list, POST /vote takes votes, and the owner's daily email links to /show and /leave.
 // Nothing here may log or store the sender's name or address, the email's text, or a summary with six of its words in a row.
 

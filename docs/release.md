@@ -376,7 +376,10 @@ and nothing is billed. `requests.html` uses it once `build.sh --board` turns the
 
 Once the support@ rule in Email Routing points to this Worker, mail to support@loonbrowser.com goes through it. The rule
 still forwards, and the board takes no mail, until reading an email takes less than the free plan's 10 ms of processor
-time; timed emails took 5 to 46 ms. The page and `privacy.md` say mail is only forwarded until then. Its steps:
+time; timed emails took 5 to 46 ms. Until then `privacy.md` says mail is only forwarded and nothing from it goes on the
+board, and `requests.html` only asks people to email. Before the rule moves, `privacy.md` must say an AI run by
+Cloudflare reads the email and writes a public summary, and that change must be live on the site first, so no real mail
+reaches the AI while the public page denies it. Its steps once the rule moves:
 
 1. The email is forwarded to the owner's mailbox, unchanged, before anything reads it. If that fails, the sender's mail
    server tries again. Nothing after it can lose an email.
