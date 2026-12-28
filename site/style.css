@@ -226,3 +226,45 @@ code { padding: 7px 13px; border-radius: 9px; background: var(--well); color: va
 .guide th[scope=row] { width: 32%; }
 .reading > footer { max-width: 820px; margin: 0 auto; padding: 72px var(--side) 48px; color: var(--ink-2); font-size: 14.5px; }
 .reading > footer img { display: inline; border-radius: 5px; vertical-align: -5px; }
+
+/* requests.html: the request board, on the same black as the guide. */
+.board { max-width: 820px; margin: 0 auto; padding: 44px var(--side) 0; }
+.board h1 { font-size: clamp(34px, 5vw, 46px); }
+.board-top { display: grid; grid-template-columns: minmax(0, 1fr) 250px; gap: 28px 40px; align-items: end; }
+.board-top .pill { margin-top: 22px; background: var(--button); color: #fff; font-weight: 600; }
+@media (hover: hover) { .board-top .pill:hover { background: #147ce5; } }
+.board-top .fine { margin-top: 12px; }
+.speed { padding: 22px 24px; border-radius: 18px; background: var(--card); }
+.speed b { display: block; color: var(--pine); font-size: 40px; font-weight: 700; line-height: 1.05; letter-spacing: -.02em; }
+.speed p { margin-top: 8px; color: var(--ink-2); font-size: 15px; line-height: 1.4; }
+.tabs { display: flex; gap: 6px; margin: 52px 0 8px; }
+.tabs a { display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 0 16px; border-radius: 99px; color: var(--ink-2); font-weight: 600; font-size: 16px; text-decoration: none; }
+.tabs a[aria-selected=true] { background: var(--well); color: var(--ink); }
+.tabs span { font-variant-numeric: tabular-nums; }
+.list { scroll-margin-top: 16px; }
+.list + .list { margin-top: 48px; }
+.list h2 { margin-bottom: 4px; font-size: 26px; }
+/* With the tabs working, the tab names the list. */
+.tabbed .list h2 { display: none; }
+.tabbed .list + .list { margin-top: 0; }
+.board .note { margin: 10px 0 6px; color: var(--ink-2); font-size: 16px; }
+.board .note:empty { display: none; }
+.board .note[role=status] { color: var(--warn); }
+.board ul { list-style: none; }
+.it { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 16px; align-items: start; padding: 16px 0; border-bottom: 1px solid var(--rule); }
+.it > .tx:first-child { grid-column: 1 / -1; }
+.it h3 { font-size: 18px; font-weight: 600; line-height: 1.3; text-wrap: pretty; }
+.it h3:focus { outline: 0; }
+.it .tx > p:not(.about) { margin-top: 4px; color: #d2d2d7; font-size: 16px; }
+.about { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin-top: 6px; color: var(--ink-2); font-size: 15px; }
+.tag { padding: 0 8px; border-radius: 6px; background: var(--well); color: var(--ink); font-size: 13px; font-weight: 600; line-height: 22px; }
+.vote { display: grid; justify-items: center; padding: 4px 0; border-radius: 12px; background: var(--well); }
+.vote b { padding: 3px 0; font-size: 15px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.vote button { display: grid; place-items: center; width: 44px; height: 26px; padding: 0; border: 0; border-radius: 10px; background: none; color: var(--ink-2); cursor: pointer; }
+.vote button[aria-pressed=true] { color: var(--lake-2); }
+@media (hover: hover) { .vote button:hover { color: var(--ink); } .vote button[aria-pressed=true]:hover { color: var(--lake-2); } }
+.vote svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.ck { width: 28px; height: 28px; margin: 0 auto; border-radius: 50%; background: rgba(48, 209, 88, .16); fill: none; stroke: var(--pine); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.board .all { min-height: 44px; margin-top: 8px; padding: 0; border: 0; background: none; color: var(--lake); font: 600 16px var(--font); cursor: pointer; }
+.board .check:not(:empty) { margin: 10px 0; }
+@media (max-width: 620px) { .board-top { grid-template-columns: 1fr; } .tabs { margin-top: 40px; } }

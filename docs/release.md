@@ -213,7 +213,7 @@ earlier addresses (`#tour`, `#more`, `#cost`, `#install`, `#support` and others)
 A recording of the real app is on the page only when its file is in `site/`: `clip-folders`, `clip-favorites`,
 `clip-spaces` and `clip-split`, each an `.mp4` of 4 to 3 with a `.jpg` poster. `build.sh` leaves out the ones that are
 missing, and the whole part when all are. The link to the board of requests carries `data-when="board"` and stays hidden
-until the board has a page and `build.sh` a switch for it.
+until `build.sh --board` [publishes the board](#the-request-board).
 
 `.github/workflows/pages.yml` publishes it with GitHub Pages from the public repository on each push to
 `main` that changes `site/` or `.github/FUNDING.yml` and each time a release is published or deleted. Pages
@@ -232,7 +232,9 @@ warnings, and the buttons link to the latest release's page.
 The page's address is `loonbrowser.com`. It is served by the `loonbrowser/loonbrowser.github.io` repository's
 GitHub Pages site with `loonbrowser.com` as its custom domain, so GitHub sends `loonbrowser.github.io` there
 with a permanent redirect and serves it over HTTPS. That repository's own workflow checks out this repository's
-`main` and builds `site/` the same way, each hour and on demand, so the page is edited only here. The domain's
+`main` and builds `site/` the same way on a push there, by hand and on an hourly schedule, so the page is edited only
+here. GitHub starts scheduled runs late when it is busy, by 4 to 11 hours on some days, so a change here or on the board
+can wait that long to show. The domain's
 DNS answers from Cloudflare: the apex holds GitHub Pages' four A and four AAAA addresses and `www` is a CNAME to
 `loonbrowser.github.io`, all unproxied so GitHub can issue the certificate. This repository's own Pages site
 builds with `--forward-to https://loonbrowser.com`: each page then only sends visitors to the same page there. A daily run notices the switch. The page's icon files are the winter loon in a hat for the season;
@@ -328,6 +330,95 @@ The first deploy writes the new database's `database_id` into `wrangler.jsonc`. 
 Wrangler finds the database by its name, and the id belongs to one account. After a change to `worker.js`, only
 `deploy` is needed, once the [Buttondown secrets](#sending-a-release-email) are set.
 [privacy.md](privacy.md#the-website) says what the service keeps: a change that keeps or logs more changes that page first.
+
+### The request board
+
+`requests.html` is the board: an invitation to email support@loonbrowser.com, the middle time of the bug fixes, and the
+Open and Done lists with votes, how long each item has been open, how long a fix took and which Loon has it.
+`build.sh --board KEY` publishes it with its button on the home page and `board.json`, where KEY is the site key of the
+[Turnstile](#the-request-boards-service) widget its votes use. Without the switch none of them is in the site.
+
+The build reads `https://board.loonbrowser.com/board.json` and writes the lists into the page with `board.jq`, as plain
+HTML with every text escaped, so reading the board loads nothing from another site and works without JavaScript.
+`board.js` adds the tabs, Show all and the votes; Cloudflare's robot check loads at a visitor's first vote. When the
+service does not answer, the page shows Loon's own items without votes. The numbers are as of the build.
+
+`site/board.json` holds Loon's own items, one line each:
+
+```json
+{"id": "copy-link", "kind": "bug", "title": "The copy link button did not copy", "found": "2026-12-18T20:15:29Z", "done": "2026-12-19T07:23:54Z", "version": "0.1.1"}
+```
+
+- `id`: lower-case letters, digits and hyphens. A vote names it, so it never changes.
+- `kind`: `bug` or `feature`. `title`: what was wrong or wanted, in a visitor's words.
+- `found`: when the fault or the request was first written down, in UTC.
+- `done`: when the pull request that fixed or built it merged, in UTC, or when it pushed its last version if it adds the
+  line itself. Leave it out while the item is open.
+- `version`: the first Loon release with it. Leave it out until that release is published; the page then says it comes
+  with the next Loon. When a release is published, add its version to each done item it carries.
+- An emailed item from the service can have a line too, under the service's id with `"email": true`, to mark it `done`
+  or `"confirmed": true`, which drops "not confirmed yet" from an emailed bug.
+
+A pull request that fixes a bug or builds a request on the board adds or changes its line itself
+([CONTRIBUTING.md](../CONTRIBUTING.md#the-request-board)). The service
+reads the published file: it counts only open items as what an email might repeat, so an email saying a fixed bug came
+back becomes a new item, and it takes votes only on open items.
+
+`node --test site/board/page.test.mjs` builds the page over the real `board.json` with a stand-in for the service.
+
+### The request board's service
+
+`site/board/` is the service behind the request board, a second Cloudflare Worker beside `site/join/`, with one D1
+database, Workers AI and Turnstile, all on Cloudflare's free plan. When the day's free AI is used up, requests to it fail
+and nothing is billed. It is not live yet; `requests.html` uses it once `build.sh --board` turns the board on.
+
+Mail to support@loonbrowser.com goes through it:
+
+1. The email is forwarded to the owner's mailbox, unchanged, before anything reads it. If that fails, the sender's mail
+   server tries again. Nothing after it can lose an email.
+2. An email that says "keep this private" stops there.
+3. Its text, up to 32 KB, goes to the AI without the sender, quoted mail, signature, addresses, links and phone numbers.
+   Pictures and other files are skipped. An email over 3 MB, or whose text is longer or cannot all be read, is not
+   summarized: the free plan stops long work, and the unread rest could ask for privacy. The AI has no tools and fills in a form: bug,
+   feature or neither, a title, one line, which item it repeats, and whether it is sure.
+4. `mail.js` then throws the AI's words away if the form is wrong or they hold a link, an address, a phone number, any
+   part of the sender's name or address, or six words in a row from the email. "neither", and a sure repeat, keep nothing.
+5. At 15:00 UTC each day, summaries that passed join the public list with the day of the email and no time.
+
+What the AI was unsure of, and any email whose summary was thrown away, waits off the board. The daily step tells the
+owner once, in one email, with Show and Leave out for each. Those links open a page with a button, so a mail scanner that
+opens them changes nothing. Where the summary was thrown away, the Show page asks the owner to write one. Without an answer
+the item is deleted 30 days after its email.
+
+A page needs this of `https://board.loonbrowser.com`:
+
+- `GET /board.json` answers `{ "items": [{ "id", "kind", "title", "line", "day" }], "votes": { "<id>": <score> } }`. `kind`
+  is `bug` or `feature`. `votes` has only items with a vote, Loon's own among them. Escape every text.
+- `POST /vote` is an ordinary form with `item`, `browser` (the browser's own random number, as 32 lower-case hex digits),
+  `vote` (`1`, `-1`, or `0` to take it back) and Turnstile's `cf-turnstile-response`, from `https://loonbrowser.com` only.
+  Every vote and change needs a new Turnstile token. It answers `{ "score" }`, and 429 when the network has had its 3 votes
+  on that item or 40 in all that day. A browser can always change its own vote.
+- Loon's own items come from the site, which publishes `site/board.json` at `https://loonbrowser.com/board.json` in the
+  [format above](#the-request-board). The service reads its items without `done` to know which can be voted on and
+  what the AI should count as a repeat.
+
+The service keeps, for each vote, a one-way code of the browser's number and the item. For the daily limits it keeps a code
+of the network address, whose key changes each day; both the key and the codes are deleted at midnight UTC.
+
+`node --test site/board/worker.test.mjs` runs the service over SQLite with stand-ins for the AI, mail and Turnstile. To set
+it up, do as for the sign-up service above, from `site/board/` with the database `loon-board`, and set two secrets:
+
+```sh
+npx wrangler@4.177.0 secret put OWNER              # the mailbox support@ goes to, already confirmed in Email Routing
+npx wrangler@4.177.0 secret put TURNSTILE_SECRET   # of a Turnstile widget for loonbrowser.com
+```
+
+Set both before the support@ rule in Email Routing changes from forwarding to this Worker, or mail cannot be forwarded.
+To take an item down, delete it and its votes by its id:
+
+```sh
+npx wrangler@4.177.0 d1 execute loon-board --remote --command "DELETE FROM items WHERE id = 'ID'; DELETE FROM votes WHERE item = 'ID'"
+```
 
 ### Sending a release email
 

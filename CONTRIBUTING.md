@@ -44,7 +44,9 @@ scripts/test.sh --package-path Packages/LoonRuntime
 scripts/test.sh --package-path Packages/LoonExtensions
 scripts/test.sh --package-path Living
 scripts/test.sh --package-path macOS --skip PackagedAppTests
-node --test site/join/worker.test.mjs    # the website's sign-up service; Node 24 or later
+node --test site/join/worker.test.mjs     # the website's sign-up service; Node 24 or later
+node --test site/board/worker.test.mjs    # the website's request board; Node 24 or later
+node --test site/board/page.test.mjs      # the request board's page
 ```
 
 `PackagedAppTests` run the built app and add real download quarantine records, so run them only on
@@ -57,3 +59,11 @@ license notice the existing files carry:
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 ```
+
+## The request board
+
+[loonbrowser.com/requests.html](https://loonbrowser.com/requests.html) lists Loon's open bugs and requests and what was
+fixed or built, from `site/board.json`. A pull request that fixes a bug or builds a request on the board changes that
+item's line in the same pull request: add `done` with the time, in UTC, as you push its last version, which is
+minutes from its merge. [docs/release.md](docs/release.md#the-request-board)
+gives the format.

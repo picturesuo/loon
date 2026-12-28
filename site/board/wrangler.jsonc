@@ -1,0 +1,20 @@
+// SPDX-License-Identifier: MPL-2.0
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+{
+  "name": "loon-board",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-17",
+  "routes": [{ "pattern": "board.loonbrowser.com", "custom_domain": true }],
+  // The custom domain is the only way in.
+  "workers_dev": false,
+  "preview_urls": false,
+  // Cloudflare turns logs on for a new Worker unless this says no.
+  "observability": { "enabled": false },
+  // UTC. The first is the board's daily step; the second deletes the day's network codes as the day ends.
+  "triggers": { "crons": ["0 15 * * *", "0 0 * * *"] },
+  "d1_databases": [{ "binding": "DB", "database_name": "loon-board" }],
+  "ai": { "binding": "AI" },
+  "send_email": [{ "name": "MAIL" }]
+}

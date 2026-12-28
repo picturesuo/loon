@@ -77,7 +77,7 @@ jobs:
           --skip ProfileDeletionTests/testQuitRightAfterDeletingAProfileFinishesOnTheNextLaunch
 
   join:
-    name: Sign-up service
+    name: Site services
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -85,7 +85,7 @@ jobs:
         with:
           node-version: 24
       - name: Test
-        run: node --test site/join/worker.test.mjs
+        run: node --test site/join/worker.test.mjs site/board/worker.test.mjs site/board/page.test.mjs
 
   build:
     name: Release build
