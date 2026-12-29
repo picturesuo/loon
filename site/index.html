@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Loon: the free Mac browser that brings your Arc sidebar home</title>
+<title>Loon: the Arc replacement for Mac</title>
 <meta name="description" content="Loon is a free, open-source Mac browser with spaces, folders and favorites in a sidebar. It brings your Arc spaces over in one click. No account, no tracking.">
-<meta property="og:title" content="Loon: the free Mac browser that brings your Arc sidebar home">
+<meta property="og:title" content="Loon: the Arc replacement for Mac">
 <meta property="og:description" content="Spaces, folders and favorites in a sidebar. Brings your Arc spaces over in one click. Free and open source.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://loonbrowser.com/">
@@ -18,7 +18,7 @@
 <link rel="stylesheet" href="demo/demo.css">
 </head>
 <!-- SPDX-License-Identifier: MPL-2.0
-     One small working Loon (demo/) that a story moves as the page scrolls (story.js), and a Download. The rest of the site, id="parts", opens as pages inside
+     Tiles, one idea each: paintings, one small working Loon (demo/) and a Download. The rest of the site, id="parts", opens as pages inside
      the small Loon; without JavaScript its still picture stays and the parts follow it on the page.
      site/build.sh shows the data-when parts that are true on the day it builds, and fills in the release.
      The .was marks are addresses from earlier versions of this page; links to them are still out there. -->
@@ -35,50 +35,62 @@
 </header>
 
 <main>
-<div class="story" id="try">
-<div class="stage">
-<!-- The paintings behind the story, in the order they come (docs/release.md, The story). To change one, replace its two
-     files in art/ and write its alt here. -->
-<div class="art">
-  <picture data-art="lake"><source media="(max-aspect-ratio: 4/5)" srcset="art/lake-tall.webp" width="765" height="1360"><img src="art/lake.webp" width="1860" height="1240" fetchpriority="high" alt="A tiny loon in a red hat crosses a wide blue lake and leaves one thin white wake"></picture>
-  <picture data-art="green" hidden><source media="(max-aspect-ratio: 4/5)" srcset="art/green-tall.webp" width="900" height="1600"><img src="art/green.webp" width="2160" height="1440" loading="lazy" decoding="async" alt="Seen from above, a tiny loon in a red hat faces a golf ball beside the hole, on a wide green"></picture>
-  <picture data-art="slope" hidden><source media="(max-aspect-ratio: 4/5)" srcset="art/slope-tall.webp" width="900" height="1600"><img src="art/slope.webp" width="2160" height="1440" loading="lazy" decoding="async" alt="Seen from above, a tiny loon on red skis leaves one long curved track down a white slope"></picture>
-  <i class="dim"></i><i class="shade"></i>
-</div>
-<section class="hero" aria-labelledby="hero-title">
-  <span class="was" id="home"></span><span class="was" id="tabs"></span><span class="was" id="tour"></span><span class="was" id="split"></span><span class="was" id="launcher"></span><span class="was" id="customize"></span><span class="was" id="notes"></span><span class="was" id="map"></span><span class="was" id="calls"></span>
-  <div class="pitch">
-    <h1 id="hero-title"><span data-when="no-christmas">Bring your Arc sidebar home.</span><span data-when="christmas" hidden>Arc left us a Christmas present: it shut down.</span></h1>
-    <p class="line" data-when="no-christmas">Your spaces, folders and favorites, in a free, open-source browser for Mac.</p>
+<!-- The page is a stack of tiles, one idea each, in the order docs/release.md, The page, gives. A painting tile shows its
+     picture behind its words; to change one, replace its two files in art/ and write its alt here. -->
+<section class="tile paint" aria-labelledby="hero-title">
+  <picture><source media="(max-aspect-ratio: 4/5)" srcset="art/lake-tall.webp" width="765" height="1360"><img src="art/lake.webp" width="1860" height="1240" fetchpriority="high" alt="A tiny loon in a red hat crosses a wide blue lake and leaves one thin white wake"></picture>
+  <div class="copy">
+    <h1 id="hero-title"><span data-when="no-christmas">The Arc replacement for Mac.</span><span data-when="christmas" hidden>Arc left us a Christmas present: it shut down.</span></h1>
+    <p class="line" data-when="no-christmas">Your spaces, folders and tabs come over in one&nbsp;click.</p>
     <p class="line" data-when="christmas" hidden>Here’s ours: your tabs in a sidebar again, free for good.</p>
-    <p class="cta"><a class="button" data-when="release" hidden id="get-top" href="https://github.com/picturesuo/loon/releases/latest"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 1.5v9m0 0L4.5 7M8 10.5 11.5 7M2.5 14h11" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>Download for Mac</a><span class="button soon" data-when="no-release">Coming soon</span></p>
+    <p class="cta"><a class="button" data-when="release" hidden id="get-top" href="https://github.com/picturesuo/loon/releases/latest"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 1.5v9m0 0L4.5 7M8 10.5 11.5 7M2.5 14h11" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>Download for Mac</a><span class="button soon" data-when="no-release">Coming soon</span><a class="pill" href="#try">Try it here</a></p>
     <p class="fine">No account, no tracking.<br>Apple silicon, macOS <span class="macos">15.4</span> or later.</p>
+  </div>
+</section>
+
+<section class="tile loon" id="try" aria-labelledby="try-title">
+  <span class="was" id="home"></span><span class="was" id="tabs"></span><span class="was" id="tour"></span><span class="was" id="split"></span><span class="was" id="launcher"></span><span class="was" id="customize"></span><span class="was" id="notes"></span><span class="was" id="map"></span><span class="was" id="calls"></span>
+  <div class="copy">
+    <h2 id="try-title">This small Loon&nbsp;works.</h2>
+    <p class="line">Spaces, folders and favorites. Try&nbsp;it.</p>
   </div>
   <div class="pond">
     <div id="loon-demo"><img src="demo/still.jpg" width="1580" height="1048" alt="Loon’s window: favorites, tabs and a folder in the sidebar, and a page about the common loon beside it"></div>
   </div>
+  <div class="ld-guide" id="loon-guide" role="group" aria-label="Eight things to try in the small Loon"></div>
 </section>
-<!-- One idea at a time, shown by the small Loon as the page scrolls (story.js). data-scenes are the views it goes
-     through (demo.js). data-art brings in a painting, which stays until the next one; a .plate is a painting on its own.
-     A .soon label names what the released Loon cannot do yet: build.sh drops one with data-from
-     once the release it reads is that version or later; take out the other by hand when its feature ships. -->
-<div class="beats">
-  <section data-art="lake" data-side="left" data-look="sidebar" data-scenes="home folder"><h2>Everything on the&nbsp;side.</h2><p>Favorites, folders and&nbsp;tabs.</p></section>
-  <section data-side="left" data-look="rest" data-scenes="home weekend work"><h2>A space for each part of&nbsp;life.</h2><p>Every space keeps its own&nbsp;tabs.</p></section>
-  <section class="plate" data-art="green" data-look="away" data-scenes="work"><h2>A tap-in from&nbsp;Arc.</h2><p>One click brings your spaces, folders and tabs&nbsp;over.</p></section>
-  <section data-side="right" data-look="over" data-scenes="work split"><h2>Two pages, one&nbsp;window.</h2><p>Put up to four side by&nbsp;side.</p></section>
-  <section data-side="right" data-look="page" data-scenes="home peek"><h2>Peek, then&nbsp;decide.</h2><p>Look at a link without leaving the&nbsp;page.</p></section>
-  <section class="plate light" data-art="slope" data-look="away" data-scenes="peek film"><h2>The only tracks are&nbsp;yours.</h2><p>No account and no tracking. Ad and tracker blocking is on from the&nbsp;start.</p></section>
-  <section data-side="left" data-look="rest" data-scenes="film small-video"><h2>The video comes&nbsp;along.</h2><p>It plays on in a small window while you do something&nbsp;else.</p><p class="soon">Coming later</p></section>
-  <section data-side="right" data-look="page" data-scenes="touch signed-in"><h2>Sign in with a&nbsp;touch.</h2><p>Touch&nbsp;ID in place of a password, on sites that take&nbsp;passkeys.</p><p class="soon" data-from="0.1.2">Coming in 0.1.2</p></section>
-  <section data-side="top" data-look="whole" data-scenes="home"><h2>Your&nbsp;turn.</h2><p>This small Loon works. Try&nbsp;it.</p></section>
+
+<section class="tile paint" aria-labelledby="green-title">
+  <picture><source media="(max-aspect-ratio: 4/5)" srcset="art/green-tall.webp" width="900" height="1600"><img src="art/green.webp" width="2160" height="1440" loading="lazy" decoding="async" alt="Seen from above, a tiny loon in a red hat faces a golf ball beside the hole, on a wide green"></picture>
+  <div class="copy">
+    <h2 id="green-title">A tap-in from&nbsp;Arc.</h2>
+    <p class="line">One click brings your spaces, folders and tabs&nbsp;over.</p>
+    <p class="cta"><a class="pill" href="#arc">See how</a></p>
+  </div>
+</section>
+
+<!-- A .soon label names what the released Loon cannot do yet: build.sh drops one with data-from once the release it
+     reads is that version or later; take out the other by hand when its feature ships. -->
+<div class="duo">
+  <section class="tile"><h2>Everything on the&nbsp;side.</h2><p class="line">Favorites, folders and&nbsp;tabs.</p></section>
+  <section class="tile"><h2>A space for each part of&nbsp;life.</h2><p class="line">Every space keeps its own&nbsp;tabs.</p></section>
+  <section class="tile"><h2>Two pages, one&nbsp;window.</h2><p class="line">Put up to four side by&nbsp;side.</p></section>
+  <section class="tile"><h2>Peek, then&nbsp;decide.</h2><p class="line">Look at a link without leaving the&nbsp;page.</p></section>
+  <section class="tile"><h2>The video comes&nbsp;along.</h2><p class="line">It plays on in a small window while you do something&nbsp;else.</p><p class="soon">Coming later</p></section>
+  <section class="tile"><h2>Sign in with a&nbsp;touch.</h2><p class="line">Touch&nbsp;ID in place of a password, on sites that take&nbsp;passkeys.</p><p class="soon" data-from="0.1.2">Coming in 0.1.2</p></section>
 </div>
-</div>
-</div>
-<div class="ld-guide" id="loon-guide" role="group" aria-label="Eight things to try in the small Loon"></div>
+
+<section class="tile paint light" aria-labelledby="slope-title">
+  <picture><source media="(max-aspect-ratio: 4/5)" srcset="art/slope-tall.webp" width="900" height="1600"><img src="art/slope.webp" width="2160" height="1440" loading="lazy" decoding="async" alt="Seen from above, a tiny loon on red skis leaves one long curved track down a white slope"></picture>
+  <div class="copy">
+    <h2 id="slope-title">The only tracks are&nbsp;yours.</h2>
+    <p class="line">No account and no tracking. Ad and tracker blocking is on from the&nbsp;start.</p>
+    <p class="cta"><a class="pill" href="https://github.com/picturesuo/loon/blob/main/docs/privacy.md">Read the privacy page</a></p>
+  </div>
+</section>
 
 <!-- clips: site/build.sh keeps this part only when a recording exists, and each figure only when its own does. -->
-<section class="show" id="real" aria-labelledby="real-title">
+<section class="tile show" id="real" aria-labelledby="real-title">
   <h2 id="real-title">See it in the real app.</h2>
   <div class="reel">
       <figure data-when="clip-folders" hidden><video src="clip-folders.mp4" poster="clip-folders.jpg" width="1920" height="1080" muted playsinline controls preload="none" aria-label="A new folder being named and two tabs dragged into it, in Loon"></video><figcaption><b>Folders</b> Name one and drag tabs in.</figcaption></figure>
@@ -89,10 +101,10 @@
 </section>
 <!-- /clips -->
 
-<section class="close" aria-labelledby="close-title">
-  <picture><source media="(max-aspect-ratio: 4/5)" srcset="art/perch-tall.webp" width="930" height="772"><img src="art/perch.webp" width="2160" height="772" loading="lazy" decoding="async" alt="A small round loon in a red knit hat sits among reeds by a lake, with a low sun over the pines"></picture>
+<section class="tile close" aria-labelledby="close-title">
   <h2 id="close-title">Free and open&nbsp;source.</h2>
   <p class="cta"><a class="button big" data-when="release" hidden id="get-end" href="https://github.com/picturesuo/loon/releases/latest">Download for Mac</a><a class="pill" data-when="no-release" href="https://github.com/picturesuo/loon">Read the code</a></p>
+  <picture><source media="(max-aspect-ratio: 4/5)" srcset="art/field-tall.webp" width="1140" height="1080"><img src="art/field.webp" width="2160" height="1440" loading="lazy" decoding="async" alt="A slim loon in a red knit hat, painted in thick strokes, crosses a gold field under a swirling sky, inside a Loon window open at loonbrowser.com"></picture>
 </section>
 
 <div id="parts">
@@ -155,7 +167,6 @@
   <p id="icons">* Loon is not affiliated with, sponsored by or endorsed by Google, YouTube, Spotify, LinkedIn or any other company whose icon appears here. Each icon belongs to its owner. Also shown: Proton (<a href="https://proton.me/">proton.me</a>), Telegram, Figma, Trello, Wikipedia and OpenStreetMap, whose logo is a trademark of the OpenStreetMap Foundation.</p>
 </footer>
 <script src="demo/demo.js"></script>
-<script src="story.js"></script>
 <script src="site.js"></script>
 </body>
 </html>

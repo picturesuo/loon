@@ -173,7 +173,7 @@ final class SitePageTests: XCTestCase {
         try await open("", signUp: false)
         try await expect("[...document.querySelectorAll('.ld-fav')].map(f => f.title).join()", "Gmail,YouTube,Spotify,picturesuo.com,Contact")
         let text = try await read(Self.shownText)
-        XCTAssertTrue(text.contains("* Loon is not affiliated with, sponsored by or endorsed by Google, YouTube, Spotify or any other company whose icon appears here."), text)
+        XCTAssertTrue(text.contains("* Loon is not affiliated with, sponsored by or endorsed by Google, YouTube, Spotify, LinkedIn or any other company whose icon appears here."), text)
     }
 
     /// The maker's words: "the sidebar to be literally what people are able to create" in their own Loon. The sizes and
@@ -194,42 +194,22 @@ final class SitePageTests: XCTestCase {
         XCTAssertEqual(drawn.filter { !accents.contains($0) }, [])
     }
 
-    /// The maker's words: "you start with something, you move down it, it moves". Each idea reached by scrolling moves the
-    /// small Loon and shows the next thing in it, and none of it ticks a step or leaves the page. The maker then asked for
-    /// "art incorporation": a painting opens the page and others carry it on, two of them alone with their words.
-    func testScrollingMovesTheSmallLoonThroughOneIdeaAtATime() async throws {
-        try await open("", signUp: false, motion: true)
-        try await run("document.documentElement.style.scrollBehavior = 'auto'")
-        let shown = "[...document.querySelectorAll('.beats section')].filter(s => +s.style.opacity === 1).map(s => s.querySelector('h2').innerText.replace(/\\s+/g, ' ')).join() + ' | ' + "
-        let painting = "[...document.querySelectorAll('.art picture')].filter(p => +p.style.opacity === 1 && p.firstElementChild.nextElementSibling.naturalWidth).map(p => p.dataset.art).join() + "
-        let away = "(document.querySelector('.pond').getBoundingClientRect().top >= innerHeight)"
-        try await expect(painting + "' ' + " + away, "lake true")
-        let ideas = [
-            ("Everything on the side.", "document.querySelector('[data-folder]').getAttribute('aria-expanded')", "true", "lake"),
-            ("A space for each part of life.", "document.querySelector('.ld-head').innerText.trim()", "Work", "lake"),
-            ("A tap-in from Arc.", away, "true", "green"),
-            ("Two pages, one window.", "document.querySelectorAll('.ld-pane').length", "2", "green"),
-            ("Peek, then decide.", "document.querySelector('.ld-pk .ld-pt').innerText", "Minnesota", "green"),
-            ("The only tracks are yours.", away, "true", "slope"),
-            ("The video comes along.", "(document.querySelector('.ld-small svg').getBoundingClientRect().width > 100)", "true", "slope"),
-            ("Sign in with a touch.", "document.querySelector('.ld-in').innerText", "You’re signed in.", "slope"),
-            ("Your turn.", "document.querySelector('.ld-pane .ld-pt').innerText", "Common loon", "slope")
-        ]
-        var places = Set<String>()
-        for (index, idea) in ideas.enumerated() {
-            let at = Double(index + 1) + (index == ideas.count - 1 ? 0 : 0.42)
-            try await run("(() => { const s = document.querySelector('.story'), room = s.offsetHeight - innerHeight; scrollTo(0, s.offsetTop + room * \(at) / \(ideas.count)) })()")
-            try await expect(painting + "' ' + " + shown + idea.1, idea.3 + " " + idea.0 + " | " + idea.2)
-            places.insert(try await read("document.querySelector('.pond').style.transform"))
-        }
-        XCTAssertGreaterThanOrEqual(places.count, 5)
-        try await expect(Self.done, "")
-        XCTAssertEqual(sent, [])
+    /// Its maker picked a page of Apple-style tiles: one idea to a tile, in this order, opening on the Arc headline.
+    func testThePageIsOneTilePerIdeaInOrder() async throws {
+        try await open("", signUp: false)
+        let headings = "[...document.querySelectorAll('main > .tile, .duo > .tile')].map(t => t.querySelector('h1, h2').innerText.replace(/\\s+/g, ' ').trim()).join('|')"
+        try await expect(headings, [
+            "The Arc replacement for Mac.", "This small Loon works.", "A tap-in from Arc.",
+            "Everything on the side.", "A space for each part of life.", "Two pages, one window.", "Peek, then decide.",
+            "The video comes along.", "Sign in with a touch.", "The only tracks are yours.", "See it in the real app.",
+            "Free and open source."
+        ].joined(separator: "|"))
+        try await expect("document.querySelector('#loon-demo .ld-win') !== null && document.getElementById('try').contains(document.getElementById('loon-guide'))", "true")
     }
 
     /// The page claims nothing the released Loon cannot do: such an idea says it is coming until a release has it.
     func testWhatTheReleaseCannotDoYetIsLabeled() async throws {
-        let labels = "[...document.querySelectorAll('.soon')].filter(s => s.closest('.beats')).map(s => s.closest('section').querySelector('h2').innerText.replace(/\\s+/g, ' ') + ' ' + s.innerText).join()"
+        let labels = "[...document.querySelectorAll('.soon')].filter(s => s.closest('.duo')).map(s => s.closest('section').querySelector('h2').innerText.replace(/\\s+/g, ' ') + ' ' + s.innerText).join()"
         let video = "The video comes along. Coming later"
         for (version, expected) in [("0.1.1", video + ",Sign in with a touch. Coming in 0.1.2"), ("0.1.2", video), ("0.1.10", video)] {
             try await open("", signUp: false, flags: ["--release", "--version", version])
@@ -253,8 +233,8 @@ final class SitePageTests: XCTestCase {
     /// Loon keeps one set of pinned tabs for all its spaces, so a folder made in one is in the others too.
     func testAFolderMadeInOneSpaceIsPinnedInEverySpace() async throws {
         try await open("", signUp: false)
-        // The page opens with the small Loon's lower half, its plus button too, below the screen; the story's end shows it whole.
-        try await run("(() => { const s = document.querySelector('.story'); scrollTo({ top: s.offsetTop + s.offsetHeight - innerHeight, behavior: 'instant' }) })()")
+        // The page opens on the lake, with the small Loon's tile below the screen.
+        try await run("document.getElementById('loon-demo').scrollIntoView({ block: 'center', behavior: 'instant' })")
         try await expect("document.querySelector('.ld-plus').getBoundingClientRect().bottom < innerHeight", "true")
         try await run("document.querySelector('.ld-plus').click(); document.querySelector('[data-act=new-folder]').click()")
         try await run("document.activeElement.value = 'Trip plans'")
@@ -363,7 +343,7 @@ final class SitePageTests: XCTestCase {
     }
 
     func testTheChristmasLookShowsOnlyWhenTheBuildAsksForIt() async throws {
-        let usual = "Bring your Arc sidebar home."
+        let usual = "The Arc replacement for Mac."
         let christmas = "Arc left us a Christmas present: it shut down."
         let picture = "performance.getEntriesByType('resource').some(e => e.name.endsWith('/christmas.png'))"
         for (flags, shown, hidden) in [([], usual, christmas), (["--christmas"], christmas, usual)] {
@@ -449,7 +429,7 @@ final class SitePageTests: XCTestCase {
 
     private var sent: [String] { service.requests.map { "\($0.method) \($0.path) \($0.body)" } }
 
-    private func open(_ hash: String, signUp: Bool, flags: [String] = [], answer: String = "200 OK", held: Bool = false, wikipedia: Bool = false, javaScript: Bool = true, release: [String: String] = [:], motion: Bool = false, scrollBars: Bool = false) async throws {
+    private func open(_ hash: String, signUp: Bool, flags: [String] = [], answer: String = "200 OK", held: Bool = false, wikipedia: Bool = false, javaScript: Bool = true, release: [String: String] = [:], scrollBars: Bool = false) async throws {
         site?.stop()
         service?.stop()
         service = try FixtureServer { path in
@@ -498,14 +478,6 @@ final class SitePageTests: XCTestCase {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
         configuration.defaultWebpagePreferences.allowsContentJavaScript = javaScript
-        // The page's scripts are told the visitor has not asked for reduced motion, whatever the Mac running the test is
-        // set to: hosted macOS runners have Reduce Motion on, where the small Loon stands still by design.
-        if motion {
-            configuration.userContentController.addUserScript(WKUserScript(source: """
-                const asked = window.matchMedia.bind(window)
-                window.matchMedia = query => asked(query.replace('(prefers-reduced-motion: reduce)', 'not all'))
-                """, injectionTime: .atDocumentStart, forMainFrameOnly: true))
-        }
         // Scroll bars that take room, as on a Mac set to show them always or with a mouse plugged in. Overlay scroll bars,
         // the default with a trackpad, take none and hide a page or pane that is a few pixels too narrow.
         if scrollBars {

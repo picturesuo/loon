@@ -76,7 +76,7 @@ PAGE
   exit 0
 fi
 for path in "$here"/*.html; do [ "$path" = "$here/requests.html" ] || cp "$path" "$out"/; done
-cp "$here"/style.css "$here"/site.js "$here"/story.js "$here"/*.png "$here"/*.jpg "$here"/*.mp4 "$out"/
+cp "$here"/style.css "$here"/site.js "$here"/*.png "$here"/*.jpg "$here"/*.mp4 "$out"/
 cp -R "$here/demo" "$here/art" "$out"/
 page="$out/index.html"
 edit() { sed -i.bak "$@" "$page"; }

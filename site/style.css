@@ -38,7 +38,7 @@ h2 { font-size: clamp(34px, 4.2vw, 52px); }
 .link { padding: 0; border: 0; background: none; color: var(--ink); font: inherit; font-weight: 700; text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 4px; cursor: pointer; }
 
 .top, main section { width: 100%; max-width: 1408px; margin: 0 auto; }
-.top, .hero, :where(main section) { padding-inline: var(--side); }
+.top, :where(main section) { padding-inline: var(--side); }
 .top { position: relative; z-index: 2; display: flex; align-items: center; justify-content: space-between; max-width: none; height: var(--bar); background: #000; font-size: 14px; }
 .top a { text-decoration: none; }
 .top nav { display: flex; align-items: center; gap: 28px; }
@@ -47,78 +47,63 @@ h2 { font-size: clamp(34px, 4.2vw, 52px); }
 .home img { border-radius: 6px; }
 
 main section { position: relative; }
-:where(main section:not(.hero)) { padding-top: var(--gap); }
+:where(main section:not(.tile)) { padding-top: var(--gap); }
 
-/* The first screen is a painting with the headline at its foot; the small Loon follows it down the page. */
-.stage { position: relative; }
-.art { position: absolute; inset: 0 0 auto; height: var(--first); overflow: hidden; background: #2a7f9f; }
-.art :is(picture, i) { position: absolute; inset: 0; }
-.art img { width: 100%; height: 100%; object-fit: cover; }
-.dim { background: #000; opacity: 0; }
-.shade { background: linear-gradient(rgba(0, 0, 0, 0) 35%, rgba(0, 0, 0, .8)); }
-.stage > .hero { max-width: none; padding: 0; }
-.pitch { position: relative; display: flex; flex-direction: column; justify-content: end; min-height: var(--first); padding: 40px var(--side) clamp(36px, 7vh, 72px); }
-.pitch > * { max-width: 1100px; }
-h1 { font-size: clamp(42px, 6.3vw, 100px); }
-.pitch .line { margin-top: 22px; color: #e8e8ed; font-size: clamp(19px, 1.9vw, 27px); line-height: 1.35; }
-.pitch .fine { margin-top: 14px; color: #d2d2d7; }
-.cta { margin-top: 28px; }
-.pond { position: relative; width: calc(100% - 2 * var(--side)); max-width: 880px; margin: 72px auto 0; isolation: isolate; }
+/* The tiles, as on apple.com: full-width dark panels stacked 12 px apart, one idea each, its words centered. A painting
+   tile fills its box with the picture and stands the words at its foot over a shade; on a screen taller than 4 to 5 the
+   picture's -tall file comes in. */
+:root { --tile: clamp(580px, 48vw, 760px); --tile-gap: 12px; }
+main { display: grid; gap: var(--tile-gap); }
+main > #parts { display: block; }
+.tile { position: relative; max-width: none; padding: 0; overflow: hidden; background: #101012; text-align: center; }
+.tile .copy { position: relative; z-index: 1; padding-inline: var(--side); }
+.tile .copy > * { max-width: 980px; margin-inline: auto; }
+.tile .line { margin-top: 10px; color: #e8e8ed; font-size: clamp(19px, 1.9vw, 28px); line-height: 1.2; }
+.tile .cta { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px 14px; margin-top: 24px; }
+.tile .fine { margin-top: 16px; color: #d2d2d7; }
+h1 { font-size: clamp(36px, 4.4vw, 64px); }
+.tile h2 { font-size: clamp(32px, 3.9vw, 56px); }
+.paint { display: flex; flex-direction: column; justify-content: end; min-height: var(--tile); }
+.paint picture { position: absolute; inset: 0; }
+.paint img { width: 100%; height: 100%; object-fit: cover; }
+.paint::after { content: ''; position: absolute; inset: auto 0 0; height: 60%; background: linear-gradient(rgba(0, 0, 0, 0), rgba(0, 0, 0, .62)); }
+.paint .copy { padding-bottom: clamp(36px, 4.5vw, 56px); }
+.paint .pill { background: rgba(255, 255, 255, .2); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+@media (hover: hover) { .paint .pill:hover { background: rgba(255, 255, 255, .3); } }
+/* The slope is pale: its words are dark, with no shade under them. */
+.paint.light::after { content: none; }
+.paint.light :is(h2, .line) { color: #1d1d1f; }
+.paint.light .line { font-weight: 500; }
+.paint.light .pill { background: rgba(0, 0, 0, .1); color: #1d1d1f; }
+@media (hover: hover) { .paint.light .pill:hover { background: rgba(0, 0, 0, .16); color: #1d1d1f; } }
+.loon { padding: clamp(48px, 5vw, 64px) 0 clamp(40px, 4.5vw, 56px); }
+.pond { position: relative; width: calc(100% - 2 * var(--side)); max-width: 880px; margin: clamp(32px, 4vw, 48px) auto 0; isolation: isolate; }
 #loon-demo > img { border-radius: 22px; }
-
-/* The story. As it stands here it reads down the page: without scripts, and on a screen too short to hold a window and
-   words. story.js adds .on, which pins the stage and stacks the words on it; the script then moves only transforms and
-   opacity, so nothing is laid out again while the page scrolls. */
-.beats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 44px 36px; max-width: 1408px; margin: 88px auto 0; padding-inline: var(--side); }
-.beats section { padding: 0; }
-.beats h2 { font-size: 28px; }
-.beats p { margin-top: 12px; color: #d2d2d7; font-size: clamp(17px, 1.5vw, 23px); line-height: 1.4; text-wrap: balance; }
-.beats .soon { width: fit-content; padding: 5px 13px; border-radius: 99px; background: var(--glass-2); color: var(--ink); font-size: 14px; font-weight: 600; }
-.ld-guide { width: calc(100% - 2 * var(--side)); max-width: 860px; margin: 40px auto 0; }
-.close { max-width: none; padding-inline: 0; text-align: center; }
+.ld-guide { width: calc(100% - 2 * var(--side)); max-width: 860px; margin: 36px auto 0; text-align: left; }
+.duo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--tile-gap); padding-inline: var(--tile-gap); }
+.duo .tile { display: flex; flex-direction: column; justify-content: center; align-items: center; min-height: clamp(180px, 18vw, 260px); padding: 36px var(--side); background: #161618; }
+.duo h2 { font-size: clamp(27px, 2.8vw, 40px); }
+.duo .line { max-width: 460px; color: var(--ink-2); font-size: clamp(17px, 1.5vw, 21px); line-height: 1.3; }
+.soon { width: fit-content; margin: 18px auto 0; padding: 5px 13px; border-radius: 99px; background: var(--glass-2); color: var(--ink); font-size: 14px; font-weight: 600; }
+.show.tile { padding: clamp(48px, 5vw, 64px) var(--side); }
+.close { padding-top: clamp(56px, 6vw, 80px); background: #000; }
+.close h2 { padding-inline: var(--side); font-size: clamp(36px, 4.4vw, 64px); }
+.close .cta { margin-top: 24px; }
+.close picture { display: block; margin-top: clamp(40px, 5vw, 64px); }
 .close img { width: 100%; }
-.close h2 { margin-top: clamp(56px, 7vw, 96px); padding-inline: var(--side); }
-.close h2 { font-size: clamp(42px, 6.3vw, 88px); }
-.story.on { --cap: clamp(290px, 27vw, 420px); height: calc(100svh + var(--beats) * 95svh); margin-top: calc(var(--bar) * -1); }
-.story.on .stage { position: sticky; top: 0; height: 100vh; height: 100svh; overflow: clip; }
-.story.on .art { height: 100%; }
-.story.on .hero { position: static; }
-.story.on .pitch { position: absolute; inset: 0; z-index: 1; min-height: 0; pointer-events: none; }
-.story.on .pitch > * { pointer-events: auto; }
-.story.on .pond { position: absolute; top: 0; left: 0; width: min(62vw, 880px); margin: 0; transform-origin: 0 0; }
-.story.on.moving :is(.pond, .art picture) { will-change: transform, opacity; }
-.story.on .beats { display: block; margin: 0; padding: 0; }
-.story.on .beats section { position: absolute; top: 0; left: var(--side); display: flex; flex-direction: column; justify-content: center; width: var(--cap); height: 100%; margin: 0; opacity: 0; pointer-events: none; }
-.story.on .beats [data-side=right] { right: var(--side); left: auto; }
-.story.on .beats h2 { font-size: clamp(38px, 4.1vw, 66px); }
-.story.on .beats p { margin-top: 18px; }
-.story.on .beats [data-side=top] { right: 0; left: 0; justify-content: start; width: auto; height: auto; padding-top: 28px; text-align: center; }
-.story.on .beats [data-side=top] h2 { font-size: clamp(34px, 3.6vw, 54px); }
-.story.on .beats [data-side=top] p { margin-top: 8px; }
-@media (min-width: 1000px) { .story.on.calm .beats [data-side=right] { right: auto; left: var(--side); } }
-@media (max-width: 999px) {
-  .story.on .pond { width: calc(100% - 2 * var(--side)); max-width: 760px; }
-  .story.on .beats section, .story.on .beats [data-side] { right: 0; left: 0; justify-content: start; width: auto; height: auto; padding: 26px var(--side) 0; text-align: center; }
-  .story.on .beats h2, .story.on .beats [data-side=top] h2 { font-size: clamp(27px, 7.4vw, 48px); }
-  .story.on .beats p, .story.on .beats [data-side=top] p { margin-top: 8px; font-size: clamp(16px, 2.4vw, 21px); }
-  .story.on .beats .soon { margin: 10px auto 0; font-size: 13px; }
+@media (max-width: 734px) {
+  :root { --tile: 600px; }
+  .duo { grid-template-columns: minmax(0, 1fr); padding-inline: 0; }
 }
-/* A painting on its own, with its words where the first screen has them. */
-.story.on .beats .plate { inset: 0; justify-content: end; width: auto; height: 100%; padding: 0 var(--side) clamp(36px, 7vh, 72px); text-align: left; }
-.story.on .beats .plate h2 { max-width: 1100px; font-size: clamp(42px, 6.3vw, 100px); }
-.story.on .beats .plate p { margin-top: 22px; font-size: clamp(19px, 1.9vw, 27px); line-height: 1.35; }
-.story.on .plate.light :is(h2, p) { color: #1d1d1f; }
-.story.on .plate.light p { font-weight: 500; }
-@media (max-height: 539px) { h1 { font-size: clamp(33px, 4.4vw, 46px); } .pitch .line { margin-top: 12px; font-size: 18px; } .cta { margin-top: 18px; } }
 /* On the smallest phones the words would reach up over the loon in the painting. */
-@media (max-width: 360px) { h1, .story.on .beats .plate h2 { font-size: 33px; } .pitch .line, .story.on .beats .plate p { margin-top: 12px; font-size: 17px; } .cta { margin-top: 20px; } }
+@media (max-width: 360px) { h1 { font-size: 33px; } .tile .line { font-size: 17px; } .tile .cta { margin-top: 20px; } }
 
 .show, .get, .ask { text-align: center; }
 .show > .line, .get > .line, .ask > .line { max-width: 620px; margin-inline: auto; }
 .show video { width: 100%; border-radius: 22px; background: var(--card); }
 .show > video { max-width: 1080px; margin: 52px auto 0; }
 .reel { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 40px 28px; margin-top: 52px; }
-.reel figcaption { margin-top: 14px; color: var(--ink-2); }
+.reel figcaption { margin-top: 14px; color: var(--ink-2); text-wrap: balance; }
 .reel figcaption b { color: var(--ink); font-weight: 600; }
 .more { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 30px; margin-top: 30px; font-weight: 700; }
 
