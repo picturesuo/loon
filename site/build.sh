@@ -5,7 +5,7 @@
 # file, You can obtain one at https://mozilla.org/MPL/2.0/.
 #
 # Builds the launch site into OUT (default site/_site) from site/.
-#   site/build.sh [OUT] [--release [--version X]] [--cask] [--sponsors] [--sign-up] [--christmas] [--forward-to URL]
+#   site/build.sh [OUT] [--release [--version X]] [--cask] [--sponsors] [--sign-up] [--board KEY] [--christmas] [--forward-to URL]
 # --release shows the Download button in place of Coming soon; pass it once the repository has a published release.
 # What the page says of that release - its version, the disk image's address and size, the oldest macOS it runs on, and
 # whether macOS stops its first opening - is read from the release itself through gh, which the Pages workflows give a
@@ -13,8 +13,11 @@
 # --version X is for a copy to look at: it names X and reads nothing. --cask shows the Homebrew line; pass it once
 # picturesuo/homebrew-tap has Casks/loon.rb. --sponsors sends Sponsor Loon to GitHub Sponsors; pass it once the
 # repository has .github/FUNDING.yml, which is added only when the GitHub Sponsors profile exists. --sign-up shows the
-# email form; pass it once the service at join.loonbrowser.com answers. Without them the
-# page promises nothing that would fail. --christmas dresses the page for Christmas: the loons in Santa hats and the
+# email form; pass it once the service at join.loonbrowser.com answers. --board KEY publishes the request board,
+# requests.html, its button on the home page and board.json, with KEY the site key of the Turnstile widget its votes use;
+# pass it once the service at board.loonbrowser.com answers. Each build reads that service's list and votes again, and
+# without an answer the board shows Loon's own items without votes. Without these switches the page promises nothing
+# that would fail. --christmas dresses the page for Christmas: the loons in Santa hats and the
 # headline; stop passing it one month after it went on (docs/release.md). --forward-to URL builds
 # only a forwarding page for each page, sending visitors to the same page under URL, for an address the site has moved
 # from.
@@ -25,15 +28,17 @@
 set -eu
 here="$(cd "$(dirname "$0")" && pwd)"
 out="$here/_site"
-release=0 cask=0 sponsors=0 signup=0 christmas=0 forward="" version=""
+release=0 cask=0 sponsors=0 signup=0 christmas=0 forward="" version="" board=""
 for arg in "$@"; do
   if [ "$version" = next ]; then version="$arg"; continue; fi
+  if [ "$board" = next ]; then board="$arg"; continue; fi
   case "$arg" in
     --release) release=1 ;;
     --version) version=next ;;
     --cask) cask=1 ;;
     --sponsors) sponsors=1 ;;
     --sign-up) signup=1 ;;
+    --board) board=next ;;
     --christmas) christmas=1 ;;
     --forward-to) forward=next ;;
     -*) echo "unknown option: $arg" >&2; exit 2 ;;
@@ -42,6 +47,9 @@ for arg in "$@"; do
 done
 if [ "$forward" = next ]; then echo "--forward-to needs a URL" >&2; exit 2; fi
 if [ "$version" = next ]; then echo "--version needs a version" >&2; exit 2; fi
+# A Turnstile site key, such as 0x4AAAAAAA..., is public; it is matched whole because it goes into the page, and its
+# shape keeps a following switch from being taken for it.
+if [ -n "$board" ] && ! printf '%s' "$board" | grep -Eqx '[0-9]x[0-9A-Za-z_-]{1,64}'; then echo "--board needs a Turnstile site key" >&2; exit 2; fi
 rm -rf "$out"
 mkdir -p "$out"
 if [ -n "$forward" ]; then
@@ -49,6 +57,7 @@ if [ -n "$forward" ]; then
   # keeps the #section a link aimed at.
   for path in "$here"/*.html; do
     name="$(basename "$path")"
+    [ "$name" != requests.html ] || continue
     target="$forward/$name"
     [ "$name" = index.html ] && target="$forward/"
     cat > "$out/$name" <<PAGE
@@ -66,7 +75,8 @@ PAGE
   echo "built $out (forwarding to $forward)"
   exit 0
 fi
-cp "$here"/*.html "$here"/style.css "$here"/site.js "$here"/story.js "$here"/*.png "$here"/*.jpg "$here"/*.mp4 "$out"/
+for path in "$here"/*.html; do [ "$path" = "$here/requests.html" ] || cp "$path" "$out"/; done
+cp "$here"/style.css "$here"/site.js "$here"/story.js "$here"/*.png "$here"/*.jpg "$here"/*.mp4 "$out"/
 cp -R "$here/demo" "$here/art" "$out"/
 page="$out/index.html"
 edit() { sed -i.bak "$@" "$page"; }
@@ -128,6 +138,20 @@ fi
 [ "$cask" = 0 ] || turn cask no-cask
 [ "$sponsors" = 0 ] || turn sponsors no-sponsors
 [ "$signup" = 0 ] || turn sign-up no-sign-up
+if [ -n "$board" ]; then
+  turn board no-board
+  # The service's words come from strangers' emails: board.jq escapes every text and drops what has another shape. An
+  # answer that is not JSON is no answer.
+  answer="$out/.service.json"
+  curl -fsS --max-time 20 https://board.loonbrowser.com/board.json > "$answer" 2>/dev/null && jq -e . "$answer" >/dev/null 2>&1 || : > "$answer"
+  jq -n --slurpfile own "$here/board.json" --slurpfile service "$answer" --argjson now "$(date -u +%s)" -f "$here/board.jq" > "$answer.made"
+  jq -r .speed "$answer.made" > "$answer.speed"
+  jq -r .lists "$answer.made" > "$answer.lists"
+  sed -e "/<!-- board:speed -->/{r $answer.speed" -e 'd;}' -e "/<!-- board:lists -->/{r $answer.lists" -e 'd;}' \
+    -e "s/id=\"board\">/id=\"board\" data-key=\"$board\">/" "$here/requests.html" > "$out/requests.html"
+  rm -f "$answer" "$answer".*
+  cp "$here/board.json" "$here/board.js" "$out"/
+fi
 if [ "$christmas" = 1 ]; then
   turn christmas no-christmas
   for each in "$out"/*.html; do
@@ -137,4 +161,4 @@ if [ "$christmas" = 1 ]; then
 fi
 rm -f "$page.bak"
 [ "$release" = 1 ] || version=""
-echo "built $out (release=$release version=${version:-none} size=${size:-none} cask=$cask sponsors=$sponsors sign-up=$signup christmas=$christmas clips=${clips:- none})"
+echo "built $out (release=$release version=${version:-none} size=${size:-none} cask=$cask sponsors=$sponsors sign-up=$signup board=${board:+on} christmas=$christmas clips=${clips:- none})"

@@ -212,8 +212,14 @@ it once more to have it deleted.
   tracking are off.
 - **No email confirms a sign-up,** so someone else could type your address. Leave any time removes it, whoever added it.
 
-Cloudflare forwards mail you send to support@loonbrowser.com to the Loon maker's Gmail, so both handle it. Answers go out
-from Gmail through [Resend](https://resend.com/legal/privacy-policy)'s mail server, so Resend handles them too.
+The Requests page is made of plain files, so reading it contacts nobody but GitHub Pages. When you first vote, your
+browser loads Cloudflare's robot check, which sees your IP address and browser details, and your vote goes to
+`board.loonbrowser.com`. Your browser keeps a random number so that you can change your vote. We keep a one-way code of
+that number, the item and the vote. To limit cheating we keep a code made from your network address for up to one day,
+then delete it. There are no cookies and no logs of requests.
+
+Cloudflare forwards mail you send to support@loonbrowser.com to the Loon maker's Gmail, and nothing from it goes on the
+board. Answers go out from Gmail through [Resend](https://resend.com/legal/privacy-policy)'s mail server, so Resend handles them too.
 
 ## Checking it yourself
 

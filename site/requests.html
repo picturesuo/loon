@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bugs and requests - Loon</title>
+<meta name="description" content="What people asked of Loon, the free Mac browser: open bugs and requests with their votes, and what was fixed and how fast.">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#000000">
+<link rel="canonical" href="https://loonbrowser.com/requests.html">
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<!-- SPDX-License-Identifier: MPL-2.0
+     The request board. site/build.sh --board writes the fix times and the lists in place of the board: lines below, from site/board.json
+     and the service's public list (docs/release.md, The request board). Reading it loads nothing from another site;
+     board.js adds the tabs and the votes, and only a vote loads Cloudflare's robot check. -->
+<body class="reading">
+<header class="top">
+  <a class="home" href="./"><img src="icon.png" alt="" width="26" height="26">Loon</a>
+  <nav aria-label="Main">
+    <a href="requests.html" aria-current="page">Requests</a>
+    <a href="https://github.com/picturesuo/loon">GitHub</a>
+  </nav>
+</header>
+
+<main class="board" id="board">
+  <div class="board-top">
+    <div>
+      <h1>Bugs and requests</h1>
+      <p class="line">Want a feature, or found a bug? Email us.</p>
+      <p><a class="pill" href="mailto:support@loonbrowser.com">support@loonbrowser.com</a></p>
+    </div>
+<!-- board:speed -->
+  </div>
+<!-- board:lists -->
+</main>
+
+<footer>
+  <p><img src="icon.png" alt="" width="20" height="20"> Loon · Free and open source · <a href="https://github.com/picturesuo/loon/blob/main/LICENSE">MPL 2.0</a> · Not affiliated with Arc or The Browser Company</p>
+  <p><a href="https://github.com/picturesuo/loon">Source on GitHub</a> · <a href="https://github.com/picturesuo/loon/blob/main/docs/privacy.md">Privacy</a> · <a href="mailto:support@loonbrowser.com">support@loonbrowser.com</a></p>
+</footer>
+<script src="board.js"></script>
+</body>
+</html>
