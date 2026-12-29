@@ -213,7 +213,7 @@ earlier addresses (`#tour`, `#more`, `#cost`, `#install`, `#support` and others)
 [The small Loon](#the-small-loon) says what works in it.
 
 A recording of the real app is on the page only when its file is in `site/`: `clip-folders`, `clip-favorites`,
-`clip-spaces` and `clip-split`, each an `.mp4` of 4 to 3 with a `.jpg` poster. `build.sh` leaves out the ones that are
+`clip-spaces` and `clip-split`, each a 1920 by 1080 `.mp4` with a `.jpg` poster. `build.sh` leaves out the ones that are
 missing, and the whole part when all are. The link to the board of requests carries `data-when="board"` and stays hidden
 until `build.sh --board` [publishes the board](#the-request-board).
 
