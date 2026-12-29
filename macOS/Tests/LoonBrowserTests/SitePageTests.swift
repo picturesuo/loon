@@ -173,7 +173,7 @@ final class SitePageTests: XCTestCase {
         try await open("", signUp: false)
         try await expect("[...document.querySelectorAll('.ld-fav')].map(f => f.title).join()", "Gmail,YouTube,Spotify,picturesuo.com,Contact")
         let text = try await read(Self.shownText)
-        XCTAssertTrue(text.contains("* Loon is not affiliated with, sponsored by or endorsed by Google, YouTube, Spotify or any other company whose icon appears here."), text)
+        XCTAssertTrue(text.contains("* Loon is not affiliated with, sponsored by or endorsed by Google, YouTube, Spotify, LinkedIn or any other company whose icon appears here."), text)
     }
 
     /// The maker's words: "the sidebar to be literally what people are able to create" in their own Loon. The sizes and
@@ -197,7 +197,7 @@ final class SitePageTests: XCTestCase {
     /// Its maker picked a page of Apple-style tiles: one idea to a tile, in this order, opening on the Arc headline.
     func testThePageIsOneTilePerIdeaInOrder() async throws {
         try await open("", signUp: false)
-        let headings = "[...document.querySelectorAll('main > .tile, .duo > .tile')].map(t => t.querySelector('h1, h2').innerText.replace(/\\s+/g, ' ')).join('|')"
+        let headings = "[...document.querySelectorAll('main > .tile, .duo > .tile')].map(t => t.querySelector('h1, h2').innerText.replace(/\\s+/g, ' ').trim()).join('|')"
         try await expect(headings, [
             "The Arc replacement for Mac.", "This small Loon works.", "A tap-in from Arc.",
             "Everything on the side.", "A space for each part of life.", "Two pages, one window.", "Peek, then decide.",
@@ -343,7 +343,7 @@ final class SitePageTests: XCTestCase {
     }
 
     func testTheChristmasLookShowsOnlyWhenTheBuildAsksForIt() async throws {
-        let usual = "Bring your Arc sidebar home."
+        let usual = "The Arc replacement for Mac."
         let christmas = "Arc left us a Christmas present: it shut down."
         let picture = "performance.getEntriesByType('resource').some(e => e.name.endsWith('/christmas.png'))"
         for (flags, shown, hidden) in [([], usual, christmas), (["--christmas"], christmas, usual)] {
