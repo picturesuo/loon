@@ -435,7 +435,16 @@ final class BackgroundCheck: NSObject, NSApplicationDelegate {
             // A tab whose navigation became a download closes: that is as settled as it gets.
             if tab.isClosed { return }
             let started = tab.committedNavigationCount > 0 || tab.pageError != nil || tab.isCrashed
-            if started && !tab.isLoading { return }
+            if started && !tab.isLoading {
+                // WebKit can end a fresh page process's load before it hands over the page's title, by tens of
+                // milliseconds, so a receipt read at once named no title. A page may have none, so this waits a
+                // second at most.
+                let titleDeadline = min(deadline, Date().addingTimeInterval(1))
+                while tab.title.isEmpty, tab.pageError == nil, !tab.isClosed, Date() < titleDeadline {
+                    try? await Task.sleep(for: .milliseconds(20))
+                }
+                return
+            }
             // A kept tab or web app whose first navigation became a download stays open on the neutral
             // page with no address in its row, as does a blank tab: nothing will load, so there is no
             // load to wait for. The receipt still reports that no page committed.

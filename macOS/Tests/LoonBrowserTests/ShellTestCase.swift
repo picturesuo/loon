@@ -58,6 +58,7 @@ class ShellTestCase: XCTestCase {
         Self.configureChromiumStart()
         let app = NSApplication.shared
         app.setActivationPolicy(.prohibited)
+        try answerTabAndSpaceAsTheActiveApp()
         // No test runs the app's event loop, so events one test leaves unread stay queued for the next. Past 1,000,
         // macOS can drop a queued event when a new one arrives. Losing the release a test posted leaves the mouse
         // loop that reads it waiting forever.
@@ -203,11 +204,12 @@ class ShellTestCase: XCTestCase {
                       "macOS has turned the speaker off (dark wake), so WebKit plays no sound")
     }
 
-    /// Answers Tab and Space as the active app's window does, until the test ends. On macOS 27 `NSWindow.keyDown` acts on
-    /// them only there, and no test may take the keyboard from whoever is at the Mac. A key still goes through every
-    /// view that may use it first; only AppKit's last step is a stand-in: Tab moves along the key view loop, and Space
-    /// presses the button or switch with the keyboard. macOS 26 takes that step in any window.
-    func answerTabAndSpaceAsTheActiveApp() throws {
+    /// Answers Tab and Space as the active app's window does, in every test until it ends. On macOS 27 `NSWindow.keyDown`
+    /// acts on them only there, and no test may take the keyboard from whoever is at the Mac. A key still goes through
+    /// every view that may use it first; only AppKit's last step is a stand-in: Tab moves along the key view loop, and
+    /// Space presses the button or switch with the keyboard. macOS 26 takes that step in any window, so a keyboard test
+    /// that passed there and lacked this failed on macOS 27 alone.
+    private func answerTabAndSpaceAsTheActiveApp() throws {
         guard #available(macOS 27, *) else { return }
         let selector = #selector(NSResponder.keyDown(with:))
         let method = try XCTUnwrap(class_getInstanceMethod(NSWindow.self, selector))

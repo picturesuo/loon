@@ -1014,15 +1014,19 @@ final class FavoriteIconTests: ShellTestCase {
         let rep = try XCTUnwrap(tile.bitmapImageRepForCachingDisplay(in: tile.bounds))
         tile.cacheDisplay(in: tile.bounds, to: rep)
         let scale = CGFloat(rep.pixelsWide) / tile.bounds.width, icon = tile.icon.frame
+        // The bitmap's rows run down from the top; the tile's y runs up from the bottom unless it is flipped. Reading y as a
+        // row looked one row below a 16 pt icon on a display of 1 pixel a point, where nothing rounds that row away.
         func isYellow(_ x: CGFloat, _ y: CGFloat) throws -> Bool {
-            let color = try XCTUnwrap(rep.shownColor(x: Int(x * scale), y: Int(y * scale)))
+            let fromTop = tile.isFlipped ? y : tile.bounds.height - y
+            let color = try XCTUnwrap(rep.shownColor(x: Int(x * scale), y: Int(fromTop * scale)))
             return color.alphaComponent > 0.9 && color.redComponent > 0.8 && color.blueComponent < 0.3
         }
-        for (x, y) in [(icon.minX + 0.5, icon.minY + 0.5), (icon.maxX - 1, icon.minY + 0.5),
-                       (icon.minX + 0.5, icon.maxY - 1), (icon.maxX - 1, icon.maxY - 1)] {
+        for (x, y) in [(icon.minX + 0.5, icon.minY + 0.5), (icon.maxX - 0.5, icon.minY + 0.5),
+                       (icon.minX + 0.5, icon.maxY - 0.5), (icon.maxX - 0.5, icon.maxY - 0.5)] {
             XCTAssertFalse(try isYellow(x, y), "the corner at \(x), \(y)")
         }
-        for (x, y) in [(icon.midX, icon.minY + 0.5), (icon.midX, icon.maxY - 1), (icon.minX + 0.5, icon.midY), (icon.maxX - 1, icon.midY)] {
+        for (x, y) in [(icon.midX, icon.minY + 0.5), (icon.midX, icon.maxY - 0.5), (icon.minX + 0.5, icon.midY),
+                       (icon.maxX - 0.5, icon.midY)] {
             XCTAssertTrue(try isYellow(x, y), "the edge at \(x), \(y)")
         }
     }

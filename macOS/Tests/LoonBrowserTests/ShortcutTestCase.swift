@@ -64,23 +64,33 @@ class ShortcutTestCase: ShellTestCase {
 
     /// Offers a key press in NSApplication's order for the key window: the window's key equivalents,
     /// then the menu bar; a key neither claims goes to the first responder. Returns the titles of the
-    /// menu items performed once WebKit has had time to show the key to the page and re-send it.
+    /// menu items performed once WebKit has had time to show the key to the page and re-send it, and, given
+    /// `count`, not before that many were performed or 15 seconds passed.
     @discardableResult
-    func press(_ keyCode: CGKeyCode, _ flags: CGEventFlags = .maskCommand, in controller: NSWindowController? = nil) async throws -> [String] {
+    func press(_ keyCode: CGKeyCode, _ flags: CGEventFlags = .maskCommand, in controller: NSWindowController? = nil,
+               untilPerformed count: Int = 0) async throws -> [String] {
         let nsWindow = try XCTUnwrap((controller ?? window).window)
         let event = try hardwareKey(keyCode, flags)
         recorder.performed = []
         if !nsWindow.performKeyEquivalent(with: event), NSApp.mainMenu?.performKeyEquivalent(with: event) != true {
             nsWindow.firstResponder?.keyDown(with: event)
         }
+        // 0.6 s lets a key that should do nothing, or a page that re-sends one twice, show it. A key the page
+        // focuses reaches the menu only once WebKit's page process hands it back, which on a busy runner takes
+        // longer than any fixed wait, so a press that should perform waits for it instead.
         try await Task.sleep(for: .milliseconds(600))
+        let clock = SuspendingClock()
+        let deadline = clock.now.advanced(by: .seconds(15))
+        while recorder.performed.count < count, clock.now < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
         return recorder.performed
     }
 
     /// Presses a key and checks which menu items it performed.
     func expectPress(_ keyCode: CGKeyCode, _ flags: CGEventFlags = .maskCommand, in controller: NSWindowController? = nil,
                      performs expected: [String], _ message: String = "", file: StaticString = #filePath, line: UInt = #line) async throws {
-        let performed = try await press(keyCode, flags, in: controller)
+        let performed = try await press(keyCode, flags, in: controller, untilPerformed: expected.count)
         XCTAssertEqual(performed, expected, message, file: file, line: line)
     }
 
