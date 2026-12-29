@@ -4,10 +4,9 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 // The intent is a fixed bug: on a phone, tapping Contact in the small Loon on the home page showed Ask for anything cut
-// off on the right while the story showed the window larger than the screen, and at the story's end See what people
-// asked for left 'for' alone on its own line and the email box cut its placeholder. It builds the real site with the
-// request board and the sign-up form on, as the live site has them, and taps Contact in Chrome's and Safari's engines at
-// the story's first step and at its last.
+// off on the right, See what people asked for left 'for' alone on its own line and the email box cut its placeholder. It
+// builds the real site with the request board and the sign-up form on, as the live site has them, and taps Contact in
+// Chrome's and Safari's engines with the small Loon's tile scrolled into view.
 //   npm install --no-save --no-package-lock playwright-core@1.64.1
 //   npx playwright-core install chromium-headless-shell webkit
 //   node --test site/demo/layout.test.mjs
@@ -46,18 +45,6 @@ before(async () => {
 });
 after(() => { server.close(); rmSync(scratch, { recursive: true, force: true }); });
 
-// Scrolls to a step of the story, counting from its end when negative (story.js gives each step 95% of the screen's
-// height), and waits until the small Loon stands still.
-async function goTo(page, step) {
-  await page.waitForFunction((n) => {
-    const story = document.querySelector('.story');
-    if (n < 0) n += story.querySelectorAll('.beats section').length + 1;
-    const top = Math.round(story.getBoundingClientRect().top + scrollY + n * story.querySelector('.stage').clientHeight * 0.95);
-    scrollTo(0, top);
-    return Math.abs(scrollY - top) < 2;
-  }, step, { polling: 100 });
-  await still(page);
-}
 async function still(page) {
   await page.waitForFunction(() => new Promise((done) => {
     const box = () => JSON.stringify(document.querySelector('.ld-win').getBoundingClientRect());
@@ -103,28 +90,25 @@ function read() {
 const PHONES = [{ width: 390, height: 844 }, { width: 320, height: 568 }];
 for (const [name, engine] of [['Chrome', chromium], ['Safari', webkit]]) {
   for (const screen of PHONES) {
-    for (const [where, step] of [['the first step', 1], ['Your turn', -1]]) {
-      test(`${name} at ${screen.width} px: Contact at ${where} reads whole`, async () => {
-        const browser = await engine.launch({ headless: true, args: engine === chromium ? ['--mute-audio'] : [] });
-        try {
-          const page = await browser.newPage({ viewport: screen });
-          await page.goto(home, { waitUntil: 'load' });
-          await goTo(page, step);
-          await page.click('.ld-fav[data-open="contact"]');
-          await still(page);
-          const seen = await page.evaluate(read);
-          assert.ok(seen.page.left >= 0 && seen.page.right <= seen.screen, `the page inside the small Loon spans ${seen.page.left}-${seen.page.right} on a ${seen.screen} px screen`);
-          for (const part of seen.parts) {
-            assert.ok(part.left >= seen.page.left - 0.5 && part.right <= seen.page.right + 0.5, `"${part.text}" spans ${part.left}-${part.right}, outside the page's ${seen.page.left}-${seen.page.right}`);
-          }
-          for (const rows of seen.lines) {
-            for (const row of rows) assert.ok(/\s/.test(row), `a link breaks as ${JSON.stringify(rows)}, leaving "${row}" alone`);
-          }
-          assert.ok(seen.placeholder <= seen.room, `you@example.com is ${seen.placeholder.toFixed(1)} px wide in a box with ${seen.room} px of room`);
-        } finally {
-          await browser.close();
+    test(`${name} at ${screen.width} px: Contact reads whole`, async () => {
+      const browser = await engine.launch({ headless: true, args: engine === chromium ? ['--mute-audio'] : [] });
+      try {
+        const page = await browser.newPage({ viewport: screen });
+        await page.goto(home, { waitUntil: 'load' });
+        await page.click('.ld-fav[data-open="contact"]');
+        await still(page);
+        const seen = await page.evaluate(read);
+        assert.ok(seen.page.left >= 0 && seen.page.right <= seen.screen, `the page inside the small Loon spans ${seen.page.left}-${seen.page.right} on a ${seen.screen} px screen`);
+        for (const part of seen.parts) {
+          assert.ok(part.left >= seen.page.left - 0.5 && part.right <= seen.page.right + 0.5, `"${part.text}" spans ${part.left}-${part.right}, outside the page's ${seen.page.left}-${seen.page.right}`);
         }
-      });
-    }
+        for (const rows of seen.lines) {
+          for (const row of rows) assert.ok(/\s/.test(row), `a link breaks as ${JSON.stringify(rows)}, leaving "${row}" alone`);
+        }
+        assert.ok(seen.placeholder <= seen.room, `you@example.com is ${seen.placeholder.toFixed(1)} px wide in a box with ${seen.room} px of room`);
+      } finally {
+        await browser.close();
+      }
+    });
   }
 }

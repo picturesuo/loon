@@ -206,8 +206,8 @@ app. An ad hoc release is "rejected" by `spctl` too; its checksum still verifies
 
 The launch page lives in `site/`: the home page and the Arc backup guide, their stylesheet, a small script,
 the paintings in `site/art/`, the small working Loon in `site/demo/` and the recording of a move from Arc, with no build
-tools. The home page opens on a painting with a headline and a Download, and [a story](#the-story) then brings in the
-small Loon and moves it as the page scrolls. The rest of the site - Coming from Arc, Get Loon and Contact, in `id="parts"` - opens as pages inside the small Loon. Without JavaScript a still picture of it shows
+tools. The home page is [a stack of tiles](#the-page), one idea each, that opens on a painting with a headline and a
+Download and goes on to the small Loon. The rest of the site - Coming from Arc, Get Loon and Contact, in `id="parts"` - opens as pages inside the small Loon. Without JavaScript a still picture of it shows
 (`demo/still.jpg`, a screenshot to take again after a change to its look) and those parts follow on the page. The page's
 earlier addresses (`#tour`, `#more`, `#cost`, `#install`, `#support` and others) lead to the part that took them in.
 [The small Loon](#the-small-loon) says what works in it.
@@ -248,26 +248,30 @@ site/build.sh --release --cask --sponsors --sign-up
 python3 -m http.server --directory site/_site
 ```
 
-### The story
+### The page
 
-`site/story.js` keeps the small Loon on screen while the page scrolls and moves it from one idea to the next. Each idea is
-a `<section>` in `class="beats"` in `site/index.html`: a headline, a line, the side its words stand on, `data-look` (how
-the small Loon is framed, in `story.js`) and `data-scenes` (what it shows, in `scene` in `demo.js`). Scrolling changes only
-transforms and opacity. With reduced motion the small Loon stands still and only what it shows changes. Without JavaScript,
-or on a screen under 540 pixels tall, the words follow it down the page. What a visitor does in the small Loon stays until
-the page has scrolled a whole idea away.
+The home page is a stack of full-width dark tiles in `site/index.html`, one idea to a tile, each with one headline, one
+line and at most two buttons. In order:
 
-- An idea the released Loon does not have yet carries a `class="soon"` label. With `data-from="0.1.2"`, `build.sh` drops
-  the label once the release it reads is 0.1.2 or later. The small video window has no version yet: give its label a
-  `data-from` when one is known. Show nothing that is not built.
-- The paintings behind the story are in `site/art/`: `lake`, `green` and `slope`, each a wide `.webp` of 3 to 2 and a
-  `-tall.webp` of 9 to 16 for phones. To change one, replace both files under the same names, then put their sizes and an
-  `alt` in the list in `class="art"` in `site/index.html`. Keep the loon in the upper two thirds, since the words stand at
-  the foot, and each file under 300 KB. They were drawn by code, so do not call them painted by hand.
-- `perch`, 2160 by 772 with a 930 by 772 `-tall`, is the loon that sits on the edge above the last Download.
-- `data-art` on an idea brings in a painting, which stays, darkened behind the small Loon, until an idea names the next
-  one. A `class="plate"` idea shows its painting alone with the words, and needs `light` with it when the painting is
-  pale. Each painting is fetched only once it is the next one.
+1. The lake, with the headline "The Arc replacement for Mac.", Download for Mac and Try it here.
+2. The small Loon and its guide, `id="try"`, which also holds the marks for the page's earlier addresses.
+3. The green: A tap-in from Arc, with See how leading to Coming from Arc.
+4. The features, two to a row (one on a phone): the sidebar, spaces, split, Peek, the small video window and passkeys.
+5. The slope: no account and no tracking, with a link to the privacy page.
+6. The recordings of the real app.
+7. Free and open source, its Download, then the last picture, `field`, shown whole.
+
+- A feature the released Loon does not have yet carries a `class="soon"` label. With `data-from="0.1.2"`, `build.sh`
+  drops the label once the release it reads is 0.1.2 or later. The small video window has no version yet: give its label
+  a `data-from` when one is known. Show nothing that is not built.
+- The paintings are in `site/art/`: `lake`, `green` and `slope`, each a wide `.webp` of 3 to 2 and a `-tall.webp` of 9 to 16
+  that a screen taller than 4 to 5 shows. A painting fills its tile, cut to the tile's shape, with the words at its foot,
+  so keep the loon in the upper half. The pale slope takes `light`, which sets its words dark. To change one, replace both
+  files under the same names, then put their sizes and an `alt` in `site/index.html`. Keep each file under 300 KB. They
+  were drawn by code, so do not call them painted by hand.
+- `field`, 2160 by 1440 with a 1140 by 1080 `-tall`, is the last picture: a slim loon painted in thick strokes inside a
+  Loon window open at loonbrowser.com. Astra, an image model, made it; its window's made-up address was changed to
+  loonbrowser.com. It shows whole, not cut, so its words stand above it.
 
 ### The small Loon
 
@@ -291,7 +295,7 @@ guide under it shows one of eight steps at a time, does it for the visitor on Sh
 - The sidebar shows only what a person can make in the app they download, at the app's own sizes: every length is the
   app's in points times `--ld-u`. The sizes and the colors are the first two blocks of `site/demo/demo.css`, the spaces'
   icons and accents are in `S` in `demo.js`, and `SitePageTests` holds the main ones to the app's. Leave a planned look out
-  until it has shipped. The two tabs only the story needs, a film and a sign-in, come and go with it.
+  until it has shipped.
 - The rest is drawn by hand after the app, so a change to the look of the launcher, split header or Peek bar is made here
   too.
 

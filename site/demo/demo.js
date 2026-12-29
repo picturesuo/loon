@@ -36,7 +36,6 @@
     protoncalendar: { icon: 'protoncalendar.png', h: 'calendar.proton.me', band: '#3f4fb0' },
     trello: { icon: 'trello.png', h: 'trello.com', band: '#1f4f9f' },
     protondrive: { icon: 'protondrive.png', h: 'drive.proton.me', band: '#7a3a9c' },
-    cabins: { icon: 'plain.svg', h: 'example.com', band: '#2c5a4f' },
     osm: { icon: 'osm.png', h: 'openstreetmap.org', band: '#3f6a4a' },
     wikipedia: { icon: 'wikipedia.png', h: 'en.wikipedia.org', band: '#2f4a5c' }
   };
@@ -50,8 +49,6 @@
     contact: { t: 'Contact', site: 'contact', part: 'ask' },
     arc: { t: 'Coming from Arc', site: 'loonbrowser', part: 'arc' },
     get: { t: 'Get Loon', site: 'loonbrowser', part: 'download' },
-    film: { t: 'Loon on the lake', site: 'youtube', film: true },
-    signin: { t: 'Lake cabins', site: 'cabins', signin: 'ask' },
     packing: { t: 'Packing list', site: 'trello', cards: [['Firewood', 'Two bundles.'], ['Canoe', 'Check the paddles.'], ['Lanterns', 'New batteries.']] },
     photos: { t: 'Cabin photos', site: 'protondrive', cards: [['Dock at dawn', '12 pictures.'], ['First snow', '16 pictures.']] },
     group: { t: 'Trip group', site: 'telegram', cards: [['Dana', 'I can bring the big canoe.'], ['Sam', 'Leaving at eight.']] },
@@ -142,9 +139,6 @@
     shut: '<g transform="translate(.5 .5) scale(.625)" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M1.5 11.5V6Q1.5 4 3.5 4H6.5Q8 4 8.94 5.17L9.06 5.33Q10 6.5 11.5 6.5H19.5Q21.5 6.5 21.5 8.5V11.5"/><path d="M1.5 11.5Q1.5 10 3 10H20Q21.5 10 21.5 11.5V18Q21.5 20 19.5 20H3.5Q1.5 20 1.5 18Z"/></g>',
     open: '<g transform="translate(.5 .5) scale(.625)" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M2.35 18.19Q1.5 20 1.5 18V6Q1.5 4 3.5 4H6.5Q8 4 8.94 5.17L9.06 5.33Q10 6.5 11.5 6.5H19.5Q21.5 6.5 21.5 8.5V12.5"/><path d="M4.37 13.86Q5 12.5 6.5 12.5H22Q23.5 12.5 23.11 13.95L22.02 18.07Q21.5 20 19.5 20H3.5Q1.5 20 2.35 18.19Z"/></g>',
     check: '<path d="m3.5 8.5 3 3 6-7" ' + STROKE + '/>',
-    speaker: '<path d="M2.6 6.2h2.2L8 3.4v9.2L4.8 9.8H2.6ZM10.4 6a3 3 0 0 1 0 4M12.2 4.3a5.4 5.4 0 0 1 0 7.4" ' + THIN + '/>',
-    // A fingertip's ridges, drawn here: Apple's own Touch ID mark stays in apps.
-    finger: '<path d="M3 6.6a5.4 5.4 0 0 1 10 0M3.2 10.6c.5-1.2.5-2.2.5-3a4.3 4.3 0 0 1 8.6 0c0 1.6-.1 2.9-.5 4.2M5.3 13c.6-1.7.8-3.3.8-5.2a1.9 1.9 0 0 1 3.8 0c0 2.3-.3 4.3-1 6.2M8 8c0 2.2-.3 4.1-1 6" ' + THIN + '/>',
     star: '<path d="m8 1.9 1.8 3.9 4.3.5-3.2 2.9.9 4.2L8 11.3l-3.8 2.1.9-4.2L1.9 6.3l4.3-.5Z" fill="currentColor"/>'
   };
   function svg(name, size) {
@@ -175,9 +169,9 @@
     fig.innerHTML =
       '<div class="ld-frame"><div class="ld-win" role="group" aria-label="A working drawing of Loon\'s window">' +
         '<div class="ld-side"></div><div class="ld-main"></div>' +
-        '<div class="ld-peek" hidden></div><div class="ld-scrim" hidden></div><div class="ld-touch" hidden></div>' +
+        '<div class="ld-peek" hidden></div><div class="ld-scrim" hidden></div>' +
       '</div></div>' +
-      '<div class="ld-pop" hidden></div><div class="ld-small" hidden></div><p class="ld-sr" role="status"></p>';
+      '<div class="ld-pop" hidden></div><p class="ld-sr" role="status"></p>';
     root = fig;
     side = fig.querySelector('.ld-side');
     main = fig.querySelector('.ld-main');
@@ -185,8 +179,6 @@
     scrim = fig.querySelector('.ld-scrim');
     guide = document.getElementById('loon-guide');
     pop = fig.querySelector('.ld-pop');
-    small = fig.querySelector('.ld-small');
-    sheet = fig.querySelector('.ld-touch');
     live = fig.querySelector('.ld-sr');
     return fig;
   }
@@ -204,7 +196,7 @@
   function rowHTML(id, cls) {
     var on = shown() === id;
     return '<div class="ld-shown' + (S.loaded[id] ? '' : ' quiet') + '"><button type="button" class="ld-row' + (cls ? ' ' + cls : '') + (on ? ' on' : '') + '" data-open="' + id + '" data-k="row-' + id + '"' +
-      (on ? ' aria-current="page"' : '') + '>' + icon(id) + '<span class="ld-t">' + esc(P[id].t) + '</span>' + badge(id) + (P[id].film ? '<span class="ld-snd">' + svg('speaker', 14) + '</span>' : '') + '</button>' + closeHTML(id, on) + '</div>';
+      (on ? ' aria-current="page"' : '') + '>' + icon(id) + '<span class="ld-t">' + esc(P[id].t) + '</span>' + badge(id) + '</button>' + closeHTML(id, on) + '</div>';
   }
   function splitHTML(s) {
     return '<div class="ld-split' + (s.showSplit ? ' on' : '') + '" role="group" aria-label="Split view">' + s.split.map(function (id, i) {
@@ -264,8 +256,6 @@
         '<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">\u00a9 OpenStreetMap contributors</a></p></div>';
     }
     h += '<div class="ld-body">';
-    if (p.film) h += '<div class="ld-film">' + filmHTML() + '</div>';
-    if (p.signin) h += p.signin === 'done' ? '<p class="ld-in">' + svg('check', 22) + 'You\u2019re signed in.</p>' : '<div class="ld-in"><b>Sign in to Lake cabins</b><span class="ld-key">Sign in with a passkey</span></div>';
     if (p.search) h += searchHTML(p);
     if (p.from) h += '<button type="button" class="ld-back" data-act="results" data-id="' + id + '" data-k="back-' + id + '">' + svg('back', 14) + 'Results for \u201c' + esc(p.from.search) + '\u201d</button>';
     if (p.state === 'loading') h += '<p class="ld-say" role="status">Opening\u2026</p>';
@@ -280,12 +270,6 @@
         (p.thumb ? '<span>Picture credit on the page</span>' : '') + (p.pic ? '<span>Photo <a href="https://commons.wikimedia.org/wiki/File:Gavia_immer_-Minocqua,_Wisconsin,_USA_-swimming-8.jpg" target="_blank" rel="noopener">John Picken</a>, <a href="https://creativecommons.org/licenses/by/2.0/" target="_blank" rel="noopener">CC BY 2.0</a></span>' : '') + '</p>';
     }
     return h + '</div>';
-  }
-  // Drawn here, so the small video shows nobody's film: a lake at dusk and this site's loon (index.html, #swim).
-  function filmHTML() {
-    return '<svg viewBox="0 0 160 90" role="img" aria-label="A drawn film of a loon on a lake"><defs><linearGradient id="ld-dusk" x2="0" y2="1"><stop stop-color="#1d3b4f"/><stop offset="1" stop-color="#c98f6d"/></linearGradient></defs><path fill="url(#ld-dusk)" d="M0 0h160v46H0z"/><circle cx="118" cy="34" r="8" fill="#ffd9a8"/>' +
-      '<path fill="#10281f" d="M0 46V34l6-6 5 7 6-11 7 12 6-6 8 9 9-5 10 6 14-4 16 5 18-3 14 3 12-6 8 5 7-10 6 9 8-5v12Z"/><path fill="#1c5468" d="M0 46h160v44H0z"/>' +
-      '<path d="M10 58h30M96 56h40M30 76h44M104 72h36" stroke="#7fb9c6" stroke-width=".8" stroke-linecap="round" opacity=".5"/><g class="ld-swim"><use href="#swim" transform="translate(46 64) scale(1.25)"/></g></svg>';
   }
   function searchHTML(p) {
     if (p.state === 'loading') return '<p class="ld-say" role="status">Searching\u2026</p>';
@@ -386,7 +370,7 @@
     closeLauncher(false);
     closePeek(true);
     open(id);
-    if (story.settle) story.settle(); else root.scrollIntoView({ block: 'center' });
+    root.scrollIntoView({ block: 'center' });
     // The form's place in its page; the marks for old addresses all stand at a page's top.
     if (to.closest('#join')) to.scrollIntoView({ block: 'nearest' });
   }
@@ -500,9 +484,9 @@
     render();
     say(P[id].t + ' is in ' + f.name + '.');
   }
-  function say(text) { if (staging) return; live.textContent = ''; setTimeout(function () { live.textContent = text; }, 30); }
+  function say(text) { live.textContent = ''; setTimeout(function () { live.textContent = text; }, 30); }
   // The guide moves to a step the first time it is done, whichever step it was on.
-  function tick(id) { if (!staging && !S.done[id]) { S.done[id] = true; S.step = id; } }
+  function tick(id) { if (!S.done[id]) { S.done[id] = true; S.step = id; } }
 
   // --- Doing ---------------------------------------------------------------------------------------------------------
   // A page that sits in the space's split shows there, beside its neighbors.
@@ -580,7 +564,7 @@
     peekEl.hidden = false;
     tick('peek');
     render();
-    if (!staging) peekEl.querySelector('[data-act="peek-close"]').focus({ preventScroll: true });
+    peekEl.querySelector('[data-act="peek-close"]').focus({ preventScroll: true });
     say('Peek: ' + P[id].t + '. Escape closes it.');
   }
   // Back to what opened the launcher or a Peek; a drawn button has been drawn again since, so it is found by its key.
@@ -695,45 +679,8 @@
     if (row) row.focus({ preventScroll: true });
   }
 
-  // One view of the page's story (story.js), all at once. It ticks no step, takes no focus and says nothing, and it keeps
-  // the visitor's own folders and favorites. The two pages only the story needs are in the sidebar while it shows them.
-  var staging = false, small, sheet;
-  function scene(name) {
-    staging = true;
-    closeLauncher(false);
-    closePeek(true);
-    endRename(false);
-    S.plus = S.site = false;
-    S.spaces.forEach(function (s) { s.split = null; s.showSplit = false; });
-    var at = /^(work|split|touch|signed-in)$/.test(name) ? 2 : name === 'weekend' ? 1 : 0, s = S.spaces[at], film = name === 'film' || name === 'small-video', sign = name === 'touch' || name === 'signed-in';
-    extra(S.spaces[0], 'film', film);
-    extra(S.spaces[2], 'signin', sign);
-    S.cur = at;
-    s.sel = name === 'film' ? 'film' : sign ? 'signin' : ['loon', 'group', 'review'][at];
-    P.signin.signin = name === 'signed-in' ? 'done' : 'ask';
-    KEPT.forEach(function (k) { if (k.name === 'Lake house') k.open = name === 'folder'; });
-    if (name === 'split') { s.split = ['review', 'board']; s.showSplit = true; s.focus = 1; }
-    small.hidden = name !== 'small-video';
-    small.innerHTML = small.hidden ? '' : filmHTML();
-    sheet.hidden = name !== 'touch';
-    sheet.innerHTML = sheet.hidden ? '' : '<div>' + svg('finger', 44) + '<b>Loon is trying to sign in to example.com with a passkey.</b><span>Touch ID to allow this.</span></div>';
-    render();
-    if (name === 'peek') openPeek('minnesota', null);
-    staging = false;
-  }
-  function extra(s, id, on) {
-    var i = s.today.indexOf(id);
-    if (on && i < 0) s.today.unshift(id);
-    if (!on && i >= 0) s.today.splice(i, 1);
-    if (!on) S.recent = S.recent.filter(function (x) { return x !== id; });
-    S.loaded[id] = on;
-  }
-
-  // story.js fills in settle, which brings the small Loon to rest, whole and on screen.
-  var story = window.loonStory = { scene: scene, settle: null };
   function bring() {
     var box = root.getBoundingClientRect();
-    if (story.settle) { if (box.top < -8 || box.top > window.innerHeight * .4 || box.left < -8 || box.right > window.innerWidth + 8) story.settle(); return; }
     if (box.top < 0 || box.top > window.innerHeight * .6) root.scrollIntoView({ block: 'start', behavior: still.matches ? 'auto' : 'smooth' });
   }
   // "Show me": each step does itself, for a phone with no drag and for anyone who would rather watch.
@@ -803,7 +750,7 @@
       // ⌥-click opens a page beside the one on screen, as in Loon.
       if (e.altKey && splitWith(id, (space().showSplit && space().split ? space().split.length - 1 : 0), true)) return;
       open(id);
-      // Some of the story's steps show the window larger than the screen; a page opened there would be cut off.
+      // The window can be partly scrolled off the screen; a page opened there would be cut off.
       bring();
     } else if (t.hasAttribute('data-folder')) {
       var f = space().kept[+t.getAttribute('data-folder')];
