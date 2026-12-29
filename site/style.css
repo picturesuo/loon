@@ -167,10 +167,13 @@ code { padding: 7px 13px; border-radius: 9px; background: var(--well); color: va
   .ld-part .button.big { gap: 6px; min-height: 44px; padding: 0 10px; font-size: clamp(12px, 8.4cqi, 13.5px); }
   .ld-part .button.big svg { flex: none; width: 13px; }
   .ld-part .more { gap: 8px 16px; font-size: clamp(11px, 6.4cqi, 12.5px); overflow-wrap: anywhere; }
+  .ld-part .more a { text-wrap: balance; }
   .ld-part :is(.facts, .help, details, .fine) { font-size: 12.5px; }
-  .join form { flex-direction: column; border-radius: 20px; }
-  .join input { flex: none; width: 100%; padding: 0 6px; font-size: 16px; text-align: center; }
-  .join input::placeholder { font-size: 14px; }
+  .join form { flex-direction: column; border-radius: 20px; container-type: inline-size; }
+  .join input { flex: none; width: 100%; padding: 0; font-size: 16px; text-align: center; }
+  /* you@example.com is about 9.4 times its type size wide in SF Pro and 9.1 in Arial, so it stays whole however narrow
+     the form is. */
+  .join input::placeholder { font-size: min(14px, 9.5cqi); }
   .join form .pill { width: 100%; }
 }
 /* The narrowest phones, where the small Loon's sidebar at its least leaves the page about 120 px. */
