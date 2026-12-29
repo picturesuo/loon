@@ -217,14 +217,17 @@ final class SettingsWindowTests: ShellTestCase {
         XCTAssertGreaterThan(try brightest(in: open, width: open.bounds.width), 0.6, "open")
     }
 
-    /// The brightest solid pixel `view` draws in its first `width` points.
+    /// The brightest pixel `view` draws in its first `width` points, of those at least a fifth opaque. A glyph inked in
+    /// secondaryLabelColor is 55% opaque in Dark, and on a 1x display, as on GitHub's Macs, its thin strokes cover few
+    /// pixels whole, so a cut at half passed over all of them. Colors here are not premultiplied, so a faint edge of a
+    /// black glyph stays black.
     private func brightest(in view: NSView, width: CGFloat) throws -> CGFloat {
         let bitmap = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
         view.cacheDisplay(in: view.bounds, to: bitmap)
         var brightest: CGFloat = 0
         for y in 0..<bitmap.pixelsHigh {
             for x in 0..<Int(width * CGFloat(bitmap.pixelsWide) / view.bounds.width) {
-                guard let color = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB), color.alphaComponent > 0.5 else { continue }
+                guard let color = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB), color.alphaComponent > 0.2 else { continue }
                 brightest = max(brightest, color.brightnessComponent)
             }
         }
@@ -346,6 +349,8 @@ final class SettingsWindowTests: ShellTestCase {
 
     func testAppearanceEditsTheOneLookSidebarSettingsEdits() throws {
         let settings = SettingsWindowController.show(for: browser, pane: .appearance, profile: window.profileID)
+        // Under Reduce Transparency, as on GitHub's Macs, the sidebar is a solid blend whose hue is not the tint's.
+        settings.root.accessibilityDisplayOptions = { (reduceTransparency: false, increaseContrast: false) }
         let look = settings.appearance.look
         XCTAssertNil(look.doneButton.window, "Settings has no Done button to press")
         XCTAssertEqual(browser.sidebarGlass, .neutral)
