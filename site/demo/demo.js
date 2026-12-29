@@ -803,6 +803,8 @@
       // ⌥-click opens a page beside the one on screen, as in Loon.
       if (e.altKey && splitWith(id, (space().showSplit && space().split ? space().split.length - 1 : 0), true)) return;
       open(id);
+      // Some of the story's steps show the window larger than the screen; a page opened there would be cut off.
+      bring();
     } else if (t.hasAttribute('data-folder')) {
       var f = space().kept[+t.getAttribute('data-folder')];
       f.open = !f.open;

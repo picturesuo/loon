@@ -47,6 +47,7 @@ scripts/test.sh --package-path macOS --skip PackagedAppTests
 node --test site/join/worker.test.mjs     # the website's sign-up service; Node 24 or later
 node --test site/board/worker.test.mjs    # the website's request board; Node 24 or later
 node --test site/board/page.test.mjs      # the request board's page
+node --test site/demo/layout.test.mjs     # the home page on phones; needs playwright-core and its browsers
 ```
 
 `PackagedAppTests` run the built app and add real download quarantine records, so run them only on
