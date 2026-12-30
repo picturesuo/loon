@@ -292,11 +292,14 @@ line and at most two buttons. In order:
   beside a thin, pointed beak looks like an insect from afar, so draw no loon with that eye and beak again.
 - `field`, 2160 by 1440 with a 1140 by 1080 `-tall`, is the last picture: a slim loon painted in thick strokes inside a
   Loon window open at loonbrowser.com. Astra, an image model, made it; its window's made-up address was changed to
-  loonbrowser.com, and its loon's eye and beak were repainted by code. It shows whole, not cut, so its words stand above
-  it.
+  loonbrowser.com, its loon's eye and beak were repainted by code, and its sidebar was redrawn like the ads' below. It
+  shows whole, not cut, so its words stand above it.
 - `desk` and `day` are finished ads with their own words, "Loon, Browser for Mac", so their tile has no headline. They came
-  ready-made and are used as they are: do not cut, redraw or recolor them. Each is a 1448 by 1086 `.webp` with a 1080 by
-  1350 `-tall` that shows it whole between bands of its own edge color.
+  ready-made. Each Loon window's sidebar was redrawn from the app's own sidebar, with spaces, a folder and sample tab names
+  only, and plain color boxes for favorites and tab icons in place of real sites. Each `day` window is 90 px taller and the
+  `desk` lake is about 8% wider, so the sidebars have the app's tall, narrow proportions. Everything else is the ad as it
+  came. Each is a 1448 by 1086 `.webp` with a 1080 by 1350 `-tall` that shows it whole between bands of its own edge
+  color.
 
 ### The small Loon
 
