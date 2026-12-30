@@ -349,7 +349,8 @@ final class SitePageTests: XCTestCase {
         let picture = "performance.getEntriesByType('resource').some(e => e.name.endsWith('/christmas.png'))"
         for (flags, shown, hidden) in [([], usual, christmas), (["--christmas"], christmas, usual)] {
             try await open("", signUp: false, flags: flags)
-            let text = try await read(Self.shownText)
+            // The headings keep their last two words together with a no-break space, which reads as a space.
+            let text = try await read(Self.shownText).replacingOccurrences(of: "\u{00A0}", with: " ")
             XCTAssertTrue(text.contains(shown), text)
             XCTAssertFalse(text.contains(hidden), text)
             XCTAssertTrue(text.contains("Minnesota-based students at Harvard College build Loon"), text)
