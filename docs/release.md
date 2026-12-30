@@ -262,8 +262,10 @@ line and at most two buttons. In order:
 3. The green: A tap-in from Arc, with See how leading to Coming from Arc.
 4. The features, two to a row (one on a phone): the sidebar, spaces, split, Peek, the small video window and passkeys.
 5. The slope: no account and no tracking, with a link to the privacy page.
-6. The recordings of the real app.
-7. Free and open source, its Download, then the last picture, `field`, shown whole.
+6. Two finished ads side by side (one on a phone): `desk`, the loon asleep on a messy desk, and `day`, Loon at dawn,
+   noon and night.
+7. The recordings of the real app.
+8. Free and open source, its Download, then the last picture, `field`, shown whole.
 
 - A feature the released Loon does not have yet carries a `class="soon"` label. With `data-from="0.1.2"`, `build.sh`
   drops the label once the release it reads is 0.1.2 or later. The small video window has no version yet: give its label
@@ -279,6 +281,9 @@ line and at most two buttons. In order:
   Loon window open at loonbrowser.com. Astra, an image model, made it; its window's made-up address was changed to
   loonbrowser.com, and its loon's eye and beak were repainted by code. It shows whole, not cut, so its words stand above
   it.
+- `desk` and `day` are finished ads with their own words, "Loon, Browser for Mac", so their tile has no headline. They came
+  ready-made and are used as they are: do not cut, redraw or recolor them. Each is a 1448 by 1086 `.webp` with a 1080 by
+  1350 `-tall` that shows it whole between bands of its own edge color.
 
 ### The small Loon
 
