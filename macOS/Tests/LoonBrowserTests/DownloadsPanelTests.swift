@@ -250,7 +250,6 @@ final class DownloadsPanelTests: ShellTestCase {
     /// date filter, the list, Capture Page and Back; the arrows move along the rail and through the grid; Command-F
     /// searches; Return opens; Escape returns.
     func testTheKeyboardReachesEveryPartOfTheLibrary() throws {
-        try answerTabAndSpaceAsTheActiveApp()
         let nsWindow = try XCTUnwrap(window.window)
         for (index, name) in ["one.png", "two.png", "three.png"].enumerated() {
             // Only a file that is there opens.

@@ -386,6 +386,11 @@ final class SettingsRootView: NSView {
     var onChange: () -> Void = {}
     var move: (Int) -> Void = { _ in }
     var placeWindowButtons: () -> Void = {}
+    /// Reduce Transparency and Increase Contrast, read at each redraw. Tests answer as macOS ships, so the Mac's own
+    /// settings do not change the colors they measure.
+    var accessibilityDisplayOptions: () -> (reduceTransparency: Bool, increaseContrast: Bool) = {
+        (NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency, NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast)
+    }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -408,11 +413,10 @@ final class SettingsRootView: NSView {
 
     /// Paints `tint` over the glass, and returns the colors that read on it.
     func show(tint: RGBAColor) -> SidebarChrome {
-        let workspace = NSWorkspace.shared
+        let options = accessibilityDisplayOptions()
         var chrome = SidebarChrome.make(tint: tint, appearance: effectiveAppearance)
-        chrome.increaseContrast = workspace.accessibilityDisplayShouldIncreaseContrast
-            || SidebarChrome.isHighContrast(effectiveAppearance.name)
-        tintFill.tint = chrome.glassTint(tint, solid: workspace.accessibilityDisplayShouldReduceTransparency || chrome.increaseContrast)
+        chrome.increaseContrast = options.increaseContrast || SidebarChrome.isHighContrast(effectiveAppearance.name)
+        tintFill.tint = chrome.glassTint(tint, solid: options.reduceTransparency || chrome.increaseContrast)
         wash.tint = SidebarChrome.glassWash(in: effectiveAppearance)
         return chrome
     }

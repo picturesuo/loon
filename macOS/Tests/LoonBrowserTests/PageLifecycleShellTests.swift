@@ -79,7 +79,8 @@ final class PageLifecycleShellTests: ShellTestCase {
             !tab.isCrashed && !tab.isLoading && (tab.pageError != nil || tab.committedNavigationCount > commits)
         }
         XCTAssertNil(tab.pageError, "D03: Reload Page reloads the page that crashed, without an error")
-        XCTAssertEqual(tab.title, "Page one", "D03: the crashed page is back")
+        // A fresh web process tells WebKit the load finished before it tells it the title, so the title comes after.
+        try await wait("D03: the crashed page is back") { tab.title == "Page one" }
     }
 
     // MARK: D04 A blocked port over a load in flight

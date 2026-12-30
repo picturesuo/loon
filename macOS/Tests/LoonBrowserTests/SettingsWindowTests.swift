@@ -217,14 +217,17 @@ final class SettingsWindowTests: ShellTestCase {
         XCTAssertGreaterThan(try brightest(in: open, width: open.bounds.width), 0.6, "open")
     }
 
-    /// The brightest solid pixel `view` draws in its first `width` points.
+    /// The brightest pixel `view` draws in its first `width` points, of those at least a fifth opaque. A glyph inked in
+    /// secondaryLabelColor is 55% opaque in Dark, and on a 1x display, as on GitHub's Macs, its thin strokes cover few
+    /// pixels whole, so a cut at half passed over all of them. Colors here are not premultiplied, so a faint edge of a
+    /// black glyph stays black.
     private func brightest(in view: NSView, width: CGFloat) throws -> CGFloat {
         let bitmap = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
         view.cacheDisplay(in: view.bounds, to: bitmap)
         var brightest: CGFloat = 0
         for y in 0..<bitmap.pixelsHigh {
             for x in 0..<Int(width * CGFloat(bitmap.pixelsWide) / view.bounds.width) {
-                guard let color = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB), color.alphaComponent > 0.5 else { continue }
+                guard let color = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB), color.alphaComponent > 0.2 else { continue }
                 brightest = max(brightest, color.brightnessComponent)
             }
         }
@@ -346,6 +349,8 @@ final class SettingsWindowTests: ShellTestCase {
 
     func testAppearanceEditsTheOneLookSidebarSettingsEdits() throws {
         let settings = SettingsWindowController.show(for: browser, pane: .appearance, profile: window.profileID)
+        // Under Reduce Transparency, as on GitHub's Macs, the sidebar is a solid blend whose hue is not the tint's.
+        settings.root.accessibilityDisplayOptions = { (reduceTransparency: false, increaseContrast: false) }
         let look = settings.appearance.look
         XCTAssertNil(look.doneButton.window, "Settings has no Done button to press")
         XCTAssertEqual(browser.sidebarGlass, .neutral)
@@ -427,7 +432,6 @@ final class SettingsWindowTests: ShellTestCase {
     /// Most people have one profile, so a menu offering only it would be a choice with nothing to choose: Privacy's
     /// profile menu shows only once there is a second profile, and General's one search tile is then a tile for each.
     func testProfilesAreNamedOnlyOnceThereIsASecondProfile() async throws {
-        try answerTabAndSpaceAsTheActiveApp()
         await browser.contentBlocking.prepare().value
         let settings = SettingsWindowController.show(for: browser, pane: .general, profile: window.profileID)
         let nsWindow = try XCTUnwrap(settings.window)
@@ -577,7 +581,6 @@ final class SettingsWindowTests: ShellTestCase {
     /// one Tab reached, and VoiceOver has a name to read for each.
     /// Of the sidebar's rows it stops only at the one shown, as at a group of radio buttons; the arrow keys reach the others.
     func testTabReachesEveryControlOfEveryPaneAndEachHasAName() async throws {
-        try answerTabAndSpaceAsTheActiveApp()
         _ = try useStandInDefaultBrowser()
         browser.setSidebarGlass(.tinted, in: window)
         await browser.contentBlocking.prepare().value
@@ -611,7 +614,6 @@ final class SettingsWindowTests: ShellTestCase {
     /// Asked for as one list with a page for each extension: the back arrow, Escape and ⌘[ each return to the list, and
     /// with Keyboard Navigation off Tab reaches every control of the list, an extension's page and its review.
     func testAnExtensionsPageGoesBackAndTabReachesItsControls() async throws {
-        try answerTabAndSpaceAsTheActiveApp()
         let settings = SettingsWindowController.show(for: browser, pane: .extensions, profile: window.profileID)
         let nsWindow = try XCTUnwrap(settings.window), extensions = settings.extensions
         let menu = MainMenu.make()
