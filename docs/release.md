@@ -221,6 +221,19 @@ A recording of the real app is on the page only when its file is in `site/`: `cl
 missing, and the whole part when all are. The link to the board of requests carries `data-when="board"` and stays hidden
 until `build.sh --board` [publishes the board](#the-request-board).
 
+What search engines and AI answers read: the home page and the Arc backup guide carry Open Graph tags, a `twitter:card`
+and `<!-- software -->`, where `build.sh` puts `site/software.jsonld`, a schema.org `SoftwareApplication` entry that names
+Loon, its address, macOS, its price of 0 and its GitHub, X and Bluesky pages, so a machine can tell Loon from other
+software of a similar name. `build.sh` writes `sitemap.xml` from each page's canonical link; `site/robots.txt` allows every
+crawler and names it. The 32-character `.txt` file in `site/` is the site's [IndexNow](https://www.indexnow.org/) key,
+public by design: after a change to the pages goes live, one request asks Bing and the other IndexNow engines to read
+them again:
+
+```sh
+key="$(basename site/[0-9a-f]*.txt .txt)"
+curl -fsS -H 'Content-Type: application/json' https://api.indexnow.org/indexnow -d "{\"host\":\"loonbrowser.com\",\"key\":\"$key\",\"urlList\":[\"https://loonbrowser.com/\",\"https://loonbrowser.com/arc-backup.html\",\"https://loonbrowser.com/requests.html\"]}"
+```
+
 `.github/workflows/pages.yml` publishes it with GitHub Pages from the public repository on each push to
 `main` that changes `site/` or `.github/FUNDING.yml` and each time a release is published or deleted. Pages
 deploys only from `main`, so a release's run starts a fresh run on `main`, which deploys. Its Download button
