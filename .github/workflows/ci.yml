@@ -90,7 +90,7 @@ jobs:
           npm install --no-save --no-package-lock playwright-core@1.64.1
           npx playwright-core install --with-deps chromium-headless-shell webkit
       - name: Test
-        run: node --test site/join/worker.test.mjs site/board/worker.test.mjs site/board/page.test.mjs site/demo/layout.test.mjs
+        run: node --test site/join/worker.test.mjs site/board/worker.test.mjs site/board/page.test.mjs site/demo/layout.test.mjs site/search.test.mjs
 
   build:
     name: Release build

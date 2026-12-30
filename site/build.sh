@@ -76,7 +76,8 @@ PAGE
   exit 0
 fi
 for path in "$here"/*.html; do [ "$path" = "$here/requests.html" ] || cp "$path" "$out"/; done
-cp "$here"/style.css "$here"/site.js "$here"/*.png "$here"/*.jpg "$here"/*.mp4 "$out"/
+# The .txt files are robots.txt and the IndexNow key, a public key whose file name is the key itself.
+cp "$here"/style.css "$here"/site.js "$here"/*.txt "$here"/*.png "$here"/*.jpg "$here"/*.mp4 "$out"/
 cp -R "$here/demo" "$here/art" "$out"/
 page="$out/index.html"
 edit() { sed -i.bak "$@" "$page"; }
@@ -159,6 +160,20 @@ if [ "$christmas" = 1 ]; then
     rm -f "$each.bak"
   done
 fi
-rm -f "$page.bak"
+# What search engines read: the SoftwareApplication entry in software.jsonld goes where a page marks <!-- software -->,
+# and sitemap.xml lists each page by its canonical address, so the two cannot disagree.
+ld="$out/.software"
+{ echo '<script type="application/ld+json">'; cat "$here/software.jsonld"; echo '</script>'; } > "$ld"
+{
+  echo '<?xml version="1.0" encoding="UTF-8"?>'
+  echo '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+  for each in "$out"/*.html; do
+    sed -i.bak -e "/<!-- software -->/{r $ld" -e 'd;}' "$each"
+    rm -f "$each.bak"
+    sed -n 's|.*<link rel="canonical" href="\([^"]*\)".*|  <url><loc>\1</loc></url>|p' "$each"
+  done
+  echo '</urlset>'
+} > "$out/sitemap.xml"
+rm -f "$ld" "$page.bak"
 [ "$release" = 1 ] || version=""
 echo "built $out (release=$release version=${version:-none} size=${size:-none} cask=$cask sponsors=$sponsors sign-up=$signup board=${board:+on} christmas=$christmas clips=${clips:- none})"
