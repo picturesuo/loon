@@ -54,7 +54,7 @@ brew install --cask picturesuo/tap/loon
 
 Or [download the disk image](https://github.com/picturesuo/loon/releases/latest). If macOS says it could not verify Loon, click **Done**, then **Open Anyway** in System Settings, Privacy & Security ([step by step](docs/install.md#open-a-build-macos-blocks)). After that, Loon updates itself.
 
-[Everything Loon does](docs/features.md) · [Install and remove](docs/install.md) · [Privacy](docs/privacy.md) · [Build it](docs/macos.md) · [Help out](CONTRIBUTING.md)
+[Everything Loon does](docs/features.md) · [Install and remove](docs/install.md) · [Privacy](docs/privacy.md) · [Build it](docs/macos.md) · [Ask for a feature](https://loonbrowser.com/requests.html) · [Help out](CONTRIBUTING.md)
 
 ## License
 

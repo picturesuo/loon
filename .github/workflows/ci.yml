@@ -112,3 +112,25 @@ jobs:
           key: cef-${{ runner.os }}-${{ runner.arch }}-${{ env.DEVELOPER_DIR }}-${{ hashFiles('scripts/fetch-cef.sh') }}
       - name: Build Loon.app
         run: scripts/build-macos.sh --output "$RUNNER_TEMP/loon-app"
+
+  # CONTRIBUTING.md asks every commit to carry a Signed-off-by line (the Developer Certificate of
+  # Origin). Pushes to main are already merged pull requests, so only pull requests are read.
+  signoff:
+    name: Sign-off
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The pull request's own commits are needed, not only the merge GitHub tests.
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Test the check
+        run: node --test scripts/check-signoff.test.mjs
+      - name: Every commit is signed off
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: scripts/check-signoff.sh "$BASE" "$HEAD"

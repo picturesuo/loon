@@ -4,6 +4,33 @@ Good Company Company is the working studio name behind Loon. Maintainers review 
 decide what is merged and what ships as Loon's builds. Contributing does not grant commit, release
 or trademark rights. Historical contributors are recorded in [AUTHORS](AUTHORS).
 
+## Where to start
+
+- **Ideas and feature requests** go on the request board,
+  [loonbrowser.com/requests.html](https://loonbrowser.com/requests.html), where people send them in and vote. GitHub
+  issues are for bugs and code.
+- **Bugs**: open an issue with the bug form: what you did, what happened, and your Loon and macOS versions.
+- **Security problems**: never in a public issue. Report them privately, as [SECURITY.md](SECURITY.md) says.
+- **Your first change**: pick an issue labeled
+  [good first issue](https://github.com/picturesuo/loon/labels/good%20first%20issue). Each names the files to change and
+  the test to add.
+- **A large change** - a new feature, a new dependency, or more than about 200 changed lines - starts as an issue.
+  Describe what and why, and wait for a maintainer to agree before you write it, so your work is not turned down at the
+  end.
+
+## How a pull request is merged
+
+Every pull request passes three steps, in this order:
+
+1. **Eight checks pass**: `Packages/LoonCore`, `Packages/LoonRuntime`, `Packages/LoonExtensions`, `Living`,
+   `macOS app tests`, `Site services`, `Release build` and `Sign-off`, which fails while any commit lacks a
+   [Signed-off-by line](#sign-off-every-commit). A pull request from outside may wait for a
+   maintainer to start its checks.
+2. **A review** of the whole change: it is safe, it adds or updates a test for what it changes, and it stays small and
+   on one topic. Changes to `.github/`, `scripts/`, the website's services in `site/`, updates or signing get a closer
+   look.
+3. **A maintainer merges it.** Nothing from outside the project merges on its own.
+
 ## Licensing of contributions
 
 Loon's source code is licensed under the [Mozilla Public License 2.0](LICENSE). You keep the
@@ -50,6 +77,7 @@ node --test site/board/page.test.mjs      # the request board's page
 node --test site/demo/layout.test.mjs     # the home page on phones, and no capitals; needs playwright-core and its browsers
 node --test site/search.test.mjs          # what search engines read of the site
 node --test site/count.test.mjs           # the site's visit count
+node --test scripts/check-signoff.test.mjs  # the Sign-off check
 ```
 
 `PackagedAppTests` run the built app and add real download quarantine records, so run them only on

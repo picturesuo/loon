@@ -125,6 +125,10 @@ against `LSMinimumSystemVersion` before copying the app, so macOS 15.0 through 1
 
 ## Publishing a release
 
+Loon's source is kept in a private repository and published to `picturesuo/loon`, so a change merged only on
+`picturesuo/loon`, such as an outside contributor's pull request, would be lost by the next publish. Before publishing
+source, copy every such change into the private repository with `git am`, keeping its author and `Signed-off-by` line.
+
 1. Make the release with `LOON_SIGN_IDENTITY="Loon Release Signing" scripts/release-macos.sh` on the Mac that
    holds both keys. Check `shasum -a 256 -c SHA256SUMS` in the release folder.
 2. On GitHub, make a release of `picturesuo/loon` tagged `vVERSION` (such as `v0.1.1`) from the commit
