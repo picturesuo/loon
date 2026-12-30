@@ -204,22 +204,17 @@ app. An ad hoc release is "rejected" by `spctl` too; its checksum still verifies
 
 ## The website
 
-The launch page lives in `site/`: the home page and the Arc backup guide, their stylesheet, a small script,
-the paintings in `site/art/`, the small working Loon in `site/demo/` and the recording of a move from Arc, with no build
-tools. The home page is [a stack of tiles](#the-page), one idea each, that opens on a painting with a headline and a
-Download and goes on to the small Loon. The rest of the site - Coming from Arc, Get Loon and Contact, in `id="parts"` - opens as pages inside the small Loon. Without JavaScript a still picture of it shows
+The launch page lives in `site/`: the home page, the Arc backup guide and the request board, their stylesheet, a small
+script, the paintings in `site/art/`, the type in `site/fonts/` and the small working Loon in `site/demo/`, with no build
+tools. The home page is [cream paper and a serif in a short order](#the-page): a headline and Download, then the small Loon
+on the lake painting. The rest of the site - Coming from Arc, Get Loon and Contact, in `id="parts"` - opens as pages inside the small Loon. Without JavaScript a still picture of it shows
 (`demo/still.jpg`, a screenshot to take again after a change to its look) and those parts follow on the page. The page's
 earlier addresses (`#tour`, `#more`, `#cost`, `#install`, `#support` and others) lead to the part that took them in.
-[The small Loon](#the-small-loon) says what works in it.
-On a phone the small Loon shows the recording of a move from Arc only a few centimetres wide, so it plays full screen
-there: its `<video>` has no `playsinline`, which makes iPhone Safari use its own player, and `site.js` asks other phone
-browsers for full screen when it starts. On a computer or an iPad it plays in place, as the recordings of the real app do
-everywhere.
+[The small Loon](#the-small-loon) says what works in it. The site plays no video.
 
-A recording of the real app is on the page only when its file is in `site/`: `clip-folders`, `clip-favorites`,
-`clip-spaces` and `clip-split`, each an `.mp4` of 4 to 3 with a `.jpg` poster. `build.sh` leaves out the ones that are
-missing, and the whole part when all are. The link to the board of requests carries `data-when="board"` and stays hidden
-until `build.sh --board` [publishes the board](#the-request-board).
+The links to the board of requests, and the line that every feature request will be solved within a week with its link
+there, carry `data-when="board"` and stay hidden until `build.sh --board` [publishes the board](#the-request-board); until
+then the line's link opens an email.
 
 What search engines and AI answers read: the home page and the Arc backup guide carry Open Graph tags, a `twitter:card`
 and `<!-- software -->`, where `build.sh` puts `site/software.jsonld`, a schema.org `SoftwareApplication` entry that names
@@ -267,34 +262,46 @@ python3 -m http.server --directory site/_site
 
 ### The page
 
-The home page is a stack of full-width dark tiles in `site/index.html`, one idea to a tile, each with one headline, one
-line and at most two buttons. In order:
+The home page, `site/index.html`, is cream paper with dark navy words, headings in Fraunces, a small red label over each
+in DM Mono and the buttons in Bricolage Grotesque. No text is in capitals: headings, labels and buttons are in sentence
+case; `site/demo/layout.test.mjs` checks both pages for it. In order:
 
-1. The lake, with the headline "The Arc replacement for Mac.", Download for Mac and Try it here.
-2. The small Loon and its guide, `id="try"`, which also holds the marks for the page's earlier addresses.
-3. The green: A tap-in from Arc, with See how leading to Coming from Arc.
-4. The features, two to a row (one on a phone): the sidebar, spaces, split, Peek, the small video window and passkeys.
-5. The slope: no account and no tracking, with a link to the privacy page.
-6. Two finished ads side by side (one on a phone): `desk`, the loon asleep on a messy desk, and `day`, Loon at dawn,
+1. "Loon 0.1.2 · Free for Mac" (the version once there is a release), the headline "The Arc replacement for Mac.", Download for Mac and the lines under it.
+2. The lake painting as a rounded wallpaper with the small Loon and its guide on it, `id="try"`, which also holds the marks
+   for the page's earlier addresses.
+3. A letter of three sentences with marker highlights: Arc stopped, Loon keeps them going, one click, free and open
+   source, no account.
+4. Words beside a painting, twice, sides swapped: `green`, A tap-in from Arc, with the Arc backup guide; `slope`, no
+   account and no tracking, with the privacy page.
+5. Two finished ads side by side (one on a phone): `desk`, the loon asleep on a messy desk, and `day`, Loon at dawn,
    noon and night.
-7. The recordings of the real app.
-8. Free and open source, its Download, then the last picture, `field`, shown whole.
+6. Free and open source, beside `field`: who builds Loon (Minnesota-based students at Harvard College, named as a group,
+   never by name), the promise that every feature request will be solved within a week with a link to the board, Coming
+   from Arc, sponsoring, the code, and Download for Mac.
+7. The last picture, `foot`, then the links and the line on who builds Loon, which also says Loon is not affiliated with
+   Arc, The Browser Company or Harvard University.
 
-- A feature the released Loon does not have yet carries a `class="soon"` label. With `data-from="0.1.2"`, `build.sh`
-  drops the label once the release it reads is 0.1.2 or later. The small video window has no version yet: give its label
-  a `data-from` when one is known. Show nothing that is not built.
+- Show nothing that is not built, and no company's name or icon beyond Arc's name and the credits a work's license asks
+  for.
+- The type is Fraunces, Bricolage Grotesque and DM Mono, under the SIL Open Font License, whose text is beside each file in
+  `site/fonts/`. The files are WOFF2, cut down to Latin letters and to the axes and weights the page uses (Fraunces at
+  its softest), with fontTools' `varLib.instancer` and `subset`. Add no other typeface.
+- Words and paintings rise in as they scroll into view (`site.js`, `.rise`), and the first screen rises once. Under
+  Reduce motion nothing moves.
 - The paintings are in `site/art/`: `lake`, `green` and `slope`, each a wide `.webp` of 3 to 2 and a `-tall.webp` of 9 to 16
-  that a screen taller than 4 to 5 shows. A painting fills its tile, cut to the tile's shape, with the words at its foot,
-  so keep the loon in the upper half. The pale slope takes `light`, which sets its words dark. To change one, replace both
-  files under the same names, then put their sizes and an `alt` in `site/index.html`. Keep each file under 300 KB. They
-  were drawn by code, so do not call them painted by hand.
+  that a screen taller than 4 to 5 shows. `lake` is cut to the wallpaper's shape with the loon above the small Loon;
+  `green` and `slope` show at 3 to 2 on rounded panels. To change one, replace both files under the same names, then put
+  their sizes and an `alt` in `site/index.html`. Keep each file under 300 KB. They were drawn by code, so do not call them
+  painted by hand.
+- `foot` is the page's last picture: a band of 2.35 to 1 on a computer and a square `-tall` on a phone, each cut from one of
+  Loon's own paintings with the loon in view.
 - Every loon in these pictures has a white eye with a dark pupil looking ahead and a short, thick beak. A small dark eye
   beside a thin, pointed beak looks like an insect from afar, so draw no loon with that eye and beak again.
-- `field`, 2160 by 1440 with a 1140 by 1080 `-tall`, is the last picture: a slim loon painted in thick strokes inside a
+- `field`, 2160 by 1440 with a 1140 by 1080 `-tall`, is the picture beside the closing list: a slim loon painted in thick strokes inside a
   Loon window open at loonbrowser.com. Astra, an image model, made it; its window's made-up address was changed to
   loonbrowser.com, its loon's eye and beak were repainted by code, and its sidebar was redrawn like the ads' below. It
-  shows whole, not cut, so its words stand above it.
-- `desk` and `day` are finished ads with their own words, "Loon, Browser for Mac", so their tile has no headline. They came
+  shows at 3 to 2 beside its words.
+- `desk` and `day` are finished ads with their own words, "Loon, Browser for Mac", so they have no headline. They came
   ready-made. Each Loon window's sidebar was redrawn from the app's own sidebar, with spaces, a folder and sample tab names
   only, and plain color boxes for favorites and tab icons in place of real sites. Each `day` window is 90 px taller and the
   `desk` lake is about 8% wider, so the sidebars have the app's tall, narrow proportions. Everything else is the ad as it
@@ -307,21 +314,21 @@ line and at most two buttons. In order:
 dragging a tab to the page's left or right third to split, folders, favorites, Peek, Site Controls and a web search. The
 guide under it shows one of eight steps at a time, does it for the visitor on Show me, and ticks it once it is done.
 
-- A favorite or a pinned tab opens its page, and two or three can sit side by side. Gmail, YouTube and Spotify open plain
+- A favorite or a pinned tab opens its page, and two or three can sit side by side. Mail, Videos and Music open plain
   drawn pages with made-up people, videos and playlists: put in no real mail, thumbnail, song title or cover.
 - picturesuo.com loads live, when a visitor opens it and not before.
 - Otherwise nothing is fetched until a visitor searches. The search goes to Wikipedia's search API and a chosen result to
   its page summary, since a web page cannot read a search engine's results. A link under the results opens the same search
   on DuckDuckGo in a new tab.
 - Every space shares the pinned tabs and folders, as in the app.
-- <a id="icons"></a>**Icons.** Every site shows its owner's own icon file, unchanged, and the page's footer says whose
-  they are and that Loon is not affiliated with them. If an owner asks for an icon to come out, take it out the same day:
-  in `SITE` at the top of `site/demo/demo.js`, put `plain.svg` in place of the file named in that site's line, and take the
-  name out of the footer's line (`id="icons"` in `site/index.html`). `still.jpg` shows none of Google's, YouTube's or
-  Spotify's icons, so it can stay; keep their tiles empty when it is taken again.
+- <a id="icons"></a>**Icons.** No company's name or icon is in the small Loon. A sample site is a box of its own color in
+  place of an icon, at a made-up `.example` address (`SITE` at the top of `site/demo/demo.js`); only Loon's own sites keep
+  their icons. Wikipedia and OpenStreetMap keep their real addresses, since the words and the map shown are theirs.
 - Wikipedia's words, the photo and the OpenStreetMap map each carry a link and a credit line; keep them.
 - The sidebar shows only what a person can make in the app they download, at the app's own sizes: every length is the
-  app's in points times `--ld-u`. The sizes and the colors are the first two blocks of `site/demo/demo.css`, the spaces'
+  app's in points times `--ld-u`, and its width is the app's for a window that wide (250 points, at most two fifths of the
+  window and never under 180, as `SidebarWidth.shown`), set by `fitSidebar` in `demo.js`. On a phone the small Loon is
+  narrower than the app's narrowest window (738 points), so there only the two fifths hold. The sizes and the colors are the first two blocks of `site/demo/demo.css`, the spaces'
   icons and accents are in `S` in `demo.js`, and `SitePageTests` holds the main ones to the app's. Leave a planned look out
   until it has shipped.
 - The rest is drawn by hand after the app, so a change to the look of the launcher, split header or Peek bar is made here
@@ -367,9 +374,10 @@ Wrangler finds the database by its name, and the id belongs to one account. Afte
 
 ### The request board
 
-`requests.html` is the board: an invitation to email support@loonbrowser.com, the middle time of the bug fixes, and the
-Open and Done lists with votes, how long each item has been open, how long a fix took and which Loon has it.
-`build.sh --board KEY` publishes it with its button on the home page and `board.json`, where KEY is the site key of the
+`requests.html` is the board, on the home page's paper and type: a contact banner with the promise that every feature
+request will be solved within a week, the email button for support@loonbrowser.com and the middle time of the bug fixes,
+then the Open and Done lists with votes, how long each item has been open, how long a fix took and which Loon has it.
+`build.sh --board KEY` publishes it with its links on the home page and `board.json`, where KEY is the site key of the
 [Turnstile](#the-request-boards-service) widget its votes use. Without the switch none of them is in the site.
 
 The build reads `https://board.loonbrowser.com/board.json` and writes the lists into the page with `board.jq`, as plain

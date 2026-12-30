@@ -6,9 +6,8 @@
 // The intent is a fixed bug: on a phone, tapping Contact in the small Loon on the home page showed Ask for anything cut
 // off on the right, See what people asked for left 'for' alone on its own line and the email box cut its placeholder. It
 // builds the real site with the request board and the sign-up form on, as the live site has them, and taps Contact in
-// Chrome's and Safari's engines with the small Loon's tile scrolled into view. A second intent is an asked change: on a
-// phone the Coming from Arc clip showed 144 by 81 px inside the small Loon, so tapping its play button now plays it full
-// screen. Safari's engine here is the desktop one, which ignores playsinline, so only Chrome's checks that.
+// Chrome's and Safari's engines. A second intent is a standing ask from Loon's maker: no text on the home page or the
+// requests page is set in all capitals, by its letters or by text-transform; abbreviations written in capitals stay.
 //   npm install --no-save --no-package-lock playwright-core@1.64.1
 //   npx playwright-core install chromium-headless-shell webkit
 //   node --test site/demo/layout.test.mjs
@@ -31,7 +30,7 @@ writeFileSync(join(scratch, 'curl'), '#!/bin/sh\nexit 7\n');
 chmodSync(join(scratch, 'curl'), 0o755);
 execFileSync('/bin/sh', [join(site, 'build.sh'), out, '--sign-up', '--board', '0x4AAAAAAHGcmI6_nNwC8l-P'], { env: { PATH: `${scratch}:/usr/bin:/bin` }, stdio: 'ignore' });
 
-const TYPES = { '.mp4': 'video/mp4', '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.json': 'application/json' };
+const TYPES = { '.woff2': 'font/woff2', '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.json': 'application/json' };
 const server = createServer((request, response) => {
   let path = decodeURIComponent(new URL(request.url, 'http://x').pathname);
   if (path.endsWith('/')) path += 'index.html';
@@ -115,23 +114,28 @@ for (const [name, engine] of [['Chrome', chromium], ['Safari', webkit]]) {
   }
 }
 
-test('Chrome on a 390 px phone: tapping play on Coming from Arc plays it full screen', async () => {
-  const browser = await chromium.launch({ headless: true, args: ['--mute-audio'] });
-  try {
-    const context = await browser.newContext({ viewport: PHONES[0], hasTouch: true, isMobile: true });
-    const page = await context.newPage();
-    await page.goto(home + '#arc', { waitUntil: 'load' });
-    await still(page);
-    const clip = page.locator('#arc video');
-    await clip.scrollIntoViewIfNeeded();
-    const box = await clip.boundingBox();
-    // Chrome draws a clip this small with its play button 24 px in and 32 px down; the button lives in Chrome's own
-    // closed controls, so no selector reaches it.
-    await page.touchscreen.tap(box.x + 24, box.y + 32);
-    await page.waitForFunction(() => !document.querySelector('#arc video').paused);
-    const full = await page.waitForFunction(() => document.fullscreenElement, null, { timeout: 2000 }).then(() => page.evaluate(() => document.fullscreenElement === document.querySelector('#arc video')), () => false);
-    assert.ok(full, `the clip plays at ${box.width.toFixed(0)} by ${box.height.toFixed(0)} px instead of full screen`);
-  } finally {
-    await browser.close();
+// Names the pages show in capitals as they are normally written: the licences MPL 2.0 and CC BY-SA 4.0, and PDF in
+// the request board's items.
+const ABBREVIATIONS = new Set(['MPL', 'CC', 'BY', 'SA', 'PDF']);
+for (const name of ['index.html', 'requests.html']) {
+  for (const screen of [{ width: 1440, height: 900 }, PHONES[0]]) {
+    test(`Chrome at ${screen.width} px: ${name} sets nothing in all capitals`, async () => {
+      const browser = await chromium.launch({ headless: true, args: ['--mute-audio'] });
+      try {
+        const page = await browser.newPage({ viewport: screen });
+        await page.goto(home + name, { waitUntil: 'load' });
+        const seen = await page.evaluate(() => {
+          const shown = [...document.body.querySelectorAll('*')].filter((el) => el.checkVisibility() && [...el.childNodes].some((n) => n.nodeType === 3 && /[a-z]/i.test(n.textContent)));
+          return {
+            transformed: shown.filter((el) => getComputedStyle(el).textTransform === 'uppercase').map((el) => el.textContent.trim().slice(0, 40)),
+            words: document.body.innerText.match(/\b[A-Z]{2,}\b/g) || []
+          };
+        });
+        assert.deepEqual(seen.transformed, [], 'text-transform: uppercase on shown text');
+        assert.deepEqual(seen.words.filter((word) => !ABBREVIATIONS.has(word)), [], 'words written in all capitals');
+      } finally {
+        await browser.close();
+      }
+    });
   }
-});
+}

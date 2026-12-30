@@ -23,38 +23,37 @@
   var touch = window.matchMedia('(hover: none)');
 
   // --- What is in the window ------------------------------------------------------------------------------------
-  // An icon is its owner's own file, unchanged. To take one out, put plain.svg in its line here (docs/release.md, Icons).
+  // No company's name or icon: a sample site is a box of its own color at a made-up .example address. Loon's own
+  // sites keep their icons, and Wikipedia and OpenStreetMap their real addresses, since their words and map are theirs.
   var SITE = {
-    gmail: { icon: 'gmail.svg', h: 'mail.google.com', band: '#8c3a34' },
-    youtube: { icon: 'youtube.png', h: 'youtube.com', band: '#7a2230' },
-    spotify: { icon: 'spotify.png', h: 'open.spotify.com', band: '#121212' },
+    mail: { box: '#d9534a', h: 'mail.example', band: '#7c3530' },
+    videos: { box: '#e0892f', h: 'videos.example', band: '#6e4320' },
+    music: { box: '#3aa35b', h: 'music.example', band: '#1f4a2c' },
     picturesuo: { icon: 'picturesuo.svg', h: 'picturesuo.com' },
     contact: { icon: 'contact.svg', h: 'loonbrowser.com' },
     loonbrowser: { icon: '../icon.png', h: 'loonbrowser.com' },
-    telegram: { icon: 'telegram.png', h: 'web.telegram.org', band: '#1f6f9f' },
-    figma: { icon: 'figma.png', h: 'figma.com', band: '#3a3a44' },
-    protoncalendar: { icon: 'protoncalendar.png', h: 'calendar.proton.me', band: '#3f4fb0' },
-    trello: { icon: 'trello.png', h: 'trello.com', band: '#1f4f9f' },
-    protondrive: { icon: 'protondrive.png', h: 'drive.proton.me', band: '#7a3a9c' },
-    osm: { icon: 'osm.png', h: 'openstreetmap.org', band: '#3f6a4a' },
-    wikipedia: { icon: 'wikipedia.png', h: 'en.wikipedia.org', band: '#2f4a5c' }
+    chat: { box: '#3d8fd6', h: 'chat.example', band: '#1f4f75' },
+    calendar: { box: '#5a6ad6', h: 'calendar.example', band: '#343f86' },
+    boards: { box: '#c9a227', h: 'boards.example', band: '#5f4d17' },
+    drive: { box: '#9a5ad1', h: 'drive.example', band: '#55327a' },
+    osm: { box: '#4f9a6a', h: 'openstreetmap.org', band: '#3f6a4a' },
+    wikipedia: { box: '#8a96a3', h: 'en.wikipedia.org', band: '#2f4a5c' }
   };
   // Sample pages with made-up people, videos and playlists; articles whose words, photo and map are the sites' own
   // (credited on each); parts of this website; one live site.
   var P = {
-    mail: { t: 'Gmail', site: 'gmail', look: 'rows', cards: [['Dana', 'Photos from the dock'], ['Ferry club', 'Saturday’s crossing is on'], ['Library', 'Your hold is ready'], ['Sam', 'Who brings the paddles?']] },
-    video: { t: 'YouTube', site: 'youtube', look: 'films', cards: [['Fold a paper loon', '4:12'], ['Paddle a canoe straight', '8:30'], ['Pack for a weekend', '6:05'], ['Tie three good knots', '3:48']] },
-    music: { t: 'Spotify', site: 'spotify', look: 'tiles', cards: [['Lake mornings', '24 songs'], ['Long drive north', '41 songs'], ['Campfire', '18 songs'], ['Focus', '32 songs']] },
+    mail: { t: 'Mail', site: 'mail', look: 'rows', cards: [['Dana', 'Photos from the dock'], ['Ferry club', 'Saturday’s crossing is on'], ['Library', 'Your hold is ready'], ['Sam', 'Who brings the paddles?']] },
+    video: { t: 'Videos', site: 'videos', look: 'films', cards: [['Fold a paper loon', '4:12'], ['Paddle a canoe straight', '8:30'], ['Pack for a weekend', '6:05'], ['Tie three good knots', '3:48']] },
+    music: { t: 'Music', site: 'music', look: 'tiles', cards: [['Lake mornings', '24 songs'], ['Long drive north', '41 songs'], ['Campfire', '18 songs'], ['Focus', '32 songs']] },
     picturesuo: { t: 'picturesuo.com', site: 'picturesuo', live: 'https://picturesuo.com/' },
     contact: { t: 'Contact', site: 'contact', part: 'ask' },
     arc: { t: 'Coming from Arc', site: 'loonbrowser', part: 'arc' },
     get: { t: 'Get Loon', site: 'loonbrowser', part: 'download' },
-    packing: { t: 'Packing list', site: 'trello', cards: [['Firewood', 'Two bundles.'], ['Canoe', 'Check the paddles.'], ['Lanterns', 'New batteries.']] },
-    photos: { t: 'Cabin photos', site: 'protondrive', cards: [['Dock at dawn', '12 pictures.'], ['First snow', '16 pictures.']] },
-    group: { t: 'Trip group', site: 'telegram', cards: [['Dana', 'I can bring the big canoe.'], ['Sam', 'Leaving at eight.']] },
-    review: { t: 'Design review', site: 'figma', cards: [['Sidebar', 'Five comments.'], ['Icons', 'Approved.']] },
-    board: { t: 'Team board', site: 'trello', cards: [['Ship the guide', 'Due in two weeks.'], ['Hire', 'One designer.']] },
-    week: { t: 'Team calendar', site: 'protoncalendar', cards: [['Monday', 'Planning at ten.'], ['Thursday', 'Review at two.']] },
+    packing: { t: 'Packing list', site: 'boards', cards: [['Firewood', 'Two bundles.'], ['Canoe', 'Check the paddles.'], ['Lanterns', 'New batteries.']] },
+    photos: { t: 'Cabin photos', site: 'drive', cards: [['Dock at dawn', '12 pictures.'], ['First snow', '16 pictures.']] },
+    group: { t: 'Trip group', site: 'chat', cards: [['Dana', 'I can bring the big canoe.'], ['Sam', 'Leaving at eight.']] },
+    board: { t: 'Team board', site: 'boards', cards: [['Ship the guide', 'Due in two weeks.'], ['Hire', 'One designer.']] },
+    week: { t: 'Team calendar', site: 'calendar', cards: [['Monday', 'Planning at ten.'], ['Thursday', 'Review at two.']] },
     map: { t: 'Map of Ely', site: 'osm', sub: 'Lakes around Ely, Minnesota', url: 'https://www.openstreetmap.org/#map=12/47.915/-91.83', map: true },
     loon: { t: 'Common loon', site: 'wikipedia', sub: 'Species of freshwater bird', text: 'The common loon or great northern diver is a large member of the loon, or diver, family of birds. Breeding adults have a plumage that includes a broad black head and neck with a greenish, purplish, or bluish sheen, blackish or blackish-grey upperparts, and pure white underparts except some black on the undertail coverts and vent.', url: 'https://en.wikipedia.org/wiki/Common_loon', pic: 'photo', link: 'minnesota', linkText: 'The state bird of Minnesota' },
     minnesota: { t: 'Minnesota', site: 'wikipedia', sub: 'U.S. state', text: 'Minnesota is a state in the Upper Midwestern region of the United States. It is known as the "Land of 10,000 Lakes".', url: 'https://en.wikipedia.org/wiki/Minnesota' },
@@ -75,10 +74,10 @@
     spaces: [
       { name: 'Home', icon: 'loon', accent: '#339be6', kept: KEPT, today: ['photos'], sel: 'loon', split: null, showSplit: false, focus: 0 },
       { name: 'Weekend', icon: 'leaf', accent: '#3ba925', kept: KEPT, today: ['group', 'sky'], sel: 'group', split: null, showSplit: false, focus: 0 },
-      { name: 'Work', icon: 'case', accent: '#e27832', kept: KEPT, today: ['review', 'board', 'week'], sel: 'review', split: null, showSplit: false, focus: 0 }
+      { name: 'Work', icon: 'case', accent: '#e27832', kept: KEPT, today: ['board', 'week'], sel: 'board', split: null, showSplit: false, focus: 0 }
     ],
-    loaded: { arc: true, get: true, loon: true, photos: true, group: true, sky: true, review: true, board: true, week: true },
-    recent: ['loon', 'photos', 'group', 'review', 'sky', 'board'],
+    loaded: { arc: true, get: true, loon: true, photos: true, group: true, sky: true, board: true, week: true },
+    recent: ['loon', 'photos', 'group', 'sky', 'board', 'week'],
     ads: false, plus: false, site: false, rename: null,
     peek: null,
     launcher: null,
@@ -91,7 +90,7 @@
   // `touch` is the same step in the words of a screen with no pointer or keys.
   var STEPS = [
     { id: 'space', title: 'Switch spaces', how: 'Click the leaf or the case at the bottom of the sidebar.', touch: 'Tap the leaf or the case at the bottom of the sidebar.', learned: 'Each space keeps its own tabs.' },
-    { id: 'launcher', title: 'Open the launcher', how: 'Press <kbd>T</kbd>, type \u201cmail\u201d and press Return.', touch: 'Tap New Tab, type \u201cmail\u201d and tap Gmail.', learned: 'In Loon it\u2019s <span class="ld-nw"><kbd>\u2318</kbd><kbd>T</kbd></span>. It finds any tab.' },
+    { id: 'launcher', title: 'Open the launcher', how: 'Press <kbd>T</kbd>, type \u201cmail\u201d and press Return.', touch: 'Tap New Tab, type \u201cmail\u201d and tap Mail.', learned: 'In Loon it\u2019s <span class="ld-nw"><kbd>\u2318</kbd><kbd>T</kbd></span>. It finds any tab.' },
     { id: 'split', title: 'Make a split', how: 'Drag a tab to the edge of the page.', touch: 'In Loon you drag a tab to the edge of the page.', learned: 'Up to four pages, side by side.' },
     { id: 'peek', title: 'Peek at a link', how: 'In Common loon, click the link. <span class="ld-nw"><kbd>Esc</kbd> closes it.</span>', touch: 'In Common loon, tap the link.', learned: 'Look first. Keep it only if you want.' },
     { id: 'search', title: 'Search the web', how: 'Press <kbd>T</kbd>, type \u201caurora\u201d and open a result.', touch: 'Tap New Tab, type \u201caurora\u201d and open a result.', learned: 'Loon uses the search engine you pick.' },
@@ -146,7 +145,12 @@
     return '<svg class="ld-i" viewBox="0 0 16 16" style="--s:' + size + '" aria-hidden="true">' + I[name] + '</svg>';
   }
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
-  function icon(id) { return '<img class="ld-site" src="' + base + SITE[P[id].site].icon + '" alt="" draggable="false">'; }
+  function icon(id, cls) {
+    var site = SITE[P[id].site];
+    cls = cls || 'ld-site';
+    return site.box ? '<span class="' + cls + ' ld-box" style="--ld-box:' + site.box + '" aria-hidden="true"></span>'
+      : '<img class="' + cls + '" src="' + base + site.icon + '" alt="" draggable="false">';
+  }
   function space() { return S.spaces[S.cur]; }
   function shown(s) { s = s || space(); return s.showSplit && s.split ? s.split[s.focus] : s.sel; }
   function keptIds(s) {
@@ -250,7 +254,7 @@
     if (p.part) return '<div class="ld-part"></div>';
     // Scripts stay on: without them the site loads all its pictures at once, about 9 MB in place of 0.3.
     if (p.live) return '<div class="ld-live"><iframe src="' + p.live + '" title="' + p.t + '" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer"></iframe><p><a href="' + p.live + '" target="_blank" rel="noopener">Open ' + p.t + '</a></p></div>';
-    var h = '<div class="ld-band" style="background:' + p.band + '"><img class="ld-big" src="' + base + SITE[p.site].icon + '" alt=""><div><p class="ld-pt">' + esc(p.t) + '</p><p class="ld-ps">' + esc(p.sub) + '</p></div></div>';
+    var h = '<div class="ld-band" style="background:' + p.band + '">' + icon(id, 'ld-big') + '<div><p class="ld-pt">' + esc(p.t) + '</p><p class="ld-ps">' + esc(p.sub) + '</p></div></div>';
     if (p.map) {
       return h + '<div class="ld-map" style="background-image:url(&quot;' + base + 'map.jpg&quot;)"><p><a href="' + p.url + '" target="_blank" rel="noopener">Open on OpenStreetMap</a>' +
         '<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">\u00a9 OpenStreetMap contributors</a></p></div>';
@@ -873,6 +877,21 @@
     if (!d.zone || !splitWith(d.id, d.zone.i, d.zone.after)) render();
   }
 
+  // The sidebar is as wide as the app's own in a window of this size: Theme.sidebarWidth, at most two fifths of the
+  // window and never under 180 points (SidebarWidth.shown), with a folder's tabs set in as the app sets them for that
+  // width (SidebarOutlineView.indentation, given the outline's width, 8 points under the sidebar's).
+  function fitSidebar() {
+    var win = root.querySelector('.ld-win'), u = parseFloat(getComputedStyle(win).getPropertyValue('--ld-u')) || 1;
+    // The app's rule (SidebarWidth.shown): two fifths of the window, from 180 to 250 points. The app's window is never
+    // narrower than 738 points (BrowserWindowController.minimumWindowSize); a phone's small Loon is, and there the
+    // 180-point floor would leave the page too narrow to read, so only the two fifths hold.
+    var points = win.clientWidth / u;
+    var side = Math.min(250, Math.floor(0.4 * points));
+    if (points >= 738) side = Math.max(180, side);
+    root.style.setProperty('--ld-side', side);
+    root.style.setProperty('--ld-indent', Math.round(6 + 8 * Math.min(Math.max((side - 8 - 160) / 82, 0), 1)));
+  }
+
   function start() {
     var fig = build();
     mount.textContent = '';
@@ -880,6 +899,8 @@
     mount.classList.add('ld');
     root = mount;
     document.getElementById('parts').hidden = true;
+    fitSidebar();
+    if (window.ResizeObserver) new ResizeObserver(fitSidebar).observe(root);
     render();
     root.addEventListener('click', onClick);
     guide.addEventListener('click', onClick);

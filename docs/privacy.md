@@ -191,7 +191,7 @@ address as any web host does. It has no analytics, sets no cookies and loads not
 search in it or open picturesuo.com there. A search sends the words you typed to Wikipedia, and opening a result asks
 Wikipedia for that page's summary and picture, so Wikipedia then sees your IP address too. Pressing the picturesuo.com
 favorite loads that site, the Loon maker's own, inside the page: it sees your IP address and counts the visit with
-Cloudflare Web Analytics. The Gmail, YouTube and Spotify favorites are drawings and ask those services for nothing.
+Cloudflare Web Analytics. The Mail, Videos and Music favorites are boxes of color and ask no other site for anything.
 What you do in the small Loon on the page is gone when you close it.
 
 The sign-up form takes an email address for a message when a new Loon is out. It is not an account, and Loon itself

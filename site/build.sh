@@ -77,24 +77,12 @@ PAGE
 fi
 for path in "$here"/*.html; do [ "$path" = "$here/requests.html" ] || cp "$path" "$out"/; done
 # The .txt files are robots.txt and the IndexNow key, a public key whose file name is the key itself.
-cp "$here"/style.css "$here"/site.js "$here"/*.txt "$here"/*.png "$here"/*.jpg "$here"/*.mp4 "$out"/
-cp -R "$here/demo" "$here/art" "$out"/
+cp "$here"/style.css "$here"/site.js "$here"/*.txt "$here"/*.png "$out"/
+cp -R "$here/demo" "$here/art" "$here/fonts" "$out"/
 page="$out/index.html"
 edit() { sed -i.bak "$@" "$page"; }
 # Shows the parts named first and hides the ones named second.
 turn() { edit -e "s/data-when=\"$1\" hidden/data-when=\"$1\"/g" -e "s/data-when=\"$2\"/data-when=\"$2\" hidden/g"; }
-# A recording of the real app is on the page only when its file is here (clip-folders.mp4 and its picture .jpg, and so on);
-# without any, the whole section goes.
-clips=""
-for name in folders favorites spaces split; do
-  if [ -f "$here/clip-$name.mp4" ] && [ -f "$here/clip-$name.jpg" ]; then
-    clips="$clips $name"
-    edit -e "s/data-when=\"clip-$name\" hidden/data-when=\"clip-$name\"/"
-  else
-    edit -e "/data-when=\"clip-$name\"/d"
-  fi
-done
-[ -n "$clips" ] || edit -e '/^<!-- clips:/,/^<!-- \/clips -->/d'
 size=""
 if [ "$release" = 1 ]; then
   turn release no-release
@@ -125,13 +113,7 @@ if [ "$release" = 1 ]; then
   fi
   version="${version#v}"
   if printf '%s' "$version" | grep -Eqx '[0-9][0-9A-Za-z.+-]*'; then
-    edit -e "s/data-when=\"version\" hidden>Version <span class=\"version\"><\/span>/data-when=\"version\">Version <span class=\"version\">$version<\/span>/"
-    # A label for what the release cannot do yet goes once the release is the version it names, or a later one.
-    for from in $(sed -n 's/.*data-from="\([0-9.]*\)".*/\1/p' "$page" | sort -u); do
-      if [ "$(printf '%s\n%s\n' "$from" "$version" | sort -t. -k1,1n -k2,2n -k3,3n | head -1)" = "$from" ]; then
-        edit -e "s|<p class=\"soon\" data-from=\"$from\">[^<]*</p>||"
-      fi
-    done
+    edit -e "s/data-when=\"version\" hidden>\([^<]*\)<span class=\"version\"><\/span>/data-when=\"version\">\1<span class=\"version\">$version<\/span>/g"
   else
     version=""
   fi
@@ -176,4 +158,4 @@ ld="$out/.software"
 } > "$out/sitemap.xml"
 rm -f "$ld" "$page.bak"
 [ "$release" = 1 ] || version=""
-echo "built $out (release=$release version=${version:-none} size=${size:-none} cask=$cask sponsors=$sponsors sign-up=$signup board=${board:+on} christmas=$christmas clips=${clips:- none})"
+echo "built $out (release=$release version=${version:-none} size=${size:-none} cask=$cask sponsors=$sponsors sign-up=$signup board=${board:+on} christmas=$christmas)"

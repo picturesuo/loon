@@ -17,8 +17,8 @@ import XCTest
 /// The sign-up form runs against a stand-in for the service at join.loonbrowser.com on another origin. The intent is the
 /// approved plan for it: release emails only, no account, and nothing of it shown until the service answers.
 ///
-/// The Christmas look's intent is its approved plan: it shows only for the season, and the page names its maker as a
-/// student without saying Harvard backs Loon.
+/// The Christmas look's intent is its approved plan: it shows only for the season, and the page names its makers as
+/// students without saying Harvard backs Loon.
 @MainActor
 final class SitePageTests: XCTestCase {
     private var service: FixtureServer!
@@ -115,9 +115,9 @@ final class SitePageTests: XCTestCase {
         try await press("t")
         try await type("mail")
         try await press("Enter", in: "document.activeElement")
-        try await expect("document.querySelector('.ld-pt').innerText", "Gmail")
+        try await expect("document.querySelector('.ld-pt').innerText", "Mail")
         try await drag("[data-open=sky]", to: ".ld-pane", across: 0.9)
-        try await expect("[...document.querySelectorAll('.ld-pane .ld-pt')].map(e => e.innerText).join()", "Gmail,Night sky")
+        try await expect("[...document.querySelectorAll('.ld-pane .ld-pt')].map(e => e.innerText).join()", "Mail,Night sky")
         try await run("document.querySelector('[data-open=loon]').click(); document.querySelector('.ld-link').click()")
         try await expect("document.querySelector('.ld-pk .ld-pt')?.innerText", "Minnesota")
         try await press("Escape", in: "document.activeElement")
@@ -168,12 +168,16 @@ final class SitePageTests: XCTestCase {
         XCTAssertEqual(sent, ["GET / "])
     }
 
-    /// Its maker chose the favorites and the line that says whose they are not.
-    func testTheFavoritesAreTheOnesChosenWithTheLineUnderThem() async throws {
+    /// Its maker asked to "try to not use companies": the small Loon shows no company's name or icon, only boxes of
+    /// color and Loon's own icons.
+    func testTheSmallLoonShowsNoCompany() async throws {
         try await open("", signUp: false)
-        try await expect("[...document.querySelectorAll('.ld-fav')].map(f => f.title).join()", "Gmail,YouTube,Spotify,picturesuo.com,Contact")
-        let text = try await read(Self.shownText)
-        XCTAssertTrue(text.contains("* Loon is not affiliated with, sponsored by or endorsed by Google, YouTube, Spotify, LinkedIn or any other company whose icon appears here."), text)
+        try await expect("[...document.querySelectorAll('.ld-fav')].map(f => f.title).join()", "Mail,Videos,Music,picturesuo.com,Contact")
+        try await expect("[...new Set([...document.querySelectorAll('.ld img')].map(i => i.getAttribute('src').split('/').pop()))].sort().join()", "contact.svg,icon.png,loon-photo.jpg,picturesuo.svg")
+        let text = try await read("document.querySelector('.ld-win').innerText")
+        for company in ["Gmail", "YouTube", "Spotify", "Telegram", "Figma", "Trello", "Proton", "Design review"] {
+            XCTAssertFalse(text.contains(company), company)
+        }
     }
 
     /// The maker's words: "the sidebar to be literally what people are able to create" in their own Loon. The sizes and
@@ -192,29 +196,28 @@ final class SitePageTests: XCTestCase {
         let drawn = try await read("[...document.querySelectorAll('.ld-space')].map(e => e.style.getPropertyValue('--ld-acc')).join()").split(separator: ",").map(String.init)
         XCTAssertEqual(drawn.count, 5)
         XCTAssertEqual(drawn.filter { !accents.contains($0) }, [])
-    }
 
-    /// Its maker picked a page of Apple-style tiles: one idea to a tile, in this order, opening on the Arc headline.
-    func testThePageIsOneTilePerIdeaInOrder() async throws {
-        try await open("", signUp: false)
-        let headings = "[...document.querySelectorAll('main > .tile, .duo > .tile')].map(t => t.querySelector('h1, h2').innerText.replace(/\\s+/g, ' ').trim()).join('|')"
-        try await expect(headings, [
-            "The Arc replacement for Mac.", "This small Loon works.", "A tap-in from Arc.",
-            "Everything on the side.", "A space for each part of life.", "Two pages, one window.", "Peek, then decide.",
-            "The video comes along.", "Sign in with a touch.", "The only tracks are yours.", "See it in the real app.",
-            "Free and open source."
-        ].joined(separator: "|"))
-        try await expect("document.querySelector('#loon-demo .ld-win') !== null && document.getElementById('try').contains(document.getElementById('loon-guide'))", "true")
-    }
-
-    /// The page claims nothing the released Loon cannot do: such an idea says it is coming until a release has it.
-    func testWhatTheReleaseCannotDoYetIsLabeled() async throws {
-        let labels = "[...document.querySelectorAll('.soon')].filter(s => s.closest('.duo')).map(s => s.closest('section').querySelector('h2').innerText.replace(/\\s+/g, ' ') + ' ' + s.innerText).join()"
-        let video = "The video comes along. Coming later"
-        for (version, expected) in [("0.1.1", video + ",Sign in with a touch. Coming in 0.1.2"), ("0.1.2", video), ("0.1.10", video)] {
-            try await open("", signUp: false, flags: ["--release", "--version", version])
-            try await expect(labels, expected)
+        // The sidebar is as wide as the app's would be in a window of that many points, at widths whose small Loon is
+        // no narrower than the app's narrowest window.
+        let fit = "(() => { const win = document.querySelector('.ld-win'), u = parseFloat(getComputedStyle(win).getPropertyValue('--ld-u')); return [win.clientWidth / u, document.querySelector('.ld-side').getBoundingClientRect().width / u].map(n => n.toFixed(1)).join() })()"
+        for width in [1000, 1440] {
+            page.setFrameSize(CGSize(width: width, height: 844))
+            try await expect("innerWidth", "\(width)")
+            let points = try await read(fit).split(separator: ",").compactMap { Double($0) }
+            XCTAssertEqual(points.count, 2)
+            XCTAssertEqual(points[1], SidebarViewController.shownWidth(Double(Theme.sidebarWidth), inWindowOfWidth: points[0]), accuracy: 0.6, "at \(width) px")
         }
+    }
+
+    /// Its maker picked version E: the headline, the small Loon on the lake, a letter, two rows of words beside a painting,
+    /// the ads and who builds Loon, in this order.
+    func testThePageIsVersionEInOrder() async throws {
+        try await open("", signUp: false)
+        let headings = "[...document.querySelectorAll('main > section:not(#parts *) :is(h1, h2)')].map(h => h.innerText.replace(/\\s+/g, ' ').trim()).join('|')"
+        try await expect(headings, ["The Arc replacement for Mac.", "A tap-in from Arc.", "The only tracks are yours.", "Free, and open to everyone."].joined(separator: "|"))
+        try await expect("document.querySelector('.letter').innerText.replace(/\\s+/g, ' ').trim()", "Arc put your tabs in a sidebar, in spaces and folders. Then Arc stopped. Loon keeps them going. It brings your spaces over in one click, it is free and open source, and it asks for no account.")
+        try await expect("document.querySelector('#loon-demo .ld-win') !== null && document.getElementById('try').contains(document.getElementById('loon-guide'))", "true")
+        try await expect("document.querySelectorAll('video').length", "0")
     }
 
     /// Loon shows a split as one row only when each of its pages is one of the space's own tabs (docs/macos.md).
@@ -297,16 +300,14 @@ final class SitePageTests: XCTestCase {
         XCTAssertEqual(part, "ask")
     }
 
-    /// A stand-in never ships as a recording, and the board of requests has no address yet.
-    func testThePagePromisesNoRecordingOrBoardItDoesNotHave() async throws {
+    /// The board of requests has no address until the build publishes it, so the promise on feature requests sends an email.
+    func testThePagePromisesNoBoardItDoesNotHave() async throws {
         try await open("#ask", signUp: false)
         let text = try await read(Self.shownText)
         XCTAssertFalse(text.contains("See what people asked for"), text)
-        let missing = "Promise.all([...document.querySelectorAll('video')].flatMap(v => [v.src, v.poster]).map(u => fetch(u, { method: 'HEAD' }).then(r => r.ok ? '' : u)))"
-        let answer = try await page.callAsyncJavaScript("return (await \(missing)).join('')", contentWorld: .page) as? String
-        XCTAssertEqual(answer, "")
-        let recordings = try await read("document.querySelectorAll('.reel video').length")
-        XCTAssertEqual(text.contains("See it in the real app."), recordings != "0")
+        try await expect("[...document.querySelectorAll('a')].filter(a => a.checkVisibility() && a.innerText === 'Make yours here').map(a => a.getAttribute('href')).join()", "mailto:support@loonbrowser.com?subject=Feature%20request")
+        try await open("", signUp: false, flags: ["--board", "0x4AAAAAAHGcmI6_nNwC8l-P"])
+        try await expect("[...document.querySelectorAll('a')].filter(a => a.checkVisibility() && a.innerText === 'Make yours here').map(a => a.getAttribute('href')).join()", "requests.html")
     }
 
     func testWithoutJavaScriptThePageIsThereToRead() async throws {
@@ -348,10 +349,11 @@ final class SitePageTests: XCTestCase {
         let picture = "performance.getEntriesByType('resource').some(e => e.name.endsWith('/christmas.png'))"
         for (flags, shown, hidden) in [([], usual, christmas), (["--christmas"], christmas, usual)] {
             try await open("", signUp: false, flags: flags)
-            let text = try await read(Self.shownText)
+            // The headings keep their last two words together with a no-break space, which reads as a space.
+            let text = try await read(Self.shownText).replacingOccurrences(of: "\u{00A0}", with: " ")
             XCTAssertTrue(text.contains(shown), text)
             XCTAssertFalse(text.contains(hidden), text)
-            XCTAssertTrue(text.contains("A Harvard College student from Minnesota builds Loon"), text)
+            XCTAssertTrue(text.contains("Minnesota-based students at Harvard College build Loon"), text)
             XCTAssertTrue(text.contains("Not affiliated with Arc, The Browser Company or Harvard University."), text)
             try await expect(picture, flags.isEmpty ? "false" : "true")
         }
