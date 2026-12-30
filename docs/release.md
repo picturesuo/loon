@@ -269,9 +269,12 @@ line and at most two buttons. In order:
   so keep the loon in the upper half. The pale slope takes `light`, which sets its words dark. To change one, replace both
   files under the same names, then put their sizes and an `alt` in `site/index.html`. Keep each file under 300 KB. They
   were drawn by code, so do not call them painted by hand.
+- Every loon in these pictures has a white eye with a dark pupil looking ahead and a short, thick beak. A small dark eye
+  beside a thin, pointed beak looks like an insect from afar, so draw no loon with that eye and beak again.
 - `field`, 2160 by 1440 with a 1140 by 1080 `-tall`, is the last picture: a slim loon painted in thick strokes inside a
   Loon window open at loonbrowser.com. Astra, an image model, made it; its window's made-up address was changed to
-  loonbrowser.com. It shows whole, not cut, so its words stand above it.
+  loonbrowser.com, and its loon's eye and beak were repainted by code. It shows whole, not cut, so its words stand above
+  it.
 
 ### The small Loon
 
