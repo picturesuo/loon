@@ -211,6 +211,10 @@ Download and goes on to the small Loon. The rest of the site - Coming from Arc, 
 (`demo/still.jpg`, a screenshot to take again after a change to its look) and those parts follow on the page. The page's
 earlier addresses (`#tour`, `#more`, `#cost`, `#install`, `#support` and others) lead to the part that took them in.
 [The small Loon](#the-small-loon) says what works in it.
+On a phone the small Loon shows the recording of a move from Arc only a few centimetres wide, so it plays full screen
+there: its `<video>` has no `playsinline`, which makes iPhone Safari use its own player, and `site.js` asks other phone
+browsers for full screen when it starts. On a computer or an iPad it plays in place, as the recordings of the real app do
+everywhere.
 
 A recording of the real app is on the page only when its file is in `site/`: `clip-folders`, `clip-favorites`,
 `clip-spaces` and `clip-split`, each an `.mp4` of 4 to 3 with a `.jpg` poster. `build.sh` leaves out the ones that are

@@ -20,6 +20,18 @@
   });
 })();
 
+// In the small Loon on a phone the Arc clip is a few centimetres wide, so playing it there fills the screen. iPhone
+// Safari does that itself for a video without playsinline; other phone browsers are asked here. A browser that says no,
+// such as when play started without a tap, plays it where it is, so its refusal needs no answer.
+(function () {
+  var clip = document.querySelector('#arc video');
+  var phone = window.matchMedia('(hover: none) and (max-width: 620px)');
+  if (!clip || !clip.requestFullscreen) return;
+  clip.addEventListener('play', function () {
+    if (phone.matches && !document.fullscreenElement) clip.requestFullscreen().catch(function () {});
+  });
+})();
+
 // Sign up: the email goes to the form's own address, and Leave any time and Undo send it to the leave address, which
 // deletes it.
 (function () {
