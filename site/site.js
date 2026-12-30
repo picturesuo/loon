@@ -20,15 +20,16 @@
   });
 })();
 
-// In the small Loon on a phone the Arc clip is a few centimetres wide, so playing it there fills the screen. iPhone
-// Safari does that itself for a video without playsinline; other phone browsers are asked here. A browser that says no,
-// such as when play started without a tap, plays it where it is, so its refusal needs no answer.
+// Words and paintings rise in as they come into view (style.css, .rise), only for people who have not asked for less
+// motion; for everyone else, and without IntersectionObserver, they are simply there.
 (function () {
-  var clip = document.querySelector('#arc video');
-  var phone = window.matchMedia('(hover: none) and (max-width: 620px)');
-  if (!clip || !clip.requestFullscreen) return;
-  clip.addEventListener('play', function () {
-    if (phone.matches && !document.fullscreenElement) clip.requestFullscreen().catch(function () {});
+  if (!window.IntersectionObserver || !window.matchMedia('(prefers-reduced-motion: no-preference)').matches) return;
+  var seen = new IntersectionObserver(function (all) {
+    all.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add('in'); seen.unobserve(e.target); } });
+  }, { threshold: .2 });
+  document.querySelectorAll('.letter p, .side .text, .side picture, .ads picture, .foot-art').forEach(function (e) {
+    e.classList.add('rise');
+    seen.observe(e);
   });
 })();
 

@@ -9,7 +9,7 @@
    SidebarViews.swift, SpaceBar.swift, CreationPanel.swift) times --ld-u, the size of one point here, and every color
    is the app's in Dark with Neutral Glass. When the app's sidebar changes, change the two blocks below. */
 .ld {
-  --ld-u: .9px; --ld-side: 250; --ld-h: 572px;
+  --ld-u: .9px; --ld-side: 250; --ld-h: 600px;
   --ld-row: 36; --ld-gap: 5; --ld-title: 14; --ld-icon: 16; --ld-inset: 8; --ld-round: 11; --ld-tile: 45; --ld-indent: 14;
 }
 .ld {
@@ -97,7 +97,7 @@
 .ld-plus .ld-i { transition: transform .2s ease; }
 .ld-plus[aria-expanded=true] .ld-i { transform: rotate(45deg); }
 .ld-spaces { display: flex; min-width: 0; }
-.ld-space { display: grid; place-items: center; width: calc(34 * var(--ld-u)); min-width: calc(16 * var(--ld-u)); height: calc(32 * var(--ld-u)); border-radius: calc(8 * var(--ld-u)); color: var(--ld-ink-3); }
+.ld-space { display: grid; place-items: center; width: calc(34 * var(--ld-u)); min-width: calc(16 * var(--ld-u)); height: calc(32 * var(--ld-u)); border-radius: calc(8 * var(--ld-u)); color: var(--ld-ink-3); overflow: hidden; }
 .ld-space.on { color: #e0e0e0; }
 .ld-main { display: flex; flex: 1; gap: calc(8 * var(--ld-u)); min-width: 0; padding: calc(10 * var(--ld-u)); padding-left: calc(8 * var(--ld-u)); background: var(--ld-gutter); }
 .ld-pane { position: relative; display: flex; flex: 1; flex-direction: column; min-width: 0; overflow: hidden; border-radius: calc(13 * var(--ld-u)); background: var(--ld-page); box-shadow: 0 0 0 .5px rgba(0, 0, 0, .08), 0 1px 3px rgba(0, 0, 0, .07); }
@@ -197,6 +197,9 @@ button.ld-set:hover { background: var(--ld-hover); }
 .ld-set small { display: block; color: var(--ld-ink-2); font-size: 11.5px; line-height: 1.25; }
 .ld-secure { display: flex; align-items: center; justify-content: center; gap: 6px; height: 28px; border-radius: 99px; background: var(--ld-fill); color: var(--ld-ink-2); font-size: 12px; font-weight: 600; }
 .ld-big { flex: none; width: 46px; height: 46px; object-fit: contain; }
+/* A sample site's icon: a box of its own color, in place of any company's (demo.js, SITE). */
+.ld-box { display: block; border-radius: calc(4 * var(--ld-u)); background: var(--ld-box); }
+.ld-big.ld-box { border-radius: 11px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .18); }
 .ld-map { position: relative; height: calc(100% - 94px); min-height: 200px; background-position: center; background-size: cover; }
 .ld-map p { position: absolute; right: 0; bottom: 0; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 14px; margin: 0; padding: 4px 8px; background: rgba(255,255,255,.88); color: #1b3a4a; font-size: 12px; }
 .ld-map a { color: inherit; }
@@ -243,13 +246,12 @@ button.ld-set:hover { background: var(--ld-hover); }
   .ld *, .ld *::before { transition: none !important; animation: none !important; }
 }
 @container ld (max-width: 760px) {
-  .ld-win, .ld-pop { --ld-u: .85px; --ld-side: 220; --ld-indent: 11; --ld-h: 560px; }
+  .ld-win, .ld-pop { --ld-u: .85px; --ld-h: 560px; }
   .ld-pnav { display: none; }
   .ld-pt { font-size: 23px; }
 }
 @container ld (max-width: 520px) {
-  /* 180 points is the narrowest the app lets its sidebar be; a folder's tabs then sit 7 further in (SidebarOutlineView). */
-  .ld-win, .ld-pop { --ld-u: .84px; --ld-side: 180; --ld-indent: 7; --ld-h: 550px; }
+  .ld-win, .ld-pop { --ld-u: .84px; --ld-h: 550px; }
   .ld-win { border-radius: 14px; }
   .ld-frame { padding: 4px; border-radius: 18px; }
   .ld-main { flex-direction: column; }
