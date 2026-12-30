@@ -12,5 +12,8 @@
   "preview_urls": false,
   // Cloudflare turns logs on for a new Worker unless this says no.
   "observability": { "enabled": false },
+  // Saves GitHub's download counts four times a UTC day, the last near its end, so a day's row holds that day's
+  // downloads and a refused read is tried again.
+  "triggers": { "crons": ["55 5,11,17,23 * * *"] },
   "d1_databases": [{ "binding": "DB", "database_name": "loon-join" }]
 }

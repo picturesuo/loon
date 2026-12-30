@@ -100,7 +100,7 @@ test('every line of the real site/board.json shows, in the list its done time ca
 
 test('a stranger’s words are text on the page, never markup', () => {
   const html = page(build(['--board', '1x00000000000000000000AA'], JSON.stringify(SERVICE)));
-  assert.equal(count(html, /<script/g), 1); // board.js
+  assert.deepEqual(html.match(/<script[^>]*>/g), ['<script src="board.js">', '<script src="count.js">']);
   assert.equal(count(html, /<img /g), 2); // the two loon icons
   assert.match(html, /<h3>Tabs &lt;img src=x onerror=alert\(1\)&gt; &amp; &quot;jump&quot;<\/h3><p>&lt;\/p&gt;&lt;script&gt;alert\(2\)&lt;\/script&gt;<\/p>/);
   assert.match(html, /From an email, not confirmed yet/);

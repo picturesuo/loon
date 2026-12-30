@@ -35,7 +35,8 @@ beforeEach(() => {
   env = {
     DB: { prepare: (text) => statement(text), batch: (list) => Promise.all(list.map((one) => one.run())) },
     BUTTONDOWN_API_KEY: 'test-api-key',
-    BUTTONDOWN_SIGNING_KEY: 'test-signing-key'
+    BUTTONDOWN_SIGNING_KEY: 'test-signing-key',
+    NUMBERS_KEY: 'test-numbers-key'
   };
   buttondown = new Buttondown();
   globalThis.fetch = (url, options) => buttondown.fetch(url, options);
@@ -264,4 +265,228 @@ test('the list script prints a file to import, and nothing when the list cannot 
   } finally {
     rmSync(bin, { recursive: true });
   }
+});
+
+// Loon's numbers. The intent is the approved plan for them: the home page sends one count per view with only
+// its page and the host of the site that linked there, the service adds 1 to a count for the UTC day, page and host and
+// keeps no IP, cookie, browser or log, a daily cron saves GitHub's download totals of each release's .dmg, .zip and
+// appcast.xml, and GET /numbers shows both but never the sign-up count, all inside Cloudflare's free plan. Its maker then
+// chose that every page of the site counts and that only their daily review, with a key, reads /numbers.
+
+const today = () => new Date().toISOString().slice(0, 10);
+const visits = () => sql.prepare('SELECT * FROM visits ORDER BY page, referrer').all().map((row) => ({ ...row }));
+const tally = () => ({ ...sql.prepare('SELECT views, counts FROM tally').get() });
+
+async function view(fields, { origin = 'https://loonbrowser.com', method = 'POST' } = {}) {
+  const answer = await worker.fetch(new Request('https://join.loonbrowser.com/seen', {
+    method,
+    headers: origin ? { Origin: origin } : {},
+    body: method === 'POST' ? new URLSearchParams(fields) : undefined
+  }), env);
+  return { status: answer.status, headers: Object.fromEntries(answer.headers) };
+}
+
+test('a view adds 1 to its day, page and referring host, and nothing else is kept', async () => {
+  const first = await view({ page: '/', from: 'news.ycombinator.com' });
+  assert.equal(first.status, 204);
+  assert.equal(first.headers['access-control-allow-origin'], 'https://loonbrowser.com');
+  assert.equal(first.headers['set-cookie'], undefined);
+  await view({ page: '/index.html', from: 'News.YCombinator.com' });
+  await view({ page: '/', from: '' });
+  await view({ page: '/' });
+  assert.deepEqual(visits(), [
+    { day: today(), page: '/', referrer: '', views: 2 },
+    { day: today(), page: '/', referrer: 'news.ycombinator.com', views: 2 }
+  ]);
+  assert.deepEqual(sql.prepare('SELECT name FROM pragma_table_info(?)').all('visits').map((row) => row.name), ['day', 'page', 'referrer', 'views']);
+  assert.deepEqual(tally(), { views: 4, counts: 2 });
+});
+
+test('only loonbrowser.com can count a view, and only with a page path and a host', async () => {
+  for (const origin of ['https://example.com', 'https://loonbrowser.com.example.com', 'http://loonbrowser.com', 'null', '']) {
+    assert.equal((await view({ page: '/' }, { origin })).status, 403, origin);
+  }
+  assert.equal((await view({}, { method: 'GET' })).status, 405);
+  const bad = [{}, { page: '' }, { page: 'index.html' }, { page: '/?q=ada' }, { page: '/#join' }, { page: '/' + 'a'.repeat(101) },
+    { page: '/', from: 'https://example.com/path' }, { page: '/', from: 'a b.com' }, { page: '/', from: 'ada@example.com' },
+    { page: '/', from: 'a'.repeat(64) + '.com' }];
+  for (const fields of bad) assert.equal((await view(fields)).status, 400, JSON.stringify(fields));
+  assert.deepEqual(visits(), []);
+  assert.deepEqual(tally(), { views: 0, counts: 0 });
+});
+
+test('a view worked out just before midnight does not start the new day over', async () => {
+  sql.exec("UPDATE tally SET day = date('now', '+1 day'), views = 5, counts = 1");
+  await view({ page: '/', from: 'github.com' });
+  assert.deepEqual({ ...sql.prepare("SELECT day = date('now', '+1 day') AS kept, views FROM tally").get() }, { kept: 1, views: 6 });
+});
+
+test('a new day starts its own counts and its own caps', async () => {
+  await view({ page: '/', from: 'github.com' });
+  sql.exec("UPDATE visits SET day = date('now', '-1 day'); UPDATE tally SET day = date('now', '-1 day'), views = 40000, counts = 200");
+  assert.equal((await view({ page: '/', from: 'github.com' })).status, 204);
+  assert.deepEqual(visits().map((row) => [row.day, row.views]).sort(), [[sql.prepare("SELECT date('now', '-1 day') AS d").get().d, 1], [today(), 1]]);
+  assert.deepEqual(tally(), { views: 1, counts: 1 });
+});
+
+// The rule: on one UTC day, whatever posts arrive and in whatever order, every view taken adds exactly 1 to one count,
+// no more than 40,000 views a day are taken and no more than 200 counts a day are made, plus the one '*' count new hosts
+// fold into once the day has 200. Those two caps are what keep the service inside the free plan's 100,000 rows written
+// (docs/release.md). Every order of 4 posts, from a day 3 views and 2 counts short of the caps, runs on the real service.
+test('no order of views passes the daily caps or loses or doubles a view', async () => {
+  const VIEWS = 40000, COUNTS = 200;
+  const posts = {
+    known: { page: '/', from: 'github.com' },
+    hostA: { page: '/', from: 'a.example' },
+    hostB: { page: '/', from: 'b.example' },
+    hostC: { page: '/', from: 'c.example' },
+    stranger: null
+  };
+  let orders = 0;
+  const run = async (order) => {
+    sql.exec('DELETE FROM visits');
+    const insert = sql.prepare('INSERT INTO visits VALUES (?, ?, ?, ?)');
+    insert.run(today(), '/', 'github.com', 1);
+    // 198 counts holding 39,997 views: 197 of 1, and one with the rest.
+    insert.run(today(), '/', 'busy.example', VIEWS - 3 - (COUNTS - 3));
+    for (let i = 1; i < COUNTS - 3; i++) insert.run(today(), '/', `seen${i}.example`, 1);
+    sql.prepare('UPDATE tally SET day = ?, views = ?, counts = ?').run(today(), VIEWS - 3, COUNTS - 2);
+    const sum = () => sql.prepare('SELECT sum(views) AS s FROM visits').get().s;
+    assert.equal(sum(), VIEWS - 3);
+    let taken = 0;
+    for (const step of order) {
+      const before = visits();
+      const status = posts[step] ? (await view(posts[step])).status : (await view({ page: '/' }, { origin: 'https://example.com' })).status;
+      const room = taken < 3;
+      if (posts[step] && room) taken++;
+      const after = visits();
+      const where = order.join(', ');
+      assert.equal(status, posts[step] ? 204 : 403, where);
+      assert.equal(sum(), VIEWS - 3 + taken, where);
+      assert.ok(after.length <= COUNTS + 1, where);
+      assert.equal(after.filter((row) => row.referrer !== '*').length <= COUNTS, true, where);
+      assert.deepEqual(tally(), { views: VIEWS - 3 + taken, counts: after.length }, where);
+      if (step === 'known' && room) {
+        const known = (rows) => rows.find((row) => row.referrer === 'github.com').views;
+        assert.equal(known(after), known(before) + 1, where);
+      }
+    }
+    orders++;
+  };
+  const extend = async (order) => {
+    if (order.length === 4) return run(order);
+    for (const step of Object.keys(posts)) await extend([...order, step]);
+  };
+  await extend([]);
+  assert.equal(orders, 5 ** 4);
+});
+
+// GitHub's public releases list for picturesuo/loon as it answered on December 29, 2026, cut to the fields the service reads.
+const releases = () => [
+  { tag_name: 'v0.1.2', assets: [['appcast.xml', 4], ['Loon-0.1.2-620.dmg', 10], ['Loon-0.1.2-620.zip', 4], ['release.json', 19], ['SHA256SUMS', 3]] },
+  { tag_name: 'v0.1.1', assets: [['appcast.xml', 4], ['Loon-0.1.1-566.dmg', 11], ['Loon-0.1.1-566.zip', 8], ['release.json', 25], ['SHA256SUMS', 4]] },
+  { tag_name: 'v0.1.0', assets: [['Loon-0.1.0-475.dmg', 7], ['Loon-0.1.0-475.zip', 1], ['release.json', 3], ['SHA256SUMS', 3]] }
+].map(({ tag_name, assets }) => ({ tag_name, assets: assets.map(([name, download_count]) => ({ name, download_count })) }));
+
+function github(list = releases(), status = 200) {
+  const asked = [];
+  globalThis.fetch = async (url, { headers }) => {
+    asked.push({ url, agent: headers['User-Agent'] });
+    return status === 200 ? Response.json(list) : new Response('rate limited', { status });
+  };
+  return asked;
+}
+
+const downloads = () => sql.prepare('SELECT * FROM downloads ORDER BY day, tag, file').all().map((row) => ({ ...row }));
+const save = (time = Date.now()) => worker.scheduled({ scheduledTime: time, cron: '55 5,11,17,23 * * *' }, env);
+
+test('the daily save keeps GitHub’s dmg, zip and appcast totals of each release for that day', async () => {
+  const list = releases();
+  const asked = github(list);
+  await save();
+  assert.equal(asked.length, 1);
+  assert.match(asked[0].url, /^https:\/\/api\.github\.com\/repos\/picturesuo\/loon\/releases\?/);
+  assert.ok(asked[0].agent, 'GitHub refuses a request without a User-Agent');
+  const d = today();
+  assert.deepEqual(downloads(), [
+    { day: d, tag: 'v0.1.0', file: 'dmg', count: 7 }, { day: d, tag: 'v0.1.0', file: 'zip', count: 1 },
+    { day: d, tag: 'v0.1.1', file: 'appcast', count: 4 }, { day: d, tag: 'v0.1.1', file: 'dmg', count: 11 }, { day: d, tag: 'v0.1.1', file: 'zip', count: 8 },
+    { day: d, tag: 'v0.1.2', file: 'appcast', count: 4 }, { day: d, tag: 'v0.1.2', file: 'dmg', count: 10 }, { day: d, tag: 'v0.1.2', file: 'zip', count: 4 }
+  ]);
+  list[0].assets[1].download_count = 12;
+  await save();
+  assert.equal(downloads().find((row) => row.tag === 'v0.1.2' && row.file === 'dmg').count, 12);
+  await save(Date.now() + 86400000);
+  assert.equal(downloads().length, 16);
+});
+
+test('a refused GitHub read saves nothing and fails the run', async () => {
+  github(releases(), 403);
+  await assert.rejects(save(), /GitHub answered 403/);
+  assert.deepEqual(downloads(), []);
+});
+
+test('the save reads every page of a long releases list', async () => {
+  const many = Array.from({ length: 130 }, (_, i) => ({ tag_name: `v0.${i}.0`, assets: [{ name: `Loon-0.${i}.0-${i}.dmg`, download_count: i }] }));
+  const asked = [];
+  globalThis.fetch = async (url) => {
+    asked.push(url);
+    const page = Number(new URL(url).searchParams.get('page'));
+    return Response.json(many.slice((page - 1) * 100, page * 100));
+  };
+  await save();
+  assert.equal(asked.length, 2);
+  assert.equal(downloads().length, 130);
+});
+
+async function read(query = '', authorization = 'Bearer test-numbers-key') {
+  const headers = authorization ? { Authorization: authorization } : {};
+  const answer = await worker.fetch(new Request('https://join.loonbrowser.com/numbers' + query, { headers }), env);
+  return { status: answer.status, body: await answer.text() };
+}
+
+test('/numbers shows the last 7 days of visits and downloads, never the sign-ups', async () => {
+  await post('/join', { email: 'ada@example.com' });
+  await view({ page: '/', from: 'github.com' });
+  github();
+  await save();
+  sql.exec("INSERT INTO visits VALUES (date('now', '-7 day'), '/', 'old.example', 5)");
+  const { status, body } = await read();
+  assert.equal(status, 200);
+  assert.doesNotMatch(body, /ada|joins|people/);
+  const numbers = JSON.parse(body);
+  assert.deepEqual(Object.keys(numbers), ['since', 'visits', 'downloads']);
+  assert.equal(numbers.since, sql.prepare("SELECT date('now', '-6 day') AS d").get().d);
+  assert.deepEqual(numbers.visits, [{ day: today(), page: '/', from: 'github.com', views: 1 }]);
+  assert.deepEqual(numbers.downloads[0], { day: today(), release: 'v0.1.0', file: 'dmg', count: 7 });
+  assert.equal(numbers.downloads.length, 8);
+  assert.deepEqual(JSON.parse((await read('?days=31')).body), numbers);
+  assert.equal((await worker.fetch(new Request('https://join.loonbrowser.com/numbers', { method: 'POST' }), env)).status, 405);
+});
+
+test('/numbers answers only the daily review’s key', async () => {
+  await view({ page: '/', from: 'github.com' });
+  for (const authorization of [null, '', 'Bearer', 'Bearer ', 'Bearer test-numbers-ke', 'Bearer test-numbers-keyy', 'test-numbers-key',
+    'Basic test-numbers-key', 'Bearer TEST-NUMBERS-KEY']) {
+    assert.deepEqual(await read('', authorization), { status: 403, body: '' }, String(authorization));
+  }
+  delete env.NUMBERS_KEY;
+  assert.equal((await read('', 'Bearer undefined')).status, 403);
+  assert.equal((await read('', 'Bearer ')).status, 403);
+});
+
+// The service already runs with the first tables. Running schema.sql again over them adds the new ones and changes nothing
+// in the list or the sign-up cap.
+test('schema.sql runs again over the first database and keeps its list', () => {
+  const first = new DatabaseSync(':memory:');
+  first.exec(`CREATE TABLE people (email TEXT PRIMARY KEY COLLATE NOCASE) WITHOUT ROWID;
+    CREATE TABLE today (day TEXT NOT NULL, joins INTEGER NOT NULL);
+    INSERT INTO today VALUES ('', 0);
+    INSERT INTO people VALUES ('ada@example.com'); UPDATE today SET day = '2026-12-28', joins = 3;`);
+  const schema = readFileSync(new URL('schema.sql', import.meta.url), 'utf8');
+  first.exec(schema);
+  first.exec(schema);
+  assert.deepEqual(first.prepare('SELECT * FROM people').all().map((row) => ({ ...row })), [{ email: 'ada@example.com' }]);
+  assert.deepEqual(first.prepare('SELECT * FROM today').all().map((row) => ({ ...row })), [{ day: '2026-12-28', joins: 3 }]);
+  assert.deepEqual(first.prepare('SELECT * FROM tally').all().map((row) => ({ ...row })), [{ day: '', views: 0, counts: 0 }]);
 });

@@ -187,8 +187,14 @@ window, a Boost that changes a page's layout can still make the page itself load
 ## The website
 
 [loonbrowser.com](https://loonbrowser.com) is a set of plain files served by GitHub Pages, which sees your IP
-address as any web host does. It has no analytics, sets no cookies and loads nothing from another site until you
-search in it or open picturesuo.com there. A search sends the words you typed to Wikipedia, and opening a result asks
+address as any web host does. It sets no cookies. Each time one of its pages opens, it sends one count to
+`join.loonbrowser.com` with two things: the page's path, such as `/`, and the name of the site whose link brought you
+there, such as `news.ycombinator.com`, or nothing if none did. That service adds 1 to the count for that day (in UTC),
+page and site, and keeps nothing else: no IP address, cookie, browser, time of day or full address of the page you came
+from, and it logs no requests. Cloudflare, which runs `join.loonbrowser.com`, sees your IP address as the count passes,
+as any web host does. Only the Loon maker reads the counts, beside how many times each release's files were downloaded
+from GitHub. Apart from that count, the site loads nothing from another site until you search in it or open
+picturesuo.com there. A search sends the words you typed to Wikipedia, and opening a result asks
 Wikipedia for that page's summary and picture, so Wikipedia then sees your IP address too. Pressing the picturesuo.com
 favorite loads that site, the Loon maker's own, inside the page: it sees your IP address and counts the visit with
 Cloudflare Web Analytics. The Mail, Videos and Music favorites are boxes of color and ask no other site for anything.
@@ -212,7 +218,7 @@ it once more to have it deleted.
   tracking are off.
 - **No email confirms a sign-up,** so someone else could type your address. Leave any time removes it, whoever added it.
 
-The Requests page is made of plain files, so reading it contacts nobody but GitHub Pages. When you first vote, your
+The Requests page is made of plain files, so reading it contacts nobody but GitHub Pages and the count above. When you first vote, your
 browser loads Cloudflare's robot check, which sees your IP address and browser details, and your vote goes to
 `board.loonbrowser.com`. Your browser keeps a random number so that you can change your vote. We keep a one-way code of
 that number, the item and the vote. To limit cheating we keep a code made from your network address for up to one day,

@@ -4,7 +4,8 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 // requests.html: the Open and Done tabs, Show all, and votes. Without JavaScript both lists show in full and nobody
-// votes. Cloudflare's robot check loads at the first vote and never before, so reading the board contacts no other site.
+// votes. Cloudflare's robot check loads at the first vote and never before, so reading the board contacts no other
+// site but join.loonbrowser.com, which count.js tells of the view.
 (function () {
   var board = document.getElementById('board');
   var tabs = board.querySelector('.tabs');

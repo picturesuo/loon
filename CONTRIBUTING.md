@@ -49,6 +49,7 @@ node --test site/board/worker.test.mjs    # the website's request board; Node 24
 node --test site/board/page.test.mjs      # the request board's page
 node --test site/demo/layout.test.mjs     # the home page on phones, and no capitals; needs playwright-core and its browsers
 node --test site/search.test.mjs          # what search engines read of the site
+node --test site/count.test.mjs           # the site's visit count
 ```
 
 `PackagedAppTests` run the built app and add real download quarantine records, so run them only on

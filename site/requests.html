@@ -15,8 +15,8 @@
 </head>
 <!-- SPDX-License-Identifier: MPL-2.0
      The request board. site/build.sh --board writes the fix times and the lists in place of the board: lines below, from site/board.json
-     and the service's public list (docs/release.md, The request board). Reading it loads nothing from another site;
-     board.js adds the tabs and the votes, and only a vote loads Cloudflare's robot check. -->
+     and the service's public list (docs/release.md, The request board). Reading it loads nothing from another site, and count.js
+     only tells join.loonbrowser.com of the view; board.js adds the tabs and the votes, and only a vote loads Cloudflare's robot check. -->
 <body class="reading">
 <header class="top">
   <a class="home" href="./"><img src="icon.png" alt="" width="34" height="34">Loon</a>
@@ -45,5 +45,6 @@
   <p><a href="https://github.com/picturesuo/loon">Source on GitHub</a> · <a href="https://github.com/picturesuo/loon/blob/main/docs/privacy.md">Privacy</a> · <a href="mailto:support@loonbrowser.com">support@loonbrowser.com</a></p>
 </footer>
 <script src="board.js"></script>
+<script src="count.js"></script>
 </body>
 </html>
