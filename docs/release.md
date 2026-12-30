@@ -360,11 +360,37 @@ needs this of `https://join.loonbrowser.com`:
 `SitePageTests` also build the page both ways and use it in WebKit against a stand-in for the service.
 `node --test site/join/worker.test.mjs` runs the service itself over SQLite.
 
+### Loon's numbers
+
+The same service counts visits and saves download totals, and `GET /numbers` shows them as JSON for the last 7 UTC days
+to a request carrying `Authorization: Bearer` and the `NUMBERS_KEY` secret; anything else gets 403. The Loon maker's
+daily review reads it.
+
+- **Visits.** `count.js`, which every page loads, posts `page` (the path) and `from` (the linking site's host, or empty)
+  to `POST /seen` once each time a page opens on loonbrowser.com, and never on another address, so local copies and
+  tests count nothing.
+  Only a post whose `Origin` is the site counts. Each `visits` row is one UTC day, page and host with its number of views.
+- **Downloads.** At 05:55, 11:55, 17:55 and 23:55 UTC the cron trigger reads GitHub's public releases list for `picturesuo/loon` and saves
+  each release's running `download_count` of its `.dmg` (new installs), `.zip` (updates Loon installed) and `appcast.xml`
+  (about one read a day per running Loon, and one by step 2 of [publishing](#publishing-a-release)) as that day's
+  `downloads` rows, each run overwriting the one before. A day's downloads are its totals minus the day before's. A day
+  GitHub refuses all four times has no rows.
+- **Sign-ups** are never in it: a total that leaked would tell someone whether an address they typed was new.
+- **The free plan.** A view writes 2 rows. 40,000 views a day are counted (`VIEWS_PER_DAY` in `worker.js`), which leaves
+  room in the free plan's 100,000 rows written a day for 1,000 sign-ups, and a day makes at most 200 view counts
+  (`COUNTS_PER_DAY`); views from further sites go into one count named `*`. The free plan's 100,000 requests a day are the whole account's, and every view
+  uses one, counted or not: past them sign-ups, leaving, Buttondown's `/left` messages and the request board fail until
+  midnight UTC.
+
+To start the numbers in the account that already runs the sign-up list, run `schema.sql` again, which adds only the
+missing tables, set the key with `npx wrangler@4.177.0 secret put NUMBERS_KEY` (a long random value, kept where the
+daily review reads it), then deploy. Without the key `/numbers` answers nobody.
+
 To set the service up in a new account, sign in with `npx wrangler@4.177.0 login`, then from `site/join/`:
 
 ```sh
 npx wrangler@4.177.0 deploy                                            # makes the database, the Worker and its address
-npx wrangler@4.177.0 d1 execute loon-join --remote --file schema.sql   # once: makes the tables
+npx wrangler@4.177.0 d1 execute loon-join --remote --file schema.sql   # makes the tables; again later adds only new ones
 ```
 
 The first deploy writes the new database's `database_id` into `wrangler.jsonc`. Undo that edit and do not commit it:
@@ -381,7 +407,8 @@ then the Open and Done lists with votes, how long each item has been open, how l
 [Turnstile](#the-request-boards-service) widget its votes use. Without the switch none of them is in the site.
 
 The build reads `https://board.loonbrowser.com/board.json` and writes the lists into the page with `board.jq`, as plain
-HTML with every text escaped, so reading the board loads nothing from another site and works without JavaScript.
+HTML with every text escaped, so reading the board loads nothing from another site (`count.js` only tells
+`join.loonbrowser.com` of the view) and works without JavaScript.
 `board.js` adds the tabs, Show all and the votes; Cloudflare's robot check loads at a visitor's first vote. When the
 service does not answer, the page shows Loon's own items without votes. The numbers are as of the build.
 
