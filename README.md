@@ -33,6 +33,19 @@ One click brings over your spaces, folders, favorites, tabs and archive. Changed
   <img src="docs/images/arc-light.png" width="100%" alt="Loon just after moving a sample Arc setup: Arc is here, 3 spaces, 6 favorites, 14 tabs, 1 folder and 4 archived, with Undo">
 </picture>
 
+## How Loon's maker uses it
+
+<p align="center"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/setup-dark.png">
+  <img src="docs/images/setup-light.png" width="229" alt="The sidebar of Loon's maker: Google, Spotify, Slack, YouTube, X and ChatGPT as favorites, a Homework folder, two tabs and a row of four spaces">
+</picture></p>
+
+- **Four spaces**, switched from the row at the bottom.
+- **Six favorites**, the same in every space.
+- **One folder** for homework.
+
+<sub>The maker's real sidebar, filmed with its pages closed. Three favorites are swapped for better-known sites, and one tab is left out.</sub>
+
 ## Get Loon
 
 ```sh
@@ -52,4 +65,4 @@ The ad and tracker blocker is made from EasyList and EasyPrivacy by the EasyList
 copies in `macOS/App/FilterLists` and the list converted from them are under that license, not the Mozilla
 Public License. See `macOS/App/FilterLists/NOTICE.txt`.
 
-<sub>By Good Company Company; contributors are in [AUTHORS](AUTHORS). Loon is not affiliated with Arc or The Browser Company. App icons in the pictures belong to their owners: Proton ([proton.me](https://proton.me/)), Telegram, Figma, Trello. Loon is not affiliated with them.</sub>
+<sub>By Good Company Company; contributors are in [AUTHORS](AUTHORS). Loon is not affiliated with Arc or The Browser Company. App icons in the pictures belong to their owners: Proton ([proton.me](https://proton.me/)), Telegram, Figma, Trello, Google, Spotify, Slack, YouTube, X and OpenAI (ChatGPT). Loon is not affiliated with, sponsored by or endorsed by any of them.</sub>
