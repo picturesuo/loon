@@ -77,7 +77,7 @@ PAGE
 fi
 for path in "$here"/*.html; do [ "$path" = "$here/requests.html" ] || cp "$path" "$out"/; done
 # The .txt files are robots.txt and the IndexNow key, a public key whose file name is the key itself.
-cp "$here"/style.css "$here"/site.js "$here"/count.js "$here"/*.txt "$here"/*.png "$out"/
+cp "$here"/style.css "$here"/site.js "$here"/count.js "$here"/*.txt "$here"/*.png "$here"/share.jpg "$out"/
 cp -R "$here/demo" "$here/art" "$here/fonts" "$out"/
 page="$out/index.html"
 edit() { sed -i.bak "$@" "$page"; }

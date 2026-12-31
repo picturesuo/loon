@@ -220,8 +220,10 @@ The links to the board of requests, and the line that every feature request will
 there, carry `data-when="board"` and stay hidden until `build.sh --board` [publishes the board](#the-request-board); until
 then the line's link opens an email.
 
-What search engines and AI answers read: the home page and the Arc backup guide carry Open Graph tags, a `twitter:card`
-and `<!-- software -->`, where `build.sh` puts `site/software.jsonld`, a schema.org `SoftwareApplication` entry that names
+What search engines and AI answers read: every page carries Open Graph tags and a `twitter:card` of
+`summary_large_image` whose picture is `site/share.jpg`, 1200 by 630, the green painting laid out with the Loon icon and
+"A tap-in from Arc." (picked from the site's own art, not redrawn), which `build.sh` copies into the site. The home page
+and the Arc backup guide also carry `<!-- software -->`, where `build.sh` puts `site/software.jsonld`, a schema.org `SoftwareApplication` entry that names
 Loon, its address, macOS, its price of 0 and its GitHub, X and Bluesky pages, so a machine can tell Loon from other
 software of a similar name. `build.sh` writes `sitemap.xml` from each page's canonical link; `site/robots.txt` allows every
 crawler and names it. The 32-character `.txt` file in `site/` is the site's [IndexNow](https://www.indexnow.org/) key,
