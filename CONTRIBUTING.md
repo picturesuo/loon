@@ -24,8 +24,8 @@ Every pull request passes three steps, in this order:
 
 1. **Eight checks pass**: `Packages/LoonCore`, `Packages/LoonRuntime`, `Packages/LoonExtensions`, `Living`,
    `macOS app tests`, `Site services`, `Release build` and `Sign-off`, which fails while any commit lacks a
-   [Signed-off-by line](#sign-off-every-commit). A pull request from outside may wait for a
-   maintainer to start its checks.
+   [Signed-off-by line](#sign-off-every-commit). A pull request from outside waits for a
+   maintainer to start its checks, again after each push.
 2. **A review** of the whole change: it is safe, it adds or updates a test for what it changes, and it stays small and
    on one topic. Changes to `.github/`, `scripts/`, the website's services in `site/`, updates or signing get a closer
    look.
