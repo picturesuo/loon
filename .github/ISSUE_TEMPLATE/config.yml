@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Ideas and feature requests
+    url: https://loonbrowser.com/requests.html
+    about: Send an idea or vote for one on Loon's request board.
+  - name: Help with Loon
+    url: mailto:support@loonbrowser.com
+    about: Email support@loonbrowser.com.
+  - name: A security problem
+    url: https://github.com/picturesuo/loon/security/advisories/new
+    about: Report it privately, never in a public issue.

@@ -1,0 +1,42 @@
+name: Bug
+description: Something in Loon does not work as it should.
+labels: [bug]
+body:
+  - type: textarea
+    id: steps
+    attributes:
+      label: What you did
+      description: The steps, one per line, starting from opening Loon.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What happened, and what you expected
+    validations:
+      required: true
+  - type: input
+    id: loon
+    attributes:
+      label: Loon version
+      description: Loon > About Loon.
+      placeholder: 0.1.2 (1234)
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version
+      placeholder: macOS 15.4
+    validations:
+      required: true
+  - type: dropdown
+    id: engine
+    attributes:
+      label: The profile's engine
+      options: [WebKit, Chromium, Not sure]
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else
+      description: A screenshot or recording helps. Leave out passwords and private pages.
