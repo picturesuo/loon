@@ -9,7 +9,7 @@ import Foundation
 /// schema 7, and the pinned tabs of each Arc space an import brings. Folders of the same name in the same place join.
 /// A tab pinned at the same address in the same place as one from an earlier list is a repeat: the earlier one stays
 /// and the repeat is handed back in `repeats` for the archive. Two tabs of one list are never repeats of each other,
-/// since the person put both there.
+/// since the person put both there. Nothing joins a one-space folder, which would hide it in the other spaces.
 struct KeptJoin {
     /// The joined list: the items of the root (nil) and of each folder, in order, with their new parents and positions.
     private(set) var children: [NodeID?: [Node]] = [:]
@@ -27,8 +27,9 @@ struct KeptJoin {
         var content: Content
     }
 
-    /// Joins one more list, whose folders must come before what they hold and siblings in their order.
-    mutating func add(_ list: [Node]) {
+    /// Joins one more list, whose folders must come before what they hold and siblings in their order. Later lists'
+    /// folders never join those in `apart`.
+    mutating func add(_ list: [Node], apart: Set<NodeID> = []) {
         // This list's own items and the earlier ones already matched: none of them can match again.
         var taken = Set<NodeID>()
         for node in list {
@@ -50,7 +51,7 @@ struct KeptJoin {
                 added.parentID = parent
                 added.position = children[parent, default: []].count
                 children[parent, default: []].append(added)
-                if let key { index[key, default: []].append(node.id) }
+                if let key, !apart.contains(node.id) { index[key, default: []].append(node.id) }
                 taken.insert(node.id)
             }
         }
@@ -58,6 +59,14 @@ struct KeptJoin {
 
     /// The item now in `id`'s place: itself unless it joined another.
     func stays(_ id: NodeID) -> NodeID { standsFor[id] ?? id }
+
+    /// The top-level item holding `id`, or `id` itself at the top level.
+    func top(of id: NodeID) -> NodeID {
+        let parents = Dictionary(children.flatMap { parent, nodes in nodes.map { ($0.id, parent) } }, uniquingKeysWith: { first, _ in first })
+        var top = id
+        while let parent = parents[top] ?? nil { top = parent }
+        return top
+    }
 
     /// `split` with each repeat replaced by the tab that stays. A split that would show one tab twice loses the
     /// second pane, and is nil when one page is left.

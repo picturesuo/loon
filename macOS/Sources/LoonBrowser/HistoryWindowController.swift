@@ -272,6 +272,7 @@ final class HistoryWindowController: NSWindowController, NSWindowDelegate, NSSea
             application.report(error, in: application.window(showing: profileID))
             return
         }
+        application.historyRemoved(in: profileID)
         rows.remove(at: row)
         // A day left without visits loses its heading.
         if row - 1 >= 0, case .heading = rows[row - 1], row >= rows.count || { if case .heading = rows[row] { true } else { false } }() {
@@ -323,7 +324,7 @@ final class HistoryWindowController: NSWindowController, NSWindowDelegate, NSSea
             application.report(error, in: application.window(showing: profileID))
             return
         }
-        if range == .all { application.siteSuggestionsCleared(in: profileID) }
+        if range == .all { application.siteSuggestionsCleared(in: profileID) } else { application.historyRemoved(in: profileID) }
         reload(selectingFirst: true)
     }
 
@@ -509,7 +510,9 @@ final class HistoryCellView: NSTableCellView {
         let trimmed = visit.title.trimmingCharacters(in: .whitespacesAndNewlines)
         title.stringValue = trimmed.isEmpty ? visit.url.absoluteString : trimmed
         let host = visit.url.host().map { $0.hasPrefix("www.") ? String($0.dropFirst(4)) : $0 } ?? ""
-        detail.stringValue = "\(host) · \(visit.visitedAt.formatted(date: .omitted, time: .shortened))"
+        let time = visit.visitedAt.formatted(Date.FormatStyle(date: .omitted, time: .shortened, calendar: .autoupdatingCurrent,
+                                                              timeZone: .autoupdatingCurrent))
+        detail.stringValue = "\(host) · \(time)"
         setAccessibilityLabel("\(title.stringValue), \(detail.stringValue)")
     }
 

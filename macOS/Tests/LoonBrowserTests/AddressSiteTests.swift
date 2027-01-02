@@ -32,18 +32,56 @@ final class AddressSiteTests: ShortcutTestCase {
         if entered { field.mouseEntered(with: event) } else { field.mouseExited(with: event) }
     }
 
-    /// A click at the middle of the address, or of `spot`, a button of the field that is hidden.
-    func clickField(_ field: AddressField? = nil, at spot: NSView? = nil, type: NSEvent.EventType = .leftMouseDown) throws {
+    /// The view that took the last click series' first press.
+    private var firstPressed: NSView?
+
+    /// A click at the middle of the address, or of `spot`, a button of the field that is hidden, or at `point` of the
+    /// window; a left one ends `dragged` points to the right of where it was pressed, and `clickCount` says which click
+    /// of a series it is.
+    ///
+    /// A hidden window is sent no mouse events, so a left press is delivered here as the window delivers it: it is the
+    /// app's current event while the window finds the view under it and gives that view the keyboard, if it takes it,
+    /// and then the press. A later press of a series goes instead to the view that took the series' first press, as
+    /// the window sends it, whatever is under it by then. The release, and the drag before it, are queued first, as the
+    /// field editor follows the press until it lets go.
+    func clickField(_ field: AddressField? = nil, at spot: NSView? = nil, point: NSPoint? = nil,
+                    type: NSEvent.EventType = .leftMouseDown, dragged: CGFloat = 0, clickCount: Int = 1) throws {
         let field = field ?? self.field
+        let nsWindow = try XCTUnwrap(field.window)
         let spot = spot ?? field.textField
-        let center = spot.convert(NSPoint(x: spot.bounds.midX, y: spot.bounds.midY), to: nil)
-        let event = try XCTUnwrap(NSEvent.mouseEvent(with: type, location: center, modifierFlags: [], timestamp: 0,
-                                                     windowNumber: field.window?.windowNumber ?? 0, context: nil,
-                                                     eventNumber: 0, clickCount: 1, pressure: 1))
-        // The pointer lands on the site label, which passes it to the text field beneath.
-        let hit = try XCTUnwrap(field.hitTest(try XCTUnwrap(field.superview).convert(center, from: nil)))
-        XCTAssertTrue(hit === field.textField, "a click on the site reaches the text field, not \(hit)")
-        if type == .rightMouseDown { hit.rightMouseDown(with: event) } else { hit.mouseDown(with: event) }
+        let center = point ?? spot.convert(NSPoint(x: spot.bounds.midX, y: spot.bounds.midY), to: nil)
+        func event(_ type: NSEvent.EventType, at place: NSPoint = center) throws -> NSEvent {
+            try XCTUnwrap(NSEvent.mouseEvent(with: type, location: place, modifierFlags: [],
+                                             timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: nsWindow.windowNumber,
+                                             context: nil, eventNumber: 0, clickCount: clickCount,
+                                             pressure: type == .leftMouseUp ? 0 : 1))
+        }
+        func hitView() throws -> NSView {
+            let hit = try XCTUnwrap(field.hitTest(try XCTUnwrap(field.superview).convert(center, from: nil)))
+            // The pointer lands on the site label, which passes it to the text field beneath.
+            if point == nil, clickCount == 1 {
+                XCTAssertTrue(hit === field.textField, "a click on the site reaches the text field, not \(hit)")
+            }
+            return hit
+        }
+        if type == .rightMouseDown { return try hitView().rightMouseDown(with: try event(type)) }
+        let end = NSPoint(x: center.x + dragged, y: center.y)
+        if dragged == 0 {
+            try postMouse(try event(.leftMouseDown), try event(.leftMouseUp))
+        } else {
+            try postMouse(try event(.leftMouseDown), try event(.leftMouseDragged, at: end), try event(.leftMouseUp, at: end))
+        }
+        let press = try XCTUnwrap(NSApp.nextEvent(matching: .leftMouseDown, until: nil, inMode: .default, dequeue: true))
+        let hit: NSView
+        if clickCount > 1 {
+            hit = try XCTUnwrap(firstPressed, "a later press of a series follows its first")
+        } else {
+            hit = try hitView()
+            if hit !== nsWindow.firstResponder, hit.acceptsFirstResponder { nsWindow.makeFirstResponder(hit) }
+            firstPressed = hit
+        }
+        hit.mouseDown(with: press)
+        while NSApp.nextEvent(matching: [.leftMouseDragged, .leftMouseUp], until: nil, inMode: .default, dequeue: true) != nil {}
     }
 
     var showsCopied: Bool { showsCopied(field.copyButton) }
@@ -83,6 +121,82 @@ final class AddressSiteTests: ShortcutTestCase {
         try assertEditsWholeAddress(address)
         try XCTUnwrap(field.textField.currentEditor() as? NSTextView).doCommand(by: #selector(NSResponder.cancelOperation(_:)))
         assertShowsSite("127.0.0.1:\(server.port)", link: address)
+    }
+
+    /// Intent: "When you click on the link over here, it doesn't select all. It should automatically select all." One click
+    /// on the address at rest selects all of it; a second click places a caret, and a drag from rest selects the part it
+    /// crosses, as they did before.
+    func testOneClickSelectsTheWholeAddressAndASecondClickOrADragDoesNot() async throws {
+        _ = try await openTab("/page/one", title: "Page one")
+        let address = server.url("/page/one").absoluteString
+        try clickField()
+        try assertEditsWholeAddress(address)
+        try await saveScreenshot("address-click-selects-all")
+
+        let editor = try XCTUnwrap(field.textField.currentEditor() as? NSTextView)
+        let nsWindow = try XCTUnwrap(window.window)
+        let center = field.textField.convert(NSPoint(x: field.textField.bounds.midX, y: field.textField.bounds.midY), to: nil)
+        func event(_ type: NSEvent.EventType) throws -> NSEvent {
+            try XCTUnwrap(NSEvent.mouseEvent(with: type, location: center, modifierFlags: [],
+                                             timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: nsWindow.windowNumber,
+                                             context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1))
+        }
+        try postMouse(try event(.leftMouseUp))
+        editor.mouseDown(with: try event(.leftMouseDown))
+        XCTAssertTrue(field.isEditing)
+        XCTAssertEqual(editor.selectedRange.length, 0, "a second click places a caret")
+
+        editor.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
+        try clickField(dragged: 40)
+        let part = try XCTUnwrap(field.textField.currentEditor()).selectedRange
+        XCTAssertGreaterThan(part.length, 0, "a drag selects what it crosses")
+        XCTAssertLessThan(part.length, (address as NSString).length, "and only that")
+    }
+
+    // Intent (Dec 29): "sometimes it doesn't work, sometimes it only selects a part of it." One click anywhere on the
+    // 36 pt field selects the whole address, also when the pointer moves a few points while pressed, and a double
+    // click keeps it all selected.
+
+    func testAClickThatMovesAFewPointsSelectsTheWholeAddress() async throws {
+        _ = try await openTab("/page/one", title: "Page one")
+        let address = server.url("/page/one").absoluteString
+        let text = field.textField
+        let center = text.convert(NSPoint(x: text.bounds.midX, y: text.bounds.midY), to: nil)
+        // A move crosses into the next character only past the middle of a glyph, so moves from three starts together
+        // span 12 pt, more than any glyph of the address is wide.
+        for start in [0, 3, 6] as [CGFloat] {
+            try clickField(point: NSPoint(x: center.x + start, y: center.y), dragged: AddressTextField.clickSlop)
+            try assertEditsWholeAddress(address)
+            field.abandonEditing()
+        }
+    }
+
+    func testAClickNearTheFieldsEdgesSelectsTheWholeAddress() async throws {
+        _ = try await openTab("/page/one", title: "Page one")
+        let address = server.url("/page/one").absoluteString
+        let pill = field.convert(field.bounds, to: nil)
+        for (place, point) in [("4 pt below the top edge", NSPoint(x: pill.midX, y: pill.maxY - 4)),
+                               ("4 pt above the bottom edge", NSPoint(x: pill.midX, y: pill.minY + 4)),
+                               ("left of the text, by the security glyph", NSPoint(x: pill.minX + 4, y: pill.midY))] {
+            try clickField(point: point)
+            XCTAssertTrue(field.isEditing, "a click \(place) edits the address")
+            if field.isEditing { try assertEditsWholeAddress(address) }
+            field.abandonEditing()
+        }
+    }
+
+    func testADoubleClickSelectsTheWholeAddress() async throws {
+        _ = try await openTab("/page/one", title: "Page one")
+        let address = server.url("/page/one").absoluteString
+        let pill = field.convert(field.bounds, to: nil)
+        // On the text, the second press reaches the text field, whose field editor would select one word; beside it,
+        // the field itself.
+        for point in [nil, NSPoint(x: pill.midX, y: pill.maxY - 4)] {
+            try clickField(point: point)
+            try clickField(point: point, clickCount: 2)
+            try assertEditsWholeAddress(address)
+            field.abandonEditing()
+        }
     }
 
     func testAnHTTPSPageShowsTheLockAndTheHostWithoutWWW() throws {
@@ -200,6 +314,83 @@ final class AddressSiteTests: ShortcutTestCase {
             try clickField(field, at: field.copyButton)
             XCTAssertEqual(pasteboard.string(forType: .string)?.hasSuffix(page), true, "\(name): a click there copies the address")
         }
+    }
+
+    /// Intent: "try to have stuff fully fit through, but the copy link and whatever else takes up too much space when the
+    /// sidebar is small. That way I won't even be able to click on the link". At the narrowest, usual and widest sidebar,
+    /// docked and floating over the page, the buttons at the field's end show only beside the whole site, giving way Site
+    /// Controls first, then Copy Link, then Boosts; the site button still opens the site controls. A site still cut short
+    /// with every button gone, as bankofamerica.com in the report's picture at 180 pt, has the site icon give way too.
+    func testTheButtonsGiveWaySoTheSiteShowsWholeAtEveryWidth() async throws {
+        _ = try await openTab("/page/one", title: "Page one")
+        XCTAssertTrue(field.offersSitePanel)
+        XCTAssertNotNil(field.boost, "a web page offers all three buttons")
+        // The site icon that a visited site's page shows beside the lock, as in the report's picture.
+        field.artwork = { _ in NSImage(systemSymbolName: "globe", accessibilityDescription: nil) }
+        let short = "https://x.com/home", usual = "https://www.bankofamerica.com/"
+        let long = "https://connect.secure.wellsfargo.com/auth/login"
+        let all = ["Copy Link", "Site Controls", "Boost This Site"]
+        // Worked out from the field's geometry: 16 pt narrower than the sidebar, its site 49 pt in behind the lock and the
+        // icon, and 14 pt plates 28 pt apart whose last centre is 18 pt from the end. At 180 pt that leaves the site 25, 53,
+        // 81 or 105 pt beside three, two, one or no buttons, and 19 pt more without the icon and its gap; at 250 pt 95 pt
+        // beside three, and at 320 pt 167. Where 13 pt text of the site lands within a few points of a limit the buttons
+        // are not typed. bankofamerica.com is about 119 pt.
+        let cases: [(width: Double, address: String, buttons: [String]?, icon: Bool?)] = [
+            (180, short, ["Copy Link", "Boost This Site"], true), (180, usual, [], false), (180, long, [], false),
+            (250, short, all, true), (250, usual, nil, true), (250, long, nil, nil),
+            (320, short, all, true), (320, usual, all, true), (320, long, nil, nil),
+        ]
+        for (width, address, buttons, icon) in cases {
+            try browser.tryPerform([.setSidebarWidth(width)])
+            try await showRoom(address, at: width, expecting: buttons, icon: icon, name: "docked")
+        }
+
+        window.sidebarItem.isCollapsed = true
+        try await wait("the sidebar hidden") { self.window.sidebarItem.isCollapsed }
+        window.sidebar.fireWidthTimer()
+        try browser.tryPerform([.setSidebarWidth(180)])
+        // The real pointer and its buttons belong to whoever is at the Mac.
+        window.peek.pressedMouseButtons = { 0 }
+        window.peek.pointerLocation = { NSPoint(x: 2, y: 300) }
+        window.peek.show()
+        try await wait("the sidebar floating over the page") { self.window.peek.phase == .shown }
+        try await showRoom(usual, at: 180, expecting: [], icon: false, name: "floating")
+        try await showRoom(long, at: 180, expecting: [], icon: false, name: "floating")
+        try await showRoom(short, at: 180, expecting: ["Copy Link", "Boost This Site"], icon: true, name: "floating")
+    }
+
+    private func showRoom(_ address: String, at width: Double, expecting buttons: [String]?, icon: Bool?,
+                          name: String) async throws {
+        field.show(AddressDisplay.make(url: URL(string: address), hasOnlySecureContent: true))
+        pointer(true)
+        try XCTUnwrap(window.window).layoutIfNeeded()
+        let site = field.siteLabel.stringValue, label = field.siteLabel
+        let place = "\(name) \(Int(width)) pt, \(site)"
+        XCTAssertEqual(field.frame.width, CGFloat(width) - 16, accuracy: 0.5, "\(place): the field's width")
+        try await saveScreenshot("address-room-\(name)-\(Int(width))-\(site)")
+        let shown = [field.copyButton, field.siteControlsButton, field.boostButton].filter { !$0.isHidden }
+        if let buttons { XCTAssertEqual(shown.compactMap { $0.accessibilityLabel() }, buttons, place) }
+        XCTAssertTrue(shown.isEmpty || label.frame.width >= label.intrinsicContentSize.width - 0.5,
+                      "\(place): a button shows only beside the whole site, which has \(label.frame.width) pt")
+        for button in shown {
+            XCTAssertLessThanOrEqual(label.frame.maxX, button.frame.minX, "\(place): \(button.accessibilityLabel() ?? "") covers the site")
+        }
+        let iconShown = field.siteIcon.frame.width > 0
+        if let icon { XCTAssertEqual(iconShown, icon, "\(place): the site icon shows") }
+        // The icon gives way only where no button shows and the site would be cut short beside it, which a 16 pt icon and
+        // its 3 pt gap would take from the site.
+        if !iconShown {
+            XCTAssertTrue(shown.isEmpty, "\(place): a button shows where the icon gave way")
+            XCTAssertLessThan(label.frame.width - 19, label.intrinsicContentSize.width - 0.5, "\(place): the site fit beside the icon")
+        } else if shown.isEmpty {
+            XCTAssertGreaterThanOrEqual(label.frame.width, label.intrinsicContentSize.width - 0.5, "\(place): the site is cut short beside the icon")
+        }
+        if address.contains("bankofamerica"), width == 180 {
+            XCTAssertGreaterThanOrEqual(label.frame.width, label.intrinsicContentSize.width - 0.5, "\(place): the whole site shows")
+        }
+        XCTAssertFalse(field.securityIcon.isHidden, "\(place): the lock stays")
+        XCTAssertTrue(field.securityIcon.opensSitePanel, "\(place): the site button opens the site controls")
+        pointer(false)
     }
 
     /// Records the menu a right-click would open and opens none: a menu on screen would hold the test until it is closed.

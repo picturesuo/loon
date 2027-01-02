@@ -68,7 +68,7 @@ class ChromiumServicePage: NSObject, LCBrowserDelegate {
 
     func browserDidCreate(_ browser: LCBrowser) {}
     func browser(_ browser: LCBrowser, willNavigateMainFrameTo url: String, userGesture: Bool,
-                 isRedirect: Bool, linkClick: Bool) -> LCNavigationDecision { .allow }
+                 isRedirect: Bool, linkClick: Bool, sendsForm: Bool) -> LCNavigationDecision { .allow }
     func browser(_ browser: LCBrowser, linkClicked url: String, modifiers: NSEvent.ModifierFlags) {}
     func browser(_ browser: LCBrowser, mediaInFrame frame: String, audible: Bool, playing: Bool, resumable: Bool) {}
     func browser(_ browser: LCBrowser, mediaFrameGone frame: String) {}
@@ -102,10 +102,14 @@ class ChromiumServicePage: NSObject, LCBrowserDelegate {
     func browser(_ browser: LCBrowser, runOpenPanelAllowingMultiple multiple: Bool, directories: Bool,
                  completion: @escaping ([String]?) -> Void) { completion(openPanelAnswer?()) }
     func browser(_ browser: LCBrowser, downloadWillBegin identifier: UInt32, url: String, suggestedName: String) -> String? { nil }
+    func browser(_ browser: LCBrowser, awaitsDownloads awaits: Bool) {}
     func browser(_ browser: LCBrowser, willSendKeyEvent event: NSEvent) -> Bool { false }
     func browser(_ browser: LCBrowser, unhandledKeyEvent event: NSEvent) {}
     func browserDidTakeFocus(_ browser: LCBrowser) {}
     func browserDidReceiveTextInput(_ browser: LCBrowser) {}
+    func browser(_ browser: LCBrowser, passwordInputInFrameAt address: String) {}
+    func browser(_ browser: LCBrowser, passwordFields kind: String, json: String, inFrame frame: String, address: String,
+                 origin: String, isMain: Bool) {}
     func browser(_ browser: LCBrowser, passkeyRequest id: Int32, json: String?, gesture: Bool, origin: String) {
         if json != nil { browser.answerPasskeyRequest(id, json: PasskeyAnswer.engine.json) }
     }
@@ -139,8 +143,8 @@ final class ChromiumExtensionManager: ChromiumExtensionEngine {
         self.bridgeFolder = bridgeFolder
     }
 
-    func load(package: URL, into folder: URL) async throws -> String {
-        try ChromiumBridgePackage.prepare(package: package, into: folder)
+    func load(package: URL, into folder: URL, grantedOptionalPermissions: Set<String>) async throws -> String {
+        try ChromiumBridgePackage.prepare(package: package, into: folder, grantedOptionalPermissions: grantedOptionalPermissions)
         try await ensureBridgeExtension()
         return try await loadUnpacked(folder)
     }
@@ -318,9 +322,4 @@ final class ChromiumExtensionManager: ChromiumExtensionEngine {
             self.page = nil
         }
     }
-}
-
-func jsonLiteral(_ value: Any) throws -> String {
-    String(decoding: try JSONSerialization.data(withJSONObject: value, options: [.fragmentsAllowed, .withoutEscapingSlashes]),
-           as: UTF8.self)
 }

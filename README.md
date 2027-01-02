@@ -9,7 +9,7 @@
 
 <p align="center"><a href="https://github.com/picturesuo/loon/releases/latest"><strong>Download for Mac</strong></a> · <a href="https://loonbrowser.com/#loon-demo">Try it in your browser</a> · <a href="https://loonbrowser.com/">loonbrowser.com</a></p>
 
-<p align="center"><sub>Free, no account, no tracking. Apple silicon, macOS 15.4 or later.</sub></p>
+<p align="center"><sub>Free, no account to browse, no tracking. Apple silicon, macOS 15.4 or later.</sub></p>
 
 ## How it works
 

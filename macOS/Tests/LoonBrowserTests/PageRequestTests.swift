@@ -40,9 +40,10 @@ final class PageRequestTests: ShellTestCase {
             .filter { $0.hasSuffix(".loondownload") }
         XCTAssertEqual(leftovers, [], "no partial files remain")
 
-        // The downloads panel lists it, and the tray button says something new is there.
-        XCTAssertTrue(window.sidebar.spaceBar.trayButton.hasUnseen)
+        // The file's picture pops out over the tray button, and the downloads panel lists it.
+        XCTAssertFalse(window.hoveringFiles.isEmpty, "the download's picture is out over the button")
         XCTAssertEqual(shelfRows(), ["_.._.hidden report.txt|Just now"])
+        XCTAssertEqual(window.hoveringFiles, [], "opening the panel puts the picture away")
         XCTAssertFalse(window.sidebar.spaceBar.trayButton.hasUnseen, "opening the panel shows it")
 
         // A second download never overwrites the first.

@@ -14,8 +14,8 @@ Every line reference is to commit `a2ecca3`.
   - `macOS/Sources/LoonBrowser/`: every shell file (`BrowserTab.swift`, `ContentViewController.swift`, `BrowserApplication.swift`, `BrowserWindowController.swift`, `SplitViewCommands.swift`, `SidebarViewController.swift`, `SidebarViews.swift`, `PagePrompt.swift`, `BrowserContext.swift`, `BrowserProfile.swift`, `ExtensionCoordinator.swift`, `ExtensionsSettings.swift`, `DownloadCenter.swift`, `DownloadsPanel.swift`, `WebAppWindowController.swift`, `WindowCommands.swift`, `PageArea.swift`, `BackgroundCheck.swift`).
   - `Packages/LoonCore/Sources/LoonCore/`: `Reducer.swift`, `Command.swift`, `LoonStore.swift`, `Model.swift`, `PageZoom.swift`.
   - `Packages/LoonExtensions/Sources/LoonExtensions/`: `ExtensionHost.swift`.
-  - `macOS/Tests/LoonBrowserTests/`: `KnownDefectTests.swift`, `MultiPaneSplitTests.swift`.
-- **Proven**: a `KnownDefectTests` test asserts the right behavior and is marked as an expected failure. **Suspected**: reasoning from the code only; each names the test or trace that would prove it.
+  - `macOS/Tests/LoonBrowserTests/`: `MultiPaneSplitTests.swift` and the suite each defect's row names.
+- **Proven**: a test asserts the right behavior and is marked as an expected failure until the defect is fixed. **Suspected**: reasoning from the code only; each names the test or trace that would prove it.
 - WebKit behavior claims are tagged:
   - **[API]**: follows from a public method signature, or from this code's own comments and tests. Certain.
   - **[WK]**: WebKit behavior known from outside this repo. Each has a probe test in section 0, and stays tagged until that probe runs.
@@ -23,7 +23,7 @@ Every line reference is to commit `a2ecca3`.
 
 ## Defect index
 
-| ID | Test (KnownDefectTests.swift) | Machine | Mechanism in one line |
+| ID | Test | Machine | Mechanism in one line |
 |---|---|---|---|
 | D01 | `test_D01_addressFieldKeepsTheCommittedPageWhileAPageInitiatedNavigationIsProvisional` in `PageLifecycleShellTests.swift`, fixed | 1 | `url` mirrors `webView.url`, which already names the provisional target (BrowserTab.swift:209, :158) |
 | D02 | `test_D02_storeKeepsTheCommittedPageWhileAPageInitiatedNavigationIsProvisional` in `PageLifecycleShellTests.swift`, fixed | 1 | `recordPage` writes the provisional `url` with the old document's `title` on any KVO tick once one commit happened (BrowserApplication.swift:410-414) |
@@ -50,7 +50,7 @@ The probes become machine 1's first characterization tests (see its target).
 |---|---|---|---|
 | W1 | Only six navigation-delegate methods carry a `WKNavigation!`: didStartProvisional, didReceiveServerRedirect, didCommit, didFinish, didFailProvisional, didFail (BrowserTab.swift:450-483) | API | - |
 | W2 | `decidePolicyFor navigationAction` and `navigationResponse` (:379, :418), `didBecome download` (:431, :435), `webViewWebContentProcessDidTerminate` (:510), every WKUIDelegate prompt (:530-587) and every KVO (:192-202) carry no navigation | API | - |
-| W3 | `webView.url` names a navigation's destination before it commits (comment BrowserTab.swift:76-78; D01 waits for `webView.url.path == "/slow-page"` while the title is still Page one, KnownDefectTests.swift:30-32) | API | - |
+| W3 | `webView.url` names a navigation's destination before it commits (comment BrowserTab.swift:76-78; D01 waits for `webView.url.path == "/slow-page"` while the title is still Page one) | API | - |
 | W4 | `load`, `reload`, `goBack`, `goForward` return `WKNavigation?`; the `interactionState` setter (BrowserTab.swift:185) returns nothing, so a restored navigation is first seen at didStartProvisional | API | - |
 | W5 | Swipe back and forward start navigations the shell never issued (`allowsBackForwardNavigationGestures = true`, BrowserTab.swift:170) | API | - |
 | W6 | A replaced provisional navigation ends with didFailProvisional once the replacing `load()` has returned, before the new navigation's action policy and didStartProvisional; `isLoading` stays true across the switch. The code is `NSURLErrorCancelled` once its response policy was answered, but WebKitErrorDomain 102 while that policy is still unanswered (BrowserTab.swift:496-498 ignores both) | corrected: `testAReplacedProvisionalNavigationEndsCancelled` | Load A (held), load B, log every delegate callback with `ObjectIdentifier(navigation)` |
@@ -341,7 +341,7 @@ public enum PageEvent: Hashable, Sendable {
     case didFailProvisional(NavigationToken?, PageFailure)
     case didFail(NavigationToken?, PageFailure)
     case processTerminated
-    case becameDownload(NavigationToken?, isWebApp: Bool)   // current's token when the response policy began
+    case becameDownload(NavigationToken, isWebApp: Bool)    // current's token when the response policy began
     // The host, when the main-frame action policy allows a navigation that is not a same-document change
     case willStartNavigation(URL)
     // KVO; never a token
@@ -464,7 +464,7 @@ The person's zoom and the fit are two numbers, and the view shows the zoom, or t
 Each rule answers what the code or WebKit's callback order does.
 
 1. Tokens are not on every callback. Only the six navigation-delegate methods carry one, as `WKNavigation!` (BrowserTab.swift:450-483). Policy decisions (:379, :418), download conversions (:431, :435), process termination (:510), every UI-delegate prompt (:530-587) and every KVO (:192-202) carry none (W1, W2, W10). The core orders those by arrival and reads them against its state.
-2. Only redirects, finishes and failures of superseded tokens are dropped. An unknown token at didStartProvisional is how every navigation the shell did not issue begins: script (D01 uses `location.href`, KnownDefectTests.swift:28), links, forms, swipes (:170), client redirects, restore (:185). It replaces `current` (T27). A commit is a fact about what WebKit shows and is never dropped (T30).
+2. Only redirects, finishes and failures of superseded tokens are dropped. An unknown token at didStartProvisional is how every navigation the shell did not issue begins: script (D01 uses `location.href`), links, forms, swipes (:170), client redirects, restore (:185). It replaces `current` (T27). A commit is a fact about what WebKit shows and is never dropped (T30).
 3. `current` is the one navigation in flight; `superseded` keeps replaced ones. A replaced navigation stays alive until its cancellation arrives (the code relies on that -999 at :496), and the shell's own token is known only after `load()` returns (W4). Late callbacks then read as stale, not as new navigations.
 4. The navigation has a phase. After didCommit it still loads until didFinish or didFail; `isLoading`, progress and the after-commit failure (:480) belong to it.
 5. Same-document navigations change the committed URL with no navigation-delegate callback (W9). The code already relies on KVO for this (:209). T44 records them, or single-page sites are never recorded and the address goes stale.
@@ -486,8 +486,13 @@ The host feeds the core and runs its effects; these rules are the host's, from t
 
 - **Announce.** When the main-frame action policy allows a navigation whose URL differs from the page's other than by fragment, the host sends `willStartNavigation(url)` before answering (W17). A URL change to the announced target is never a same-document change (T44).
 - **Re-read when idle.** Once nothing is in flight, no overlay shows and the view is idle, a view URL that differs from the committed one is sent as `urlChanged(url, loading: false)`, at most once per URL per drain. It covers a same-document history step, which no callback names (W18), and a same-document change made while another navigation was provisional (T45 ignored it then). The view's title is read again the same way when the URL matches (T42 ignores a title change while another navigation is provisional).
-- **Download hand-over.** The response policy names the current navigation when it begins and sends `becameDownload(token, isWebApp:)` when it answers download (T39). The host settles the tab only when WebKit hands the download over, and only if the tab still never showed a page.
+- **Download hand-over.** The response policy names the current navigation when it begins and sends `becameDownload(token, isWebApp:)` when it answers download (T39). The token is not optional, so a conversion always names its navigation; with no token known when the policy began, the host sends nothing. The host settles the tab only when WebKit hands the download over, and only if the tab still never showed a page.
 - **Blocked Try Again.** Reload over a failed blocked address sends `navigateBlocked` again instead of `reload`, so no empty view is created.
+- **No answer.** After every drain, and after a server redirect it has reported, the host follows the page with
+  `NoAnswerWatch` (`Packages/LoonRuntime`), which waits on a navigation that is neither committed nor answered by a
+  main-frame response, and runs one suspending timer per wait. When the watch ends a load that sends no form, the
+  host sends `navigateBlocked(target, failure)` with a timed-out failure (T8), so the late cancel is a superseded
+  token's callback.
 - **Commit URL.** didCommit reads its URL from `backForwardList.currentItem`, which names the committed page even when a later load already moved `webView.url` (W19).
 
 Suspected, kept as is after the adoption:
@@ -826,7 +831,7 @@ Clicking a row or favorite ends keyboard targeting, so the next command cannot a
 ⌃Return builds the pointer menu at the focused row or tile. The ring supplies the target for close,
 keep, favorite, rename, group, copy link and the four move keys; an explicit context item or a range
 for a command on several rows wins. Without the ring these keys keep their usual shown-page target.
-Only the list and grid take ⌘⌫ for a single kept item or folder, through the usual Delete confirmation.
+Only the list and grid take ⌘⌫ for a single kept item or folder, as the Delete in its menu.
 
 ### Owner today
 
@@ -1029,7 +1034,7 @@ public enum ExtensionActionCore {
 
 | Field | Line |
 |---|---|
-| `Item.state`, `destination`, `partialURL`, `progress`, `endedAt` | DownloadCenter.swift:28, :24, :25, :31, :34 |
+| `Item.state`, `destination`, `partial`, `progress`, `endedAt` | DownloadCenter.swift:28, :24, :25, :31, :34 |
 | `DownloadCenter.items`, `onChange` | :49, :51 |
 | fan-out to windows | BrowserApplication.swift:100-103 |
 | `ShelfController.items` | FileLibrary.swift |
@@ -1080,7 +1085,7 @@ Suspected, inherited from before the core (cold review of the core's adoption; n
 
 ### Now in the core
 
-`Packages/LoonRuntime/Sources/LoonRuntime/Downloads.swift` holds each download's phase, progress and end; `DownloadCenter.Item` keeps a `DownloadItem` (`core`) and derives `state`, `destination`, `partialURL`, `progress` and `endedAt` from it, and `DownloadCenter.send` does the effects. Rows D1 to D12 are cited in the reducer; `DownloadsCoreTests` covers each row and 500 seeded sequences, `DownloadCenterTests` the shell. The host reduces `finished`, runs `moveAndQuarantine`, and keeps the core's `failed` transition from the earlier state when the save fails, so terminal phases still absorb. `ShelfRowView` keys its icon on `RowKey`; a capture's key is `finished(file)`.
+`Packages/LoonRuntime/Sources/LoonRuntime/Downloads.swift` holds each download's phase, progress and end; `DownloadCenter.Item` keeps a `DownloadItem` (`core`) and derives `state`, `destination`, `partial`, `progress` and `endedAt` from it, and `DownloadCenter.send` does the effects. Rows D1 to D12 are cited in the reducer; `DownloadsCoreTests` covers each row and 500 seeded sequences, `DownloadCenterTests` the shell. The host reduces `finished`, runs `moveAndQuarantine`, and keeps the core's `failed` transition from the earlier state when the save fails, so terminal phases still absorb. `ShelfRowView` keys its icon on `RowKey`; a capture's key is `finished(file)`.
 
 ### Target shape
 

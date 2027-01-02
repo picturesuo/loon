@@ -142,14 +142,15 @@ final class DownloadsPanelTests: ShellTestCase {
             try await wait("\(path) to finish") { center.items.count == count + 1 && center.items.allSatisfy { $0.state == .finished } }
         }
         try await download("/file?name=agenda.pdf")
-        XCTAssertTrue(window.sidebar.spaceBar.trayButton.hasUnseen)
+        try await wait("the dot, once the download's picture has gone in") { self.window.sidebar.spaceBar.trayButton.hasUnseen }
         window.toggleLibrary(nil)
         XCTAssertEqual(shelf.section, .downloads, "a new document opens Downloads")
         XCTAssertFalse(window.sidebar.spaceBar.trayButton.hasUnseen)
         shelf.close(restoringFocus: false)
         try await download("/picture")
         shelf.show(.archived)
-        XCTAssertTrue(window.sidebar.spaceBar.trayButton.hasUnseen, "Archived Tabs shows no file, so the new one stays new")
+        // Archived Tabs shows no file, so the new one stays new.
+        try await wait("the dot, once the download's picture has gone in") { self.window.sidebar.spaceBar.trayButton.hasUnseen }
         shelf.close(restoringFocus: false)
         window.toggleLibrary(nil)
         XCTAssertEqual(shelf.section, .media, "a new picture opens Media")
@@ -809,7 +810,7 @@ final class DownloadsPanelTests: ShellTestCase {
         try await click(elementID: "dl", in: tab)
         let downloads = browser.downloads
         try await wait("download running") {
-            self.server.isHolding(name) && downloads.items.first?.state == .inProgress && downloads.items.first?.partialURL != nil
+            self.server.isHolding(name) && downloads.items.first?.state == .inProgress && downloads.items.first?.partial != nil
         }
         window.library.show(.media)
         // The tile the Library shows (not a fresh one made for the test, which would configure itself anew).

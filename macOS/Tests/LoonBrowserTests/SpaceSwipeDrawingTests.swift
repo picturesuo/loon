@@ -89,16 +89,16 @@ final class SpaceSwipeDrawingTests: ShellTestCase {
     }
 
     /// Swipes from `start` to the space beside it, with the list scrolled `scrolled` points past the top of the space's
-    /// own tabs, and compares what the swipe drew of that space with what the window shows once it is there, in Light
+    /// own tabs, or of its own `folders`, and compares what the swipe drew of that space with what the window shows once it is there, in Light
     /// and in Dark.
-    private func check(_ scene: String, from start: SpaceID? = nil, scrolled: CGFloat? = nil,
+    private func check(_ scene: String, from start: SpaceID? = nil, scrolled: CGFloat? = nil, folders: Bool = false,
                        file: StaticString = #filePath, line: UInt = #line) async throws {
         let start = start ?? home!, other = start == home ? trip! : home!
         let clip = list.contentView
         func scroll() async throws {
             try await rest()
             guard let scrolled else { return }
-            let aim = NSPoint(x: clip.bounds.minX, y: sidebar.tabRowsRect.minY + scrolled)
+            let aim = NSPoint(x: clip.bounds.minX, y: sidebar.ownRowsRect(from: folders).minY + scrolled)
             clip.scroll(to: clip.constrainBoundsRect(NSRect(origin: aim, size: clip.bounds.size)).origin)
             list.reflectScrolledClipView(clip)
             try await rest()
@@ -112,7 +112,7 @@ final class SpaceSwipeDrawingTests: ShellTestCase {
             window.show(space: start)
             try await scroll()
             if let scrolled {
-                XCTAssertEqual(clip.bounds.minY, sidebar.tabRowsRect.minY + scrolled, "\(scene): the list is scrolled", file: file, line: line)
+                XCTAssertEqual(clip.bounds.minY, sidebar.ownRowsRect(from: folders).minY + scrolled, "\(scene): the list is scrolled", file: file, line: line)
             }
             try trackpadScroll(list, .began, -4, time: 1)
             try trackpadScroll(list, .changed, -Int32(sidebar.contentView.bounds.width * 0.6), time: 1.2)
@@ -122,9 +122,19 @@ final class SpaceSwipeDrawingTests: ShellTestCase {
             try await rest()
             let name = "\(scene), \(look == .aqua ? "Light" : "Dark")"
             // The rows without the scroller, which shows over them for a moment after a scroll.
-            let tabs = clip.convert(sidebar.tabRowsRect, from: sidebar.outlineView)
+            let tabs = clip.convert(sidebar.ownRowsRect(from: folders), from: sidebar.outlineView)
             try compare(drawing.heading, with: sidebar.spaceHeading, in: sidebar.spaceHeading.bounds, "\(name), heading", file: file, line: line)
-            try compare(drawing.list, with: clip, in: clip.bounds.intersection(tabs),
+            // Where the list fades at an edge with rows past it, the drawing carries the same fade (the sidebar looks
+            // review found the list cut by hard lines there); the rows inside the fades match pixel for pixel.
+            let scroller = try XCTUnwrap(list as? OverlayScrollView)
+            let fades = scroller.edgeOpacity
+            let drawnFade = (drawing.list?.mask as? CAGradientLayer)?.colors?.map { ($0 as! CGColor).alpha }
+            XCTAssertEqual(drawnFade ?? [1, 1, 1, 1], [fades.top, 1, 1, fades.bottom], "\(name): the drawing fades where the list does",
+                           file: file, line: line)
+            var inside = clip.bounds
+            if fades.top == 0 { inside.origin.y += OverlayScrollView.edgeFade; inside.size.height -= OverlayScrollView.edgeFade }
+            if fades.bottom == 0 { inside.size.height -= OverlayScrollView.edgeFade }
+            try compare(drawing.list, with: clip, in: inside.intersection(tabs),
                         corners: plateCorners.map { clip.convert($0, from: sidebar.outlineView) }, "\(name), rows", file: file, line: line)
         }
     }
@@ -272,6 +282,52 @@ final class SpaceSwipeDrawingTests: ShellTestCase {
         song.setMuted(true)
         try row("Fado playlist for the flight - Example Music", "https://music.example.com/playlist/fado")
         try await check("media glyphs")
+    }
+
+    /// Folders only one space shows, each with everything a kept row can be: the list is drawn from the first of them
+    /// down, with the line and New Tab where that space has them.
+    func testFoldersOnlyOneSpaceShowsMatchAndMoveTheRowsBelow() async throws {
+        try keepFolders()
+        let kept = Container.kept(window.profileID), plans = NodeID(), museums = NodeID(), shut = NodeID(), tiles = NodeID(), home = home!
+        try browser.tryPerform([
+            .createFolder(id: plans, title: "Lisbon plans", at: Location(kept)),
+            .createFolder(id: museums, title: "Museums and other places for a rainy afternoon", at: Location(kept, parent: plans)),
+            .openTab(id: tiles, url: server.url("/page/tiles"), title: "Page tiles", at: Location(kept, parent: museums)),
+            .addWebApp(url: URL(string: "https://maps.example.org/")!, title: "Maps", at: Location(kept, parent: plans)),
+            .createFolder(id: shut, title: "Packing", at: Location(kept)),
+            .openTab(url: URL(string: "https://shoes.example/")!, title: "Walking shoes", at: Location(kept, parent: shut)),
+            .setFolderExpanded(plans, true), .setFolderExpanded(museums, true),
+            .setFolderSpace(plans, trip), .setFolderSpace(shut, trip),
+        ])
+        try row("Lisbon - Wikipedia", "https://en.wikipedia.org/wiki/Lisbon")
+        _ = try await page("itinerary")
+        try await check("one-space folders", folders: true)
+        try await check("back from one-space folders", from: trip, folders: true)
+        // The chosen page is in the folder, in a list scrolled into it.
+        try browser.tryPerform((1...40).flatMap { day in [home, trip!].map {
+            .openTab(url: URL(string: "https://lisbon-guide.example/day/\(day)")!, title: "Lisbon, day \(day)", at: Location(.temporary($0)))
+        } })
+        window.show(space: trip)
+        window.select(node: tiles)
+        try await rest()
+        try await check("a chosen page in a one-space folder", folders: true)
+        try browser.tryPerform([.setCompactSidebar(true)])
+        try await check("one-space folders in a scrolled compact list", scrolled: 30, folders: true)
+        // The one space has nothing else kept: no line, and no room for the caret, in the other.
+        try browser.tryPerform([.setCompactSidebar(false)] + browser.state.children(of: kept).map(\.id).filter { $0 != plans && $0 != shut }
+            .map { .deleteNode($0, discardKeptItems: true) })
+        try await check("nothing else kept", folders: true)
+        try await check("back to nothing kept", from: trip, folders: true)
+        // The caret is for kept items only: over the heading, and always while they are hidden.
+        let entered = try XCTUnwrap(NSEvent.enterExitEvent(with: .mouseEntered, location: .zero, modifierFlags: [], timestamp: 0,
+                                                           windowNumber: 0, context: nil, eventNumber: 0, trackingNumber: 0, userData: nil))
+        sidebar.spaceHeading.mouseEntered(with: entered)
+        try await check("the pointer over the heading, nothing else kept", folders: true)
+        try await check("the pointer over the heading, back to nothing kept", from: trip, folders: true)
+        sidebar.spaceHeading.mouseExited(with: entered)
+        try browser.tryPerform([.setHidesKeptItems(true)])
+        try await check("the only kept items hidden")
+        try await check("back from the only kept items, hidden", from: trip)
     }
 
     func testAScrolledListMatchesWhereTheSwitchLeavesIt() async throws {

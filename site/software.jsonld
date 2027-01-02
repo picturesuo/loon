@@ -4,7 +4,7 @@
   "name": "Loon",
   "alternateName": "Loon Browser",
   "url": "https://loonbrowser.com/",
-  "description": "Loon is a free, open-source Mac browser with spaces, folders and favorites in a sidebar. It brings your Arc spaces over in one click. No account, no tracking.",
+  "description": "Loon is a free, open-source Mac browser with spaces, folders and favorites in a sidebar. It brings your Arc spaces over in one click. No account to browse, no tracking.",
   "applicationCategory": "BrowserApplication",
   "operatingSystem": "macOS",
   "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },

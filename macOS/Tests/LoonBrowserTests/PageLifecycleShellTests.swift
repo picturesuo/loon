@@ -10,8 +10,8 @@ import WebKit
 import XCTest
 @testable import LoonBrowser
 
-/// The page lifecycle as a person meets it in the shell. The D tests were the defect ledger's
-/// (KnownDefectTests) until BrowserTab moved onto the page lifecycle core, which fixed them; the
+/// The page lifecycle as a person meets it in the shell. The D tests pin defects from the index of
+/// docs/state-machines.md, which moving BrowserTab onto the page lifecycle core fixed; the
 /// seeded property test drives real hidden pages through random steps and checks the shell against
 /// the core after each.
 @MainActor

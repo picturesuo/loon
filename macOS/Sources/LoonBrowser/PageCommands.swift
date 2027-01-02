@@ -83,11 +83,11 @@ extension BrowserApplication {
     func share(_ tab: BrowserTab, from view: NSView) {
         guard let page = CommandedPage(tab), let url = URL(string: page.link) else { return }
         let item = NSPreviewRepresentingActivityItem(item: url as NSURL, title: page.title, image: nil,
-                                                     icon: tab.context.favoriteIcons.artwork(for: url))
+                                                     icon: tab.context.favoriteIcons.artwork(for: url)) // lint-allow: site-icon-plate the share sheet draws its own icon
         if let shareRecorder { return shareRecorder(item) }
         guard !isHidden, view.window != nil else { return }
         let anchor = NSRect(x: view.bounds.midX, y: view.isFlipped ? 8 : view.bounds.maxY - 8, width: 1, height: 1)
-        NSSharingServicePicker(items: [item]).show(relativeTo: anchor, of: view, preferredEdge: view.isFlipped ? .maxY : .minY)
+        NSSharingServicePicker(items: [item]).show(relativeTo: anchor, of: view, opening: .below)
     }
 
     /// Copy Link as Markdown: `[title](address)` as text.

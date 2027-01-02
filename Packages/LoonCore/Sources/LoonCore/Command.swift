@@ -98,7 +98,7 @@ public enum Command: Hashable, Sendable {
     /// profile's kept root) and records its current URL as its home URL.
     case keepTab(NodeID, at: Location? = nil)
     /// Moves a kept tab or favorite to the top of a space's temporary list (default: the
-    /// profile's last selected space).
+    /// space showing it if only one does, otherwise the profile's last selected space).
     case unkeepTab(NodeID, into: SpaceID? = nil)
     /// Moves nodes (and folder contents) as a group to one location, in the given order.
     case move([NodeID], to: Location, crossProfile: CrossProfileConsent = .reject)
@@ -118,6 +118,11 @@ public enum Command: Hashable, Sendable {
     /// Removes a node and its contents. Refuses with `wouldDiscardKeptItems`
     /// when that would remove kept tabs or apps unless `discardKeptItems` is true.
     case deleteNode(NodeID, discardKeptItems: Bool = false)
+    /// Shows a top-level kept folder and everything in it only in one space of its profile, or in every space again
+    /// (nil), at the place it always had. The space must pass `BrowserState.folderSpaceProblem(_:in:)`. The choice also
+    /// ends, in the same transaction, when the space is deleted or the folder is deleted, ungrouped, put in another
+    /// folder or moved to another profile, so no kept item is ever hidden everywhere.
+    case setFolderSpace(NodeID, SpaceID?)
     /// Removes a folder, putting its children where it was.
     case ungroupFolder(NodeID)
     /// Recreates an archived tab with its original id (default: top of its

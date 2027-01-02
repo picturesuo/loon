@@ -9,8 +9,9 @@ import LoonCore
 /// Only presentation layers move. AppKit hit testing, focus and accessibility always see the new space.
 ///
 /// Between spaces of one profile only what differs slides: the heading and, of the list, the rows of the space's own
-/// tabs. The kept items above them and the favorites are the same in both spaces and stay still. Between profiles
-/// everything slides.
+/// tabs. The kept items above them and the favorites are the same in both spaces and stay still. When either space has
+/// folders only it shows, the list slides from the first of them down, line and New Tab too, for those stand elsewhere in
+/// the other space. Between profiles everything slides.
 @MainActor
 final class SpaceSwitchMotion {
     private struct Picture {
@@ -23,10 +24,12 @@ final class SpaceSwitchMotion {
     private var animated: [CALayer] = []
     private var generation = 0
     /// Whether the list's kept rows stay still in the motion under way.
-    private var movesTabsOnly = false
-    /// Stands for the list's tab rows, which a switch makes again: it moves as they do, so where they have got to
+    private var movesOwnRows = false
+    /// Whether the motion under way takes the list's rows from the one-space folders down, not the tabs' alone.
+    private var movesFolders = false
+    /// Stands for the list's moving rows, which a switch makes again: it moves as they do, so where they have got to
     /// can still be read when the rows that were moving are gone.
-    private let tabsCarrier = CALayer()
+    private let rowsCarrier = CALayer()
     private var swipe: Swipe?
     /// How fast the fingers that ended a swipe were going, in points per second, for the slide that goes on from there.
     private var velocity: CGFloat = 0
@@ -66,7 +69,8 @@ final class SpaceSwitchMotion {
                !sameProfile || departing.contains(where: { $0.view === favorites }) {
                 parts.append(favorites)
             }
-            movesTabsOnly = parts.count == 2
+            movesOwnRows = parts.count == 2
+            movesFolders = Self.movesFolders(between: old, and: next, in: browser.state)
         }
         let trace = FlowTrace.begin("SpacePicture")
         let pictures = pictures(of: parts, showing: old, in: browser)
@@ -95,11 +99,16 @@ final class SpaceSwitchMotion {
         }
     }
 
-    /// The layers that slide for one part of `sidebar`: the part's own, or of the list only the tabs' rows.
+    /// Whether either space shows folders the other does not.
+    private static func movesFolders(between one: Space, and other: Space, in state: BrowserState) -> Bool {
+        !state.sidebar.hidesKeptItems && state.folderSpaces.values.contains { $0 == one.id || $0 == other.id }
+    }
+
+    /// The layers that slide for one part of `sidebar`: the part's own, or of the list only the space's own rows.
     private func layers(of part: NSView, in sidebar: SidebarViewController) -> [CALayer] {
-        guard movesTabsOnly, part === sidebar.outlineView.enclosingScrollView else { return [part.layer].compactMap { $0 } }
-        if tabsCarrier.superlayer == nil { sidebar.contentView.layer?.addSublayer(tabsCarrier) }
-        return [tabsCarrier] + sidebar.visibleTabRows.compactMap(\.layer)
+        guard movesOwnRows, part === sidebar.outlineView.enclosingScrollView else { return [part.layer].compactMap { $0 } }
+        if rowsCarrier.superlayer == nil { sidebar.contentView.layer?.addSublayer(rowsCarrier) }
+        return [rowsCarrier] + sidebar.visibleOwnRows(from: movesFolders).compactMap(\.layer)
     }
 
     /// The pictures of `parts` that leave with `space`: drawn from the store between spaces of one profile, and
@@ -107,8 +116,8 @@ final class SpaceSwitchMotion {
     private func pictures(of parts: [NSView], showing space: Space, in browser: BrowserWindowController) -> [Picture] {
         let sidebar = browser.sidebar
         guard !parts.isEmpty else { return [] }
-        guard movesTabsOnly, let drawing = SpaceSwipeDrawing(of: space, selecting: browser.selectedNodeID, chrome: sidebar.chrome,
-                                                             accent: sidebar.accent, in: browser, scale: browser.window?.backingScaleFactor ?? 2)
+        guard movesOwnRows, let drawing = SpaceSwipeDrawing(of: space, selecting: browser.selectedNodeID, from: movesFolders,
+                                                             chrome: sidebar.chrome, accent: sidebar.accent, in: browser, scale: browser.window?.backingScaleFactor ?? 2)
         else { return parts.compactMap { capture($0, of: sidebar, space: space.id) } }
         return zip(parts, [drawing.heading, drawing.list]).compactMap { part, layer in
             layer.map { Picture(space: space.id, view: part, layer: $0) }
@@ -251,7 +260,7 @@ extension SpaceSwitchMotion {
         let spaces = browser.state.spaces(in: browser.profileID)
         guard spaces.count > 1, let index = spaces.firstIndex(where: { $0.id == browser.spaceID }) else { return false }
         let parts: [NSView] = [sidebar.spaceHeading, scroll]
-        movesTabsOnly = true
+        movesOwnRows = true
         let colors = [sidebar.background, browser.pageArea.view as? TintedView].compactMap { view -> (view: TintedView, color: CGColor)? in
             guard let view else { return nil }
             return (view, view.tint.cgColor)
@@ -268,6 +277,14 @@ extension SpaceSwitchMotion {
         guard let swipe, let browser = swipe.browser, let root = browser.sidebar.contentView.layer else { return }
         swipe.offset = max(-swipe.width, min(swipe.width, offset))
         let neighbor = swipe.neighbors[swipe.step]!
+        if let shown = browser.state.spaces[browser.spaceID] {
+            let folders = Self.movesFolders(between: shown, and: neighbor, in: browser.state)
+            if folders != movesFolders {
+                // Turning back toward the other neighbor can leave rows still that moved for the first one.
+                for part in swipe.parts { layers(of: part, in: browser.sidebar).forEach { $0.removeAnimation(forKey: Self.key) } }
+                movesFolders = folders
+            }
+        }
         if swipe.offset != 0, swipe.pictures[neighbor.id] == nil { picture(neighbor, for: swipe, in: browser) }
         let progress = abs(swipe.offset) / swipe.width
         CATransaction.begin()
@@ -375,8 +392,8 @@ extension SpaceSwitchMotion {
             SidebarChrome.gutter(tint: settings.tint, appearance: $0.effectiveAppearance).cgColor
         }
         swipe.targets[neighbor.id] = [look.background.cgColor] + (gutter.map { [$0] } ?? [])
-        guard let drawing = SpaceSwipeDrawing(of: neighbor, selecting: browser.selectionToRestore(in: neighbor), chrome: look.chrome,
-                                              accent: look.accent, in: browser, scale: browser.window?.backingScaleFactor ?? 2)
+        guard let drawing = SpaceSwipeDrawing(of: neighbor, selecting: browser.selectionToRestore(in: neighbor), from: movesFolders,
+                                              chrome: look.chrome, accent: look.accent, in: browser, scale: browser.window?.backingScaleFactor ?? 2)
         else { return }
         swipe.drawings[neighbor.id] = drawing
         let parts: [(NSView, CALayer?)] = [(sidebar.spaceHeading, drawing.heading), (scroll, drawing.list)]

@@ -89,8 +89,6 @@ public enum ArcSignIns {
         public var profiles: [ArcSidebarImport.ArcProfile: ProfileCookies] = [:]
         /// Cookie files that were there but could not be read, such as one in a form Loon does not know.
         public var unreadableFiles: [String] = []
-
-        public var cookieCount: Int { profiles.values.reduce(0) { $0 + $1.cookies.count } }
     }
 
     /// The 16-byte AES key Chromium derives from the Keychain password, held in one buffer that is wiped when the key
@@ -161,11 +159,32 @@ public enum ArcSignIns {
     }
 
     static func readCookies(_ url: URL, key: Key, scratch: URL, now: Date, access: ArcSidebarImport.FileAccess) throws -> ProfileCookies? {
+        try readCopy(of: url, prefix: "arc-cookies-", scratch: scratch, access: access) { database in
+            try readCookies(database, key: key, now: now)
+        }
+    }
+
+    /// The name prefixes of the folders the Arc import copies Arc's databases into, for `removeLeftoverCopies`.
+    static let copyPrefixes = ["arc-cookies-", "arc-logins-", "arc-history-"]
+
+    /// Deletes copies of Arc's cookie, password and history files that a read left in `scratch` when Loon quit or crashed
+    /// before it ended; at launch, while no read is under way.
+    public static func removeLeftoverCopies(in scratch: URL) {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: scratch.path(percentEncoded: false))) ?? []
+        for name in names where copyPrefixes.contains(where: name.hasPrefix) {
+            try? FileManager.default.removeItem(at: scratch.appending(path: name, directoryHint: .isDirectory))
+        }
+    }
+
+    /// `body` run on a copy of the database `url` (with its write-ahead log or journal) made in a folder of its own
+    /// in `scratch`, which is deleted after, because Arc may hold the original open; nil when there is no such file.
+    static func readCopy<T>(of url: URL, prefix: String, scratch: URL, access: ArcSidebarImport.FileAccess,
+                            _ body: (Database) throws -> T) throws -> T? {
         guard try access.size(url) != nil else { return nil }
-        let folder = scratch.appending(path: "arc-cookies-\(UUID().uuidString)", directoryHint: .isDirectory)
+        let folder = scratch.appending(path: "\(prefix)\(UUID().uuidString)", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
-        let copy = folder.appending(path: "Cookies")
+        let copy = folder.appending(path: url.lastPathComponent)
         try access.copy(url, copy)
         for suffix in ["-wal", "-journal"] {
             let side = URL(filePath: url.path(percentEncoded: false) + suffix)
@@ -173,6 +192,10 @@ public enum ArcSignIns {
         }
         let database = try Database(path: copy.path(percentEncoded: false), busyTimeoutMilliseconds: 0)
         defer { database.close() }
+        return try body(database)
+    }
+
+    static func readCookies(_ database: Database, key: Key, now: Date) throws -> ProfileCookies {
         let version = try database.query("SELECT value FROM meta WHERE key = 'version'") { s throws(CoreError) in Int(s.text(0)) ?? 0 }
             .first ?? 0
         let hashesHost = version >= hostHashVersion
@@ -215,7 +238,7 @@ public enum ArcSignIns {
     /// A cookie value Chromium encrypted on macOS: "v10", then AES-128-CBC with an IV of 16 spaces and PKCS#7
     /// padding. From database version 24 the plaintext starts with the SHA-256 of the cookie's `host_key`, which
     /// must match and is removed. Nil when it does not decrypt, fails that check or is not UTF-8.
-    static func decrypt(_ encrypted: Data, key: Key, host: String, hashesHost: Bool) -> String? {
+    static func decrypt(_ encrypted: Data, key: Key, host: String = "", hashesHost: Bool) -> String? {
         let prefix = Data("v10".utf8)
         guard encrypted.count > prefix.count, encrypted.prefix(prefix.count) == prefix else { return nil }
         let cipher = Data(encrypted.dropFirst(prefix.count))

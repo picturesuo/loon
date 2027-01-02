@@ -851,10 +851,9 @@ extension SitePanelTests {
         try await waitAsync("the Boost on the page") {
             (try? await self.js("return getComputedStyle(document.querySelector('p')).fontSize", in: tab)) as? String == "20px"
         }
-        XCTAssertEqual(button.contentTintColor, field.litGlyphColor, "lit while a Boost is on")
         XCTAssertEqual(button.accessibilityLabel(), "Edit Boost New Boost")
-        try await saveScreenshot("boost-button-lit", appearance: .aqua)
-        try await saveScreenshot("boost-button-lit-dark", appearance: .darkAqua)
+        try await saveScreenshot("boost-button-on", appearance: .aqua)
+        try await saveScreenshot("boost-button-on-dark", appearance: .darkAqua)
         try clickBoostButton()
 
         // Another site has a Boost of its own to make; back on the first one, the button opens the one made there.

@@ -21,7 +21,7 @@ enum RecentTabs {
     /// Arc shows five; nine fits a wide window and is as many as ⌘1 to ⌘9 name.
     static let limit = 9
 
-    /// The window's space's tabs and its profile's kept tabs (in open or closed folders) and favorites, as
+    /// The window's space's tabs and the kept tabs (in open or closed folders) and favorites it shows, as
     /// cards, newest `Node.lastActiveAt` first, with the card of `shown` first whatever its time. A web app that
     /// opens in its own window, a folder and an easel are not tabs here. A blank tab counts only while shown, as
     /// leaving it removes it. Cards active at the same moment are ordered by title, then identifier, so the order
@@ -30,7 +30,7 @@ enum RecentTabs {
                       limit: Int = limit) -> [RecentTabCard] {
         let containers: Set<Container> = [.kept(profile), .temporary(space), .favorites(profile)]
         var pages: [NodeID: Node] = [:]
-        for node in state.nodes.values where containers.contains(node.container) {
+        for node in state.nodes.values where containers.contains(node.container) && state.onlySpace(of: node).map({ $0 == space }) ?? true {
             switch node.kind {
             case .tab: guard node.id == shown || !BrowserTab.isBlankURL(node.url) else { continue }
             case .webApp: guard node.displayMode != .window else { continue }
@@ -68,7 +68,7 @@ enum RecentTabs {
 final class PagePictures {
     static let limit = RecentTabs.limit
     /// Wide enough for the widest card on a Retina display, small enough that nine cost a few megabytes.
-    static let width: CGFloat = 320
+    nonisolated static let width: CGFloat = 320
 
     private(set) var images: [NodeID: NSImage] = [:]
     /// Oldest first.
@@ -129,7 +129,7 @@ final class PagePictures {
         order = []
     }
 
-    private static func scaled(_ image: NSImage) -> NSImage {
+    private nonisolated static func scaled(_ image: NSImage) -> NSImage {
         guard image.size.width > width else { return image }
         let size = NSSize(width: width, height: (image.size.height * width / image.size.width).rounded())
         return NSImage(size: size, flipped: false) { rect in
@@ -148,7 +148,7 @@ final class PagePictures {
 /// press and a release with no cards drawn in between.
 @MainActor
 final class RecentTabsSwitcher {
-    unowned let browser: BrowserWindowController
+    unowned let browser: BrowserWindowController // lint-allow: no-unowned owner reference, to become weak
     let pictures = PagePictures()
     /// How long ⌃ stays down after ⌃⇥ before the cards show.
     var holdDelay: TimeInterval = 0.2
@@ -368,22 +368,64 @@ final class RecentTabsSwitcher {
 @MainActor
 final class BrowserWindow: NSWindow {
     weak var recentTabs: RecentTabsSwitcher?
+    /// Whether the person's latest press or change was in the sidebar, outside its text, with no typing since. The
+    /// keyboard's place cannot tell: most of the sidebar, a row's × included, leaves it in the page, and Loon itself
+    /// moves it to the launcher or the address field after the last tab's ×.
+    var sidebarPressedLast = false
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         if recentTabs?.handle(event) == true { return true }
+        // Before the views, as a page would take ⌘Z for itself.
+        if event.isUndo {
+            let sidebar = (windowController as? BrowserWindowController)?.sidebar
+            if sidebar?.takeUndo(pressedLast: sidebarPressedLast) == true { return true }
+        } else if !event.modifierFlags.isDisjoint(with: [.command, .control, .option]) {
+            // `sendEvent` sees the plain keys. A text field ended by Return offers that same press here once more, after
+            // the rename it saved.
+            sidebarPressedLast = false
+        }
+        // Before the views: a page with the keyboard would take the press for itself, as Chrome's extension
+        // shortcuts come before the page's.
+        if (windowController as? BrowserWindowController)?.performExtensionShortcut(event) == true { return true }
         return super.performKeyEquivalent(with: event)
+    }
+
+    /// Dims Edit › Undo while a page has the keyboard but ⌘Z is the sidebar's and does nothing (`takeUndo`).
+    override func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        guard item.action == #selector(SidebarViewController.undo(_:)), sidebarPressedLast,
+              (windowController as? BrowserWindowController)?.changedSinceClose == true else { return super.validateMenuItem(item) }
+        item.title = "Undo"
+        return false
     }
 
     override func sendEvent(_ event: NSEvent) {
         switch event.type {
         case .keyDown:
             if recentTabs?.handle(event) == true { return }
+            if !event.isUndo { sidebarPressedLast = false }
+            // A press AppKit offers no view as a key equivalent, such as one with Option and no Command.
+            if (windowController as? BrowserWindowController)?.performExtensionShortcut(event) == true { return }
         case .flagsChanged:
             recentTabs?.flagsChanged(event)
         default:
             break
         }
         super.sendEvent(event)
+    }
+
+    private var fieldEditorKeepsTyping = false
+
+    /// The address field, launcher and other fields keep what is typed as typed, as a page's fields do
+    /// (`BrowserApplication.registerPageTypingDefaults`): the shared field editor starts without automatic spelling
+    /// correction, which would also capitalize a field's first word. Set once, so a person who turns it back on in the
+    /// editor's right-click Spelling and Grammar menu keeps it in this window.
+    override func fieldEditor(_ createFlag: Bool, for object: Any?) -> NSText? {
+        let editor = super.fieldEditor(createFlag, for: object)
+        if !fieldEditorKeepsTyping, let editor = editor as? NSTextView {
+            editor.isAutomaticSpellingCorrectionEnabled = false
+            fieldEditorKeepsTyping = true
+        }
+        return editor
     }
 }
 

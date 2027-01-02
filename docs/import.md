@@ -5,7 +5,7 @@ Loon brings Arc over in two ways:
 - **File > Import from Arc** reads Arc's own folder on this Mac and brings everything over in one
   click: profiles, spaces, favorites, pinned tabs and folders, Today tabs, split views, archived tabs,
   visited sites and, after one macOS Keychain prompt, website sign-ins (Google's stay in Arc; see
-  [Sign-ins](#sign-ins)).
+  [Sign-ins](#sign-ins)) and saved passwords ([Passwords](#passwords)).
 - **File > Import Arc Export File…** reads the links in the file Arc saves with Export Data, for a
   Mac without Arc's folder.
 
@@ -24,8 +24,8 @@ or the app's own import button. Opening Arc after the shutdown and then importin
 
 ## One click from Arc's folder
 
-Loon offers it once per library: when Arc's sidebar file is on this Mac and the library has never brought Arc
-over, the sidebar shows a card, "Moving from Arc? Bring your spaces, tabs and favorites over in one click.",
+Loon offers it once per library: when Arc's sidebar file is on this Mac (or macOS refuses to say) and the
+library has never brought Arc over, the sidebar shows a card, "Moving from Arc? Bring your spaces, tabs and favorites over in one click.",
 with **Bring Over** and **Not Now**. Either answer is kept, and the offer never comes back. On a library's
 first launch the offer waits for the [welcome window](macos.md#welcome), whose first step makes the same
 import or answers the offer with Start fresh. The same import is in **File > Import from Arc** and in the
@@ -34,8 +34,9 @@ launcher (type "Import from Arc"), with no file to pick.
 The click imports at once, with no preview, as Arc's own import from Chrome does. The window stays on the
 space it was showing, and a card under the address field says "Arc is here" with a chip for each count that
 came over (profiles, spaces, favorites, tabs, folders and archived tabs) and how many sites' sign-ins came
-over, with **Undo** for 30 seconds. **Details** unfolds the full summary, what was already there and what was
-skipped, with the summary's other buttons. Undo removes every sign-in that import set, then, in one change,
+over, and how many sites' passwords, with **Undo** for 30 seconds. **Details** unfolds the full summary, what
+was already there and what was skipped, with the summary's other buttons. Undo removes every sign-in and
+password that import added, and every site it put on Never Saved, then, in one change,
 every profile, space, folder, tab, favorite and archived tab it added, wherever they now are. Visited sites
 stay; History > Clear Browsing Data… clears them with Site suggestions ticked.
 
@@ -67,10 +68,11 @@ Only these files in `~/Library/Application Support/Arc`, and only when you click
 | `User Data/Local State` | Each Arc profile's name |
 | `User Data/<profile>/History` | Each profile's 500 busiest sites, for site completion |
 | `User Data/<profile>/Cookies` | Each profile's sign-ins, after you allow it in macOS's prompt (see [Sign-ins](#sign-ins)) |
+| `User Data/<profile>/Login Data` | Each profile's saved passwords, with the same Allow (see [Passwords](#passwords)) |
 
-Loon copies each `History` and `Cookies` file (and its journal or write-ahead log) to a temporary
-folder, reads the copy and deletes it, because Arc may hold the original open. It never reads saved
-passwords, and it opens no page: imported rows load when you click them.
+Loon copies each `History`, `Cookies` and `Login Data` file (and its journal or write-ahead log) to a
+temporary folder, reads the copy and deletes it, because Arc may hold the original open; Arc's own files are
+left as they are. It opens no page: imported rows load when you click them.
 
 Arc publishes none of these formats. Loon reads the keys that public readers of Arc's sidebar file
 describe; anything else is skipped and counted, never a reason to fail:
@@ -101,10 +103,11 @@ Storage** (Chromium names this item "<browser> Safe Storage" in
 the [kooky](https://pkg.go.dev/github.com/browserutils/kooky@v0.2.8/internal/chrome) cookie reader lists
 Arc's as "Arc Safe Storage").
 
-1. Once Arc's sidebar is read, and only when an imported Arc profile has a `Cookies` file, Loon asks
-   macOS for that item once. macOS shows its own prompt, naming Loon and the item; only your **Allow**
+1. Once Arc's sidebar is read, and only when an imported Arc profile has a `Cookies` or `Login Data`
+   file, Loon asks macOS for that item once, for sign-ins and passwords both. macOS shows its own prompt, naming Loon and the item; only your **Allow**
    there gives Loon the key. Loon never asks for or sees your Mac's password.
-2. **Deny**, or no such item, imports everything else, and the summary says sign-ins stayed in Arc.
+2. **Deny**, or no such item, imports everything else, and the summary says sign-ins and passwords stayed
+   in Arc.
 3. With the key, Loon reads a copy of each profile's `Cookies` file and decrypts each value the way
    Chromium encrypts it on macOS
    ([os_crypt_mac.mm](https://chromium.googlesource.com/chromium/src/+/refs/tags/120.0.6099.109/components/os_crypt/sync/os_crypt_mac.mm)):
@@ -118,7 +121,8 @@ Arc's as "Arc Safe Storage").
    next quit, as one set in Loon does ([privacy.md](privacy.md#what-stays-on-your-mac)).
    An Arc profile whose Loon profile browses with Chromium is not read and its sign-ins stay in Arc,
    because Loon sets sign-ins only into WebKit's store; the summary says how many profiles that left.
-   When every Arc profile with sign-ins goes into a Chromium profile, macOS is not asked.
+   When every Arc profile with sign-ins goes into a Chromium profile and none has a `Login Data` file,
+   macOS is not asked.
 5. Loon deletes the copies, drops the password once the key is made, wipes the key when reading ends,
    and keeps, logs or prints nothing of either; the cookies themselves are all it keeps.
 
@@ -140,6 +144,38 @@ SameSite=Lax, which is how Chromium treats it; WebKit would otherwise treat it a
 will still ask you to sign in again, for example a site that ties its sign-in to the browser it was
 made in.
 
+### Passwords
+
+Arc keeps each profile's saved passwords in `User Data/<profile>/Login Data`, Chromium's password
+database, table `logins`, each password encrypted exactly as a cookie value is (`v10`, AES-128-CBC with an IV
+of 16 spaces, the key made from **Arc Safe Storage** as [above](#sign-ins), with no host hash). The Arc
+import reads them with the key it reads sign-ins with, so macOS asks once for both. **Settings > Passwords >
+Bring from Arc…** brings only the passwords, with the same one request: it reads Arc's sidebar to find
+which Loon profile each Arc profile's sidebar went to, and an Arc profile whose sidebar never came over
+keeps its passwords in Arc, which the result says. Arc's Default profile goes to the profile Settings
+shows when Arc's sidebar never came over at all.
+
+1. Loon reads a copy of each profile's `Login Data`: each row's page address (`origin_url`), user name,
+   password and whether it is a never-save row (`blacklisted_by_user`).
+2. Each password goes into the Loon profile that Arc profile's sidebar went to, Chromium profiles
+   included, saved for the address's origin in [Loon's password file](macos.md#passwords). Only `https`
+   addresses, and `http` on `localhost`, come over, as everywhere Loon keeps a password; an IP address or an
+   app's `android://` address is left out. A name with letters of other alphabets comes over in its `xn--`
+   form, which is a site of its own, so it is never filled on the site it looks like.
+3. A password Loon already has for the same site (registrable domain) and user name is kept as it is.
+   Every other one comes over; of several Arc rows for one address and user name, the one whose password
+   changed last. Importing again adds only new ones.
+4. Each never-save row's site joins that profile's **Never Saved** list.
+5. Left out: rows that do not decrypt and HTTP authentication rows, which no form fills. A row with no
+   password (a sign-in through another site) has nothing to bring.
+
+The summary counts passwords by site, says how many stayed in Arc and why, and how many Arc profiles' files
+Loon could not read. Undo removes exactly the passwords and Never Saved sites that import
+added, and keeps everything Loon had. In Settings, the result shows in place of the Bring from Arc… line, with Undo for
+30 seconds; when Undo cannot write a profile's passwords, it says so and, in Settings, stays offered. Copies of
+Arc's files that a quit or crash left mid-read are deleted the next time Loon opens. The key is wiped when reading ends; Loon keeps, logs or prints nothing of it, and the passwords
+are kept only in Loon's sealed password file.
+
 ### Where things go
 
 | In Arc | In Loon |
@@ -148,12 +184,13 @@ made in.
 | Another profile | A new Loon profile with Arc's name for it |
 | A space | A space with Arc's title, icon and color, after the profile's own spaces, in Arc's order. Arc's symbols become the matching ones here; a space with no icon in Arc, or a GitHub, Linear or Figma logo, gets one of ten symbols (briefcase, star, leaf and so on), never a letter |
 | Favorites | That profile's favorites, in order |
-| Pinned tabs and folders | The profile's kept items, which every space shows, after what is already there: Arc's spaces in order, folders nested to any depth. Folders of the same name in the same place join, and a tab already kept there at the same address is not added again: Arc's copy goes to the archive, and is counted there. A tab's home page is its pinned address, and a name you gave it in Arc is its custom title |
+| Pinned tabs and folders | The profile's kept items, which every space shows, after what is already there: Arc's spaces in order, folders nested to any depth. Folders of the same name in the same place join, except one kept to a single space, and a tab already kept there at the same address is not added again: Arc's copy goes to the archive, and is counted there. A tab's home page is its pinned address, and a name you gave it in Arc is its custom title |
 | Today tabs | The space's Tabs, in Arc's order |
 | A split view | Its tabs, where the split was. The split last used in each space becomes that space's split, at Arc's widths, when it holds two to four tabs |
 | An archived tab | The archive of its space's profile, with its date; one from a space not imported goes to that profile's first imported space |
 | History | Site completion: typing `you` completes `youtube.com` at once |
 | Sign-ins (cookies) | That profile's website data, after your Allow in macOS's prompt |
+| Saved passwords | That profile's passwords, and never-save sites its Never Saved list, with the same Allow |
 | Easels, notes and other kinds | Skipped and counted. Save easels in Arc with Library > Easels > Export All Easels |
 
 Only `http` and `https` addresses come over, and a `user:password@` part is removed, as everywhere in
@@ -164,7 +201,8 @@ Loon.
 Every profile, space, folder, tab and archived tab gets an ID made from Arc's own ID and the Loon
 profile. So importing again adds only what is new since the last import, under its Arc folder's Loon
 counterpart wherever that now is (renamed or moved), or at the top level when that folder is
-now in another profile. An import never removes, moves or renames anything already in Loon. An item
+now in another profile. An import never removes, moves or renames anything already in Loon, except the
+untouched [starter set](#the-starter-set), which it takes away. An item
 you deleted in Loon comes back if its folder or space is still there (or comes back with it). A
 profile you just removed is left out until Loon has finished removing its data. A library holding an
 earlier export-file import keeps its "Arc" space; the summary names it so you can delete it.
@@ -278,11 +316,23 @@ Everything else is reported, never imported silently:
 
 A refused file imports nothing. A file with no web links has nothing to import, and Loon says so.
 
+## The starter set
+
+A new library that left the welcome's first step without an import has a starter set (see
+[macos.md](macos.md#welcome)). Any import takes away the starter items that are still as Loon added them,
+in the same change: a favorite never opened, renamed, moved out of order or pointed elsewhere, a folder never
+renamed, filled or collapsed, and the Work space while it is unchanged, empty and no folder kept to it remains.
+What you touched stays, and the import adds after it. When the import would add nothing, nothing is taken away.
+Arc's one-click import puts the starter items back with its Undo. The export file and bookmarks imports have no
+Undo, so their question says what will go for good, such as "The starter items you haven’t used go for good: 5
+favorites, 2 folders and the Work space.", and you can cancel.
+
 ## Where the links go
 
 - The whole outline goes at the end of the profile's kept items, which every space shows. No space is made,
   nothing already kept joins or moves, and nothing else in the library changes. (Earlier builds made a
-  space named "Arc" or "Bookmarks" for it; one you have stays.)
+  space named "Arc" or "Bookmarks" for it; one you have stays.) The one exception is the untouched
+  [starter set](#the-starter-set), which goes.
 - There is no automatic undo. To remove an import, delete the imported folders and tabs where they
   now are.
 - Folder and tab order follow the file. Titles are kept exactly as written (Markdown backslash
@@ -317,7 +367,7 @@ the same heading). So:
 - Each profile gets its own import, so importing into another profile adds a separate copy.
 - Renaming a heading in Arc makes everything under it new to Loon, and so does the same heading
   saved with its accents encoded differently (Unicode normalization). An import never removes
-  anything: links removed in Arc stay in Loon.
+  anything but the untouched [starter set](#the-starter-set): links removed in Arc stay in Loon.
 - Headings with the same name under the same parent are told apart only by their order. If Arc
   drops or reorders one of them, a later import can add its links to the other folder of that name,
   or add a link again.
@@ -329,8 +379,7 @@ the same heading). So:
 
 Arc's export holds only links. Passwords, history, cookies and sign-ins, open-tab state, split
 views, Easels and Boosts are not in it, so this import cannot bring them; File > Import from Arc
-brings history, sign-ins, open tabs and split views from Arc's own folder. No import reads Arc's saved
-passwords. Arc saves Easels separately (Library > Easels > Export All Easels, a ZIP of
+brings history, sign-ins, saved passwords, open tabs and split views from Arc's own folder. Arc saves Easels separately (Library > Easels > Export All Easels, a ZIP of
 web pages); Loon does not import that file. To recreate a Boost manually in a WebKit profile,
 open its site, choose New Boost in the launcher, then choose Code and enter the CSS.
 
@@ -401,9 +450,10 @@ noticing.
 ### Where the bookmarks go
 
 The whole file goes at the end of the profile's kept items, and the rules for Arc's
-export file apply ([Where the links go](#where-the-links-go)): nothing else in the library changes,
-there is no automatic undo, a user name or password in an address is left out, and addresses are
-read by Foundation's `URL(string:)`. A bookmarks import and an Arc import
+export file apply ([Where the links go](#where-the-links-go)): nothing else in the library changes
+but the untouched [starter set](#the-starter-set), which goes for good, there is no automatic undo,
+a user name or password in an address is left out, and addresses are read by Foundation's
+`URL(string:)`. A bookmarks import and an Arc import
 stay separate: neither counts the other's rows as already there.
 
 ### Importing again
@@ -460,6 +510,17 @@ already had stays, Deny and a missing item import the rest and say so, a later i
 sign-ins, and Undo removes exactly the imported cookies. A hidden browser never reads the real Keychain:
 with no stand-in the import counts the request and asks nothing, and every hidden-browser test fails on
 such a count.
+
+`ArcPasswordsTests` (LoonCore) read invented `Login Data` databases (`ArcLoginDataFixture`) encrypted with
+the same made-up password: newest first, a never-save row, a row that does not decrypt, a sign-in through
+another site, an HTTP authentication row, an empty file, a broken file, the wrong key, that Arc's file is
+byte for byte unchanged and the copy deleted, and finding the profile an earlier import went into.
+`ArcFolderImportTests` import them in the hidden browser through the Keychain stand-in, with one request
+for sign-ins and passwords, into each mapped profile, a Chromium one included, with only https and
+`localhost` rows, a password Loon already had kept, the Never Saved list, the summary, and Undo removing
+exactly what came, a damaged and an undecryptable file, and Settings > Passwords' Bring from Arc… and its Undo;
+`ArcPasswordMergeTests`
+check every small case of the merge rule (below).
 
 `ArcImportTests` (LoonCore) and `ArcImportFlowTests` (the hidden browser) cover the outline mapping
 field by field on synthetic exports (nested and repeated headings, titled, bare and angle links,

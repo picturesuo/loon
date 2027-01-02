@@ -1378,21 +1378,16 @@ final class ScreenGalleryTests: ShellTestCase {
             guard browser.state.spaces[window.spaceID]?.icon == "🌙" else { throw Unavailable("the emoji was not taken") }
             try viewPair(sheet, "emoji-icon", view: view)
         }
-        window.customization = nil
-        // The sidebar look editor, Neutral and then Tinted Glass at the accepted hue and strength.
-        window.presentSidebarLook()
-        let look = try XCTUnwrap(window.sidebarLook)
-        for state in ["sidebar-look-neutral", "sidebar-look-tinted"] {
-            if state == "sidebar-look-tinted" { look.tintedButton.performClick(nil) }
-            XCTAssertEqual(look.tintedButton.state, state == "sidebar-look-tinted" ? .on : .off)
-            XCTAssertEqual(look.strengthSlider.isHiddenOrHasHiddenAncestor, state == "sidebar-look-neutral")
-            let lookHost = hostWindow(look)
-            lookHost.setContentSize(look.preferredContentSize)
-            try viewPair(sheet, state, view: try XCTUnwrap(lookHost.contentView))
-            lookHost.contentViewController = nil
+        // Tinted Glass shows the strength in the same panel, which grows to hold it.
+        await attempt(sheet, "tinted") {
+            panel.glassControl.selectedSegment = 1
+            panel.glassChosen()
+            guard !panel.strengthSlider.isHiddenOrHasHiddenAncestor else { throw Unavailable("the strength stayed hidden") }
+            host.setContentSize(panel.preferredContentSize)
+            try viewPair(sheet, "tinted", view: view)
         }
         browser.setSidebarGlass(.neutral, in: window)
-        window.sidebarLook = nil
+        window.customization = nil
         try finish(sheet, in: directory)
     }
 

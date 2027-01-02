@@ -109,6 +109,10 @@ public final class PagePrompt: Identifiable {
         /// Which of these accounts' passkeys to sign in with.
         case passkeyAccount([String])
         case passkeyNotice(PasskeyNotice)
+        /// Loon's own: the site the person signed in to has a page for making a passkey.
+        case passkeyOffer
+        /// Loon's own: save the password just sent for `account`, or with `update` put it in place of the saved one.
+        case passwordSave(account: String, update: Bool)
     }
 
     /// Why a passkey request ends with nothing made or used.
@@ -124,6 +128,8 @@ public final class PagePrompt: Identifiable {
         case text(String?)
         /// The account chosen, by its place in the list.
         case account(Int)
+        /// Never for This Site.
+        case never
         /// Resolved without the person's answer: the page navigated, crashed or closed.
         case dismissed
     }
@@ -164,7 +170,7 @@ public final class PagePrompt: Identifiable {
     /// page navigated away): always the least-privileged one.
     public var safeDefault: Response {
         switch kind {
-        case .permission: .deny
+        case .permission, .passkeyOffer, .passwordSave: .deny
         case .alert, .externalApp: .ok
         case .confirm, .passkeyAccount: .cancel
         // Not OK: the site learns nothing from a notice nobody saw.
@@ -177,7 +183,7 @@ public final class PagePrompt: Identifiable {
     public var blocksPage: Bool {
         switch kind {
         case .alert, .confirm, .textInput: true
-        case .permission, .externalApp, .passkeyAccount, .passkeyNotice: false
+        case .permission, .externalApp, .passkeyAccount, .passkeyNotice, .passkeyOffer, .passwordSave: false
         }
     }
 
@@ -206,13 +212,19 @@ public final class PagePrompt: Identifiable {
         case .externalApp(let scheme): "tried to open a “\(scheme):” link. Loon does not open other apps."
         case .passkeyAccount: "wants you to sign in. Choose an account:"
         case .passkeyNotice(.none):
-            "has no passkey in this Loon profile. If yours is in another browser, add another way to sign in there, such as a code. Then sign in here and add a passkey."
+            "needs a passkey Loon doesn’t have. Sign in another way this time, then add one here."
         case .passkeyNotice(.alreadyMade(let account)): "already has a passkey for “\(account)” in this profile."
+        case .passkeyOffer: "can sign you in with Touch ID."
+        // The header above names the address; the sentence only the account.
+        case .passwordSave(let account, false): account.isEmpty ? "Save this password?" : "Save the password for \(account)?"
+        case .passwordSave(let account, true): account.isEmpty ? "Update the saved password?" : "Update the saved password for \(account)?"
         }
     }
 
     /// The whole question in one sentence, as VoiceOver reads the prompt: the site, any embedding site and the request.
     public var title: String {
+        // Loon's own question, about the site rather than from it.
+        if case .passwordSave = kind { return "\(siteName): \(request)" }
         let embedded = embeddingNote.map { " (\($0))" } ?? ""
         let end = if case .permission = kind { "." } else { "" }
         return "\(siteName)\(embedded) \(request)\(end)"

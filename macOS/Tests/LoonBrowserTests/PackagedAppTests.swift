@@ -690,7 +690,7 @@ final class PackagedAppTests: XCTestCase {
             .appending(path: "../../../Packages/LoonExtensions/Tests/LoonExtensionsTests/Fixtures/messenger").standardizedFileURL
         let run = try await runPackaged(appPath, data: work.appending(path: "data"), receipt: work.appending(path: "r.json"),
                                         screenshot: artifacts().appending(path: "02-packaged-extension.png"),
-                                        extra: ["--check-extension", fixture.path(percentEncoded: false), "--discard-profile"],
+                                        extra: ["--check-extension", fixture.path(percentEncoded: false), "--discard-profile"] + Self.awaitsMessenger,
                                         urls: [server.url("/page/ext")])
         XCTAssertEqual(run.status, 0, "\(run.receipt)")
         let installed = try XCTUnwrap(run.receipt["installedExtension"] as? [String: Any])
@@ -703,6 +703,9 @@ final class PackagedAppTests: XCTestCase {
         XCTAssertTrue(message.contains("\"from\":\"service-worker\""), message)
         XCTAssertEqual(run.receipt["profileDiscarded"] as? Bool, true)
     }
+
+    /// Waits for the messenger extension's answer on every page, which takes a slow Mac longer than the check's own second.
+    static let awaitsMessenger = ["--await-element", "html[data-loon-messenger]"]
 
     struct PackagedRun {
         var status: Int32

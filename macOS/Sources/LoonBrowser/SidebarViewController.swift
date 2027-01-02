@@ -85,12 +85,16 @@ final class SidebarViewController: NSViewController {
     let newsButton = NSButton(title: "What’s New", target: nil, action: nil)
     let dismissNews = BarButton(symbol: "xmark", label: "Dismiss What’s New", id: "news.dismiss", side: 24)
     private let newsRow = NSStackView()
+    /// Below What's New while a downloaded version of Loon waits (`AppUpdates.waiting`): its Restart button installs
+    /// that version and opens Loon again.
+    let updateCard = UpdateCard()
+    var updateButton: CapsuleButton { updateCard.button }
     /// The offer to make Loon the default browser, above What's New (`BrowserApplication.offersDefaultBrowser`): a card
     /// with Loon's icon, a title and a full-width button.
     let defaultBrowserCard = DefaultBrowserCard()
     var defaultBrowserButton: CapsuleButton { defaultBrowserCard.button }
     var dismissDefaultBrowser: BarButton { defaultBrowserCard.dismiss }
-    /// The default browser card and What's New, above the space bar; a hidden one takes no room.
+    /// The default browser card, What's New and the update card, above the space bar; a hidden one takes no room.
     private let footer = NSStackView()
     // NSSplitViewItem.sidebar supplies the glass (on 26+) or visual-effect material. Do not nest another.
     let background = TintedView()
@@ -132,7 +136,6 @@ final class SidebarViewController: NSViewController {
         var reduceTransparency: Bool
         var increaseContrast: Bool
         var accent: NSColor
-        var systemAccent: NSColor
     }
     private var chromeInputs: ChromeInputs?
     /// The node whose title is being edited inline.
@@ -292,13 +295,8 @@ final class SidebarViewController: NSViewController {
             guard let self, let image = browser?.context.favoriteIcons.artwork(for: url) else { return nil }
             return SiteIconPlate.image(image, on: chrome.field)
         }
-        addressField.siteCompletion.profile = { [weak self] in self?.browser?.profileID }
-        addressField.siteCompletion.lookup = { [weak self] typed, profile in
-            self?.browser?.application.store.siteCompletion(for: typed, in: profile)
-        }
-        addressField.siteCompletion.remembers = { [weak self] site, profile in
-            self?.browser?.application.store.siteVisits[profile]?[site] != nil
-        }
+        addressField.siteCompletion.complete(from: { [weak self] in self?.browser?.application },
+                                             profile: { [weak self] in self?.browser?.profileID })
         addressField.onSearchTyped = { [weak self] typed in
             guard let browser = self?.browser else { return }
             browser.navigate(to: browser.context.addressInput.search(typed).url)
@@ -344,13 +342,13 @@ final class SidebarViewController: NSViewController {
         favoritesScroll.autohidesScrollers = true
         favoritesScroll.documentView = favoritesGrid
         spaceHeading.sidebar = self
-        spaceHeading.onClick = { [weak self] in self?.browser?.dismissSidebarLook() }
         spaceHeading.onCollapse = { [weak self] hides in self?.setHidesKeptItems(hides) }
 
         configureOutline()
         let scroll = OverlayScrollView()
         for part in [favoritesScroll, spaceHeading, scroll] as [NSView] { part.wantsLayer = true }
         scroll.sidebar = self
+        scroll.fadingEdges = (top: true, bottom: true)
         scroll.scrollerStyle = .overlay
         scroll.documentView = outlineView
         scroll.drawsBackground = false
@@ -367,6 +365,8 @@ final class SidebarViewController: NSViewController {
         newsRow.addArrangedSubview(dismissNews)
         newsRow.translatesAutoresizingMaskIntoConstraints = false
         newsRow.isHidden = true
+        updateButton.target = self; updateButton.action = #selector(restartToUpdate)
+        updateCard.isHidden = true
         defaultBrowserButton.target = self; defaultBrowserButton.action = #selector(acceptDefaultBrowserOffer)
         dismissDefaultBrowser.target = self; dismissDefaultBrowser.action = #selector(dismissDefaultBrowserOffer)
         defaultBrowserCard.isHidden = true
@@ -377,6 +377,7 @@ final class SidebarViewController: NSViewController {
         footer.translatesAutoresizingMaskIntoConstraints = false
         footer.addArrangedSubview(defaultBrowserCard)
         footer.addArrangedSubview(newsRow)
+        footer.addArrangedSubview(updateCard)
         nowPlaying.sidebar = self
         nowPlaying.translatesAutoresizingMaskIntoConstraints = false
         nowPlaying.isHidden = true
@@ -462,6 +463,7 @@ final class SidebarViewController: NSViewController {
             defaultBrowserCard.widthAnchor.constraint(equalTo: footer.widthAnchor),
             newsRow.heightAnchor.constraint(equalToConstant: Self.footerRowHeight),
             newsRow.trailingAnchor.constraint(lessThanOrEqualTo: footer.trailingAnchor),
+            updateCard.widthAnchor.constraint(equalTo: footer.widthAnchor),
             spaceBar.topAnchor.constraint(equalTo: footer.bottomAnchor, constant: 8),
             spaceBar.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 8),
             spaceBar.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -8),
@@ -504,12 +506,13 @@ final class SidebarViewController: NSViewController {
 
     static let footerRowHeight: CGFloat = 28
 
-    /// Shows the rows above the space bar that are due: the default browser offer, then What's New.
+    /// Shows the rows above the space bar that are due: the default browser offer, What's New, then the update card.
     func updateFooter() {
         let offers = browser?.application.offersDefaultBrowser == true
         let news = browser?.application.news.announces == true
         defaultBrowserCard.isHidden = !offers
         newsRow.isHidden = !news
+        updateCard.isHidden = browser?.application.updates.waiting != true
     }
     /// Shows the page out of view that started playing most recently, or hides the strip.
     func refreshNowPlaying() {
@@ -523,6 +526,7 @@ final class SidebarViewController: NSViewController {
 
     @objc private func openNews() { browser?.application.presentNews(in: view.window) }
     @objc private func hideNews() { browser?.application.dismissNews() }
+    @objc private func restartToUpdate() { browser?.application.updates.installAndRelaunch() }
     @objc private func acceptDefaultBrowserOffer() { browser.map { $0.application.makeDefaultBrowser(from: $0) } }
     @objc private func dismissDefaultBrowserOffer() { browser?.application.endDefaultBrowserOffer() }
 
@@ -578,6 +582,7 @@ final class SidebarViewController: NSViewController {
         outlineView.accent = accent
         noticeView.accent = accent
         defaultBrowserCard.button.accent = accent
+        updateCard.accent = accent
         let wash = Self.wash(of: settings)
         let recolor = tint != nil && tint != wash
         tint = wash
@@ -605,15 +610,9 @@ final class SidebarViewController: NSViewController {
         // The glass child can be vibrant even when the window explicitly requests higher contrast.
         let appearance = (view.window?.appearance ?? view.window?.effectiveAppearance ?? view.effectiveAppearance).name
         let options = accessibilityDisplayOptions()
-        // The Mac's accent is a catalog color. Resolved, it is one of the inputs, so choosing another in System Settings
-        // recolors the lit Boosts glyph at the next refresh.
-        var systemAccent = NSColor.controlAccentColor
-        contentView.effectiveAppearance.performAsCurrentDrawingAppearance {
-            systemAccent = NSColor.controlAccentColor.usingColorSpace(.sRGB) ?? systemAccent
-        }
         let inputs = ChromeInputs(tint: tint, isPrivate: isPrivate, appearance: contentView.effectiveAppearance.name,
                                   windowAppearance: appearance, reduceTransparency: options.reduceTransparency,
-                                  increaseContrast: options.increaseContrast, accent: accent, systemAccent: systemAccent)
+                                  increaseContrast: options.increaseContrast, accent: accent)
         guard inputs != chromeInputs else { return false }
         chromeInputs = inputs
         let sidebarChrome = FlowTrace.begin("SidebarChrome")
@@ -629,7 +628,6 @@ final class SidebarViewController: NSViewController {
         addressField.fill = chrome.fieldFill
         addressField.applyHintColor(chrome.fieldHint)
         addressField.glyphColor = chrome.fieldGlyph
-        addressField.litGlyphColor = chrome.fieldGlyph(lit: systemAccent)
         // The suggestions' card is the address field's fill over the same tint, so the same color reads on it.
         suggestions.view.fill = chrome.fieldFill
         suggestions.view.detailColor = chrome.fieldHint
@@ -690,19 +688,31 @@ final class SidebarViewController: NSViewController {
         applyChrome()
         // The reload a space switch ends with makes every row and tile again in the new chrome.
         guard !holdsReloads else { heldReload = true; return }
-        for row in 0..<outlineView.numberOfRows {
-            (outlineView.rowView(atRow: row, makeIfNecessary: false) as? TabRowView)?.chrome = chrome
+        repaintRows()
+        rowPaint = RowPaint(accent: accent, chrome: chrome)
+        favoritesGrid.reload()
+    }
+
+    /// Paints the rows the outline has made in the sidebar's accent and chrome, as they stand.
+    private func repaintRows() {
+        outlineView.enumerateAvailableRowViews { view, row in
+            if let view = view as? TabRowView {
+                view.accent = accent
+                view.chrome = chrome
+            }
             switch outlineView.view(atColumn: 0, row: row, makeIfNecessary: false) {
             case let cell as NewTabRowView:
                 cell.chrome = chrome
             case let cell as NodeCellView:
-                guard let id = cell.nodeID, let browser, let node = browser.state.nodes[id] else { continue }
+                guard let id = cell.nodeID, let browser, let node = browser.state.nodes[id] else { return }
                 configure(cell, node: node, in: browser)
+            case let cell as SplitRowCellView:
+                guard let browser, let splitRow else { return }
+                configure(cell, split: splitRow, in: browser)
             default:
                 break
             }
         }
-        favoritesGrid.reload()
     }
 
     // MARK: Sync from the store
@@ -759,8 +769,8 @@ final class SidebarViewController: NSViewController {
     /// The page whose half is being dragged out of the split row.
     private(set) var draggedHalf: NodeID?
 
-    /// The space's split as one row when every page of it is one of the space's own tabs. A kept page or a favorite
-    /// shows in every space, where it is not split, so a split with one leaves each page its own row with a split badge.
+    /// The space's split as one row when every page of it is one of the space's own tabs. A kept page or a favorite has
+    /// its place among rows of its own, so a split with one leaves each page its own row with a split badge.
     static func splitRow(_ state: BrowserState, space: SpaceID) -> SplitRow? {
         guard let split = state.splitViews[space] else { return nil }
         let nodes = split.members.compactMap { state.nodes[$0] }
@@ -776,41 +786,176 @@ final class SidebarViewController: NSViewController {
         return splitRow.lead
     }
 
-    private static func place(of node: Node, in section: SidebarItem.Section) -> RowPlace {
-        RowPlace(parent: node.parentID.map { .node($0) } ?? .section(section), position: node.position,
+    /// A node's place among its siblings' rows. A one-space folder's comes after every shared row's: shared rows keep
+    /// their places from space to space only with nothing above them that some spaces lack.
+    nonisolated static func rowPosition(of node: Node, in state: BrowserState) -> Int {
+        state.folderSpaces[node.id] == nil ? node.position : node.position + 1 << 32
+    }
+
+    private static func place(of node: Node, in section: SidebarItem.Section, _ state: BrowserState) -> RowPlace {
+        RowPlace(parent: node.parentID.map { .node($0) } ?? .section(section), position: rowPosition(of: node, in: state),
                  expanded: node.kind == .folder ? node.isExpanded : nil)
     }
 
-    /// The containers whose nodes have rows: the kept items' only while they are not hidden.
-    private func shownSections(_ state: BrowserState, for browser: BrowserWindowController) -> [Container: SidebarItem.Section] {
-        state.sidebar.hidesKeptItems ? [.temporary(browser.spaceID): .temporary]
-            : [.kept(browser.profileID): .kept, .temporary(browser.spaceID): .temporary]
+    /// The window's kept tree and temporary tabs, each under its section or folder in order, and each node's place.
+    /// Reads only the sibling groups the window shows, from the library's index of them, never every node of the
+    /// library: at ten thousand items that read was most of each reload. A one-space folder of another space is left
+    /// out with everything in it, as `BrowserState.onlySpace(of:)` says. Sorts (position, id) pairs: sorting whole
+    /// `Node` values copies every title and address.
+    /// Whether the space has kept items to show. A kept node inside a folder has that folder above it at the top, so the
+    /// top level says whether any shows.
+    private static func hasKept(_ state: BrowserState, for browser: BrowserWindowController) -> Bool {
+        state.childIDs(of: .kept(browser.profileID)).contains { id in
+            (state.folderSpaces[id].map { $0 == browser.spaceID } ?? true) && state.nodes[id].map { !browser.hidesEasel($0) } == true
+        }
     }
 
-    /// The window's kept tree and temporary tabs, each under its section or folder in order, from one pass
-    /// over the library, and each node's place. Sorts (position, id) pairs: sorting whole `Node` values copies
-    /// every title and address, which at thousands of rows cost more than the outline's own work.
     private func makeStructure(_ state: BrowserState, for browser: BrowserWindowController)
         -> (structure: [SidebarItem.Kind: [SidebarItem]], places: [NodeID: RowPlace], keptHidden: Bool, hasKept: Bool) {
-        let shown = shownSections(state, for: browser)
         let hidden = state.sidebar.hidesKeptItems
         let keptContainer = Container.kept(browser.profileID)
-        var hasKept = false
-        var siblings: [SidebarItem.Kind: [(position: Int, id: NodeID)]] = [:]
+        let space = browser.spaceID
+        func isShown(_ id: NodeID) -> Bool { state.folderSpaces[id].map { $0 == space } ?? true }
+        let hasKept = Self.hasKept(state, for: browser)
+        var structure: [SidebarItem.Kind: [SidebarItem]] = [:]
         var places: [NodeID: RowPlace] = [:]
-        let split = Self.splitRow(state, space: browser.spaceID)
-        for node in state.nodes.values {
-            if node.container == keptContainer, !browser.hidesEasel(node) { hasKept = true }
-            guard let section = shown[node.container] else { continue }
-            let place = Self.place(of: node, in: section)
-            places[node.id] = place
-            if browser.hidesEasel(node) { continue }
-            // A split's other pages are halves of its row.
-            if let split, split.lead != node.id, split.members.contains(node.id) { continue }
-            siblings[place.parent, default: []].append((node.position, node.id))
+        let split = Self.splitRow(state, space: space)
+        func add(_ container: Container, parent: NodeID?, section: SidebarItem.Section) {
+            var siblings: [(position: Int, id: NodeID)] = []
+            for id in state.childIDs(of: container, parent: parent) {
+                guard let node = state.nodes[id], parent != nil || isShown(id) else { continue }
+                let place = Self.place(of: node, in: section, state)
+                places[id] = place
+                if node.kind == .folder { add(container, parent: id, section: section) }
+                if browser.hidesEasel(node) { continue }
+                // A split's other pages are halves of its row.
+                if let split, split.lead != id, split.members.contains(id) { continue }
+                siblings.append((place.position, id))
+            }
+            if !siblings.isEmpty {
+                structure[parent.map { .node($0) } ?? .section(section)] = Self.inOrder(siblings).map { item(.node($0)) }
+            }
         }
-        let structure = siblings.mapValues { Self.inOrder($0).map { item(.node($0)) } }
+        if !hidden { add(keptContainer, parent: nil, section: .kept) }
+        add(.temporary(space), parent: nil, section: .temporary)
         return (structure, places, hidden, hasKept)
+    }
+
+    /// What `structure` and `places` were last made from, for the next rebuild to make again only what changed since.
+    private struct StructureSource {
+        /// The library they were made from, which says what was under a folder that no longer shows.
+        var state: BrowserState
+        /// The store and its `structureRevision` then.
+        var store: ObjectIdentifier
+        var revision: Int
+        var profile: ProfileID
+        var space: SpaceID
+        var showsEasels: Bool
+        var split: SplitRow?
+    }
+    private var structureSource: StructureSource?
+    /// Rebuilds that made only what changed, and those whose result differed from `makeStructure`'s while
+    /// `checksStructure` was on, for tests.
+    private(set) var structureUpdates = 0, structureMismatches: [String] = []
+    /// Makes every rebuild that makes only what changed compare its result with `makeStructure`'s, for tests.
+    static var checksStructure = false
+
+    /// The nodes whose rows to place again since `structure` was made, or nil when every row must be made again: in
+    /// another profile, with easels shown otherwise, or after a commit that changed what places every row.
+    private func placedOtherwise(for browser: BrowserWindowController) -> Set<NodeID>? {
+        guard let source = structureSource, source.store == ObjectIdentifier(browser.application.store),
+              source.profile == browser.profileID,
+              source.showsEasels == browser.application.showsEasels,
+              var nodes = browser.application.store.nodesPlacedOtherwise(sinceStructure: source.revision) else { return nil }
+        if source.space != browser.spaceID {
+            // Another space of the profile: its own tabs and the folders kept to one space show instead.
+            nodes.formUnion(source.state.childIDs(of: .temporary(source.space)))
+            nodes.formUnion(browser.state.childIDs(of: .temporary(browser.spaceID)))
+            nodes.formUnion(browser.state.folderSpaces.keys)
+        }
+        // Past a quarter of the rows, making them all is quicker than finding each one's place.
+        return nodes.count <= max(places.count / 4, 64) ? nodes : nil
+    }
+
+    /// `makeStructure`'s result made from the last one, reading only the groups of `changed` nodes, which hold every
+    /// node placed otherwise since: their old and new parents, and what is under a folder that starts or stops
+    /// showing. Returns the groups whose rows it made again.
+    private func updateStructure(_ state: BrowserState, for browser: BrowserWindowController, changed: Set<NodeID>,
+                                 since source: StructureSource) -> Set<SidebarItem.Kind> {
+        let hidden = state.sidebar.hidesKeptItems
+        let keptContainer = Container.kept(browser.profileID)
+        let space = browser.spaceID
+        var groups = Set<SidebarItem.Kind>()
+        func section(of container: Container) -> SidebarItem.Section? {
+            if container == .temporary(space) { return .temporary }
+            return container == keptContainer && !hidden ? .kept : nil
+        }
+        // A node placed otherwise has its own turn below; the rest under a folder that stops showing go with it.
+        func unplace(_ id: NodeID) {
+            guard let old = places.removeValue(forKey: id) else { return }
+            groups.insert(old.parent)
+            guard let node = source.state.nodes[id], node.kind == .folder else { return }
+            structure[.node(id)] = nil
+            for child in source.state.childIDs(of: node.container, parent: id) where !changed.contains(child) { unplace(child) }
+        }
+        func put(_ node: Node, in section: SidebarItem.Section) {
+            let old = places[node.id]
+            let placed = Self.place(of: node, in: section, state)
+            places[node.id] = placed
+            groups.formUnion([old?.parent, placed.parent].compactMap { $0 })
+            // A folder that showed keeps what is under it; one that starts showing brings it.
+            guard old == nil, node.kind == .folder else { return }
+            for id in state.childIDs(of: node.container, parent: node.id) {
+                if let child = state.nodes[id] { put(child, in: section) }
+            }
+        }
+        // Parents before what they hold, so each node finds its parent placed or not as it now stands.
+        func depth(_ node: Node) -> Int {
+            var depth = 0, parent = node.parentID
+            while let id = parent { depth += 1; parent = state.nodes[id]?.parentID }
+            return depth
+        }
+        var order: [(depth: Int, id: NodeID)] = []
+        for id in changed {
+            let nodeDepth: Int = if let node = state.nodes[id] { depth(node) } else { -1 }
+            order.append((nodeDepth, id))
+        }
+        order.sort { $0.depth != $1.depth ? $0.depth < $1.depth : $0.id.description < $1.id.description }
+        func shows(_ node: Node) -> Bool {
+            if let parent = node.parentID { return places[parent] != nil }
+            guard let only = state.folderSpaces[node.id] else { return true }
+            return only == space
+        }
+        for (_, id) in order {
+            guard let node = state.nodes[id], let section = section(of: node.container), shows(node) else {
+                unplace(id)
+                continue
+            }
+            put(node, in: section)
+        }
+        let split = Self.splitRow(state, space: space)
+        if split != source.split {
+            for id in (source.split?.members ?? []) + (split?.members ?? []) { if let place = places[id] { groups.insert(place.parent) } }
+        }
+        for group in groups {
+            let container: Container, parent: NodeID?
+            switch group {
+            case .section(.temporary): (container, parent) = (.temporary(space), nil)
+            case .section(.kept) where !hidden: (container, parent) = (keptContainer, nil)
+            case .node(let id) where places[id] != nil: (container, parent) = (state.nodes[id]!.container, id)
+            default:
+                structure[group] = nil
+                continue
+            }
+            var siblings: [(position: Int, id: NodeID)] = []
+            for id in state.childIDs(of: container, parent: parent) {
+                guard let place = places[id], let node = state.nodes[id], !browser.hidesEasel(node) else { continue }
+                if let split, split.lead != id, split.members.contains(id) { continue }
+                siblings.append((place.position, id))
+            }
+            structure[group] = siblings.isEmpty ? nil : Self.inOrder(siblings).map { item(.node($0)) }
+        }
+        return groups
     }
 
     /// The ids by position. Off the main actor, whose isolation a sort's closure would otherwise check at every
@@ -824,7 +969,7 @@ final class SidebarViewController: NSViewController {
         return structure[kind] ?? []
     }
 
-    /// Whether the profile has kept items, shown or hidden, as of the last reload.
+    /// Whether the space has kept items, shown or hidden, as of the last reload.
     private(set) var hasKeptItems = false
     /// Whether the kept items were hidden at the last reload, which then gave them no rows.
     private var keptHidden = false
@@ -881,21 +1026,48 @@ final class SidebarViewController: NSViewController {
         let earlier = structure
         // Rows made for the same library rows drawn the same way are the rows already confirmed; any others are not.
         if confirmedStructure != structureStamp(for: browser) { confirmedStructure = nil }
-        (structure, places, keptHidden, hasKeptItems) = makeStructure(state, for: browser)
+        let changedGroups: Set<SidebarItem.Kind>?
+        let changedNodes = structureSource == nil ? nil : placedOtherwise(for: browser)
+        if let source = structureSource, let changed = changedNodes {
+            changedGroups = updateStructure(state, for: browser, changed: changed, since: source)
+            keptHidden = state.sidebar.hidesKeptItems
+            hasKeptItems = Self.hasKept(state, for: browser)
+            structureUpdates += 1
+            if Self.checksStructure {
+                let made = makeStructure(state, for: browser)
+                if made.structure != structure || made.places != places || made.hasKept != hasKeptItems {
+                    structureMismatches.append("changed \(changed.sorted { $0.description < $1.description })")
+                }
+            }
+        } else {
+            changedGroups = nil
+            (structure, places, keptHidden, hasKeptItems) = makeStructure(state, for: browser)
+        }
+        let earlierSplitRow = splitRow
         splitRow = Self.splitRow(state, space: browser.spaceID)
-        let look = RowLook(space: browser.spaceID, compact: compact, hasKeptItems: hasKeptItems, keptHidden: keptHidden,
-                           splitRow: splitRow, accent: accent, chrome: chrome)
+        structureSource = StructureSource(state: state, store: ObjectIdentifier(browser.application.store),
+                                          revision: browser.application.store.structureRevision,
+                                          profile: browser.profileID, space: browser.spaceID,
+                                          showsEasels: browser.application.showsEasels, split: splitRow)
+        let look = RowLook(profile: browser.profileID, compact: compact, hasKeptItems: hasKeptItems, keptHidden: keptHidden)
         // Making every row on screen again is most of a reload's time, and what a folder or close click used to wait for.
-        // A list made shorter still holds the rows that no longer show; making the rows again lets them go.
+        // A list made shorter still holds the rows that no longer show; making the rows again lets them go. The spaces of
+        // one profile share its kept rows, thousands in a large library, so a switch between them keeps those too, and
+        // the rows that stay are painted and restated for the space shown.
         let height = outlineView.visibleRect.height
         let keepsRows = look == rowLook && outlineView.numberOfRows > 0 && height >= listHeight
         let passed = SidebarListMotion.endPassing(in: self)
         // A switch to another space has its own motion (`SpaceSwitchMotion`).
-        let motion = outlineView.numberOfRows > 0 && rowLook?.space == look.space ? SidebarListMotion(
+        let motion = outlineView.numberOfRows > 0 && rowSpace == browser.spaceID ? SidebarListMotion(
             of: self, passing: passed, dropped: drop, staysRow: { self.showsRow(of: $0, in: state) },
             staysTile: { state.nodes[$0]?.container == .favorites(browser.profileID) }) : nil
         defer { motion?.play() }
+        // The split's row is another kind of row than a page's: a page that leads it, or led it, gets a new one.
+        let splitChanged = keepsRows && earlierSplitRow != splitRow
+        let repaints = keepsRows && rowPaint != RowPaint(accent: accent, chrome: chrome)
         rowLook = look
+        rowSpace = browser.spaceID
+        rowPaint = RowPaint(accent: accent, chrome: chrome)
         listHeight = height
         // Every row is about to be made: with no room to show any, none is made before the list is where it will stay.
         let clip = keepsRows ? nil : outlineView.enclosingScrollView?.contentView
@@ -918,9 +1090,20 @@ final class SidebarViewController: NSViewController {
         NSAnimationContext.current.allowsImplicitAnimation = false
         isChangingRows = true
         outlineView.beginUpdates()
-        if keepsRows { updateOutline(from: earlier) }
+        let replacing = splitChanged ? Set([earlierSplitRow?.lead, splitRow?.lead].compactMap { $0 }) : []
+        // The groups whose folders to open or close as the library has them: every group after a full reload.
+        var expanding: (groups: [SidebarItem], inserted: Set<SidebarItem>)?
+        if keepsRows {
+            if let changedGroups {
+                expanding = updateOutline(from: earlier, groups: changedGroups, replacing: replacing)
+            } else {
+                updateOutline(from: earlier, replacing: replacing)
+            }
+            if repaints { repaintRows() }
+        }
         for section in Self.outlineSections where !outlineView.isItemExpanded(item(.section(section))) {
             outlineView.expandItem(item(.section(section)))
+            expanding = nil
         }
         func expand(_ item: SidebarItem) {
             for child in children(of: item) {
@@ -933,7 +1116,25 @@ final class SidebarViewController: NSViewController {
                 }
             }
         }
-        expand(item(.section(.kept)))
+        if let expanding {
+            // Only folders placed otherwise, which are in the groups made again, can have opened or closed. The outline
+            // opens a folder it opened itself without what was open inside, and a row put in brings what is under it.
+            for parent in expanding.groups {
+                for child in children(of: parent) {
+                    guard let id = child.nodeID, let node = state.nodes[id], node.kind == .folder else { continue }
+                    if changedNodes?.contains(id) == true || expanding.inserted.contains(child) {
+                        if node.isExpanded {
+                            if !outlineView.isItemExpanded(child) { outlineView.expandItem(child) }
+                            expand(child)
+                        } else {
+                            outlineView.collapseItem(child)
+                        }
+                    }
+                }
+            }
+        } else {
+            expand(item(.section(.kept)))
+        }
         outlineView.endUpdates()
         isChangingRows = false
         NSAnimationContext.endGrouping()
@@ -1004,26 +1205,31 @@ final class SidebarViewController: NSViewController {
         return state.nodes[folder]?.isExpanded == true && showsRow(of: folder, in: state)
     }
 
-    /// What every row is made with or placed by, beside its own node: while it is unchanged, a rebuild keeps the rows
-    /// that stay.
+    /// What every row is placed by, beside its own node: while it is unchanged, a rebuild keeps the rows that stay.
     private struct RowLook: Equatable {
-        var space: SpaceID
+        var profile: ProfileID
         var compact: Bool
         var hasKeptItems: Bool
         var keptHidden: Bool
-        var splitRow: SplitRow?
+    }
+    private var rowLook: RowLook?
+    /// The space the rows were last drawn for.
+    private var rowSpace: SpaceID?
+    /// What the rows are painted with, which rows kept from another space or look are painted again in.
+    private struct RowPaint: Equatable {
         var accent: NSColor
         var chrome: SidebarChrome
     }
-    private var rowLook: RowLook?
+    private var rowPaint: RowPaint?
     private var listHeight: CGFloat = 0
     /// The cells of the rows a full reload took away, for the rows it makes: `reloadData` empties the outline's own
     /// queue of them, and making and laying out new ones was half of what a space switch waited for.
     private var spareCells: [NodeCellView] = []
 
     /// Takes out the rows that are gone from `earlier` and puts in the new ones, inside the outline's update. A row
-    /// that moved, among its siblings or to another parent, is taken out and put in.
-    private func updateOutline(from earlier: [SidebarItem.Kind: [SidebarItem]]) {
+    /// that moved, among its siblings or to another parent, is taken out and put in, as is the row of each node of
+    /// `replacing` that stays, so the outline makes it again.
+    private func updateOutline(from earlier: [SidebarItem.Kind: [SidebarItem]], replacing: Set<NodeID> = []) {
         func sameBelow(_ item: SidebarItem) -> Bool {
             let now = children(of: item)
             return now == earlier[item.kind] ?? [] && now.allSatisfy(sameBelow)
@@ -1036,17 +1242,22 @@ final class SidebarViewController: NSViewController {
                 return
             }
             let before = earlier[parent.kind] ?? [], now = children(of: parent)
-            var inserted = IndexSet()
+            var inserted = IndexSet(), removed = IndexSet()
             if before != now {
-                var removed = IndexSet()
                 for change in now.difference(from: before) {
                     switch change {
                     case .remove(let offset, _, _): removed.insert(offset)
                     case .insert(let offset, _, _): inserted.insert(offset)
                     }
                 }
-                changes.append((parent, removed, inserted))
             }
+            for id in replacing {
+                let row = item(.node(id))
+                guard let old = before.firstIndex(of: row), let new = now.firstIndex(of: row) else { continue }
+                removed.insert(old)
+                inserted.insert(new)
+            }
+            if !removed.isEmpty || !inserted.isEmpty { changes.append((parent, removed, inserted)) }
             // What is put in brings its own rows, so only the rows that stay are compared further down.
             for (index, child) in now.enumerated() where !inserted.contains(index) { compare(child) }
         }
@@ -1082,6 +1293,66 @@ final class SidebarViewController: NSViewController {
     /// A shown page leaves or joins what Clear would archive, so Clear under the pointer shows or goes with it.
     private func refreshClear() { (clearTabsButton.superview as? NewTabRowView)?.refreshClear() }
 
+    /// `updateOutline(from:replacing:)` for only the rows of `groups`, the groups `updateStructure` made again: no
+    /// other group has other rows. Returns the groups it compared, whose folders may have opened or closed, only those
+    /// of the kept tree, as a full reload opens them, and the rows it put in, which bring what is under them.
+    private func updateOutline(from earlier: [SidebarItem.Kind: [SidebarItem]], groups: Set<SidebarItem.Kind>,
+                               replacing: Set<NodeID>) -> (groups: [SidebarItem], inserted: Set<SidebarItem>) {
+        // The parents of a group's row up to its section; nil for a group whose row is gone.
+        func ancestry(_ kind: SidebarItem.Kind) -> [SidebarItem.Kind]? {
+            var chain = [kind], current = kind
+            while case .node(let id) = current {
+                guard let place = places[id] else { return nil }
+                current = place.parent
+                chain.append(current)
+            }
+            return chain
+        }
+        let ordered = groups.compactMap { kind in ancestry(kind).map { (kind: kind, ancestry: $0) } }
+            .sorted { $0.ancestry.count < $1.ancestry.count }
+        var inserted = Set<SidebarItem>(), compared: [SidebarItem] = []
+        var changes: [(parent: SidebarItem, removed: IndexSet, inserted: IndexSet)] = []
+        for (kind, ancestry) in ordered {
+            // A row put in, or made again with all under it, brings its own rows.
+            guard !ancestry.contains(where: { inserted.contains(item($0)) }) else { continue }
+            // Under a closed folder the outline holds no single rows: the outermost closed one is made again whole.
+            if let closed = ancestry.dropFirst().reversed().first(where: { !outlineView.isItemExpanded(item($0)) }) {
+                if inserted.insert(item(closed)).inserted { outlineView.reloadItem(item(closed), reloadChildren: true) }
+                continue
+            }
+            let parent = item(kind)
+            let before = earlier[kind] ?? [], now = children(of: parent)
+            guard outlineView.isItemExpanded(parent) else {
+                if before != now {
+                    outlineView.reloadItem(parent, reloadChildren: true)
+                    inserted.insert(parent)
+                }
+                continue
+            }
+            var added = IndexSet(), removed = IndexSet()
+            if before != now {
+                for change in now.difference(from: before) {
+                    switch change {
+                    case .remove(let offset, _, _): removed.insert(offset)
+                    case .insert(let offset, _, _): added.insert(offset)
+                    }
+                }
+            }
+            for id in replacing {
+                let row = item(.node(id))
+                guard let old = before.firstIndex(of: row), let new = now.firstIndex(of: row) else { continue }
+                removed.insert(old)
+                added.insert(new)
+            }
+            for index in added { inserted.insert(now[index]) }
+            if !removed.isEmpty || !added.isEmpty { changes.append((parent, removed, added)) }
+            if ancestry.last == .section(.kept) { compared.append(parent) }
+        }
+        for change in changes { outlineView.removeItems(at: change.removed, inParent: change.parent, withAnimation: []) }
+        for change in changes { outlineView.insertItems(at: change.inserted, inParent: change.parent, withAnimation: []) }
+        return (compared, inserted)
+    }
+
     /// What the outline and the tiles were last found to match: the library's rows as of a `structureRevision`, as
     /// this window draws them.
     private struct StructureStamp: Equatable {
@@ -1105,29 +1376,42 @@ final class SidebarViewController: NSViewController {
     private func showsCurrentStructure(_ state: BrowserState, for browser: BrowserWindowController) -> Bool {
         let stamp = structureStamp(for: browser)
         if stamp == confirmedStructure { return true }
-        confirmedStructure = matchesStructure(state, for: browser) ? stamp : nil
+        // Rows made at a revision since which no commit placed a node otherwise are the library's rows, with the same
+        // split row; after one that did, a rebuild makes only the groups it changed, which costs less than reading
+        // every node to find out.
+        let matches = if let placed = placedOtherwise(for: browser), structureSource?.space == browser.spaceID {
+            placed.isEmpty && Self.splitRow(state, space: browser.spaceID) == splitRow
+        } else {
+            matchesStructure(state, for: browser)
+        }
+        confirmedStructure = matches ? stamp : nil
         return confirmedStructure != nil
     }
 
     private func matchesStructure(_ state: BrowserState, for browser: BrowserWindowController) -> Bool {
-        nodesChecked += state.nodes.count
-        let shown = shownSections(state, for: browser)
-        let favoritesContainer = Container.favorites(browser.profileID), keptContainer = Container.kept(browser.profileID)
-        var rows = 0
-        var hasKept = false
-        var favorites: [(position: Int, id: NodeID)] = []
-        for node in state.nodes.values {
-            if node.container == keptContainer, !browser.hidesEasel(node) { hasKept = true }
-            if node.container == favoritesContainer {
-                if node.parentID == nil, node.kind != .folder { favorites.append((node.position, node.id)) }
-                continue
-            }
-            guard let section = shown[node.container] else { continue }
-            guard places[node.id] == Self.place(of: node, in: section) else { return false }
-            rows += 1
+        let space = browser.spaceID
+        func isShown(_ id: NodeID) -> Bool { state.folderSpaces[id].map { $0 == space } ?? true }
+        let keptContainer = Container.kept(browser.profileID)
+        let hasKept = state.childIDs(of: keptContainer).contains { id in
+            isShown(id) && state.nodes[id].map { !browser.hidesEasel($0) } == true
         }
+        let favorites = state.children(of: .favorites(browser.profileID)).filter { $0.kind != .folder }.map(\.id)
+        var rows = 0
+        // The same groups `makeStructure` reads, each node compared with its place there.
+        func matches(_ container: Container, parent: NodeID?, section: SidebarItem.Section) -> Bool {
+            for id in state.childIDs(of: container, parent: parent) {
+                guard let node = state.nodes[id], parent != nil || isShown(id) else { continue }
+                nodesChecked += 1
+                guard places[id] == Self.place(of: node, in: section, state) else { return false }
+                rows += 1
+                if node.kind == .folder, !matches(container, parent: id, section: section) { return false }
+            }
+            return true
+        }
+        if !state.sidebar.hidesKeptItems, !matches(keptContainer, parent: nil, section: .kept) { return false }
+        guard matches(.temporary(space), parent: nil, section: .temporary) else { return false }
         guard rows == places.count, Self.splitRow(state, space: browser.spaceID) == splitRow else { return false }
-        guard favoritesGrid.tiles.map(\.nodeID) == favorites.sorted(by: { $0.position < $1.position }).map(\.id) else { return false }
+        guard favoritesGrid.tiles.map(\.nodeID) == favorites else { return false }
         // Hidden kept items have no rows, so their coming and going is seen only here, in the caret.
         guard keptHidden == state.sidebar.hidesKeptItems, hasKept == hasKeptItems else { return false }
         for (id, place) in places {
@@ -1145,7 +1429,8 @@ final class SidebarViewController: NSViewController {
         let (name, awaiting) = shortName(of: node, tab: tab, in: browser)
         cell.configure(node: node, tab: tab, compact: compact, split: browser.splitPosition(of: node.id),
                        icons: browser.context.favoriteIcons, name: name, awaitingName: awaiting,
-                       folderMoved: node.kind == .folder ? folderMoved(node) : nil)
+                       folderMoved: node.kind == .folder ? folderMoved(node) : nil,
+                       closeDeletes: browser.closeButtonDeletes(node))
     }
 
     /// When `node`, a folder, opened or shut since its row last showed it, if its front still moves. With Reduce
@@ -1208,6 +1493,9 @@ final class SidebarViewController: NSViewController {
         var names: [String] = []
         for (index, (half, id)) in zip(cell.halves, split.members).enumerated() {
             guard let node = browser.state.nodes[id] else { continue }
+            // A half kept for another page drops the hover of the page it showed: its close button would show for a
+            // page the pointer never reached. The pointer's next move over it hovers it again.
+            if half.nodeID != id { half.setHover(false) }
             half.chrome = chrome
             half.accent = accent
             half.configure(node: node, tab: browser.application.liveTabs[id], compact: compact,
@@ -1414,21 +1702,32 @@ final class SidebarViewController: NSViewController {
                 .compactMap { ($0 as? NSImageView)?.image?.accessibilityDescription ?? ($0 as? NSButton)?.image?.accessibilityDescription })
     }
 
-    /// Where the shown space's own tabs have their rows, in the outline: from below the New Tab row to the end.
-    var tabRowsRect: NSRect {
+    /// Where the shown space's own rows are, in the outline, to the end: its tabs, from below the New Tab row, or, from
+    /// `folders` on, its one-space folders with the line and the New Tab row, which stand lower or higher in a space with
+    /// more or fewer of them.
+    func ownRowsRect(from folders: Bool) -> NSRect {
         let section = outlineView.row(forItem: item(.section(.temporary)))
         guard section >= 0 else { return outlineView.bounds }
-        let top = outlineView.rect(ofRow: section).maxY
+        let top = folders ? outlineView.rect(ofRow: firstOwnFolderRow ?? section).minY : outlineView.rect(ofRow: section).maxY
         return NSRect(x: outlineView.bounds.minX, y: top, width: outlineView.bounds.width,
                       height: max(0, outlineView.bounds.maxY - top))
     }
 
-    /// The rows on screen of the shown space's own tabs.
-    var visibleTabRows: [NSView] {
-        let rect = tabRowsRect.intersection(outlineView.visibleRect)
+    /// The row of the first folder only the shown space has, if any shows.
+    private var firstOwnFolderRow: Int? {
+        guard let folders = browser?.state.folderSpaces, !folders.isEmpty,
+              let first = children(of: item(.section(.kept))).first(where: { $0.nodeID.map { folders[$0] != nil } ?? false }) else { return nil }
+        let row = outlineView.row(forItem: first)
+        return row < 0 ? nil : row
+    }
+
+    /// The rows on screen in `ownRowsRect`.
+    func visibleOwnRows(from folders: Bool) -> [NSView] {
+        let rect = ownRowsRect(from: folders).intersection(outlineView.visibleRect)
         guard !rect.isEmpty, let rows = Range(outlineView.rows(in: rect)) else { return [] }
         let section = outlineView.row(forItem: item(.section(.temporary)))
-        return rows.filter { $0 > section }.compactMap { index in
+        let first = folders ? firstOwnFolderRow ?? section : section + 1
+        return rows.filter { $0 >= first }.compactMap { index in
             // Just after a switch the outline has not made its new rows yet, and AppKit gives a new row its layer only
             // when it next draws, too late for the slide that starts now.
             let row = outlineView.rowView(atRow: index, makeIfNecessary: true)
@@ -1649,7 +1948,7 @@ final class SidebarViewController: NSViewController {
     /// A space is about to show in this window: a pending width is saved and, when the space changes, a rename in progress ends as a click elsewhere ends it (its rows are about to go).
     func spaceWillChange(changing: Bool) {
         if changing, renamingNodeID != nil { view.window?.makeFirstResponder(outlineView) }
-        // So does a space's name being typed, before another space shows (`SpaceHeadingView.renamingSpaceID`).
+        // So does a space's name being typed, before another space shows (`SpaceHeadingView.rename`).
         if changing { spaceHeading.endRename() }
         send(.spaceWillChange)
     }
@@ -1708,14 +2007,15 @@ final class SidebarViewController: NSViewController {
         if !was { send(.syncEnded) }
     }
 
-    /// Return in the address field: a completed visited site opens its home page, the page's address, as it was or
+    /// Return in the address field: a completed visited site opens its home page, or the often visited page it was
+    /// completed to (`SiteCompletion.url`), the page's address, as it was or
     /// edited on the same host, opens in full, and anything else opens or searches what the field reads. A completion
     /// whose site was forgotten meanwhile gives way to what was typed first, so its generated text is never opened as
     /// an address.
     @objc func addressCommitted() {
         addressField.revalidateSiteCompletion()
         if let site = addressField.completedSite {
-            browser?.navigate(to: site.homeURL, typed: true)
+            browser?.navigate(to: site.url, typed: true)
         } else if let url = addressField.pageAddress {
             browser?.navigate(to: url, typed: true)
         } else {
@@ -1742,8 +2042,8 @@ final class SidebarViewController: NSViewController {
     }
 
     @objc func closeButtonClicked(_ sender: NSButton) {
-        guard let browser, let id = (sender.superview as? NodeCellView)?.nodeID else { return }
-        browser.closeNode(id)
+        guard let browser, let id = (sender.superview as? NodeCellView)?.nodeID, let node = browser.state.nodes[id] else { return }
+        if browser.closeButtonDeletes(node) { browser.deleteNode(id) } else { browser.closeNode(id) }
     }
 
     /// ⌥-click on a page's row or a half of the split row, as in Arc: the page opens in a split beside the one on
@@ -2170,8 +2470,10 @@ extension SidebarViewController: NSOutlineViewDataSource, NSOutlineViewDelegate 
 
     // MARK: Drop target
 
-    /// The core location for a proposed outline drop, retargeting drops onto a tab to just above it.
-    func dropLocation(item: Any?, childIndex: Int, retarget: Bool) -> Location? {
+    /// The core location for a proposed outline drop of `ids`, retargeting drops onto a tab to just above it. Among the
+    /// kept rows, shared items stay above this space's one-space folders: anything shared goes at most to the end of the
+    /// shared rows, and one-space folders alone at least to the top of their own.
+    func dropLocation(item: Any?, childIndex: Int, retarget: Bool, of ids: [NodeID] = []) -> Location? {
         guard let item = item as? SidebarItem, let browser else { return nil }
         let state = browser.state
         // The outline's rows leave out the split row's other pages and easels, so a place among its rows is the place
@@ -2180,14 +2482,26 @@ extension SidebarViewController: NSOutlineViewDataSource, NSOutlineViewDelegate 
             guard childIndex >= 0 else { return nil }
             let rows = children(of: parent)
             guard childIndex < rows.count, let id = rows[childIndex].nodeID, let node = state.nodes[id] else { return count }
+            // The end of the shared rows, above the first one-space folder, wherever that folder is stored.
+            if state.folderSpaces[id] != nil, !(ids.first.map { state.folderSpaces[$0] != nil } ?? false) { return count }
             return min(node.position, count)
+        }
+        /// The place nearest `index` among the rows of its section that takes `ids`.
+        func groupIndex(_ index: Int, in section: SidebarItem) -> Int {
+            guard index >= 0, section.kind == .section(.kept) else { return index }
+            let rows = children(of: section)
+            let ownStart = rows.firstIndex { $0.nodeID.map { state.folderSpaces[$0] != nil } ?? false } ?? rows.count
+            let isOwn = !ids.isEmpty && ids.allSatisfy { state.folderSpaces[$0] != nil }
+            return isOwn ? max(index, ownStart) : min(index, ownStart)
         }
         switch item.kind {
         case .section(let section):
             guard let container = container(for: section) else { return nil }
             let count = state.children(of: container).count
             if count == 0, retarget, childIndex > 0 { outlineView.setDropItem(item, dropChildIndex: 0) }
-            return Location(container, index: position(childIndex, of: item, count: count))
+            let index = groupIndex(childIndex, in: item)
+            if index != childIndex, retarget { outlineView.setDropItem(item, dropChildIndex: index) }
+            return Location(container, index: position(index, of: item, count: count))
         case .node(let id):
             guard let node = state.nodes[id] else { return nil }
             if node.kind == .folder {
@@ -2196,8 +2510,10 @@ extension SidebarViewController: NSOutlineViewDataSource, NSOutlineViewDelegate 
             }
             // Dropping on a tab places the dragged items just above it.
             let parentItem: SidebarItem = node.parentID.map { self.item(.node($0)) } ?? self.item(.section(section(of: node.container)))
-            if retarget, let index = children(of: parentItem).firstIndex(of: self.item(.node(rowNode(of: id)))) {
-                outlineView.setDropItem(parentItem, dropChildIndex: index)
+            if let index = children(of: parentItem).firstIndex(of: self.item(.node(rowNode(of: id)))) {
+                let place = groupIndex(index, in: parentItem)
+                if retarget { outlineView.setDropItem(parentItem, dropChildIndex: place) }
+                if place != index { return dropLocation(item: parentItem, childIndex: place, retarget: false, of: ids) }
             }
             return Location(node.container, parent: node.parentID, index: node.position)
         }
@@ -2240,11 +2556,11 @@ extension SidebarViewController: NSOutlineViewDataSource, NSOutlineViewDelegate 
     }
 
     private func dropOperation(_ info: any NSDraggingInfo, item: Any?, index: Int) -> NSDragOperation {
-        guard let browser, let location = dropLocation(item: item, childIndex: index, retarget: true),
+        let ids = Self.draggedNodeIDs(info.draggingPasteboard)
+        guard let browser, let location = dropLocation(item: item, childIndex: index, retarget: true, of: ids),
               takesDrop(at: location) else {
             return []
         }
-        let ids = Self.draggedNodeIDs(info.draggingPasteboard)
         if ids.isEmpty {
             // A link or URL from elsewhere opens as a tab where it is dropped.
             return Self.draggedURL(info.draggingPasteboard) == nil ? [] : .copy
@@ -2267,9 +2583,9 @@ extension SidebarViewController: NSOutlineViewDataSource, NSOutlineViewDelegate 
     func outlineView(_ outlineView: NSOutlineView, acceptDrop info: any NSDraggingInfo, item: Any?, childIndex index: Int) -> Bool {
         showDropHint(nil)
         self.outlineView.showDropMark(nil, ink: chrome.secondary)
-        guard let browser, let location = dropLocation(item: item, childIndex: index, retarget: false),
-              takesDrop(at: location) else { return false }
         let ids = Self.draggedNodeIDs(info.draggingPasteboard)
+        guard let browser, let location = dropLocation(item: item, childIndex: index, retarget: false, of: ids),
+              takesDrop(at: location) else { return false }
         if ids.isEmpty {
             guard let url = Self.draggedURL(info.draggingPasteboard) else { return false }
             return browser.openDroppedURL(url, at: location)
@@ -2652,6 +2968,59 @@ final class OverlayScrollView: NSScrollView {
     weak var sidebar: SidebarViewController?
     /// Whether AppKit has heard a gesture begin here and not end.
     private var isInGesture = false
+    /// The edges where the rows fade out over `edgeFade` points while more of them lie past it, instead of being cut
+    /// by a hard line: a scrolled list's top, under the space heading, and its bottom, above the space bar and what
+    /// shows over it (now playing, the update card).
+    var fadingEdges: (top: Bool, bottom: Bool) = (false, false) { didSet { updateEdgeFade() } }
+    static let edgeFade: CGFloat = 16
+    private var edgeMask: CAGradientLayer?
+    /// How opaque the rows are at the very top and bottom of the viewport: 0 where an edge fades, 1 otherwise.
+    private(set) var edgeOpacity: (top: CGFloat, bottom: CGFloat) = (1, 1)
+
+    override func reflectScrolledClipView(_ clipView: NSClipView) {
+        super.reflectScrolledClipView(clipView)
+        updateEdgeFade()
+    }
+
+    override func tile() {
+        super.tile()
+        updateEdgeFade()
+    }
+
+    private func updateEdgeFade() {
+        let clip = contentView, height = clip.bounds.height
+        let before = clip.bounds.minY, after = (documentView?.frame.height ?? 0) - clip.bounds.maxY
+        let fadeTop = fadingEdges.top && before > 0.5, fadeBottom = fadingEdges.bottom && after > 0.5
+        edgeOpacity = (fadeTop ? 0 : 1, fadeBottom ? 0 : 1)
+        guard (fadeTop || fadeBottom) && height > 2 * Self.edgeFade else {
+            if edgeMask != nil { clip.layer?.mask = nil; edgeMask = nil }
+            return
+        }
+        // AppKit gives an offscreen window's clip view its layer only when it first draws.
+        if clip.layer == nil { clip.wantsLayer = true }
+        guard let layer = clip.layer else { return }
+        let mask = edgeMask ?? CAGradientLayer()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        Self.shape(mask, over: layer.bounds, opacity: edgeOpacity, down: layer.contentsAreFlipped())
+        if layer.mask !== mask { layer.mask = mask }
+        CATransaction.commit()
+        edgeMask = mask
+    }
+
+    /// Makes `mask` fade the list's edges over `edgeFade` points of `rect`, the visible list in the masked layer's
+    /// coordinates, to `opacity` at its top and bottom. The space switch's drawing of a list is masked the same way, so
+    /// the list does not change as the drawing gives way to it. `down` says whether the layer's y runs down the screen:
+    /// the gradient's unit square follows the layer tree's geometry.
+    static func shape(_ mask: CAGradientLayer, over rect: CGRect, opacity: (top: CGFloat, bottom: CGFloat), down: Bool) {
+        let fade = rect.height > 0 ? edgeFade / rect.height : 0
+        mask.frame = rect
+        mask.colors = [CGColor(gray: 0, alpha: opacity.top), CGColor(gray: 0, alpha: 1), CGColor(gray: 0, alpha: 1),
+                       CGColor(gray: 0, alpha: opacity.bottom)]
+        mask.locations = [0, NSNumber(value: fade), NSNumber(value: 1 - fade), 1]
+        mask.startPoint = CGPoint(x: 0.5, y: down ? 0 : 1)
+        mask.endPoint = CGPoint(x: 0.5, y: down ? 1 : 0)
+    }
 
     override func scrollWheel(with event: NSEvent) {
         if sidebar?.handleSpaceSwipe(event) != true {

@@ -13,14 +13,44 @@ final class AddressTextField: NSTextField {
     var onEditingChange: (() -> Void)?
     /// ⌘↩ while editing; true when it was handled.
     var onCommandReturn: (() -> Bool)?
-    /// A click while the field is not being edited; true when it was handled instead of placing a caret.
+    /// A click while the field is not being edited; true when it was handled instead of editing the address.
     var onRestingClick: ((NSEvent) -> Bool)?
+    /// Set while `AddressField.focus()` gives this field the keyboard.
+    var isTakingFocus = false
+
+    // The window gives the view under a press the keyboard before it sends the view the press, so a field at rest would
+    // be edited already when `mouseDown` runs and the click would place a caret. At rest the press decides there instead.
+    override var acceptsFirstResponder: Bool {
+        if currentEditor() == nil, !isTakingFocus, let event = NSApp.currentEvent, event.type == .leftMouseDown,
+           event.window === window, bounds.contains(convert(event.locationInWindow, from: nil)) {
+            return false
+        }
+        return super.acceptsFirstResponder
+    }
+
+    /// How far, in points, a click may move before it lets go and still be a click: a trackpad click often moves a
+    /// few points, which the field editor takes for a drag across a character or two.
+    static let clickSlop: CGFloat = 6
 
     // At rest the field shows the site over this text, which is the full address, so a caret placed where
-    // the click landed would sit at an unrelated spot in it: the click selects it all instead.
+    // the click landed would sit at an unrelated spot in it: a click selects it all instead. A drag still selects
+    // the part it crosses.
     override func mouseDown(with event: NSEvent) {
-        if currentEditor() == nil, onRestingClick?(event) == true { return }
+        if let editor = currentEditor() {
+            // The window sends a double click's second press to the view that took its first, so a click that selected
+            // the whole address at rest is followed here by one the field editor would take as a word to select.
+            let whole = NSRange(location: 0, length: (editor.string as NSString).length)
+            if event.clickCount > 1, editor.selectedRange == whole { return }
+            return super.mouseDown(with: event)
+        }
+        if onRestingClick?(event) == true { return }
+        (superview as? AddressField)?.focus()
+        // The field editor follows the press until the release, placing a caret or selecting what a drag crosses.
         super.mouseDown(with: event)
+        guard let editor = currentEditor() else { return }
+        let release = NSApp.currentEvent.flatMap { $0.type == .leftMouseUp ? $0.locationInWindow : nil } ?? event.locationInWindow
+        let travel = hypot(release.x - event.locationInWindow.x, release.y - event.locationInWindow.y)
+        if editor.selectedRange.length == 0 || travel <= Self.clickSlop { editor.selectAll(nil) }
     }
 
     // For a secondary click at rest AppKit starts editing without making the field first responder, so `onEditingChange`
@@ -103,17 +133,35 @@ final class AddressField: NSView, NSTextFieldDelegate {
     /// Arc's glyphs: 28 pt apart, the last 10 pt from the field's end (its 16 pt glyph centered 18 pt in).
     private static let glyphPitch: CGFloat = 28
     private static let lastGlyphInset: CGFloat = 18
+    /// Arc's plate behind each glyph, square.
+    private static let glyphPlate: CGFloat = 28
+    private static let siteGap: CGFloat = 2
+    /// The site icon and the gap after it.
+    private static let iconRoom = Theme.siteIconSize + 3
 
     /// The text field, and its editor, keep scroll events to themselves; the sidebar switches spaces with them.
+    /// The text field is a 16 pt strip of the 36 pt field, so a press on the rest of it, or on the site icon, comes
+    /// here for `mouseDown`.
     override func hitTest(_ point: NSPoint) -> NSView? {
         let hit = super.hitTest(point)
-        return hit != nil && NSApp.currentEvent?.type == .scrollWheel ? self : hit
+        guard let hit, let event = NSApp.currentEvent else { return hit }
+        switch event.type {
+        case .scrollWheel: return self
+        case .leftMouseDown where hit === siteIcon: return self
+        default: return hit
+        }
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        if !isEditing { textField.mouseDown(with: event) }
     }
 
     let securityIcon = SiteButton()
     // Site-supplied artwork must not stand in for the browser's connection or warning symbol.
     let siteIcon = NSImageView()
     private var iconWidth: NSLayoutConstraint!
+    /// At rest, the site icon makes room for a site that would not fit whole even with every glyph gone.
+    private var iconGivesWay = false
     var artwork: ((URL) -> NSImage?)?
     let textField = AddressTextField()
     let siteLabel = AddressSiteLabel(labelWithString: "")
@@ -134,10 +182,8 @@ final class AddressField: NSView, NSTextFieldDelegate {
     private var siteControlsCenter: NSLayoutConstraint!
     /// The editing ring's color, readable against the sidebar (`SelectionStyle.focusEdge`).
     var focusColor = NSColor.controlAccentColor { didSet { showRing() } }
-    /// The link, site controls and Boosts glyphs at rest (`SidebarChrome.fieldGlyph`); a little window keeps the system's.
+    /// The link, site controls and Boosts glyphs (`SidebarChrome.fieldGlyph`); a little window keeps the system's.
     var glyphColor = NSColor.secondaryLabelColor { didSet { showGlyphColors() } }
-    /// The Boosts glyph while a Boost changes the page (`SidebarChrome.fieldGlyph(lit:)`).
-    var litGlyphColor = NSColor.controlAccentColor { didSet { showGlyphColors() } }
     weak var target: AnyObject?
     var action: Selector?
     /// Called once Return or Escape has ended editing, to give keyboard focus back to the page.
@@ -211,13 +257,7 @@ final class AddressField: NSView, NSTextFieldDelegate {
         textField.delegate = self
         textField.onEditingChange = { [weak self] in self?.showRing(); self?.showSecurityIcon(); self?.showSite() }
         textField.onCommandReturn = { [weak self] in self?.searchTyped() ?? false }
-        textField.onRestingClick = { [weak self] event in
-            guard let self else { return false }
-            if pressButtonMissedByHover(at: event) { return true }
-            guard !siteLabel.isHidden else { return false }
-            focus()
-            return true
-        }
+        textField.onRestingClick = { [weak self] event in self?.pressButtonMissedByHover(at: event) ?? false }
         textField.setAccessibilityLabel("Address and search")
         textField.identifier = NSUserInterfaceItemIdentifier("address.text")
         textField.translatesAutoresizingMaskIntoConstraints = false
@@ -265,8 +305,8 @@ final class AddressField: NSView, NSTextFieldDelegate {
         addSubview(siteControlsButton)
         addSubview(boostButton)
         siteTrailing = [siteLabel.trailingAnchor.constraint(equalTo: textField.trailingAnchor),
-                        siteLabel.trailingAnchor.constraint(equalTo: boostButton.leadingAnchor, constant: -2),
-                        siteLabel.trailingAnchor.constraint(equalTo: copyButton.leadingAnchor, constant: -2)]
+                        siteLabel.trailingAnchor.constraint(equalTo: boostButton.leadingAnchor, constant: -Self.siteGap),
+                        siteLabel.trailingAnchor.constraint(equalTo: copyButton.leadingAnchor, constant: -Self.siteGap)]
         copyCenter = copyButton.centerXAnchor.constraint(equalTo: trailingAnchor, constant: -Self.lastGlyphInset)
         siteControlsCenter = siteControlsButton.centerXAnchor.constraint(equalTo: trailingAnchor, constant: -Self.lastGlyphInset)
         NSLayoutConstraint.activate([
@@ -290,9 +330,8 @@ final class AddressField: NSView, NSTextFieldDelegate {
         for button in [copyButton, siteControlsButton, boostButton] {
             NSLayoutConstraint.activate([
                 button.centerYAnchor.constraint(equalTo: centerYAnchor),
-                // Arc's 28 pt plate.
-                button.widthAnchor.constraint(equalToConstant: 28),
-                button.heightAnchor.constraint(equalToConstant: 28),
+                button.widthAnchor.constraint(equalToConstant: Self.glyphPlate),
+                button.heightAnchor.constraint(equalToConstant: Self.glyphPlate),
             ])
         }
     }
@@ -304,6 +343,13 @@ final class AddressField: NSView, NSTextFieldDelegate {
     /// The field's fill over the sidebar (`SidebarChrome.fieldFill`).
     var fill: NSColor = Theme.sidebarFill {
         didSet { if fill != oldValue { needsDisplay = true } }
+    }
+
+    // The site's room beside the glyphs is known only once the field has its width, and a glyph that gives way or comes
+    // back then moves the site's end, which is laid out again in the same pass rather than a frame late.
+    override func layout() {
+        super.layout()
+        if showSite() { super.layout() }
     }
 
     override func updateLayer() {
@@ -321,25 +367,60 @@ final class AddressField: NSView, NSTextFieldDelegate {
 
     /// At rest, the site over the transparent full address, the Boosts button where the page can have a Boost, and, while
     /// the pointer is over the field, the copy button and, where the page has a site panel, the site controls button;
-    /// while editing, or with no site (a blank page's placeholder), the text field alone.
-    private func showSite() {
+    /// while editing, or with no site (a blank page's placeholder), the text field alone. A glyph without room for the
+    /// whole site beside it is not shown (`glyphsWithRoom`), and where the site is still cut short beside none, the site
+    /// icon gives way too; the security icon stays. True when that moved a glyph or the site's end.
+    @discardableResult
+    private func showSite() -> Bool {
         let resting = !isEditing
         let showsSite = resting && !display.site.isEmpty
         if showsSite, !siteLabel.isHidden, siteLabel.stringValue != display.site { Motion.crossfade(siteLabel) }
-        siteLabel.stringValue = display.site
+        // Called on every layout, and a new value, even an equal one, asks for another.
+        if siteLabel.stringValue != display.site { siteLabel.stringValue = display.site }
         siteLabel.isHidden = !showsSite
         textField.alphaValue = showsSite ? 0 : 1
-        let showsCopy = resting && (hovering || isShowingSiteControls || copiedSign.isShowing) && !display.link.isEmpty
-        copyButton.isHidden = !showsCopy
-        siteControlsButton.isHidden = !showsCopy || !offersSitePanel
-        let showsBoost = resting && boost != nil
-        boostButton.isHidden = !showsBoost
-        // Editing hides every glyph, and they come back where they were. A button the page never shows leaves no gap.
-        siteControlsCenter.constant = -Self.lastGlyphInset - (boost == nil ? 0 : Self.glyphPitch)
-        copyCenter.constant = siteControlsCenter.constant - (offersSitePanel ? Self.glyphPitch : 0)
-        NSLayoutConstraint.deactivate(siteTrailing)
-        siteTrailing[showsCopy ? 2 : showsBoost ? 1 : 0].isActive = true
+        let glyphs = glyphsWithRoom()
+        let hovered = resting && (hovering || isShowingSiteControls || copiedSign.isShowing)
+        copyButton.isHidden = !(hovered && glyphs.contains(copyButton))
+        siteControlsButton.isHidden = !(hovered && glyphs.contains(siteControlsButton))
+        boostButton.isHidden = !(resting && glyphs.contains(boostButton))
+        // Editing hides every glyph, and they come back where they were. A button not offered leaves no gap.
+        let siteControls = -Self.lastGlyphInset - (glyphs.contains(boostButton) ? Self.glyphPitch : 0)
+        let copy = siteControls - (glyphs.contains(siteControlsButton) ? Self.glyphPitch : 0)
+        let trailing = siteTrailing[!copyButton.isHidden ? 2 : !boostButton.isHidden ? 1 : 0]
+        let iconGivesWay = showsSite && glyphs.isEmpty && siteIcon.image != nil
+            && siteRoom(beside: 0) < siteLabel.intrinsicContentSize.width
+        // Called on every layout: the constraints change only when the glyphs or the icon do.
+        let moved = siteControlsCenter.constant != siteControls || copyCenter.constant != copy || !trailing.isActive
+            || iconGivesWay != self.iconGivesWay
+        if moved {
+            self.iconGivesWay = iconGivesWay
+            iconWidth.constant = siteIcon.image == nil || iconGivesWay ? 0 : Self.iconRoom
+            siteControlsCenter.constant = siteControls
+            copyCenter.constant = copy
+            NSLayoutConstraint.deactivate(siteTrailing)
+            trailing.isActive = true
+        }
         textField.toolTip = resting && !display.link.isEmpty ? display.link : nil
+        return moved
+    }
+
+    /// The glyphs the page offers at the field's end that leave the whole site room beside them, all counted as shown so
+    /// that nothing moves when the pointer comes. As the field narrows they give way in turn, each to something else
+    /// that does the same: Site Controls to the site button, Copy Link to ⇧⌘C, then Boosts to the site panel's row.
+    private func glyphsWithRoom() -> [AddressGlyphButton] {
+        var glyphs: [AddressGlyphButton] = display.link.isEmpty ? [] : offersSitePanel ? [siteControlsButton, copyButton] : [copyButton]
+        if boost != nil { glyphs.append(boostButton) }
+        let site = siteLabel.intrinsicContentSize.width
+        while !glyphs.isEmpty, siteRoom(beside: glyphs.count) < site { glyphs.removeFirst() }
+        return glyphs
+    }
+
+    /// How wide the site can be beside `count` glyphs at the field's end, with the site icon shown.
+    private func siteRoom(beside count: Int) -> CGFloat {
+        let end = count == 0 ? textField.frame.maxX
+            : bounds.maxX - Self.lastGlyphInset - CGFloat(count - 1) * Self.glyphPitch - Self.glyphPlate / 2 - Self.siteGap
+        return end - textField.frame.minX - (iconGivesWay ? Self.iconRoom : 0)
     }
 
     private func showBoost() {
@@ -347,7 +428,6 @@ final class AddressField: NSView, NSTextFieldDelegate {
         boostButton.setAccessibilityLabel(label)
         boostButton.toolTip = label
         boostButton.layer?.backgroundColor = boost?.isPanelOpen == true ? Theme.hoverFill.cgColor : nil
-        showGlyphColors()
         showSite()
     }
 
@@ -355,7 +435,7 @@ final class AddressField: NSView, NSTextFieldDelegate {
     private func showGlyphColors() {
         if !copiedSign.isShowing { copyButton.contentTintColor = glyphColor }
         siteControlsButton.contentTintColor = glyphColor
-        boostButton.contentTintColor = boost?.active == nil ? glyphColor : litGlyphColor
+        boostButton.contentTintColor = glyphColor
     }
 
     /// A click at rest on the place of a hover button that is hidden because the field missed the pointer coming in
@@ -367,9 +447,10 @@ final class AddressField: NSView, NSTextFieldDelegate {
         guard !hovering, !display.link.isEmpty else { return false }
         layoutSubtreeIfNeeded()
         let point = convert(event.locationInWindow, from: nil)
-        if copyButton.frame.contains(point) {
+        let glyphs = glyphsWithRoom()
+        if glyphs.contains(copyButton), copyButton.frame.contains(point) {
             copyLink()
-        } else if offersSitePanel, siteControlsButton.frame.contains(point) {
+        } else if glyphs.contains(siteControlsButton), siteControlsButton.frame.contains(point) {
             siteControlsPressed()
         } else {
             return false
@@ -479,10 +560,10 @@ final class AddressField: NSView, NSTextFieldDelegate {
     }
 
     func refreshSiteIcon() {
-        let url = isEditing ? completedSite?.homeURL : URL(string: display.link)
+        let url = isEditing ? completedSite?.url : URL(string: display.link)
         let image = url.flatMap { artwork?($0) }
         siteIcon.image = image
-        iconWidth?.constant = image == nil ? 0 : Theme.siteIconSize + 3
+        iconWidth?.constant = image == nil || iconGivesWay ? 0 : Self.iconRoom
     }
 
     /// What a page's security is called, on the site button and in the site panel.
@@ -501,7 +582,9 @@ final class AddressField: NSView, NSTextFieldDelegate {
     /// the text it added and Return never opens that text as if it were typed.
     func focus() {
         guard let window else { return }
+        textField.isTakingFocus = true
         window.makeFirstResponder(textField)
+        textField.isTakingFocus = false
         siteCompletion.reset()
         textField.currentEditor()?.selectAll(nil)
     }

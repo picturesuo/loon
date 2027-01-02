@@ -37,6 +37,33 @@ final class PageWebView: WKWebView {
         #selector(BrowserWindowController.showRecentTabBackward(_:)),
     ]
 
+    private static var waitingPictures: [@MainActor () -> Void] = []
+    private static var picture: UUID?
+
+    /// One picture at a time, whichever page it is of. For a picture of a page with a film, WebKit's one video process
+    /// waits up to a second for the film's next frame. A second film's wait started inside that one can take the first
+    /// one's end, and then every video in Loon, and the first page itself, stand still for good (seen in macOS 26).
+    override func takeSnapshot(with configuration: WKSnapshotConfiguration?,
+                               completionHandler: @escaping @MainActor (NSImage?, (any Error)?) -> Void) {
+        Self.waitingPictures.append {
+            let picture = UUID()
+            Self.picture = picture
+            super.takeSnapshot(with: configuration) { image, error in
+                Self.endPicture(picture)
+                completionHandler(image, error)
+            }
+            // A page standing at its own alert answers only once that is closed, and must not hold up the others.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { Self.endPicture(picture) }
+        }
+        if Self.picture == nil { Self.waitingPictures.removeFirst()() }
+    }
+
+    private static func endPicture(_ ended: UUID) {
+        guard picture == ended else { return }
+        picture = nil
+        if !waitingPictures.isEmpty { waitingPictures.removeFirst()() }
+    }
+
     /// Set by the page area showing this view. A page waiting on its own alert, confirm or prompt would
     /// get a key press only after that dialog is answered, so a Return or Escape that reaches it now
     /// answers the dialog instead. The auto-repeats and release of a press that answered a dialog are
@@ -50,6 +77,8 @@ final class PageWebView: WKWebView {
     var onFocusRequest: (() -> Void)?
     /// Set by the page's tab: one of the page's documents received text input (`PageSleep.textInputScript`).
     var onTextInput: (() -> Void)?
+    /// Set by the page's tab: a document from this host was typed in at a password field (`PageSleep.textInputScript`).
+    var onPasswordInput: ((_ host: String) -> Void)?
     /// The latest `runWaitingScript`, and who hears its answer.
     var waitingScript = 0
     var onWaitingScriptAnswer: (@MainActor (Any?) -> Void)?
@@ -94,6 +123,15 @@ final class PageWebView: WKWebView {
     /// WebKit's own window while the page is in it.
     private weak var fullScreenWindow: NSWindow?
     private var isInFullScreenWindow: Bool { fullScreenWindow != nil && window === fullScreenWindow }
+    /// WebKit is taking the page into full screen or back. It says it is out as the slide back starts when its window was
+    /// taken out of full screen, not the page.
+    var isSlidingFullScreen: Bool {
+        switch fullscreenState {
+        case .enteringFullscreen, .exitingFullscreen: true
+        case .notInFullscreen: isInFullScreenWindow
+        default: false
+        }
+    }
     /// Waits for the page to be all the way in, to take it out again.
     private var fullScreenArrival: NSKeyValueObservation?
     /// The page left WebKit's window. A busy page is still `isShowingFullScreen` then, until it answers.
@@ -186,6 +224,8 @@ final class PageWebView: WKWebView {
     var linkMenuPlaces: (() -> [PageContextMenu.Place])?
     /// Set by the page's tab: the person chose to open `link` in `place` from the menu.
     var onOpenLink: ((URL, PageContextMenu.Place) -> Void)?
+    /// Set by the page's tab: the person chose Search with, whose results are at the address.
+    var onSearch: ((URL) -> Void)?
 
     override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
         super.willOpenMenu(menu, with: event)
@@ -211,7 +251,7 @@ final class PageWebView: WKWebView {
     @objc func searchContextMenuText(_ sender: NSMenuItem) {
         guard let text = sender.representedObject as? String, let input = searchInput?(),
               case .search(_, let url) = input.search(text) else { return }
-        onOpenLink?(url, .newTab)
+        onSearch?(url)
     }
 
     // MARK: Printing

@@ -9,6 +9,14 @@ import LoonCore
 import LoonRuntime
 import WebKit
 
+/// The hidden file one download writes into, named with that download. What a stopped download left is removed only
+/// through `DownloadCenter.removeLeftover`, which reads the owner from here, never from the download current then.
+struct PartialFile: Hashable, Sendable {
+    let url: URL
+    /// The id of the download (`DownloadCenter.Item.id`) the path was given to.
+    let owner: UUID
+}
+
 /// Owns every download, WebKit's `WKDownload`s and Chromium's alike: writes into a hidden partial file inside the
 /// caller-chosen directory, then moves the finished file to a safe, unique name and marks it
 /// as quarantined. Incomplete or unquarantined files never appear under their real name.
@@ -40,7 +48,9 @@ public final class DownloadCenter: NSObject {
         /// The finished file. Set only once the download completed and was quarantined.
         public var destination: URL? { if case .finished(let file) = core.phase { file } else { nil } }
         /// The hidden file the engine writes into while the download runs.
-        var partialURL: URL? { if case .writing(let partial) = core.phase { partial } else { nil } }
+        var partial: PartialFile? {
+            if case .writing(let url) = core.phase { PartialFile(url: url, owner: id) } else { nil }
+        }
         public var progress: Double { core.progress }
         /// When the download was adopted, and when it finished, failed or was cancelled.
         public let startedAt = Date()
@@ -168,8 +178,7 @@ public final class DownloadCenter: NSObject {
             send(.failed(update.isCanceled ? "The download was cancelled." : "The download was interrupted.",
                          at: Date()), to: item)
             if !update.fullPath.isEmpty {
-                let partial = URL(filePath: update.fullPath)
-                if !items.contains(where: { $0.partialURL == partial }) { try? FileManager.default.removeItem(at: partial) }
+                removeLeftover(PartialFile(url: URL(filePath: update.fullPath), owner: item.id))
             }
         } else if update.totalBytes > 0 {
             send(.progress(Double(update.receivedBytes) / Double(update.totalBytes)), to: item)
@@ -190,11 +199,11 @@ public final class DownloadCenter: NSObject {
                 answer = url
             case .cancelWebKit:
                 // WebKit may still flush bytes into the partial file while it stops; remove what it leaves.
-                let partial = item.partialURL ?? { if case .writing(let file) = before.phase { file } else { nil } }()
+                let partial = item.partial ?? {
+                    if case .writing(let url) = before.phase { PartialFile(url: url, owner: item.id) } else { nil }
+                }()
                 let removePartial: @MainActor () -> Void = { [weak self] in
-                    // A download started meanwhile may have been given the same, now free, path.
-                    guard let partial, let self, !self.items.contains(where: { $0.partialURL == partial }) else { return }
-                    try? FileManager.default.removeItem(at: partial)
+                    if let partial { self?.removeLeftover(partial) }
                 }
                 switch item.transfer {
                 case .webkit(let download):
@@ -224,6 +233,13 @@ public final class DownloadCenter: NSObject {
             }
         }
         return answer
+    }
+
+    /// Removes what `file`'s download left behind, unless another download now writes to the same path: one started
+    /// after a cancel may be given that path once it is free, and its file must stay.
+    private func removeLeftover(_ file: PartialFile) {
+        guard !items.contains(where: { $0.id != file.owner && $0.partial?.url == file.url }) else { return }
+        try? FileManager.default.removeItem(at: file.url)
     }
 
     /// Moves a finished partial file to its name and quarantines it; a file that cannot be quarantined is not

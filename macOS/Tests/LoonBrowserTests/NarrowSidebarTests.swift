@@ -69,7 +69,7 @@ final class NarrowSidebarTests: ShellTestCase {
                 let fullyVisible = bar.chips.filter(bar.showsWhole).count
                 XCTAssertEqual(fullyVisible, bar.chips.count, "every space shows: \(context)")
                 for chip in bar.chips {
-                    XCTAssertGreaterThanOrEqual(chip.frame.width, chip.isDot ? 9 : 16, "slots stay wide enough to click: \(context)")
+                    XCTAssertGreaterThanOrEqual(chip.frame.width, chip.isDot ? SpaceStripLayout.narrowestDotSlot : SpaceStripLayout.narrowestIconSlot, "slots stay wide enough to click: \(context)")
                 }
                 XCTAssertLessThanOrEqual(frame(in: bar, bar.trayButton).maxX, frame(in: bar, bar.chipStrip).minX, context)
                 XCTAssertLessThanOrEqual(frame(in: bar, bar.chipStrip).maxX, frame(in: bar, bar.createButton).minX, context)

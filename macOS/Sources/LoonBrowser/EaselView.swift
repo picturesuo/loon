@@ -178,12 +178,12 @@ final class EaselViewController: NSViewController {
     /// Where a new item goes: centered on `point` (a drop), else the first place in the visible area, read in
     /// rows from the top left, that no item covers; when every place is covered, a step below and right of the
     /// visible top left for each item already there.
-    private func placement(for size: NSSize, at point: NSPoint? = nil, on easel: NodeID? = nil) -> EaselFrame {
+    private func placement(for size: NSSize, at point: NSPoint? = nil, on easel: NodeID) -> EaselFrame {
         if let point {
             return EaselFrame(x: point.x - size.width / 2, y: point.y - size.height / 2, width: size.width, height: size.height).clamped
         }
         let visible = scrollView.contentView.bounds
-        let taken = (state?.items(onEasel: easel ?? easelID) ?? []).map { NSRect($0.frame).insetBy(dx: -16, dy: -16) }
+        let taken = (state?.items(onEasel: easel) ?? []).map { NSRect($0.frame).insetBy(dx: -16, dy: -16) }
         let margin = NSPoint(x: visible.minX + 40, y: visible.minY + 32)
         var y = margin.y
         while y + size.height <= max(visible.maxY, margin.y + size.height) {
@@ -203,33 +203,28 @@ final class EaselViewController: NSViewController {
 
     @objc func addNote(_ sender: Any?) {
         let id = EaselItemID()
-        guard perform([.addEaselItem(id: id, easel: easelID, content: .note(text: ""), frame: placement(for: NSSize(width: 220, height: 160)))])
+        guard perform([.addEaselItem(id: id, easel: easelID, content: .note(text: ""),
+                                     frame: placement(for: NSSize(width: 220, height: 160), on: easelID))])
         else { return }
         canvas.selectedItem = id
         itemViews[id]?.beginEditing()
     }
 
-    /// Where an action that waits (a snapshot, the picture sheet) adds its item: the easel it began on, while
-    /// that easel is still in the profile it was in then.
-    struct Destination {
-        let easel: NodeID
-        let profile: ProfileID
-    }
+    /// The easel this view shows now, as the destination of an item added from here.
+    var destination: EaselDestination? { profileID.map { EaselDestination(easelID: easelID, profileID: $0) } }
 
-    var destination: Destination? { profileID.map { Destination(easel: easelID, profile: $0) } }
-
-    /// Adds `image` as a picture, or (with `source`) as a snapshot of that page, to `destination` (this easel when
-    /// nil). Its PNG is written first and removed again if the library refuses the item. Returns the new item's id.
+    /// Adds `image` as a picture, or (with `source`) as a snapshot of that page, to `destination`. Its PNG is
+    /// written first and removed again if the library refuses the item. Returns the new item's id.
     @discardableResult
     func add(image: NSImage, snapshotOf source: (url: URL?, title: String)? = nil, at point: NSPoint? = nil,
-             to destination: Destination? = nil) -> EaselItemID? {
-        guard let destination = destination ?? self.destination, state?.nodes[destination.easel]?.kind == .easel,
-              state?.profileID(ofNode: destination.easel) == destination.profile
+             to destination: EaselDestination) -> EaselItemID? {
+        guard state?.nodes[destination.easelID]?.kind == .easel,
+              state?.profileID(ofNode: destination.easelID) == destination.profileID
         else {
             browser?.sidebar.showNotice("The easel was closed before the picture was added.")
             return nil
         }
-        let easelID = destination.easel, profileID = destination.profile
+        let easelID = destination.easelID, profileID = destination.profileID
         guard let png = EaselStorage.png(of: image), let storage,
               let pixels = NSBitmapImageRep(data: png).map({ NSSize(width: $0.pixelsWide, height: $0.pixelsHigh) })
         else {
@@ -251,7 +246,7 @@ final class EaselViewController: NSViewController {
             storage.remove([EaselFiles(profileID: profileID, easelID: easelID, itemID: id)])
             return nil
         }
-        if easelID == self.easelID {
+        if destination.easelID == self.easelID {
             canvas.selectedItem = id
             canvas.updateSelection()
         }
@@ -262,8 +257,8 @@ final class EaselViewController: NSViewController {
     /// nothing, when it holds no picture.
     @discardableResult
     func addPicture(from pasteboard: NSPasteboard, at point: NSPoint? = nil) -> Bool {
-        guard let image = EaselStorage.image(from: pasteboard) else { return false }
-        return add(image: image, at: point) != nil
+        guard let destination, let image = EaselStorage.image(from: pasteboard) else { return false }
+        return add(image: image, at: point, to: destination) != nil
     }
 
     @objc func choosePicture(_ sender: Any?) {
@@ -314,12 +309,11 @@ final class EaselViewController: NSViewController {
         Task { await snapshot(of: id, to: destination) }
     }
 
-    /// Adds a picture of the tab `id`'s page as it is now, with its address and title, to `destination` (this
-    /// easel when nil).
+    /// Adds a picture of the tab `id`'s page as it is now, with its address and title, to `destination`.
     @discardableResult
-    func snapshot(of id: NodeID, to destination: Destination? = nil) async -> EaselItemID? {
-        guard let destination = destination ?? self.destination, let tab = browser?.application.liveTabs[id],
-              tab.canBeSnapshot(in: destination.profile), let webView = tab.pageView else { return nil }
+    func snapshot(of id: NodeID, to destination: EaselDestination) async -> EaselItemID? {
+        guard let tab = browser?.application.liveTabs[id], tab.canBeSnapshot(in: destination.profileID),
+              let webView = tab.pageView else { return nil }
         let source = (url: tab.url, title: tab.displayTitle)
         // The document pictured: the caption describes it only if the tab still shows it once the picture arrives.
         let document = (count: tab.committedNavigationCount, url: tab.committedURL)
@@ -345,7 +339,7 @@ final class EaselViewController: NSViewController {
             browser?.sidebar.showNotice("That tab couldn’t be pictured.")
             return nil
         }
-        guard tab.pageView === webView, tab.canBeSnapshot(in: destination.profile),
+        guard tab.pageView === webView, tab.canBeSnapshot(in: destination.profileID),
               tab.committedNavigationCount == document.count, tab.committedURL == document.url else {
             browser?.sidebar.showNotice("That tab went to another page while it was pictured. Try again.")
             return nil
@@ -407,6 +401,14 @@ extension EaselViewController: NSMenuDelegate {
         guard menu === snapshotButton.menu else { return }
         fillSnapshotMenu(menu)
     }
+}
+
+/// Where an action that waits (a snapshot, the picture sheet) adds its item: the easel it began on, while that easel
+/// is still in the profile it was in then. It is captured before the first wait, and the add reads the easel and
+/// profile only from it, never from the easel the view shows when the wait ends.
+struct EaselDestination: Hashable, Sendable {
+    let easelID: NodeID
+    let profileID: ProfileID
 }
 
 extension BrowserTab {

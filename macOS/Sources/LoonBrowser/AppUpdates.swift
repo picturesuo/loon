@@ -9,6 +9,10 @@ import Sparkle
 @MainActor
 final class AppUpdates: NSObject, SPUUpdaterDelegate {
     private var controller: SPUStandardUpdaterController?
+    /// Sparkle's install-and-relaunch for the downloaded version it holds until Loon quits; nil while none waits.
+    private var installNow: (() -> Void)?
+    /// Called once a downloaded version waits, so every window's sidebar can show its Update available card.
+    var waitingChanged: () -> Void = {}
 
     func start() {
         // Only releases opt in. A source build must not replace itself with a public binary.
@@ -18,6 +22,7 @@ final class AppUpdates: NSObject, SPUUpdaterDelegate {
 
     var available: Bool { controller != nil }
     var canCheck: Bool { controller?.updater.canCheckForUpdates == true }
+    var waiting: Bool { installNow != nil }
 
     var enabled: Bool {
         get {
@@ -32,12 +37,25 @@ final class AppUpdates: NSObject, SPUUpdaterDelegate {
         }
     }
 
-    // Keep the prepared update in the installer until normal termination. Otherwise Sparkle
-    // can prompt for a restart if the browser stays open for several days.
+    // Taking charge of the downloaded update keeps it quiet until normal termination, which installs it:
+    // Sparkle then opens no restart window of its own, however long Loon stays open. It is also the only
+    // way Sparkle hands over `immediateInstallationBlock`; answering false ends the update session and
+    // the block does nothing. Sparkle keeps Check for Updates off while it waits.
     func updater(_ updater: SPUUpdater, willInstallUpdateOnQuit item: SUAppcastItem,
                  immediateInstallationBlock: @escaping () -> Void) -> Bool {
-        true
+        hold(installNow: immediateInstallationBlock)
+        return true
     }
+
+    /// Keeps the waiting version's install-and-relaunch and shows the Update available card.
+    func hold(installNow: @escaping () -> Void) {
+        self.installNow = installNow
+        waitingChanged()
+    }
+
+    /// Installs the waiting version and opens Loon again, which brings back its windows and tabs. The quit asks
+    /// what any quit asks first; if the person cancels it, the version still waits and this can be used again.
+    func installAndRelaunch() { installNow?() }
 
     func check() { controller?.checkForUpdates(nil) }
 }

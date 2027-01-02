@@ -237,7 +237,7 @@ struct EventGenerator {
         case 14: .didFailProvisional(token(), failure())
         case 15: .didFail(token(), failure())
         case 16: .processTerminated
-        case 17: .becameDownload(token(), isWebApp: bool())
+        case 17: .becameDownload(NavigationToken(UInt64.random(in: 1...6, using: &random)), isWebApp: bool())
         case 18: .titleChanged(pick(["", "One", "Two"]), loading: bool())
         case 19: .urlChanged(optionalURL(), loading: bool())
         case 20: .secureContentChanged(bool())

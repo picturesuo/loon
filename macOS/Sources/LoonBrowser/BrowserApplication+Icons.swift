@@ -129,14 +129,14 @@ extension BrowserApplication {
         for context in contexts.values { fetchMissingIcons(in: context) }
     }
 
-    /// Rows an Arc import just added fetch their sites' icons now rather than at the next launch.
+    /// Rows an import or the starter set just added fetch their sites' icons now rather than at the next launch.
     func fetchIconsOfAddedRows(in context: BrowserContext) {
         if iconUpkeep.fetchesMissing { fetchMissingIcons(in: context) }
     }
 
     /// Once per launch for each site, fetches an icon for each kept tab, web app and favorite whose site has none
-    /// saved, so its row shows one before it is opened: the icons its home page's head declares, else the site's
-    /// `/favicon.ico`, through the profile-free cookie-free `fetcher`, at most `launchIconFetches` sites at
+    /// saved, so its row shows one before it is opened: the icons its home page's head declares, then the icon address a
+    /// starter favorite names for that site (`StarterSet.Favorite.icon`), else the site's `/favicon.ico`, through the profile-free cookie-free `fetcher`, at most `launchIconFetches` sites at
     /// a time. Skipped while the profile's extensions may block requests, since these requests pass by them.
     @discardableResult
     func fetchMissingIcons(in context: BrowserContext) -> Task<Void, Never>? {
@@ -156,7 +156,7 @@ extension BrowserApplication {
         for node in nodes.sorted(by: { $0.lastActiveAt > $1.lastActiveAt }) {
             let shown = node.kind == .webApp ? node.homeURL ?? node.url : node.url
             guard let origin = FavoriteIcons.origin(shown), !asked.contains(origin),
-                  icons.image(for: shown) == nil, let root = URL(string: origin + "/") else { continue }
+                  !icons.hasSaved(shown), let root = URL(string: origin + "/") else { continue }
             let home = [node.homeURL, shown].compactMap { $0 }.first { FavoriteIcons.origin($0) == origin } ?? root
             sites.append((origin, home))
             asked.insert(origin)
@@ -190,6 +190,7 @@ extension BrowserApplication {
 
     private nonisolated static func launchIcon(origin: String, home: URL, fetcher: SiteIconFetcher,
                                                allowed: @escaping @Sendable @MainActor () -> Bool) async -> CGImage? {
+        let named = StarterSet.favorites.first { FavoriteIcons.origin($0.url) == origin }?.icon
         var candidates: [URL] = []
         // A cookie-free request for a signed-in page often ends on a sign-in host; that page's icons are
         // not the row's, so only a page that stayed on the row's origin names them.
@@ -197,6 +198,7 @@ extension BrowserApplication {
            FavoriteIcons.origin(page.url) == origin {
             candidates = FavoriteIcons.declaredIcons(inHTML: String(decoding: page.data, as: UTF8.self), base: page.url)
         }
+        if let named, !candidates.contains(named) { candidates.append(named) }
         if let fallback = URL(string: origin + "/favicon.ico"), !candidates.contains(fallback) { candidates.append(fallback) }
         for url in candidates {
             if let data = await fetcher.fetch(url, limit: FavoriteIcons.byteLimit, mayRequest: allowed),

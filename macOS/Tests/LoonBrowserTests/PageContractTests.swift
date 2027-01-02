@@ -7,6 +7,7 @@ import AppKit
 import LoonChromium
 import LoonCore
 import SQLite3
+import Synchronization
 import XCTest
 @testable import LoonBrowser
 
@@ -182,6 +183,96 @@ class PageContractTests: ShellTestCase {
         XCTAssertTrue(problem.isHidden)
     }
 
+    /// A site that takes the connection and never answers left a clicked link loading for good on both engines, with
+    /// nothing said (still loading at 155 s when measured). The page area says the site hasn't answered once
+    /// `BrowserTab.noAnswerNotice` has passed, the page before staying usable, and Loon ends the load at
+    /// `BrowserTab.noAnswerLimit` with words a person can act on and Try Again.
+    func testALinkToASiteThatNeverAnswersSaysSoThenEndsWithTryAgain() async throws {
+        let limits = (BrowserTab.noAnswerNotice, BrowserTab.noAnswerLimit)
+        (BrowserTab.noAnswerNotice, BrowserTab.noAnswerLimit) = (.seconds(1), .seconds(3))
+        defer { (BrowserTab.noAnswerNotice, BrowserTab.noAnswerLimit) = limits }
+        let tab = try await open("/to-silent?link", title: "To silent link")
+        try await clickElement("go", in: tab)
+        try await wait("the silent site to hold the request") { self.server.isHolding("silent-link") && tab.isLoading }
+        let content = window.content, bar = content.noAnswerBar, problem = content.problemView
+        XCTAssertTrue(bar.isHidden, "nothing is said before the notice")
+
+        try await wait("the page area to say the site hasn't answered") { !bar.isHidden }
+        XCTAssertEqual(bar.messageLabel.stringValue, "127.0.0.1 hasn’t answered yet.")
+        XCTAssertEqual(bar.stopButton.title, "Stop")
+        XCTAssertTrue(tab.isLoading)
+        XCTAssertTrue(problem.isHidden)
+        XCTAssertEqual(tab.title, "To silent link", "the page before stays")
+        let typed = try await pageScript("return document.querySelector('input').value", in: tab) as? String
+        XCTAssertEqual(typed, "1", "the page before still answers")
+        try await saveScreenshot("no-answer-bar-\(type(of: self))")
+
+        try await wait("Loon to end the wait and say so") { !tab.isLoading && !problem.isHidden }
+        XCTAssertTrue(bar.isHidden, "the bar goes with the wait")
+        XCTAssertTrue(content.progressBar.isHidden)
+        XCTAssertEqual(problem.titleLabel.stringValue, "127.0.0.1 didn’t answer")
+        XCTAssertEqual(problem.detailLabel.stringValue, "Loon waited 3 seconds. The site may be down or busy.")
+        XCTAssertEqual(problem.actionButton.title, "Try Again")
+        XCTAssertEqual(tab.addressDisplay.text, server.url("/silent-page?link").absoluteString)
+        try await saveScreenshot("no-answer-ended-\(type(of: self))")
+
+        // Try Again asks the site anew; this time it answers.
+        problem.actionButton.performClick(nil)
+        try await wait("Try Again to ask the site again") { self.server.count("/silent-page") >= 2 && self.server.isHolding("silent-link") }
+        server.release("silent-link")
+        try await waitForLoad(tab, title: "Silent link")
+        XCTAssertTrue(problem.isHidden)
+        XCTAssertTrue(bar.isHidden)
+    }
+
+    /// A sent form whose site never answers is never ended by Loon, since a payment or a message may still be going
+    /// through, as Loon's other stops leave a save or a send alone: its bar stays past
+    /// `BrowserTab.noAnswerLimit`, and its Stop ends the load and leaves the page before.
+    func testASentFormThatGetsNoAnswerIsNeverEndedByLoon() async throws {
+        let limits = (BrowserTab.noAnswerNotice, BrowserTab.noAnswerLimit)
+        (BrowserTab.noAnswerNotice, BrowserTab.noAnswerLimit) = (.seconds(1), .seconds(2))
+        defer { (BrowserTab.noAnswerNotice, BrowserTab.noAnswerLimit) = limits }
+        let tab = try await open("/to-silent?form", title: "To silent form")
+        try await clickElement("send", in: tab)
+        try await wait("the silent site to hold the form") { self.server.isHolding("silent-form") && tab.isLoading }
+        XCTAssertEqual(server.requests.last { $0.path == "/silent-page" }?.method, "POST")
+        let bar = window.content.noAnswerBar, problem = window.content.problemView
+        try await wait("the page area to say the site hasn't answered") { !bar.isHidden }
+
+        // Past the limit, measured on the clock Loon's own wait uses, by a full second.
+        try await Task.sleep(for: BrowserTab.noAnswerLimit + .seconds(1), clock: .suspending)
+        XCTAssertTrue(tab.isLoading, "Loon does not end a sent form")
+        XCTAssertFalse(bar.isHidden, "its bar stays")
+        XCTAssertTrue(problem.isHidden)
+
+        bar.stopButton.performClick(nil)
+        try await wait("Stop to end the load") { !tab.isLoading }
+        XCTAssertTrue(bar.isHidden)
+        XCTAssertNil(tab.pageError, "a stop is not an error")
+        XCTAssertEqual(tab.title, "To silent form")
+        server.release("silent-form")
+    }
+
+    /// A site that answers after the notice: the bar goes and its page shows. A new tab with nothing before it waited
+    /// with a blank page and nothing said on Chromium; it gets the same bar.
+    func testALateAnswerInANewTabClearsTheBarAndShowsItsPage() async throws {
+        let limits = (BrowserTab.noAnswerNotice, BrowserTab.noAnswerLimit)
+        (BrowserTab.noAnswerNotice, BrowserTab.noAnswerLimit) = (.seconds(1), .seconds(30))
+        defer { (BrowserTab.noAnswerNotice, BrowserTab.noAnswerLimit) = limits }
+        window.newTab()
+        let tab = try XCTUnwrap(window.selectedTab)
+        XCTAssertTrue(tab.isBlank)
+        try typeAddress(server.url("/silent-page?late").absoluteString)
+        let bar = window.content.noAnswerBar
+        try await wait("the page area to say the site hasn't answered") { !bar.isHidden && self.server.isHolding("silent-late") }
+        XCTAssertEqual(bar.messageLabel.stringValue, "127.0.0.1 hasn’t answered yet.")
+        server.release("silent-late")
+        try await waitForLoad(tab, title: "Silent late")
+        XCTAssertTrue(bar.isHidden, "the answer clears the bar")
+        XCTAssertTrue(window.content.problemView.isHidden)
+        XCTAssertNil(tab.pageError)
+    }
+
     func testAFailedLoadShowsItsErrorAndBackLeavesIt() async throws {
         let tab = try await open("/page/before", title: "Page before")
         // Port 9 (discard) has nothing listening on this Mac, so the connection is refused at once.
@@ -296,7 +387,10 @@ class PageContractTests: ShellTestCase {
     /// A page a script opened starts a download and closes itself: its scripts stop, and the download still
     /// finishes and is quarantined after it.
     func testADownloadWhosePageClosedItselfStillFinishes() async throws {
-        let tab = try await open("/self-closing-download-link", title: "Self Closing Download Link")
+        // WebKit hears a page close itself before it asks about a download the page started just before, so it
+        // loses one the page closes on at once; Chromium keeps it.
+        let closeAfter = Self.engine == .webkit ? "?closeAfter=500" : ""
+        let tab = try await open("/self-closing-download-link" + closeAfter, title: "Self Closing Download Link")
         try await clickElement("open", in: tab)
         try await wait("the page to open") { self.server.requests.contains { $0.path == "/self-closing-download" } }
         try await wait("the file to start") { self.server.sentFirstBytes("self-held.txt") }
@@ -585,6 +679,25 @@ class PageContractTests: ShellTestCase {
         XCTAssertEqual(littleTab.engine, Self.engine)
         XCTAssertEqual(docs.url, server.url("/split-docs"))
         XCTAssertEqual(browser.state.splitViews[window.spaceID]?.members.count, 2, "no tab opened behind")
+    }
+
+    /// Requested: a page opened behind the one on screen is ready when picked, and its video waits for that. A clip opened
+    /// in front afterwards plays while the one behind has not started.
+    func testAVideoOnAPageOpenedBehindWaitsUntilItsTabIsPicked() async throws {
+        browser.keepsHiddenPagesRunning = false
+        let behind = try XCTUnwrap(window.newTab(url: server.url("/autoplay/behind"), activate: false))
+        try await waitForLoad(behind, title: "Autoplay behind")
+        let front = try XCTUnwrap(window.newTab(url: server.url("/autoplay/front")))
+        try await waitForLoad(front, title: "Autoplay front")
+        let time = "return document.getElementById('clip').currentTime"
+        func plays(_ tab: BrowserTab) async -> Bool { ((try? await self.pageScript(time, in: tab)) as? Double ?? 0) > 0.5 }
+        try await waitAsync("the clip in front to play") { await plays(front) }
+        let played = try await pageScript(time, in: behind) as? Double
+        XCTAssertEqual(played, 0, "nothing plays behind")
+
+        window.select(behind)
+        try await waitAsync("the picked page's clip to play") { await plays(behind) }
+        XCTAssertEqual(behind.committedNavigationCount, 1, "picking it loads nothing again")
     }
 
     /// A link to another site clicked in a kept tab opens in a Peek with a page of the same engine, which Escape
@@ -1134,14 +1247,31 @@ final class ChromiumPageContractTests: PageContractTests {
             document.body.append(canvas);
             const draw = canvas.getContext('2d');
             setInterval(() => { draw.fillStyle = `hsl(${Date.now() % 360} 80% 50%)`; draw.fillRect(0, 0, 300, 150); }, 50);
-            const stream = canvas.captureStream(20), recorder = new MediaRecorder(stream), parts = [];
-            recorder.ondataavailable = event => parts.push(event.data);
-            const ended = new Promise(done => { recorder.onstop = done; });
-            recorder.start();
-            await new Promise(done => setTimeout(done, 700));
-            recorder.stop();
-            await ended;
-            for (const source of [stream, new Blob(parts, {type: recorder.mimeType})]) {
+            const stream = canvas.captureStream(20);
+            // A fresh machine can stop the recorder before it has encoded a frame, which leaves only the file's
+            // header, and that cannot play; so the page records again until a video loads a frame from it.
+            let recording;
+            for (let tries = 1; ; tries++) {
+              const recorder = new MediaRecorder(stream), parts = [];
+              recorder.ondataavailable = event => parts.push(event.data);
+              const ended = new Promise(done => { recorder.onstop = done; });
+              recorder.start();
+              await new Promise(done => setTimeout(done, 700));
+              recorder.stop();
+              await ended;
+              recording = new Blob(parts, {type: recorder.mimeType});
+              const probe = document.createElement('video');
+              probe.preload = 'auto';
+              probe.src = URL.createObjectURL(recording);
+              const framed = await new Promise(done => {
+                probe.onloadeddata = () => done(true);
+                probe.onerror = () => done(false);
+                setTimeout(() => done(false), 10000);
+              });
+              if (framed) break;
+              if (tries == 5) throw new Error(`no recording held a frame: the last was ${recording.size} bytes`);
+            }
+            for (const source of [stream, recording]) {
               const clip = document.createElement('video');
               clip.loop = true;
               if (source instanceof Blob) clip.src = URL.createObjectURL(source); else clip.srcObject = source;
@@ -1209,6 +1339,70 @@ final class ChromiumPageContractTests: PageContractTests {
         try await saveScreenshot("chromium-media-capture")
         try await pageScript("window.stream.getTracks().forEach(track => track.stop()); return 1", in: tab)
         try await wait("no glyphs") { self.media(of: tab) == [] }
+    }
+
+    /// A page closed while a download it asked for has no answer yet lets go of the camera and microphone at once,
+    /// in every order of the download, the capture and the close, and the download still finishes.
+    func testAClosedChromiumPageWaitingForADownloadEndsItsCameraAndMicrophone() async throws {
+        let asked = Mutex<[String: Int]>([:])
+        let server = try FixtureServer(answer: { request in
+            guard request.path == "/file", let name = request.query else {
+                return FixtureServer.Route(body: Data("<!doctype html><title>Call</title>".utf8))
+            }
+            var file = FixtureServer.attachment(name: "\(name).txt", body: Data("Loon".utf8))
+            // The page's own request never gets an answer; one after it does.
+            if asked.withLock({ $0[name, default: 0] += 1; return $0[name] == 1 }) {
+                file.holdKey = name
+                file.holdsHead = true
+            }
+            return file
+        })
+        defer { server.stop() }
+        let downloads = window.context.downloads
+        let orders = [["download", "allow", "close"], ["download", "capture", "close"], ["capture", "download", "close"]]
+        for (index, order) in orders.enumerated() {
+            let name = order.joined(separator: "-")
+            window.newTab()
+            let tab = try XCTUnwrap(window.selectedTab)
+            try typeAddress(server.url("/").absoluteString)
+            try await waitForLoad(tab, title: "Call")
+            let view = try XCTUnwrap(tab.chromiumView), page = try XCTUnwrap(view.browser)
+            for step in order {
+                switch step {
+                case "download":
+                    startScript("""
+                        const link = document.createElement('a');
+                        link.href = '/file?\(name)';
+                        link.download = '';
+                        link.click();
+                        """, in: tab)
+                    try await wait("\(name): the server to hold the download") { server.isHolding(name) }
+                case "allow", "capture":
+                    startScript("window.stream = await navigator.mediaDevices.getUserMedia({video: true, audio: true})", in: tab)
+                    try await wait("\(name): the camera prompt") { !tab.prompts.isEmpty || view.isCapturingMedia }
+                    if !tab.prompts.isEmpty { window.content.promptBar.primaryButton.performClick(nil) }
+                    // "allow" closes the page before Chromium has started the devices.
+                    if step == "allow" {
+                        XCTAssertFalse(view.isCapturingMedia)
+                    } else {
+                        try await wait("\(name): both devices") { view.isUsingCamera && view.isUsingMicrophone }
+                    }
+                default:
+                    window.closeNode(tab.nodeID)
+                }
+            }
+            do {
+                try await wait("\(name): the camera and microphone to end") {
+                    page.url == "about:blank" && !view.isCapturingMedia
+                }
+            } catch {
+                XCTFail("the page shows \(page.url), camera \(view.isUsingCamera), microphone \(view.isUsingMicrophone)")
+                throw error
+            }
+            try await wait("\(name): the download to finish") {
+                downloads.items.count == index + 1 && downloads.items.allSatisfy { $0.state == .finished }
+            }
+        }
     }
 
     private func media(of tab: BrowserTab) -> [String]? {

@@ -13,7 +13,7 @@ import UniformTypeIdentifiers
 
 /// A deterministic HTTP/1.1 server on 127.0.0.1 with fixed pages for shell tests, or, given an identity,
 /// an HTTPS one with the routes a test names. One request per connection; every request is recorded with
-/// its method, body, Host, Cookie, Authorization, Referer and User-Agent headers.
+/// its method, body and headers.
 final class FixtureServer: Sendable {
     struct Request: Sendable {
         var path: String
@@ -25,8 +25,12 @@ final class FixtureServer: Sendable {
         var userAgent: String? = nil
         var method = "GET"
         var body = ""
+        /// Every header, its name in lowercase.
+        var headers: [String: String] = [:]
     }
     typealias Routes = @Sendable (_ path: String) -> Route?
+    /// Answers a whole request, for a stand-in service whose answer depends on the body.
+    typealias Answer = @Sendable (_ request: Request) -> Route?
 
     private let listener: NWListener
     private let queue = DispatchQueue(label: "loon.fixture-server")
@@ -53,9 +57,11 @@ final class FixtureServer: Sendable {
     let port: UInt16
     let scheme: String
 
-    /// With `identity`, connections speak TLS. `routes` answers every path (nil is a 404); without it, the
-    /// fixed pages of `route(path:query:cookie:authorization:)` answer. `port` asks for that port.
-    init(identity: SecIdentity? = nil, port: UInt16? = nil, routes: Routes? = nil) throws {
+    /// With `identity`, connections speak TLS. `routes` answers every path, or `answer` every whole request (nil is a
+    /// 404); without either, the fixed pages of `route(path:query:cookie:authorization:)` answer. `port` asks for that
+    /// port.
+    init(identity: SecIdentity? = nil, port: UInt16? = nil, routes: Routes? = nil, answer: Answer? = nil) throws {
+        let answer: Answer? = answer ?? routes.map { routes in { @Sendable request in routes(request.path) } }
         let parameters: NWParameters
         if let identity {
             let tls = NWProtocolTLS.Options()
@@ -81,7 +87,7 @@ final class FixtureServer: Sendable {
         let log = self.log
         listener.newConnectionHandler = { [queue] connection in
             connection.start(queue: queue)
-            FixtureServer.receive(on: connection, buffer: Data(), log: log, routes: routes)
+            FixtureServer.receive(on: connection, buffer: Data(), log: log, answer: answer)
         }
         listener.start(queue: queue)
         guard ready.wait(timeout: .now() + 10) == .success else { throw URLError(.timedOut) }
@@ -144,7 +150,7 @@ final class FixtureServer: Sendable {
 
     // MARK: Connection handling
 
-    private static func receive(on connection: NWConnection, buffer: Data, log: RequestLog, routes: Routes?) {
+    private static func receive(on connection: NWConnection, buffer: Data, log: RequestLog, answer: Answer?) {
         connection.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { data, _, isComplete, error in
             var buffer = buffer
             if let data { buffer.append(data) }
@@ -152,7 +158,7 @@ final class FixtureServer: Sendable {
                buffer.count - headEnd.upperBound >= bodyLength(head: buffer[..<headEnd.lowerBound]) {
                 let head = String(decoding: buffer[..<headEnd.lowerBound], as: UTF8.self)
                 let body = String(decoding: buffer[headEnd.upperBound...], as: UTF8.self)
-                let (response, hold) = handle(head: head, body: body, log: log, routes: routes)
+                let (response, hold) = handle(head: head, body: body, log: log, answer: answer)
                 if let hold {
                     let (accepted, displaced) = log.held.withLock { held -> (Bool, NWConnection?) in
                         guard !held.stopped else { return (false, nil) }
@@ -183,7 +189,7 @@ final class FixtureServer: Sendable {
             } else if isComplete || error != nil {
                 connection.cancel()
             } else {
-                receive(on: connection, buffer: buffer, log: log, routes: routes)
+                receive(on: connection, buffer: buffer, log: log, answer: answer)
             }
         }
     }
@@ -213,7 +219,7 @@ final class FixtureServer: Sendable {
             .flatMap { Int($0.dropFirst(15).trimmingCharacters(in: .whitespaces)) } ?? 0
     }
 
-    private static func handle(head: String, body: String, log: RequestLog, routes: Routes?) -> (Data, hold: (key: String, rest: Data)?) {
+    private static func handle(head: String, body: String, log: RequestLog, answer: Answer?) -> (Data, hold: (key: String, rest: Data)?) {
         let lines = head.components(separatedBy: "\r\n")
         let target = lines.first?.split(separator: " ").dropFirst().first.map(String.init) ?? "/"
         let components = URLComponents(string: target)
@@ -225,12 +231,12 @@ final class FixtureServer: Sendable {
             if parts.count == 2 { headers[parts[0].lowercased()] = parts[1].trimmingCharacters(in: .whitespaces) }
         }
         let cookie = headers["cookie"], authorization = headers["authorization"]
-        log.entries.withLock {
-            $0.append(Request(path: path, query: query, cookie: cookie, authorization: authorization,
+        let request = Request(path: path, query: query, cookie: cookie, authorization: authorization,
                               host: headers["host"], referer: headers["referer"], userAgent: headers["user-agent"],
-                              method: lines.first?.split(separator: " ").first.map(String.init) ?? "GET", body: body))
-        }
-        let route = routes.map { $0(path) ?? Route(status: "404 Not Found", body: Data()) }
+                              method: lines.first?.split(separator: " ").first.map(String.init) ?? "GET", body: body,
+                              headers: headers)
+        log.entries.withLock { $0.append(request) }
+        let route = answer.map { $0(request) ?? Route(status: "404 Not Found", body: Data()) }
             ?? Self.route(path: path, query: query, cookie: cookie, authorization: authorization)
         var head = "HTTP/1.1 \(route.status)\r\nConnection: close\r\n"
         if route.sendsLength { head += "Content-Length: \(route.declaredLength ?? route.body.count)\r\n" }
@@ -417,6 +423,54 @@ final class FixtureServer: Sendable {
             let name = String(path.dropFirst("/media-loop/".count))
             return Route(body: page("Media \(name)", "<button id=\"play\" onclick=\"document.getElementById('clip').play()\">Play</button>"
                                     + "<audio id=\"clip\" src=\"/silence.wav\" loop></audio>"))
+        case "/film.mp4", "/film-upright.mp4", "/film-long.mp4":
+            // Four seconds of a moving square with a silent sound track, H.264 and AAC, made with ffmpeg for Loon; the
+            // same film on its side; and thirty seconds of it, for skipping ten seconds each way.
+            let name = ["/film.mp4": "film-with-sound-track", "/film-upright.mp4": "film-with-sound-track-upright"][path]
+                ?? "film-long-with-sound-track"
+            guard let file = Bundle.module.url(forResource: "Fixtures/\(name).mp4", withExtension: nil),
+                  let film = try? Data(contentsOf: file) else { return Route(status: "404 Not Found", body: Data()) }
+            return Route(headers: [("Content-Type", "video/mp4")], body: film)
+        case let path where path.hasPrefix("/film/"):
+            // The film with buttons of the page's own: Play and full screen. NAME "forbids" keeps the video in the page;
+            // "starts" plays by itself; "framed" and "shadow" have it in a frame of another origin and in a shadow root, and a click on "box" plays it. A
+            // blob, since this server answers no byte ranges.
+            let name = String(path.dropFirst("/film/".count))
+            let source = "fetch('/film.mp4').then(answer => answer.blob()).then(film => { video.src = URL.createObjectURL(film); });"
+            if name == "inner" {
+                return Route(body: Data("""
+                    <style>body{margin:0}</style><video id="video" loop playsinline width="480" height="270"></video>
+                    <script>\(source) onclick = () => video.play();</script>
+                    """.utf8))
+            }
+            if name == "framed" || name == "shadow" {
+                let box = name == "shadow" ? "<div id=\"box\"></div>"
+                    : "<iframe id=\"box\" style=\"border:0;width:480px;height:270px\" allow=\"autoplay\"></iframe>"
+                return Route(body: page("Film \(name)", box, script: name == "shadow" ? """
+                    const video = document.createElement('video');
+                    video.width = 480; video.height = 270; video.loop = true; video.playsInline = true; video.style.display = 'block';
+                    box.attachShadow({ mode: 'open' }).append(video);
+                    \(source) box.onclick = () => video.play();
+                    """ : """
+                    box.src = location.href.replace('127.0.0.1', 'localhost').replace('framed', 'inner');
+                    """))
+            }
+            return Route(body: page("Film \(name)", """
+                <video id="film" loop playsinline width="480" height="270" \(name == "forbids" ? "disablepictureinpicture" : "")></video>
+                <button id="play" style="height: 60px" onclick="film.play()">Play</button>
+                <button id="full" style="height: 60px" onclick="film.requestFullscreen()">Full screen</button>
+                """, script: """
+                fetch('/film.mp4').then(answer => answer.blob()).then(film => {
+                  const video = document.getElementById('film');
+                  video.src = URL.createObjectURL(film);
+                  if ('\(name)' === 'starts') video.play();
+                });
+                """))
+        case let path where path.hasPrefix("/autoplay/"):
+            // A muted clip that plays by itself, as sites with a video do; both engines let a muted one.
+            let name = String(path.dropFirst("/autoplay/".count))
+            return Route(body: page("Autoplay \(name)", "<video id=\"clip\" src=\"/silence.wav\" muted loop playsinline></video>",
+                                    script: "document.getElementById('clip').play();"))
         case let path where path.hasPrefix("/reported-clip/"):
             // The silent clip, asking for /playing/NAME?<ms since 1970> every 20 ms while it plays. A worker keeps the
             // time, because a page out of view runs its own timers late.
@@ -509,6 +563,22 @@ final class FixtureServer: Sendable {
                 <script src="/held-script?\(name)"></script></head>
                 <body><p>Stalled page \(name).</p></body></html>
                 """.utf8))
+        case "/silent-page":
+            // /silent-page?NAME: a site that takes the connection and sends nothing, not even its status line, until
+            // the test releases `silent-NAME`, as a server that never answers.
+            let name = query ?? "a"
+            var route = Route(body: page("Silent \(name)", "<p>Silent page \(name).</p>"))
+            route.holdKey = "silent-\(name)"
+            route.holdsHead = true
+            return route
+        case "/to-silent":
+            // /to-silent?NAME: a link to /silent-page?NAME and a form that sends itself there by POST.
+            let name = query ?? "a"
+            return Route(body: page("To silent \(name)", """
+                <p><a id="go" href="/silent-page?\(name)" style="font-size:40px">Go</a></p>
+                <form method="post" action="/silent-page?\(name)"><input name="q" value="1">
+                <button id="send" style="height:100px">Send</button></form>
+                """))
         case "/held-script":
             var route = Route(headers: [("Content-Type", "text/javascript")], body: Data())
             route.holdKey = "held-\(query ?? "a")"
@@ -733,15 +803,19 @@ final class FixtureServer: Sendable {
             return Route(body: page("Held Download Link",
                                     "<a class=\"big\" id=\"dl\" href=\"/file?name=held.txt&amp;mode=slow\" target=\"_blank\">Get the file</a>"))
         case "/self-closing-download-link":
+            // ?closeAfter=MS: the opened page waits that long after starting its download before it closes.
+            let opened = "/self-closing-download" + (query.map { "?" + $0 } ?? "")
             return Route(body: page("Self Closing Download Link",
-                                    "<button id=\"open\" style=\"height:40px\" onclick=\"window.open('/self-closing-download')\">Open</button>"))
+                                    "<button id=\"open\" style=\"height:40px\" onclick=\"window.open('\(opened)')\">Open</button>"))
         case "/self-closing-download":
-            // Opened by a script, so it may close itself: it starts a held download, then closes. It asks for
-            // /still-running every 100 ms while its scripts run.
+            // Opened by a script, so it may close itself: it starts a held download, then closes, at once unless
+            // ?closeAfter=MS says otherwise. It asks for /still-running every 100 ms while its scripts run.
+            let wait = URLComponents(string: "?" + (query ?? ""))?.queryItems?.first { $0.name == "closeAfter" }?.value
             return Route(body: page("Self Closing Download",
                                     "<a id=\"dl\" href=\"/file?name=self-held.txt&amp;mode=slow\" download>file</a>",
                                     script: "setInterval(() => fetch('/still-running'), 100); "
-                                        + "document.getElementById('dl').click(); setTimeout(() => window.close(), 500);"))
+                                        + "document.getElementById('dl').click(); "
+                                        + (wait.flatMap(Int.init).map { "setTimeout(() => window.close(), \($0));" } ?? "window.close();")))
         case "/download-link":
             return Route(body: page("Download Link", "<a class=\"big\" id=\"dl\" href=\"/download\">Get the file</a>"))
         case "/media":

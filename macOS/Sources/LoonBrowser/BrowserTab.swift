@@ -23,7 +23,7 @@ protocol TabHost: AnyObject {
     /// A page called `window.open` (or a link targeted a new window) during a user gesture. Returns the popup's
     /// tab, made with `source`, or nil to refuse it.
     func tab(_ tab: BrowserTab, openPopup source: BrowserTab.PopupSource, requestedURL: URL?) -> BrowserTab?
-    /// Command-click or middle-click on a link.
+    /// Command-click or middle-click on a link, or Open Link in New Tab in its menu.
     func tab(_ tab: BrowserTab, openInNewTab url: URL, activate: Bool)
     /// Option-Command-click on a link.
     func tab(_ tab: BrowserTab, openInLittleWindow url: URL)
@@ -49,8 +49,8 @@ extension TabHost {
     func tab(_ tab: BrowserTab, peeks url: URL, shift: Bool) -> Bool { false }
     /// A window without split views opens the link as a new tab.
     func tab(_ tab: BrowserTab, openInSplit url: URL) { self.tab(tab, openInNewTab: url, activate: true) }
-    /// A window without split views or Peek offers only tabs.
-    func linkMenuPlaces(for tab: BrowserTab) -> [PageContextMenu.Place] { [.newTab, .backgroundTab] }
+    /// A window without split views or Peek offers only a new tab.
+    func linkMenuPlaces(for tab: BrowserTab) -> [PageContextMenu.Place] { [.newTab] }
     func tab(_ tab: BrowserTab, openInPeek url: URL) { self.tab(tab, openInNewTab: url, activate: true) }
 }
 
@@ -172,6 +172,29 @@ public final class BrowserTab: NSObject {
     public var isStalledBlank: Bool {
         stalledBlankCommit == page.commitCount && page.current == nil && page.overlay == .none && !isClosed
     }
+    /// How long a main-frame load may go with no answer from its site (no response, nothing committed) before its page
+    /// area says so, and before Loon ends it. Neither engine ends a link click, a sent form or, on Chromium, almost any
+    /// load to a site that takes the connection and never answers; WebKit ends only its own 60-second requests.
+    static var noAnswerNotice: Duration = .seconds(10)
+    static var noAnswerLimit: Duration = .seconds(60)
+    /// What WebKit's own loads give up after: past `noAnswerLimit`, so Loon's clock ends both engines' waits at the
+    /// same moment and with the same words.
+    static var webKitRequestTimeout: TimeInterval {
+        TimeInterval((noAnswerLimit + .seconds(30)).components.seconds)
+    }
+    /// Whether this page's load has waited on its site for `noAnswerNotice`, and what to end at `noAnswerLimit`.
+    private var noAnswer = NoAnswerWatch()
+    /// The timer for the watch's clock.
+    private var noAnswerTimer: Task<Void, Never>?
+    /// When the navigation being waited on began, redirects included, to say how long an engine waited when it gives up.
+    private var noAnswerBegan: (token: NavigationToken?, at: SuspendingClock.Instant)?
+    /// The site this page has waited on for `noAnswerNotice` with no answer: its page area says so, with Stop.
+    var unansweredHost: String? { noAnswer.unansweredHost }
+    /// WebKit only: the navigation whose main-frame response arrived, which answers it before it commits.
+    private var answeredToken: NavigationToken?
+    /// The newest main-frame request this page allowed sends a form (POST). Loon never ends such a load by itself,
+    /// since a payment or a message may still be going through; its bar stays until the site answers or Stop.
+    var mainFrameRequestSendsForm = false
     /// The committed document that last finished loading, for a background check to tell a settled page.
     var finishedDocument: Int?
     var iconAttemptedForDocument: Int?
@@ -179,12 +202,19 @@ public final class BrowserTab: NSObject {
     var passkeyAskedByItselfInDocument: Int?
     /// The page's own navigation became a download (T39): settle the tab once WebKit hands it over.
     var settlesWhenDownloadArrives = false
+    private(set) lazy var passkeyOffer = PasskeyOffer(self)
+    private(set) lazy var passwords = PagePasswords(self)
     /// A document of the page received text input since the main document committed, by key or not
     /// (`PageSleep.textInputScript`). The text is in no saved state, so the page must not sleep.
     var hasTextInputSinceCommit = false
     /// What each frame of the page running `PageMedia.script` (or the Chromium helper's media script) last
     /// reported, by the frame's identifier.
     fileprivate var mediaFrames: [String: MediaFrame] = [:]
+    /// The first document this page loads waits for the person before it plays anything: its tab was closed with its
+    /// video in the small window, and undo brings it back paused.
+    var opensPaused = false
+    /// The document shown is that one.
+    fileprivate var waitsToPlay = false
     /// The site the page is muted on (its host), while it is muted; in memory only.
     private(set) var mutedSite: String?
     /// WebKit's last answer to `MediaWatch`: media of some kind plays.
@@ -228,13 +258,15 @@ public final class BrowserTab: NSObject {
     private var boostPage: BoostPage?
     /// Shrinks a page that cannot get as narrow as its room.
     private lazy var fitter = PageFitter(self)
+    /// The fit each history entry's page was last shown at, for the entries that were shrunk (`PageFitter`).
+    private let entryFits = NSMapTable<WKBackForwardListItem, FitBox>.weakToStrongObjects()
     /// This page's share of the ad and tracker blocker, created with a WebKit page's view. Chromium pages have
     /// no blocker yet.
     private(set) var contentRules: ContentBlocking.Page?
     /// Saved navigation state to restore when the web view is created.
     private var pendingSessionState: Data?
-    /// Set for a kept tab closed away from its home page: the restored history keeps the page it was left on,
-    /// and the pending address (its home page) loads over it, so that page is one Back away.
+    /// Set for a tab with saved history. When that ends on another page than the pending address, as for a kept tab
+    /// closed or deleted away from its home page, the address loads over it, so that page is one Back away.
     var loadsPendingOverRestoredHistory = false
     /// The back or forward entry `go(to:)` asked for, read by the `.goBack` or `.goForward` effect of that same send.
     private var historyTarget: WKBackForwardListItem?
@@ -279,7 +311,44 @@ public final class BrowserTab: NSObject {
         // Chromium's saved navigation state cannot be handed back to it, so a Chromium page keeps none: it comes
         // back at its node's address, without its history.
         guard engine == .webkit, !historyHoldsUserInfo, webView?.backForwardList.currentItem != nil else { return nil }
-        return (webView?.interactionState as? Data).flatMap(SavedPageHistory.withoutFormText)
+        let list = webView?.backForwardList
+        let entries = (list?.backList ?? []) + [list?.currentItem].compactMap { $0 } + (list?.forwardList ?? [])
+        var fits: [Int: SavedPageHistory.Fit] = [:]
+        for (index, item) in entries.enumerated() { fits[index] = entryFits.object(forKey: item)?.fit }
+        return (webView?.interactionState as? Data).flatMap { SavedPageHistory.withoutFormText($0, fits: fits) }
+    }
+
+    private final class FitBox {
+        let fit: SavedPageHistory.Fit
+        init(_ fit: SavedPageHistory.Fit) { self.fit = fit }
+    }
+
+    /// Keeps the current entry's fit as its page shows it, for Back, Forward and a page that sleeps.
+    private func noteFit() {
+        guard let item = webView?.backForwardList.currentItem else { return }
+        if page.fit < 1, let needed = fitter.needed {
+            entryFits.setObject(FitBox(.init(zoom: page.fit, needed: needed)), forKey: item)
+        } else {
+            entryFits.removeObject(forKey: item)
+        }
+    }
+
+    /// Shows a page Back or Forward just brought back at `fit` instead of the zoom it shows, `shown`, at the same place.
+    /// WebKit scrolls such a page to its entry's place, recorded in `fit`'s points, in whatever zoom it shows then, and
+    /// can do so before Loon hears of the commit, as when the page comes back from memory; a zoom change keeps the
+    /// page's own scroll position. So where WebKit has already scrolled it, it moves on by the zoom's change. The two
+    /// scripts and the zoom reach the page in the order they are sent: the first reads the page as WebKit left it.
+    func showRestoredPage(at fit: Double, from shown: Double, setFit: () -> Void) {
+        let run = { (script: String) in
+            self.webView?.evaluateJavaScript("{ \(script) }", in: nil, in: .defaultClient, completionHandler: nil)
+        }
+        run("globalThis.__loonRestoredScroll = scrollY;")
+        setFit()
+        run("""
+            const y = globalThis.__loonRestoredScroll;
+            delete globalThis.__loonRestoredScroll;
+            if (y > 0) scrollTo(scrollX, Math.round(y * \(shown) / \(fit)));
+            """)
     }
 
     /// Whether the current page or any back/forward entry has a `user:password@` URL.
@@ -391,6 +460,7 @@ public final class BrowserTab: NSObject {
         }
         webView.onWidthChange = { [weak self] in self?.fitter.roomChanged() }
         webView.onTextInput = { [weak self] in self?.hasTextInputSinceCommit = true }
+        webView.onPasswordInput = { [weak self] host in self?.passkeyOffer.signInStarted(on: host) }
         webView.onMediaMessage = { [weak self, weak webView] frame, body, info in
             guard let self, let webView, webView === self.webView else { return nil }
             return self.mediaMessage(from: frame, body, info)
@@ -400,6 +470,10 @@ public final class BrowserTab: NSObject {
             return host.linkMenuPlaces(for: self)
         }
         webView.onOpenLink = { [weak self] link, place in self?.open(link, in: place) }
+        webView.onSearch = { [weak self] url in
+            guard let self else { return }
+            host?.tab(self, openInNewTab: url, activate: true)
+        }
         webView.searchInput = { [weak self] in self?.context.addressInput }
         webView.navigationDelegate = self
         webView.uiDelegate = self
@@ -427,6 +501,7 @@ public final class BrowserTab: NSObject {
         (webView as? PageWebView)?.onFullScreenReturn = { [weak self] in
             guard let self else { return }
             host?.tabFullScreenDidChange(self)
+            context.smallVideo?.viewDidChange()
         }
         observations = [
             watch(\.title) { tab, webView in
@@ -441,10 +516,14 @@ public final class BrowserTab: NSObject {
             watch(\.canGoForward) { tab, webView in tab.webCanGoForward = webView.canGoForward; tab.redrawSoon() },
             watch(\.cameraCaptureState) { tab, _ in tab.redrawSoon() },
             watch(\.microphoneCaptureState) { tab, _ in tab.redrawSoon() },
-            watch(\.isSounding) { tab, _ in tab.mediaChanged() },
+            watch(\.isSounding) { tab, webView in
+                if webView.isSounding, tab.smallVideoFrame == nil { tab.sendMedia("look") }
+                tab.mediaChanged()
+            },
             watch(\.fullscreenState) { tab, webView in
                 if webView.fullscreenState == .enteringFullscreen { (webView as? PageWebView)?.fillFullScreenWindow() }
                 tab.host?.tabFullScreenDidChange(tab)
+                tab.context.smallVideo?.viewDidChange()
             },
         ]
     }
@@ -494,6 +573,10 @@ public final class BrowserTab: NSObject {
             let (next, effects) = PageLifecycle.reduce(page, event)
             page = next
             for effect in effects { run(effect) }
+            switch event {
+            case .fit, .didCommit: noteFit()
+            default: break
+            }
             if pending.isEmpty, let url = urlToReread(), url != reread {
                 reread = url
                 pending.append(.urlChanged(url, loading: false))
@@ -504,9 +587,12 @@ public final class BrowserTab: NSObject {
         }
         isDraining = false
         watchForStall()
+        watchForNoAnswer()
         fitter.follow()
+        passwords.pageChanged()
+        passkeyOffer.pageChanged()
         // An icon read belongs to the document that named it; a page change can end that document.
-        context.favoriteIcons.stopStaleShellReads()
+        context.favoriteIcons.stopStaleReads()
         // A commit starts the document's icon look, which reads once the head is parsed rather than waiting
         // for slow images to finish the page. A navigation stopped before it committed, or Back past one
         // that failed, shows the earlier document again and starts a look for it the same way.
@@ -547,6 +633,90 @@ public final class BrowserTab: NSObject {
             self.stallStopped = (current.token, self.page.commitCount)
             self.stopLoading()
         })
+    }
+
+    /// Follows the page with the no-answer watch after every change, and times each new wait: the page area says the
+    /// site hasn't answered at `noAnswerNotice`, and Loon ends the load at `noAnswerLimit`.
+    private func watchForNoAnswer() {
+        let host = noAnswer.unansweredHost
+        timeNoAnswer(noAnswer.follow(page, answered: answeredToken))
+        unansweredHostChanged(from: host)
+    }
+
+    /// A server redirect of the main-frame navigation `token`, which the core has just been told of: the count starts
+    /// again.
+    func mainFrameRedirected(_ token: NavigationToken?) {
+        guard token == page.current?.token else { return }
+        let host = noAnswer.unansweredHost
+        timeNoAnswer(noAnswer.redirected(page, answered: answeredToken))
+        unansweredHostChanged(from: host)
+    }
+
+    private func timeNoAnswer(_ effect: NoAnswerWatch.Effect?) {
+        guard let wait = noAnswer.wait else {
+            noAnswerTimer?.cancel()
+            noAnswerTimer = nil
+            noAnswerBegan = nil
+            return
+        }
+        // The shell's own load learns its token after the drain that started it; it began when it was asked for.
+        if noAnswerBegan?.token == nil, wait.token != nil, effect == nil { noAnswerBegan?.token = wait.token }
+        guard case .startClock(let clock) = effect else { return }
+        // A redirect keeps its navigation's start; a new navigation, or the shell's own still unnamed, starts now.
+        if wait.token == nil || noAnswerBegan?.token != wait.token {
+            noAnswerBegan = (wait.token, SuspendingClock.now)
+        }
+        noAnswerTimer?.cancel()
+        noAnswerTimer = Task { @MainActor [weak self] in
+            // Time the Mac sleeps does not count, as for the stall watch: a wait caught by sleep is not ended the moment
+            // the Mac wakes, before the network is back.
+            guard (try? await Task.sleep(for: Self.noAnswerNotice, clock: .suspending)) != nil, let self else { return }
+            self.noAnswer.noticeDue(clock: clock)
+            self.unansweredHostChanged(from: nil)
+            guard (try? await Task.sleep(for: Self.noAnswerLimit - Self.noAnswerNotice, clock: .suspending)) != nil,
+                  case .endLoad(let target) = self.noAnswer.limitDue(clock: clock, sendsForm: self.mainFrameRequestSendsForm)
+            else { return }
+            FlowTrace.event("PageLoadUnanswered")
+            let url = target ?? self.committedURL ?? Self.blank
+            self.send(.navigateBlocked(url, Self.noAnswerFailure(url, waited: Self.noAnswerLimit)))
+        }
+    }
+
+    private func unansweredHostChanged(from host: String?) {
+        guard noAnswer.unansweredHost != host else { return }
+        if isDraining { pendingRedraw = .all } else { notify() }
+    }
+
+    /// A main-frame response arrived for the navigation `token`: the site answered.
+    func mainFrameAnswered(_ token: NavigationToken?) {
+        guard let token, token == page.current?.token else { return }
+        answeredToken = token
+        watchForNoAnswer()
+    }
+
+    /// The failure a load that never answered ends with, whether Loon or its engine ended it, saying how long it waited
+    /// when that is known.
+    static func noAnswerFailure(_ url: URL?, waited: Duration?) -> PageFailure {
+        let seconds = waited.map { max(1, Int($0.components.seconds)) }
+        let waitedText = seconds.map { "Loon waited \($0) second\($0 == 1 ? "" : "s"). " } ?? ""
+        return PageFailure(kind: .other, url: url, code: NSURLErrorTimedOut, domain: NSURLErrorDomain,
+                           description: waitedText + "The site may be down or busy.")
+    }
+
+    /// Whether an engine's error says it gave up waiting for the site: WebKit's NSURLErrorTimedOut, Chromium's
+    /// ERR_TIMED_OUT and ERR_CONNECTION_TIMED_OUT.
+    static func isTimeOut(code: Int, domain: String) -> Bool {
+        domain == NSURLErrorDomain ? code == NSURLErrorTimedOut : domain == "Chromium" && [-7, -118].contains(code)
+    }
+
+    /// An engine's time-out of the load being waited on, in Loon's words.
+    func inLoonWords(_ failure: PageFailure, of token: NavigationToken?) -> PageFailure {
+        guard Self.isTimeOut(code: failure.code, domain: failure.domain) else { return failure }
+        let waited = noAnswerBegan.flatMap { $0.token == token ? SuspendingClock.now - $0.at : nil }
+        var said = Self.noAnswerFailure(failure.url ?? page.current?.target, waited: waited)
+        said.code = failure.code
+        said.domain = failure.domain
+        return said
     }
 
     /// After a stalled load is stopped: whether its document drew nothing a person can use, no text and no
@@ -596,18 +766,30 @@ public final class BrowserTab: NSObject {
                 issue(.load(url), typedURL: url)
             }
         case .restoreSession:
+            var restoredHistory = false, fit: SavedPageHistory.Fit?
             if let data = pendingSessionState, let webView {
                 pendingSessionState = nil
+                // Set before the history, so WebKit scrolls the page in the zoom its saved scroll was recorded in.
+                fit = page.zoom == 1 ? SavedPageHistory.fit(of: data) : nil
+                if let fit { setEngineZoom(fit.zoom) }
                 webView.interactionState = data
+                let list = webView.backForwardList
+                let entries = list.backList + [list.currentItem].compactMap { $0 } + list.forwardList
+                for (index, fit) in SavedPageHistory.fits(of: data) where entries.indices.contains(index) {
+                    entryFits.setObject(FitBox(fit), forKey: entries[index])
+                }
+                restoredHistory = true
             }
             // The restored history's current entry is already loading; a load issued now replaces it before it
             // commits, so only the home page is added to the history.
             let restoredElsewhere = loadsPendingOverRestoredHistory && engineURL != page.current?.target
             loadsPendingOverRestoredHistory = false
             if engineURL == nil || restoredElsewhere, let target = page.current?.target {
+                if fit != nil { setEngineZoom(page.shownZoom) }
                 issue(.load(target), typedURL: target)
             } else {
                 pending.insert(.issued(nil), at: 0)
+                if restoredHistory { fitter.historyRestored(fit) }
             }
         case .reload: issue(.reload)
         case .goBack: issue(.goBack)
@@ -627,6 +809,7 @@ public final class BrowserTab: NSObject {
             // WebKit hands the download over only after the policy answer; the tab may close once it has.
             settlesWhenDownloadArrives = true
         case .releaseWebView:
+            context.smallVideo?.gone(self)
             observations.removeAll()
             // WebKit lets go of the view later, after a full screen slide for one; until then it plays nothing.
             webView?.setAllMediaPlaybackSuspended(true, completionHandler: nil)
@@ -661,8 +844,16 @@ public final class BrowserTab: NSObject {
             return
         }
         guard let webView else { return }
+        // A page that is loaded again is scrolled to its entry's place in the zoom it shows then, so it starts at the fit
+        // it was left at.
+        let entry: WKBackForwardListItem? = switch call {
+        case .goBack: historyTarget ?? webView.backForwardList.backItem
+        case .goForward: historyTarget ?? webView.backForwardList.forwardItem
+        default: nil
+        }
+        if let entry, let fit = entryFits.object(forKey: entry)?.fit { fitter.returning(to: entry.url, at: fit) }
         let navigation: WKNavigation? = switch call {
-        case .load(let url): webView.load(URLRequest(url: url))
+        case .load(let url): webView.load(URLRequest(url: url, timeoutInterval: Self.webKitRequestTimeout))
         case .reload: webView.reload()
         // A history list choice goes to its item in one step; the core already saw it as a Back or Forward.
         case .goBack: historyTarget.map(webView.go(to:)) ?? webView.goBack()
@@ -828,6 +1019,11 @@ extension BrowserTab {
     struct MediaFrame {
         var info: WKFrameInfo?
         var report = PageMedia.Report()
+        /// Its index in each window above it, from the page down, as it greeted.
+        var path: [Int]?
+        /// Where each frame around this one is in the next, from the page down; nil until all have answered.
+        var outerPlaces: [CGRect]? = []
+        var outerPath: [Int] = []
     }
 
     /// Whether the page is muted: its engine silences every sound of it. Without `WKWebView.answersSound`, Loon mutes the
@@ -915,8 +1111,90 @@ extension BrowserTab {
         }
     }
 
+    // MARK: The small window
+
+    /// The largest video that may go to the small window as the page leaves view, and its place as shares of the page. A
+    /// muted page and one using the camera or microphone keep theirs.
+    var smallVideo: (area: Double, place: CGRect)? {
+        guard !isClosed, !isCrashed, !isMuted, cameraCaptureState == .none, microphoneCaptureState == .none else { return nil }
+        guard let frame = smallVideoFrame, let video = frame.report.video, let outer = frame.outerPlaces else { return nil }
+        return (video.area, Self.place(video.place, within: outer))
+    }
+
+    private static func place(_ place: CGRect, within outer: [CGRect]) -> CGRect {
+        outer.reversed().reduce(place) { inner, outer in
+            CGRect(x: outer.minX + inner.minX * outer.width, y: outer.minY + inner.minY * outer.height,
+                   width: inner.width * outer.width, height: inner.height * outer.height)
+        }
+    }
+
+    private var smallVideoFrame: MediaFrame? {
+        mediaFrames.values.filter { $0.report.video != nil }.max { $0.report.video!.area < $1.report.video!.area }
+    }
+
+    /// Of the video in the small window, its place as shares of the page.
+    var smallVideoProgress: PageMedia.Progress? {
+        guard let frame = mediaFrames.values.first(where: { $0.report.progress != nil }), var progress = frame.report.progress else { return nil }
+        progress.place = progress.place.flatMap { place in frame.outerPlaces.map { Self.place(place, within: $0) } }
+        return progress
+    }
+
+    /// Has the page draw its video over everything else on it, where it is.
+    func takeOutSmallVideo() {
+        guard let frame = smallVideoFrame else { return }
+        tellFrames(around: frame, "takeOutFrame")
+        tellMedia("takeOutSmallVideo", in: frame.info) { [weak self] taken in
+            if let self, taken as? Bool == false { context.smallVideo?.lost(self) }
+        }
+    }
+
+    func playOrPauseSmallVideo() { sendMedia("playOrPauseSmallVideo") }
+
+    /// Moves the video in the small window `seconds` back or forward.
+    func skipSmallVideo(_ seconds: Int) {
+        guard let frame = mediaFrames.values.first(where: { $0.report.progress != nil }) else { return }
+        tellMedia("skipSmallVideo", seconds, in: frame.info) { _ in }
+    }
+
+    /// The video goes on in its place in the page.
+    func putSmallVideoBack() { sendMedia("putSmallVideoBack") }
+
+    /// Asks the frames around one with a video where it is in each, which only they know.
+    private func findOuterPlaces(of id: String) {
+        // The frames stay put while the video is out.
+        guard context.smallVideo?.holds(nodeID) != true, let frame = mediaFrames[id], let path = frame.report.video?.path, !path.isEmpty else { return }
+        if frame.outerPath != path {
+            mediaFrames[id]?.outerPath = path
+            mediaFrames[id]?.outerPlaces = nil
+        }
+        var found: [Int: CGRect] = [:]
+        tellFrames(around: frame, "placeOfFrame") { [weak self] depth, answer in
+            found[depth] = PageMedia.place(answer)
+            guard let self, found.count == path.count, mediaFrames[id]?.outerPath == path else { return }
+            mediaFrames[id]?.outerPlaces = path.indices.compactMap { found[$0] }
+            context.smallVideo?.mediaChanged(self)
+        }
+    }
+
+    private func tellFrames(around frame: MediaFrame, _ command: String, completion: @escaping @MainActor (Int, Any?) -> Void = { _, _ in }) {
+        guard let path = frame.report.video?.path else { return }
+        for depth in path.indices {
+            guard let outer = mediaFrames.values.first(where: { $0.path == Array(path[..<depth]) }) else { continue }
+            tellMedia(command, path[depth], in: outer.info) { completion(depth, $0) }
+        }
+    }
+
+    private func tellMedia(_ command: String, _ index: Int = 0, in frame: WKFrameInfo?, completion: @escaping @MainActor (Any?) -> Void) {
+        guard let webView, let frame else { return completion(nil) }
+        webView.callAsyncJavaScript("return window.__loonMedia(command, index)", arguments: ["command": command, "index": index],
+                                    in: frame, in: PageMedia.world) { completion(try? $0.get()) }
+    }
+
     /// A new main document: its frames greet again. A mute ends on a page of another site.
     func mediaDocumentCommitted(_ url: URL?) {
+        context.smallVideo?.lost(self)
+        waitsToPlay = opensPaused
+        opensPaused = false
         mediaFrames = [:]
         makesUnmutableSound = false
         webKitPlaying = false
@@ -955,18 +1233,27 @@ extension BrowserTab {
 
     fileprivate func mediaMessage(from frame: String, _ body: [String: Any], _ info: WKFrameInfo) -> Any? {
         if body["gone"] != nil {
-            mediaFrames[frame] = nil
+            if mediaFrames.removeValue(forKey: frame)?.report.progress != nil { context.smallVideo?.lost(self) }
+        } else if body["lost"] != nil {
+            context.smallVideo?.lost(self)
         } else if body["hello"] != nil {
-            mediaFrames[frame] = MediaFrame(info: info)
+            mediaFrames[frame] = MediaFrame(info: info, path: body["path"] as? [Int])
             mediaChanged()
-            return ["muted": isMuted && !WKWebView.answersSound]
+            return ["muted": isMuted && !WKWebView.answersSound, "waits": waitsToPlay]
         } else {
             let report = PageMedia.Report(audible: body["audible"] as? Bool ?? false, playing: body["playing"] as? Bool ?? false,
-                                          resumable: body["resumable"] as? Bool ?? false)
+                                          resumable: body["resumable"] as? Bool ?? false, video: PageMedia.Video(body["video"]),
+                                          progress: (body["progress"] as? [String: Any]).map {
+                                              PageMedia.Progress(time: $0["time"] as? Double ?? 0, duration: $0["duration"] as? Double ?? 0,
+                                                                 playing: $0["playing"] as? Bool ?? false, place: PageMedia.place($0["place"]),
+                                                                 advert: $0["advert"] as? Bool ?? false)
+                                          })
             let wasPlaying = mediaElementsPlaying
             mediaFrames[frame, default: MediaFrame(info: info)].report = report
             // WebKit's last answer may predate the pause; its next answer says whether anything else still plays.
             if wasPlaying, !mediaElementsPlaying { webKitPlaying = false }
+            findOuterPlaces(of: frame)
+            context.smallVideo?.mediaChanged(self)
         }
         mediaChanged()
         return nil
@@ -1006,6 +1293,7 @@ extension BrowserTab: WKNavigationDelegate {
         switch decision.0 {
         case .allow:
             if navigationAction.targetFrame?.isMainFrame == true {
+                mainFrameRequestSendsForm = navigationAction.request.httpMethod?.uppercased() == "POST"
                 contentRules?.show(navigationAction.request.url)
                 boostPage?.show(navigationAction.request.url)
             }
@@ -1015,7 +1303,7 @@ extension BrowserTab: WKNavigationDelegate {
                 send(.willStartNavigation(url))
             }
         case .download:
-            if !hasShownPage { send(.becameDownload(current, isWebApp: appName != nil)) }
+            if !hasShownPage, let current { send(.becameDownload(current, isWebApp: appName != nil)) }
         default:
             break
         }
@@ -1099,9 +1387,11 @@ extension BrowserTab: WKNavigationDelegate {
         let decision = policy(for: navigationResponse)
         // A frame's file leaves the page it came from in place; only the page's own navigation can leave the tab
         // with nothing to show.
-        if decision == .download, navigationResponse.isForMainFrame, webView === self.webView, !hasShownPage {
+        if decision == .download, navigationResponse.isForMainFrame, webView === self.webView, !hasShownPage,
+           let current {
             send(.becameDownload(current, isWebApp: appName != nil))
         }
+        if navigationResponse.isForMainFrame, webView === self.webView { mainFrameAnswered(current) }
         return decision
     }
 
@@ -1165,6 +1455,7 @@ extension BrowserTab: WKNavigationDelegate {
         if let current = page.current, current.token == token, let box = navigation.flatMap({ tokens.object(forKey: $0) }),
            box.redirectedFrom == nil { box.redirectedFrom = current.target }
         send(.didRedirect(token, url: webView.url))
+        mainFrameRedirected(token)
     }
 
     public func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
@@ -1209,7 +1500,8 @@ extension BrowserTab: WKNavigationDelegate {
                         withError error: Error) {
         endPageLoad(.failed, of: navigation)
         guard webView === self.webView else { return }
-        send(.didFailProvisional(token(for: navigation), WebKitPage.failure(from: error)))
+        let failed = token(for: navigation)
+        send(.didFailProvisional(failed, inLoonWords(WebKitPage.failure(from: error), of: failed)))
         // The blocker followed the failed navigation's site; with nothing else under way the page on screen is
         // still the committed one, whose later loads follow its own site.
         if page.current == nil {
@@ -1239,6 +1531,7 @@ extension BrowserTab: WKNavigationDelegate {
     public func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         endPageLoad(.crashed)
         guard webView === self.webView else { return }
+        context.smallVideo?.gone(self)
         send(.processTerminated)
     }
 }
@@ -1250,8 +1543,7 @@ extension BrowserTab {
     /// puts it in its own space and profile.
     func open(_ link: URL, in place: PageContextMenu.Place) {
         switch place {
-        case .newTab: host?.tab(self, openInNewTab: link, activate: true)
-        case .backgroundTab: host?.tab(self, openInNewTab: link, activate: false)
+        case .newTab: host?.tab(self, openInNewTab: link, activate: false)
         case .splitView: host?.tab(self, openInSplit: link)
         case .peek: host?.tab(self, openInPeek: link)
         }

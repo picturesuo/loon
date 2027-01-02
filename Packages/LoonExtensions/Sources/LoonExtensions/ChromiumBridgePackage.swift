@@ -43,9 +43,11 @@ public enum ChromiumBridgePackage {
 
     /// Copies `package` to `folder` and places the shim ahead of the extension's own code: its service worker
     /// becomes a small one that loads the shim and then the extension's worker, and each of its HTML pages loads
-    /// the shim first, and permissions Loon withholds are left out of its manifest. Nothing else in the package
-    /// changes.
-    public static func prepare(package: URL, into folder: URL) throws {
+    /// the shim first. In its manifest, permissions Loon withholds are left out, and each optional API permission is
+    /// either required, when it is in `grantedOptionalPermissions`, or gone: Chromium grants an optional one only
+    /// through a prompt of its own that Loon's pages never show, so Loon asks the person itself and runs the
+    /// extension with what they allowed. Nothing else in the package changes.
+    public static func prepare(package: URL, into folder: URL, grantedOptionalPermissions: Set<String> = []) throws {
         let fileManager = FileManager.default
         try? fileManager.removeItem(at: folder)
         try fileManager.copyItem(at: package, to: folder)
@@ -79,11 +81,18 @@ public enum ChromiumBridgePackage {
             background["service_worker"] = wrapper
             manifest["background"] = background
         }
-        for key in ["permissions", "optional_permissions"] {
-            if let names = manifest[key] as? [Any] {
-                manifest[key] = names.filter { ($0 as? String).map { ChromiumExtensionHost.withheldPermissions[$0] == nil } ?? true }
+        let isPattern = { (name: String) in name == "<all_urls>" || name.contains("://") }
+        let withheld = { (name: Any) in (name as? String).map { ChromiumExtensionHost.withheldPermissions[$0] != nil } ?? false }
+        var required = (manifest["permissions"] as? [Any] ?? []).filter { !withheld($0) }
+        if let optional = manifest["optional_permissions"] as? [Any] {
+            for case let name as String in optional where !isPattern(name) && !withheld(name)
+                && grantedOptionalPermissions.contains(name) && !required.contains(where: { $0 as? String == name }) {
+                required.append(name)
             }
+            // MV2-style site patterns stay optional: site access is Chromium's runtime grant, which Loon sets.
+            manifest["optional_permissions"] = optional.filter { ($0 as? String).map(isPattern) ?? false }
         }
+        if manifest["permissions"] != nil || !required.isEmpty { manifest["permissions"] = required }
         try JSONSerialization.data(withJSONObject: manifest, options: [.prettyPrinted, .withoutEscapingSlashes])
             .write(to: manifestURL)
 
@@ -177,7 +186,8 @@ public enum ChromiumBridgePackage {
     """
 
     /// The shim. It replaces `chrome.tabs`, `chrome.windows` and `chrome.action` methods and events that need a
-    /// Chrome window with ones Loon answers, and hides the bridge's own messages from the extension.
+    /// Chrome window, `chrome.commands.onCommand` and `chrome.permissions.request`, with ones Loon answers, and hides the bridge's own messages
+    /// from the extension.
     static let shimScript = """
     (() => {
       'use strict';
@@ -290,6 +300,11 @@ public enum ChromiumBridgePackage {
         for (const name of ['onCreated', 'onRemoved', 'onFocusChanged', 'onBoundsChanged'])
           put(windows, name, event('windows.' + name));
       }
+      // Loon runs the extension's keyboard shortcuts, which Chromium runs only from its own windows.
+      if (!c.commands) put(c, 'commands', {});
+      put(c.commands, 'onCommand', event('commands.onCommand'));
+      // Loon asks the person itself and answers whether everything asked for is now allowed.
+      if (c.permissions) put(c.permissions, 'request', method('permissions.request'));
       const action = c.action;
       if (action) {
         for (const name of ['setBadgeText', 'getBadgeText', 'setBadgeBackgroundColor', 'getBadgeBackgroundColor',

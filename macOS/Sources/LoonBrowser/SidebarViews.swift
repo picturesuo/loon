@@ -11,7 +11,7 @@ import WebKit
 
 @MainActor
 final class TabRowView: NSTableRowView {
-    var accent = NSColor.controlAccentColor
+    var accent = NSColor.controlAccentColor { didSet { if accent != oldValue { needsDisplay = true } } }
     /// The chrome of what the row sits on: the sidebar's, or a panel's ink over the window background. It
     /// gives the background the plate is worked out over and the window's Increase Contrast decision; without one the
     /// row assumes the window background and no Increase Contrast.
@@ -534,9 +534,11 @@ final class NodeCellView: NSTableCellView {
     /// Shows a node, using its live page for the title and state when it has one. `split` is the side of
     /// its space's split view the page is on, if it is one of the two. `name` is the short name standing in
     /// for a page title once it is known; `awaitingName` keeps today's text until it arrives. `folderMoved` is when a
-    /// folder last opened or shut while its row showed, so its front moves from that moment.
+    /// folder last opened or shut while its row showed, so its front moves from that moment. `closeDeletes` is
+    /// `BrowserWindowController.closeButtonDeletes`.
     func configure(node: Node, tab: BrowserTab?, compact: Bool, split: SplitPosition?, icons: FavoriteIcons,
-                   name: ShortName? = nil, awaitingName: Bool = false, folderMoved: CFTimeInterval? = nil) {
+                   name: ShortName? = nil, awaitingName: Bool = false, folderMoved: CFTimeInterval? = nil,
+                   closeDeletes: Bool = false) {
         nodeID = node.id
         kind = node.kind
         if node.kind != .folder { stopFolderMotion() }
@@ -558,7 +560,6 @@ final class NodeCellView: NSTableCellView {
         setAccessibilityHelp(node.url.map { "\(title)\n\($0.absoluteString)" } ?? title)
         let loaded = tab?.hasPageView == true
         let site = Self.siteIcon(of: node, tab: tab, icons: icons, chrome: chrome)
-        let url = site.url, artwork = site.artwork
         titleLabel.textColor = site.quiet ? (chrome?.secondary ?? .secondaryLabelColor) : .labelColor
         icon.alphaValue = site.alpha
         var accessibility = shown
@@ -570,16 +571,9 @@ final class NodeCellView: NSTableCellView {
             showFolder(open: node.isExpanded, movedAt: folderMoved)
             icon.contentTintColor = chrome?.secondary ?? .secondaryLabelColor
             accessibility += ", folder"
-        case .easel:
-            icon.image = Theme.symbol("easel", "Easel", pointSize: 12)
-            icon.contentTintColor = chrome?.secondary ?? .secondaryLabelColor
-            accessibility += ", easel"
-        case .webApp:
-            icon.image = artwork ?? Theme.monogram(for: url?.host(), size: Theme.siteIconSize, rounded: true)
-            icon.contentTintColor = nil
-            accessibility += ", web app"
-        case .tab:
-            (icon.image, icon.contentTintColor) = Self.tabIcon(of: node, tab: tab, site: site)
+        case .easel, .webApp, .tab:
+            (icon.image, icon.contentTintColor) = Self.icon(of: node, tab: tab, site: site, chrome: chrome)
+            accessibility += node.kind == .easel ? ", easel" : node.kind == .webApp ? ", web app" : ""
         }
         badge.contentTintColor = chrome?.tertiary ?? .tertiaryLabelColor
         closeButton.contentTintColor = chrome?.secondary ?? .secondaryLabelColor
@@ -593,7 +587,7 @@ final class NodeCellView: NSTableCellView {
             badge.isHidden = false
             accessibility += ", in split view \(split.spoken)"
         } else if node.kind == .webApp {
-            badge.image = Theme.symbol(node.displayMode == .window ? "macwindow" : "square.on.square", "App", pointSize: 9)
+            badge.image = Self.appBadge(node)
             badge.isHidden = false
         } else {
             badge.isHidden = true
@@ -607,7 +601,8 @@ final class NodeCellView: NSTableCellView {
         if node.kind.isPage { accessibility += Self.mediaDescription(of: tab) }
         setAccessibilityLabel(accessibility)
         showMedia(of: node.kind.isPage ? tab : nil)
-        closeButton.setAccessibilityLabel(node.isKept ? "Close (keeps the row)" : "Close Tab")
+        closeButton.setAccessibilityLabel(closeDeletes ? "Delete" : node.isKept ? "Close (keeps the row)" : "Close Tab")
+        closeButton.toolTip = closeDeletes ? "Delete" : "Close Tab"
         icon.isHidden = site.loading
         if site.loading { place(spinner); spinner.startAnimation(nil) } else { spinner.stopAnimation(nil) }
         updateClose()
@@ -646,6 +641,21 @@ final class NodeCellView: NSTableCellView {
             return (Theme.symbol("circle.dashed", "New Tab", pointSize: 12), .tertiaryLabelColor)
         }
         return (site.artwork ?? Theme.monogram(for: site.url?.host(), size: Theme.siteIconSize), nil)
+    }
+
+    /// The icon at rest of any node's row and the tint it takes.
+    static func icon(of node: Node, tab: BrowserTab?, site: SiteIcon, chrome: SidebarChrome?) -> (image: NSImage?, tint: NSColor?) {
+        switch node.kind {
+        case .folder: (FolderGlyph.image(openness: node.isExpanded ? 1 : 0), chrome?.secondary ?? .secondaryLabelColor)
+        case .easel: (Theme.symbol("easel", "Easel", pointSize: 12), chrome?.secondary ?? .secondaryLabelColor)
+        case .webApp: (site.artwork ?? Theme.monogram(for: site.url?.host(), size: Theme.siteIconSize, rounded: true), nil)
+        case .tab: tabIcon(of: node, tab: tab, site: site)
+        }
+    }
+
+    /// The badge of a web app's row: whether it opens in its own window.
+    static func appBadge(_ node: Node) -> NSImage? {
+        Theme.symbol(node.displayMode == .window ? "macwindow" : "square.on.square", "App", pointSize: 9)
     }
 
     /// The badge of a page in a split whose pages do not share one row.
@@ -735,7 +745,8 @@ final class NodeCellView: NSTableCellView {
         updateClose()
     }
     /// A folder's name is bold, as in Arc; the selected page's is medium.
-    private var titleWeight: NSFont.Weight { kind == .folder ? .bold : isRowSelected ? .medium : .regular }
+    static func titleWeight(_ kind: NodeKind, selected: Bool) -> NSFont.Weight { kind == .folder ? .bold : selected ? .medium : .regular }
+    private var titleWeight: NSFont.Weight { Self.titleWeight(kind, selected: isRowSelected) }
     func setSelected(_ selected: Bool) {
         isRowSelected = selected
         titleLabel.font = .systemFont(ofSize: titleLabel.font?.pointSize ?? Theme.rowTitleSize, weight: titleWeight)
@@ -791,8 +802,32 @@ final class SplitRowCellView: NSTableCellView {
 
     /// The page whose half holds `point`, in this view's coordinates; a point in a gap belongs to the nearer half.
     func member(at point: NSPoint) -> NodeID? {
-        guard !halves.isEmpty else { return nil }
-        return halves.min { abs($0.frame.midX - point.x) < abs($1.frame.midX - point.x) }?.nodeID
+        (halves.first { point.x < $0.frame.maxX + Self.gap / 2 } ?? halves.last)?.nodeID
+    }
+
+    /// A half this wide has room beside its icon for about ten characters of its title.
+    static let readableWidth: CGFloat = 96
+    /// A half this wide shows its icon alone.
+    static let iconWidth: CGFloat = NodeCellView.halfIconInset * 2 + Theme.siteIconSize
+
+    /// Where each of `count` halves starts and how wide it is, between `start` and `end`. Two halves are always equal,
+    /// and more while each has `readableWidth`; narrower (three or four pages in a narrow sidebar), the half at `wide`, the page with
+    /// the keyboard, takes the room the others leave by showing their icons alone, so its title reads instead of
+    /// every title being cut to a few letters.
+    static func spans(count: Int, from start: CGFloat, to end: CGFloat, wide: Int?) -> [(x: CGFloat, width: CGFloat)] {
+        guard count > 0 else { return [] }
+        let parts = CGFloat(count), room = max(0, end - start - gap * (parts - 1))
+        var widths = Array(repeating: room / parts, count: count)
+        if count > 2, let wide, widths.indices.contains(wide), room / parts < readableWidth, room - iconWidth * (parts - 1) > room / parts {
+            widths = widths.indices.map { $0 == wide ? room - iconWidth * (parts - 1) : iconWidth }
+        }
+        var spans: [(x: CGFloat, width: CGFloat)] = [], edge = start
+        for width in widths {
+            let x = edge.rounded(), next = (edge + width).rounded()
+            spans.append((x, max(0, next - x)))
+            edge += width + gap
+        }
+        return spans
     }
 
     /// How far into its folders the row is, in points: the halves start that much further in, so a split inside
@@ -806,12 +841,9 @@ final class SplitRowCellView: NSTableCellView {
         let rowStart = superview.map { convert(NSPoint(x: $0.bounds.minX + 11 + folderIndent, y: 0), from: $0).x } ?? 0
         let rowEnd = superview.map { convert(NSPoint(x: $0.bounds.maxX - 8, y: 0), from: $0).x } ?? bounds.maxX
         let start = rowStart, end = max(start, min(bounds.maxX, rowEnd) - 3)
-        let count = CGFloat(max(halves.count, 1))
-        let width = max(0, (end - start - Self.gap * (count - 1)) / count)
-        for (index, half) in halves.enumerated() {
-            let x = (start + CGFloat(index) * (width + Self.gap)).rounded()
-            let next = (start + CGFloat(index + 1) * (width + Self.gap) - Self.gap).rounded()
-            half.frame = NSRect(x: x, y: Self.inset, width: max(0, next - x), height: max(0, bounds.height - 2 * Self.inset))
+        let spans = Self.spans(count: halves.count, from: start, to: end, wide: halves.firstIndex(where: \.isFocusedHalf))
+        for (half, span) in zip(halves, spans) {
+            half.frame = NSRect(x: span.x, y: Self.inset, width: span.width, height: max(0, bounds.height - 2 * Self.inset))
             half.setTitleShown(half.fitsTitle(inWidth: half.frame.width))
         }
     }
@@ -850,8 +882,10 @@ final class NewTabRowView: NSTableCellView {
     /// Tab's center 58 pt below the last kept row's and the line midway between them.
     static let lineHeight: CGFloat = 17
     static let lineTop: CGFloat = 7
+    static var plusMark: NSImage? { Theme.symbol("plus", "New Tab", pointSize: 12, weight: .medium) }
+    static let words = "New Tab"
     let plus = NSImageView()
-    let label = NSTextField(labelWithString: "New Tab")
+    let label = NSTextField(labelWithString: words)
     let line = NSView()
     private weak var button: NSButton?
     private weak var clear: ClearTabsButton?
@@ -882,7 +916,7 @@ final class NewTabRowView: NSTableCellView {
         super.init(frame: .zero)
         identifier = Self.reuseID
         setAccessibilityLabel("Tabs")
-        plus.image = Theme.symbol("plus", "New Tab", pointSize: 12, weight: .medium)
+        plus.image = Self.plusMark
         plus.imageScaling = .scaleNone
         plus.setAccessibilityElement(false)
         label.font = .systemFont(ofSize: Theme.rowTitleSize)

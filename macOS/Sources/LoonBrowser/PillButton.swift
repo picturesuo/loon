@@ -34,6 +34,9 @@ class PillButton: NSButton {
 
     override var canBecomeKeyView: Bool { !isHiddenOrHasHiddenAncestor }
 
+    // A borderless button keeps its bezel's alignment insets, which drew a 32 pt capsule 33.5 pt tall.
+    override var alignmentRectInsets: NSEdgeInsets { NSEdgeInsetsZero }
+
     var capsule: NSBezierPath { NSBezierPath(roundedRect: bounds, xRadius: bounds.height / 2, yRadius: bounds.height / 2) }
 
     override func draw(_ dirtyRect: NSRect) {

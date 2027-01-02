@@ -167,6 +167,9 @@ import Testing
         let denied = ArcSidebarImport.FileAccess(size: { _ in throw CocoaError(.fileReadNoPermission) },
                                                  contents: { _ in Data() }, copy: { _, _ in })
         #expect(rejection { _ = try ArcSidebarImport.read(folder: arc, scratch: scratch, access: denied) } == .accessDenied)
+        #expect(ArcSidebarImport.hasSidebar(folder: arc, access: denied), "refused is not missing")
+        #expect(ArcSidebarImport.hasSidebar(folder: arc))
+        #expect(!ArcSidebarImport.hasSidebar(folder: arc.appending(path: "nowhere")))
     }
 
     // MARK: Planning and importing
@@ -358,6 +361,38 @@ import Testing
         for (id, node) in settled.nodes { #expect(state.nodes[id] == node) }
         for (id, space) in settled.spaces { #expect(state.spaces[id] == space) }
         store.close()
+    }
+
+    /// An import never puts anything in a one-space folder of the same name, which would hide it from the space it came
+    /// for. What an earlier import's folder took stays with that folder, whose space cannot hold another space's split.
+    @Test func nothingJoinsAOneSpaceFolderOfTheSameName() throws {
+        let store = try LoonStore(url: dir.database)
+        defer { store.close() }
+        let home = store.profile, own = try store.folder("Projects")
+        try store.perform(.setFolderSpace(own, store.space))
+        let first = try ArcSidebarImport.plan(try read(), into: home, state: store.state)
+        try store.performArcImport(first.commands, siteVisits: first.siteVisits)
+        #expect(store.state.children(ofFolder: own).isEmpty)
+        #expect(store.state.nodes.values.count { $0.title == "Projects" && $0.parentID == nil } == 2)
+        let design = try #require(store.state.nodes.values.first { $0.title == "Design" })
+        #expect(!store.state.children(ofFolder: design.id).isEmpty)
+
+        // The imported folder is kept to Loon's first space, and Arc has a new split in it since.
+        var top = design
+        while let parent = top.parentID { top = store.state.nodes[parent]! }
+        try store.perform([.setFolderSpace(top.id, store.state.spaces(in: home)[0].id)]
+                          + store.state.splitViews.keys.map { .setSplitView($0, nil) })
+        var newer = ArcFolderFixture.standard()
+        let folder = try #require(newer.items.firstIndex { $0["id"] as? String == "F3" })
+        newer.items[folder]["childrenIds"] = (newer.items[folder]["childrenIds"] as! [String]) + ["SPLIT-N"]
+        newer.items += [ArcFolderFixture.split("SPLIT-N", ["TN1", "TN2"], parent: "F3"),
+                        ArcFolderFixture.tab("TN1", "https://new.example.test/one", "One", parent: "SPLIT-N"),
+                        ArcFolderFixture.tab("TN2", "https://new.example.test/two", "Two", parent: "SPLIT-N")]
+        let plan = try ArcSidebarImport.plan(try read(newer), into: home, state: store.state)
+        #expect(plan.counts.splits == 1)
+        try store.performArcImport(plan.commands, siteVisits: plan.siteVisits)
+        #expect(store.state.children(ofFolder: design.id).suffix(2).map(\.title) == ["One", "Two"])
+        #expect(store.state.splitViews.isEmpty)
     }
 
     @Test func undoRestoresTheLibraryExactlyAndKeepsVisitedSites() throws {

@@ -126,6 +126,7 @@ final class PasskeyCenter {
             waiting.cancel()
         }
         if !gesture { tab.passkeyAskedByItselfInDocument = tab.committedNavigationCount }
+        if ask.create { tab.passkeyOffer.end() }
         let request = Request(id: id, tab: tab, clicked: gesture)
         self.request = request
         let limit = min(max((ask.timeout ?? Self.defaultTimeout * 1000) / 1000, timeouts.lowerBound), timeouts.upperBound)
@@ -139,7 +140,7 @@ final class PasskeyCenter {
         }
         do {
             let made = Asked(ask: ask, challenge: challenge, site: site, page: page,
-                             store: PasskeyStore(folder: tab.context.passkeyFolder), request: request)
+                             store: tab.context.passkeyStore, request: request)
             return ask.create ? try await create(made) : try await get(made)
         } catch {
             return .notAllowed
@@ -188,6 +189,7 @@ final class PasskeyCenter {
         // Newest first.
         let usable = try asked.store.passkeys().reversed().filter { $0.site == asked.site && (allowed.isEmpty || ids.contains($0.id)) }
         guard var passkey = usable.first else {
+            asked.request.tab.passkeyOffer.signInStarted(on: asked.page.host)
             // Chromium has a window for a USB key; WebKit has none that Loon may show.
             let answer = await show(.passkeyNotice(.none(takesKeys: asked.request.tab.engine == .chromium)), asked)
             return answer == .allow ? .engine : .notAllowed
@@ -228,8 +230,8 @@ final class PasskeyCenter {
 }
 
 extension BrowserContext {
-    /// The profile's folder, which holds its passkeys.
-    var passkeyFolder: URL { profile.extensionsDirectory.deletingLastPathComponent() }
+    /// The passkeys, in the profile's folder.
+    var passkeyStore: PasskeyStore { PasskeyStore(folder: profile.extensionsDirectory.deletingLastPathComponent()) }
 }
 
 extension BrowserTab {

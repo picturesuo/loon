@@ -14,9 +14,9 @@ import WebKit
 /// real windows. Every page it opens is an ordinary core tab in the profile.
 @MainActor
 final class ExtensionCoordinator: NSObject {
-    unowned let application: BrowserApplication
+    unowned let application: BrowserApplication // lint-allow: no-unowned owner reference, to become weak
     let profileID: ProfileID
-    unowned let host: ExtensionHost
+    unowned let host: ExtensionHost // lint-allow: no-unowned owner reference, to become weak
     /// The profile's extension action state (machine 6): when toolbars rebuild, and which popup is up.
     private(set) var action = ExtensionAction()
     /// The popups and popovers the state names.
@@ -129,18 +129,7 @@ final class ExtensionCoordinator: NSObject {
 extension ExtensionCoordinator: ExtensionHostDelegate {
     func extensionHost(_ host: ExtensionHost, promptFor request: ExtensionPermissionRequest) async -> ExtensionPermissionResponse {
         promptsAsked.append(request)
-        if let handler = application.extensionPromptHandler { return handler(request) }
-        guard !application.isHidden else { return .denyAll }
-        let asked = request.permissions.sorted() + request.hostPatterns.sorted() + request.urls.map(\.absoluteString).sorted()
-        let alert = NSAlert()
-        alert.messageText = "“\(request.extensionName)” is asking for more access"
-        alert.informativeText = asked.joined(separator: "\n")
-            + "\n\nOnly allow access you expect this extension to need."
-        alert.addButton(withTitle: "Don’t Allow")
-        alert.addButton(withTitle: "Allow")
-        guard alert.runModal() == .alertSecondButtonReturn else { return .denyAll }
-        return ExtensionPermissionResponse(allowedPermissions: request.permissions, allowedHostPatterns: request.hostPatterns,
-                                           allowedURLs: request.urls)
+        return application.askForExtensionAccess(request)
     }
 
     func extensionHost(_ host: ExtensionHost, actionDidChange state: ExtensionActionState) {
@@ -168,7 +157,7 @@ extension ExtensionCoordinator: ExtensionHostDelegate {
             popovers[popoverToken] = popover
             // The popup on screen closes first; its popover's late close notice is then not this one's.
             send(.present(token, popover: popoverToken))
-            popover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .minY)
+            popover.show(from: anchor, opening: .below)
         } else {
             send(.present(token, popover: nil))
             offscreenPopup = token
@@ -221,6 +210,28 @@ extension ExtensionCoordinator: ExtensionHostDelegate {
         guard ExtensionOptionsWindowController.show(extensionID, profile: profileID, in: application) != nil else {
             throw ExtensionHostError.unsupportedByBrowser("options pages")
         }
+    }
+}
+
+extension BrowserApplication {
+    /// Loon's one question for an extension that asks for more access at run time, in either engine. It names the
+    /// extension and each thing asked for, and only Allow grants it: it is a modal alert of Loon's own, which no
+    /// page or extension can press, and Return answers Don't Allow.
+    func askForExtensionAccess(_ request: ExtensionPermissionRequest) -> ExtensionPermissionResponse {
+        if let handler = extensionPromptHandler { return handler(request) }
+        guard !isHidden else { return .denyAll }
+        let asked = request.permissions.sorted().map(ExtensionsSettingsController.describe(permission:))
+            + request.hostPatterns.sorted().map(ExtensionsSettingsController.describe(pattern:))
+            + request.urls.map(\.absoluteString).sorted()
+        let alert = NSAlert()
+        alert.messageText = "“\(request.extensionName)” is asking for more access"
+        alert.informativeText = asked.joined(separator: "\n")
+            + "\n\nOnly allow access you expect this extension to need."
+        alert.addButton(withTitle: "Don’t Allow")
+        alert.addButton(withTitle: "Allow")
+        guard alert.runModal() == .alertSecondButtonReturn else { return .denyAll }
+        return ExtensionPermissionResponse(allowedPermissions: request.permissions, allowedHostPatterns: request.hostPatterns,
+                                           allowedURLs: request.urls)
     }
 }
 

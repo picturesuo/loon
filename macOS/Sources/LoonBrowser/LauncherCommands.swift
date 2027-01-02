@@ -50,8 +50,8 @@ enum LauncherCommand: String, CaseIterable, Hashable {
              "arc bring over import spaces tabs favorites switch move migrate",
              nil, "square.and.arrow.down")
         case .customizeSpace:
-            ("Customize Space",
-             "settings preferences theme color tint accent width icon compact profile name",
+            ("Edit Space",
+             "customize settings preferences theme color tint accent width icon compact profile name",
              "⌃⌘,", "slider.horizontal.3")
         case .settings: ("Settings", "preferences options choices", "⌘,", "gearshape")
         case .generalSettings:
@@ -78,6 +78,39 @@ enum LauncherCommand: String, CaseIterable, Hashable {
         }
     }
 
+    /// The menu bar item that does the same, whose key `shortcut` shows (`MenuAuditTests`); nil where the menu bar has none.
+    var menuAction: Selector? {
+        switch self {
+        case .newWindow: #selector(AppDelegate.newWindow(_:))
+        case .newPrivateWindow: #selector(BrowserWindowController.newPrivateWindow(_:))
+        case .newLittleWindow: #selector(AppDelegate.newLittleWindow(_:))
+        case .newSpace: #selector(BrowserWindowController.newSpace(_:))
+        case .newFolder: #selector(BrowserWindowController.newFolder(_:))
+        case .reopenClosedTab: #selector(BrowserWindowController.reopenClosedTab(_:))
+        case .closeTab: #selector(BrowserWindowController.closeTab(_:))
+        case .clearTabs: #selector(BrowserWindowController.clearTabs(_:))
+        case .openSplitView: #selector(BrowserWindowController.openInSplitView(_:))
+        case .removeFromSplitView: #selector(BrowserWindowController.removeFromSplitViewAction(_:))
+        case .closeSplitView: #selector(BrowserWindowController.closeSplitView(_:))
+        case .fileLibrary: #selector(BrowserWindowController.toggleLibrary(_:))
+        case .downloads: #selector(BrowserWindowController.showDownloads(_:))
+        case .capturePage: #selector(BrowserWindowController.capturePage(_:))
+        case .printPage: #selector(BrowserWindowController.printPage(_:))
+        case .sharePage: #selector(BrowserWindowController.sharePage(_:))
+        case .copyLink: #selector(BrowserWindowController.copyLink(_:))
+        case .copyMarkdownLink: #selector(BrowserWindowController.copyLinkAsMarkdown(_:))
+        case .duplicateTab: #selector(BrowserWindowController.duplicateTab(_:))
+        case .importFromArc: #selector(BrowserWindowController.importArcFolder(_:))
+        case .customizeSpace: #selector(BrowserWindowController.customizeSpace(_:))
+        case .settings: #selector(AppDelegate.showSettings(_:))
+        case .library: #selector(BrowserWindowController.showLibrary(_:))
+        case .toggleSidebar: #selector(NSSplitViewController.toggleSidebar(_:))
+        case .focusSidebar: #selector(BrowserWindowController.focusSidebar(_:))
+        case .about: #selector(AppIconController.showAboutPanel(_:))
+        case .newBoost, .zap, .generalSettings, .appearanceSettings, .privacySettings, .boostSettings, .extensions: nil
+        }
+    }
+
     var title: String { entry.title }
     var keywords: String { entry.keywords }
     var shortcut: String? { entry.shortcut }
@@ -92,7 +125,7 @@ extension BrowserWindowController {
         let library = searchList, inUse = application.nodesInUse
         return LauncherCommand.allCases.filter { command in
             switch command {
-            case .reopenClosedTab: return linkPeek?.canReopen == true || library.hasArchivedTabs
+            case .reopenClosedTab: return hasClosedTabs
             case .clearTabs: return library.spaceTabs.contains { !inUse.contains($0) }
             case .openSplitView: return selectedTab != nil && (shownSplit?.members.count ?? 0) < SplitView.maximumPages
             // The page with the keyboard, the one the menu item and ⌃⇧- take out, is a pane of the split on screen.

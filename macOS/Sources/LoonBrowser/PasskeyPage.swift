@@ -15,6 +15,8 @@ struct PasskeyPage: Equatable {
     /// not the scheme's own.
     let origin: String
     let host: String
+    /// The host's registrable domain, which every host of the site shares.
+    var site: String { RegistrableDomain.of(host) }
 
     init?(origin: SiteOrigin?, committed: URL?) {
         guard let origin, origin == SiteOrigin(url: committed), Self.isSiteName(origin.host),
@@ -30,8 +32,7 @@ struct PasskeyPage: Equatable {
         if site == host { return true }
         // Whole labels only: `ample.com` is no parent of `example.com`.
         guard host.hasSuffix("." + site) else { return false }
-        let registrable = RegistrableDomain.of(host)
-        return site == registrable || site.hasSuffix("." + registrable)
+        return site == self.site || site.hasSuffix("." + self.site)
     }
 
     /// Whether `name` is a host name in the one form engines report it in: lowercase ASCII labels with no dot at the

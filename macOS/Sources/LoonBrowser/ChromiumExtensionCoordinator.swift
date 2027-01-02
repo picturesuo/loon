@@ -44,6 +44,10 @@ final class ChromiumExtensionCoordinator {
     private(set) var actions: [String: ChromiumActionState] = [:]
     /// The popup shown, if any.
     private(set) var presentedPopup: (id: ExtensionID, page: ChromiumServicePage)?
+    /// The tab the shown popup acts on.
+    private weak var presentedPopupTab: BrowserTab?
+    /// The permission question up now, which the next one waits for.
+    private var asking: Task<Void, Never>?
     private var popover: NSPopover?
     private var popupWindow: NSWindow?
 
@@ -53,6 +57,9 @@ final class ChromiumExtensionCoordinator {
         self.host = host
         self.manager = manager
         host.onChange = { [weak self] in self?.extensionsChanged() }
+        host.permissionPrompt = { [weak application] request in
+            application?.askForExtensionAccess(request) ?? .denyAll
+        }
     }
 
     /// Runs whenever the set of running extensions may have changed.
@@ -286,6 +293,8 @@ final class ChromiumExtensionCoordinator {
             let found = try window(args[safe: 0] as? Int ?? -3)
             if let shown = found.controller.window, found.controller.windowShouldClose(shown) { shown.close() }
             return nil
+        case "permissions.request":
+            return try await requestPermissions(request)
         case "loon.listen":
             guard let event = args[safe: 0] as? String else { return nil }
             listening[request.sender, default: []].insert(event)
@@ -295,6 +304,43 @@ final class ChromiumExtensionCoordinator {
         default:
             throw ChromiumExtensionError.engineRefused("Loon does not offer \(request.method) to extensions.")
         }
+    }
+
+    /// An extension's `chrome.permissions.request`, which the shim sends here. Chrome asks only in answer to the
+    /// person's click; Loon cannot see the click, so it asks only for one of the extension's own pages that the person
+    /// has in front of them: its popup, shown now, or a page in one of Loon's tabs. Chromium gives any page a tab of
+    /// its own, a hidden one included, so the tab must be one Loon knows. One question is up at a time.
+    private func requestPermissions(_ request: ChromiumBridgeRequest) async throws -> Bool {
+        guard let id = host.installedExtensions.first(where: { host.chromiumID($0.id) == request.sender })?.id else {
+            throw ChromiumExtensionError.callRefused("No such extension.")
+        }
+        let ownPage = request.url.flatMap(URL.init(string:)).map { $0.scheme == "chrome-extension" && $0.host() == request.sender } ?? false
+        let fromPopup = presentedPopup?.id == id
+        let world = try await snapshot()
+        let inLoonTab = request.tab.map { id in world.tabs.contains { $0.id == id } } ?? false
+        guard ownPage, fromPopup || inLoonTab else {
+            throw ChromiumExtensionError.callRefused("This function must be called during a user gesture")
+        }
+        let details = request.args.first as? [String: Any] ?? [:]
+        let previous = asking
+        let turn = Task<Bool, Error> { @MainActor in
+            await previous?.value
+            return try await self.host.requestPermissions(details["permissions"] as? [String] ?? [],
+                                                          origins: details["origins"] as? [String] ?? [], for: id)
+        }
+        asking = Task { _ = try? await turn.value }
+        let popupTab = fromPopup ? presentedPopupTab : nil
+        let asked = Set(details["permissions"] as? [String] ?? [])
+        let runsAgain = try host.capabilityReportNow(for: id).permissions
+            .contains { asked.contains($0.name) && $0.requirement == .optional && $0.status != .granted }
+        let allowed = try await turn.value
+        // Chromium runs an extension again to give it an optional permission, which ends its popup's page before the
+        // page hears the answer; the popup opens again for the same tab, so the person can go on there.
+        if allowed, runsAgain, let popupTab, host.installedExtension(id)?.isLoaded == true {
+            dismissPopup()
+            showPopup(for: id, in: popupTab)
+        }
+        return allowed
     }
 
     private func action(_ name: String, _ args: [Any], extension chromiumID: String, world: BridgeWorld) throws -> Any? {
@@ -388,6 +434,7 @@ final class ChromiumExtensionCoordinator {
             if self?.presentedPopup?.page === page { self?.dismissPopup() }
         }
         presentedPopup = (id, page)
+        presentedPopupTab = tab
         let controller = NSViewController()
         controller.view = container
         let anchor = application.windows.lazy.filter { $0.profileID == self.profileID && $0.window?.isVisible == true }
@@ -397,7 +444,7 @@ final class ChromiumExtensionCoordinator {
             popover.behavior = .transient
             popover.contentViewController = controller
             self.popover = popover
-            popover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .minY)
+            popover.show(from: anchor, opening: .below)
             NotificationCenter.default.addObserver(forName: NSPopover.didCloseNotification, object: popover, queue: .main) {
                 [weak self, weak popover] _ in
                 MainActor.assumeIsolated {
@@ -600,6 +647,39 @@ final class ChromiumExtensionCoordinator {
         extensionID(chromiumID).flatMap(host.packageFolder).flatMap(ExtensionIcon.manifest(in:))
     }
 
+    // MARK: Keyboard shortcuts
+
+    /// The running extension whose keyboard shortcut (its manifest's `commands`, the Mac key or else the default one)
+    /// is `shortcut`, first in install order, and the command's name. Chromium runs these only from its own windows,
+    /// which Loon's pages are not in, so Loon does.
+    func command(for shortcut: ExtensionShortcut) -> (id: ExtensionID, name: String)? {
+        for installed in host.installedExtensions where installed.isLoaded {
+            guard let chromiumID = host.chromiumID(installed.id),
+                  let commands = manifest(chromiumID)?["commands"] as? [String: Any] else { continue }
+            for (name, value) in commands.sorted(by: { $0.key < $1.key }) {
+                let keys = (value as? [String: Any])?["suggested_key"] as? [String: Any]
+                guard let text = keys?["mac"] as? String ?? keys?["default"] as? String,
+                      ExtensionShortcut(chromeSuggestedKey: text) == shortcut else { continue }
+                return (installed.id, name)
+            }
+        }
+        return nil
+    }
+
+    /// Runs an extension's command for `tab`, as Chrome does: `_execute_action` is a click on its toolbar button, and
+    /// any other goes to its `commands.onCommand` listeners with the tab.
+    func performCommand(_ name: String, of id: ExtensionID, in tab: BrowserTab) {
+        if name == "_execute_action" { return performAction(for: id, in: tab) }
+        guard let chromiumID = host.chromiumID(id), listens(chromiumID, to: "commands.onCommand") else { return }
+        _ = Task {
+            let world = try await snapshot()
+            guard let found = world.tabs.first(where: { $0.tab === tab }), let bridge, bridge.isLive else { return }
+            _ = try? await bridge.evaluate("return await loonSend(extension, event, args);", arguments: [
+                "extension": chromiumID, "event": "commands.onCommand",
+                "args": [name, world.object(found, visible: visibility(for: chromiumID))]])
+        }
+    }
+
     private func manifestAction(_ chromiumID: String) -> [String: Any]? {
         manifest(chromiumID)?["action"] as? [String: Any]
     }
@@ -695,6 +775,8 @@ struct ChromiumActionState {
 struct ChromiumBridgeRequest {
     /// The asking extension's Chromium id.
     var sender: String
+    /// The asking page or worker's address.
+    var url: String?
     var tab: Int?
     var method: String
     var args: [Any]
@@ -702,6 +784,7 @@ struct ChromiumBridgeRequest {
     init(_ object: [String: Any]) {
         sender = object["extension"] as? String ?? ""
         tab = object["tab"] as? Int
+        url = object["url"] as? String
         method = object["method"] as? String ?? ""
         args = object["args"] as? [Any] ?? []
     }

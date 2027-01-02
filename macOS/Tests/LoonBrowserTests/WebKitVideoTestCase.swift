@@ -12,7 +12,7 @@ import XCTest
 /// said as it begins and as it ends, and one window with the keyboard.
 @MainActor
 class WebKitVideoTestCase: FullScreenTestCase {
-    static let slide = 0.3
+    static var slide = 0.3
     /// WebKit never starts a canvas's `captureStream` on GitHub's macOS 27. Inside the page, as playing a file hangs on range
     /// requests, which `FixtureServer` answers whole.
     override class var film: String? {
@@ -102,6 +102,9 @@ class WebKitVideoTestCase: FullScreenTestCase {
         typealias AppWindow = @convention(block) (NSApplication) -> NSWindow?
         replace("keyWindow", of: NSApplication.self, { _ in MainActor.assumeIsolated { Self.key } } as AppWindow)
         replace("mainWindow", of: NSApplication.self, { [weak nsWindow] _ in nsWindow } as AppWindow)
+        // For a panel like the small video window AppKit takes the real keyboard from whoever is at the Mac. Where it cannot,
+        // as on GitHub's Macs, it calls the hidden app active, which a remote view's one-time watch can answer by throwing.
+        replace("_isNonactivatingPanel", of: SmallVideoPanel.self, { _ in false } as @convention(block) (NSWindow) -> Bool)
     }
 
     override func tearDown() async throws {
@@ -118,11 +121,7 @@ class WebKitVideoTestCase: FullScreenTestCase {
     }
 
     func play(_ tab: BrowserTab) async throws {
-        // WebKit takes a page no display shows as hidden, and refuses it full screen.
-        let page = try XCTUnwrap(tab.webView), selector = NSSelectorFromString("_setWindowOcclusionDetectionEnabled:")
-        typealias Set = @convention(c) (AnyObject, Selector, Bool) -> Void
-        unsafeBitCast(page.method(for: selector), to: Set.self)(page, selector, false)
-        try await showToWebKit(tab)
+        try await letWebKitShow(tab)
         // WebKit draws no video on a hidden page, whose load then can wait for the first picture for good.
         try await waitForLoad(tab, title: "Video")
         // WebKit starts no autoplaying video in Low Power Mode; a script Loon runs counts as the user's own press.
@@ -130,6 +129,14 @@ class WebKitVideoTestCase: FullScreenTestCase {
         try await waitAsync("the video to play") {
             (try? await self.js("return !document.hidden && !video.paused && video.readyState > 2", in: tab)) as? Bool == true
         }
+    }
+
+    func letWebKitShow(_ tab: BrowserTab) async throws {
+        // WebKit takes a page no display shows as hidden, and refuses it full screen.
+        let page = try XCTUnwrap(tab.webView), selector = NSSelectorFromString("_setWindowOcclusionDetectionEnabled:")
+        typealias Set = @convention(c) (AnyObject, Selector, Bool) -> Void
+        unsafeBitCast(page.method(for: selector), to: Set.self)(page, selector, false)
+        try await showToWebKit(tab)
     }
 
     /// WebKit looks again whether a page is hidden as its window comes in, which the stand-in keeps from happening by itself

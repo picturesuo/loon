@@ -113,6 +113,7 @@ class PageFitTests: ShellTestCase {
         let tab = try await open("sheet")
         try await waitForZoom(0.9276, of: tab, "the page with a wide sheet")
         try await assertWhole(tab, "with its sheet")
+        try await waitUntilFitterLooked(at: tab)
         try await run("document.querySelector('.sheet').remove()", in: tab)
         try await waitForZoom(1, of: tab, "the page without it")
         try await assertStaysAtActualSize(tab, "without its sheet")
@@ -237,6 +238,95 @@ class PageFitTests: ShellTestCase {
         try await assertStaysAtActualSize(fluid, "the second tab again")
     }
 
+    // MARK: Sleeping
+
+    /// The ask: "A Loon tab that went to sleep comes back at the exact place the person was reading." WebKit scrolls
+    /// a page from its saved history in whatever zoom it shows then, during its load or as it ends, from a position
+    /// recorded in the zoom it was saved at. A fitted page whose script kept it busy as it loaded came back short by
+    /// its fit, at 2,226 of 2,399 points here; one whose picture came late must not land past the place either.
+    func testAFittedPageThatSleptComesBackWhereItWasRead() async throws {
+        try XCTSkipIf(Self.engine != .webkit, "a Chromium page keeps no saved history and comes back at its top")
+        try await sleepAndWake("tall", at: 2400)
+        try await sleepAndWake("tall-picture", at: 3100)
+        // Woken beside a narrower sidebar, the page takes its new fit only once its load has finished.
+        try await sleepAndWake("tall", at: 2400, wakeBeside: 280)
+    }
+
+    private func sleepAndWake(_ name: String, at scroll: Int, wakeBeside sidebar: CGFloat = 320,
+                              file: StaticString = #filePath, line: UInt = #line) async throws {
+        setSidebar(320)
+        let page = try XCTUnwrap(window.newTab(url: site.url("/\(name)")))
+        window.select(node: page.nodeID)
+        if name.hasSuffix("picture") { try await releasePicture() }
+        try await waitForLoad(page, title: name)
+        layout()
+        try await waitForZoom(0.9276, of: page, "\(name) shrunk")
+        try await run("window.scrollTo(0, \(scroll))", in: page)
+        let scrolled = try await run("return Math.round(scrollY)", in: page) as? Int
+        let read = try XCTUnwrap(scrolled)
+        let onScreen = page.sessionStateData
+        let other = try await open("fluid")
+        // WebKit records the scroll position in the page's history once the page has left the window.
+        try await wait("the scroll position to reach the saved history") { page.sessionStateData != onScreen }
+        browser.sleep(page.nodeID)
+
+        setSidebar(sidebar)
+        window.select(node: page.nodeID)
+        layout()
+        let back = try XCTUnwrap(window.selectedTab)
+        XCTAssertFalse(back === page, "\(name) loads anew", file: file, line: line)
+        if name.hasSuffix("picture") {
+            // A picture that comes late holds the load open after the page has drawn, as on many sites.
+            try await waitAsync("\(name) to draw") {
+                (try? await self.run("return document.readyState", in: back)) as? String == "interactive"
+            }
+            try await releasePicture()
+        }
+        try await waitForLoad(back, title: name)
+        try await waitForZoom(sidebar == 320 ? 0.9276 : 0.9613, of: back, "\(name) woken")
+        try await assertWhole(back, "\(name) woken")
+        let now = try await run("return Math.round(scrollY)", in: back) as? Int
+        XCTAssertEqual(now, read, "\(name) back where it was read", file: file, line: line)
+        window.closeNode(other.nodeID)
+        window.closeNode(back.nodeID)
+    }
+
+    /// The same ask for the page Back goes to. When only the shown page kept its fit, Back to a fitted page that loads
+    /// again landed short by its fit: here at 2,226 of 2,399 after the tab woke, then 2,065 on Forward and Back again.
+    func testAFittedPageKeepsItsPlaceOnBackAndForward() async throws {
+        try XCTSkipIf(Self.engine != .webkit, "a Chromium page keeps no saved history and comes back at its top")
+        setSidebar(320)
+        let page = try await open("tall")
+        try await waitForZoom(0.9276, of: page, "the fitted page")
+        try await run("window.scrollTo(0, 2400)", in: page)
+        let read = try await run("return Math.round(scrollY)", in: page) as? Int
+        page.load(site.url("/fluid"))
+        try await waitForLoad(page, title: "fluid")
+        let other = try await open("medium")
+        browser.sleep(page.nodeID)
+        window.select(node: page.nodeID)
+        layout()
+        let back = try XCTUnwrap(window.selectedTab)
+        XCTAssertFalse(back === page, "the tab slept")
+        try await waitForLoad(back, title: "fluid")
+        for step in ["Back after waking", "Back once more"] {
+            back.goBack()
+            try await wait("the fitted page") { !back.isLoading && back.title == "tall" }
+            try await waitForZoom(0.9276, of: back, step)
+            try await assertWhole(back, step)
+            let now = try await run("return Math.round(scrollY)", in: back) as? Int
+            XCTAssertEqual(now, read, step)
+            back.goForward()
+            try await wait("the fluid page") { !back.isLoading && back.title == "fluid" }
+        }
+        window.closeNode(other.nodeID)
+        window.closeNode(back.nodeID)
+    }
+
+    private func releasePicture() async throws {
+        try await wait("the page to ask for its picture") { self.site.release("picture") }
+    }
+
     // MARK: Helpers
 
     func otherHost(_ path: String) -> URL { URL(string: "http://localhost:\(site.port)\(path)")! }
@@ -301,12 +391,17 @@ class PageFitTests: ShellTestCase {
             guard let width = (try? await self.run("return innerWidth", in: tab)) as? Double else { return false }
             return abs(width - room) < 2
         }
+        try await waitUntilFitterLooked(at: tab)
+        XCTAssertEqual(tab.pageZoom, 1, what, file: file, line: line)
+    }
+
+    /// Waits until Loon has looked at the page as it is laid out now.
+    func waitUntilFitterLooked(at tab: BrowserTab) async throws {
         // A page tells its size observers of one layout together, oldest first, so Loon's has been told before this one.
         try await run("""
             await new Promise(told => new ResizeObserver(told).observe(document.documentElement));
             await new Promise(done => setTimeout(done, 0));
             """, in: tab)
-        XCTAssertEqual(tab.pageZoom, 1, what, file: file, line: line)
     }
 }
 
@@ -381,6 +476,13 @@ extension PageFitTests {
                             body: "<div class=sheet>Holdings by month</div>" + account)
         case "/medium": page("medium", css: ".wrap{min-width:720px} .search{width:60px}")
         case "/fluid": page("fluid", css: "")
+        case "/tall": page("tall", css: ".wrap{min-width:1188px} .main{min-height:6000px}",
+                           body: account + "<script>for (const end = Date.now() + 400; Date.now() < end;);</script>")
+        case "/tall-picture": page("tall-picture", css: ".wrap{min-width:1188px} .main{min-height:6000px}",
+                                   body: account + "<img src=/picture width=40 height=40>")
+        case "/picture": .init(headers: [("Content-Type", "image/svg+xml"), ("Cache-Control", "no-store")],
+                               body: Data(#"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"/>"#.utf8),
+                               holdKey: "picture", holdsHead: true)
         case "/responsive": page("responsive", css: """
             .wrap{min-width:1188px} @media (max-width:1187px){.wrap{min-width:800px} .side{display:none}}
             """)

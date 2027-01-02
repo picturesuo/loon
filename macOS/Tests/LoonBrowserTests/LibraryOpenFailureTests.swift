@@ -119,6 +119,18 @@ final class LibraryOpenFailureTests: ShellTestCase {
         XCTAssertTrue(text.contains("Loon keeps the file that didn’t open."), text, file: file, line: line)
     }
 
+    /// Intent, from the careful review of the Arc password import: copies of Arc's files that a quit or crash left
+    /// mid-read are deleted at the next launch, and nothing else in that folder is.
+    func testALaunchDeletesCopiesOfArcsFilesAQuitLeftBehind() throws {
+        let scratch = dataDirectory.appending(path: "scratch", directoryHint: .isDirectory)
+        for name in ["arc-logins-1", "arc-cookies-2", "arc-history-3", "keep-me"] {
+            try FileManager.default.createDirectory(at: scratch.appending(path: name), withIntermediateDirectories: true)
+        }
+        let delegate = launch { $0.arcCopiesFolder = scratch }
+        XCTAssertNotNil(delegate.browser, "the library opened")
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: scratch.path(percentEncoded: false)), ["keep-me"])
+    }
+
     func testGarbageLibraryIsReportedAsAnOpenFailureAndLeftUntouched() throws {
         let junk = Data(repeating: 0x5A, count: 8192)
         try junk.write(to: database)

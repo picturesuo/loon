@@ -14,7 +14,7 @@ The full list of what Loon does, and how to build, test and release it. The [REA
   Ad and tracker blocking, H.264, AAC and DRM playback are not available there; see the
   [Chromium profile guide](macos.md#using-loon) for other differences.
 - **Organization**: profiles (each with its own sign-ins, site data and extensions), spaces,
-  favorites, kept tabs and nested folders that survive closing and are the same in every space of a profile,
+  favorites, kept tabs and nested folders that survive closing and are the same in every space of a profile, with folders you can keep to one space,
   and temporary tabs that archive, idle or all at once with Clear (undoable for ten seconds). Drag tabs and folders anywhere in the sidebar, open tabs onto another
   space, or either into another window; the page keeps running without a reload. Every drag has a menu
   and keyboard equivalent.
@@ -35,7 +35,8 @@ The full list of what Loon does, and how to build, test and release it. The [REA
   or its initial when there is none. Loon keeps artwork in the profile, also for closed sites the launcher
   suggests, and asks no icon service. Once per
   launch it fetches, without cookies and four sites at a time, the icon each kept tab and favorite with
-  none declares on its home page, or its `/favicon.ico`, and does the same for rows an Arc or bookmarks
+  none declares on its home page, or its `/favicon.ico` (for Google Calendar, which gives neither without cookies,
+  an icon address on its own site), and does the same for rows an Arc or bookmarks
   import adds.
 - **Boosts**: click the Boost button at the end of the address on a WebKit page to restyle a site from a
   small panel over the page: a tint, a font, text size and letter case, Zap to hide parts of the page, your
@@ -61,12 +62,17 @@ The full list of what Loon does, and how to build, test and release it. The [REA
 - **History**: History > Show History (⌘Y) lists the pages each profile visited in the last 90 days by day,
   with search; History > Clear History… removes them. History > Clear Browsing Data… (⇧⌘⌫) clears a profile's
   History, cookies and site data, cached files, archived tabs or site suggestions for a time range.
+- **Passwords**, built in as in Arc: after a sign-in Loon asks Save, Not Now or Never, fills the password as its
+  page loads on the address it was saved on, and lists and adds them in Settings > Passwords, which shows, copies,
+  edits and deletes them after Touch ID. Each profile's are sealed on this Mac with a key in the login Keychain, and
+  go only to https pages of their own site ([macos.md](macos.md#passwords)).
 - **Private windows** (File > New Private Window, ⇧⌘N) keep cookies, site data and tabs only in memory and
   drop them when they close. A file you download there stays, marked as from the web without its address.
 - **Sound, camera and microphone** in the sidebar: a row shows a speaker, which mutes its page, only while
   the page plays sound, and a page using the camera or microphone shows it there.
 - **Site completion**: typing the start of a site the profile visited completes it in the address field and
-  the launcher, from the profile's own visited sites; nothing is fetched for it.
+  the launcher, from the profile's own visited sites, or to the site's page the profile visits most when it beats
+  the home page; words of an often visited page's title list it too. Nothing is fetched for it.
 - **Page zoom** from 30% to 500%, remembered per site in each profile. A page that is too wide for the room
   beside the sidebar shrinks to fit, down to 75%.
 - **Site panel**: the address field's site controls (or its lock) open Arc's site controls: Share, Capture
@@ -82,7 +88,7 @@ The full list of what Loon does, and how to build, test and release it. The [REA
   `/Applications/Loon.app` so the choice survives rebuilds. See [docs/macos.md](macos.md#default-browser).
 - **Import from Arc**: one click (File > Import from Arc, the launcher, or the sidebar's offer) brings
   Arc's profiles, spaces, favorites, pinned tabs and folders, Today tabs, split views, archived tabs,
-  visited sites and, after one macOS Keychain prompt, website sign-ins except Google's over from Arc's own
+  visited sites and, after one macOS Keychain prompt, saved passwords and website sign-ins except Google's over from Arc's own
   folder on this Mac, then offers Undo for 30 seconds, and offers each Arc profile's extensions, which
   arrive turned off with nothing allowed. File > Import
   Arc Export File… still reads the links in the file Arc saves with Export Data. See
@@ -122,7 +128,7 @@ hidden background-check mode, what the tests prove and the current limitations,
 what it needs before macOS opens it from a download.
 
 Signed releases with Sparkle check GitHub daily, verify and download updates in the background and apply
-those updates when you quit. Reopen Loon to use the new version. Turn this off in **Settings > General**
+those updates when you quit, or at once from **Update available** at the foot of the sidebar. Turn this off in **Settings > General**
 or check manually with **Loon > Check for Updates…**. Older copies need one more manual update.
 
 To install, update or completely remove Loon, see [docs/install.md](install.md).

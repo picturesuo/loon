@@ -136,13 +136,8 @@ final class OrganizationTests: ShellTestCase {
         XCTAssertTrue(acceptDrop(otherDrag, item: window.sidebar.item(.node(folder.id)), index: 0))
         XCTAssertEqual(rowTitles(), ["Research", "  Page other", "  Form"])
 
-        // Deleting a folder that holds kept tabs asks first; refusing changes nothing.
-        browser.confirmationHandler = { _ in false }
-        try performContextMenu("Delete…", for: folder.id)
-        XCTAssertEqual(browser.confirmationsAsked.last?.kind, .discardKeptItems)
-        XCTAssertNotNil(state.nodes[folder.id])
-        browser.confirmationHandler = { $0.kind == .discardKeptItems }
-        try performContextMenu("Delete…", for: folder.id)
+        // KeptTabDeletionTests own what deleting a folder archives and how Undo puts it back.
+        try performContextMenu("Delete", for: folder.id)
         XCTAssertNil(state.nodes[folder.id])
         XCTAssertTrue(tab.isClosed, "deleted kept tabs close their pages")
     }

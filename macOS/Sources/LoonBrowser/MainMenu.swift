@@ -177,7 +177,7 @@ enum MainMenu {
             hidden(item("Next Space", #selector(BrowserWindowController.selectNextSpace(_:)), right, [.command, .control])),
             item("Previous Space", #selector(BrowserWindowController.selectPreviousSpace(_:)), left, [.command, .option]),
             hidden(item("Previous Space", #selector(BrowserWindowController.selectPreviousSpace(_:)), left, [.command, .control])),
-            item("Customize Space…", #selector(BrowserWindowController.customizeSpace(_:)), ",", [.command, .control]),
+            item("Edit Space…", #selector(BrowserWindowController.customizeSpace(_:)), ",", [.command, .control]),
             .separator(),
         ]
         for number in 1...9 {
@@ -202,7 +202,13 @@ enum MainMenu {
         acknowledgements.target = appIcon
         let help = submenu("Help", [item("Welcome to Loon", #selector(AppDelegate.showWelcome(_:)))] + (notes == nil ? [] : [
             item("What’s New in Loon", #selector(AppDelegate.showReleaseNotes(_:))),
-        ]) + [acknowledgements])
+        ]) + [
+            .separator(),
+            item("Send Feedback…", #selector(AppDelegate.sendFeedback(_:))),
+            item("Report a Bug…", #selector(AppDelegate.reportBug(_:))),
+            .separator(),
+            acknowledgements,
+        ])
         main.addItem(help)
         NSApp.helpMenu = help.submenu
         return main
@@ -248,6 +254,14 @@ enum MainMenu {
         item.submenu = menu
         return item
     }
+}
+
+/// Menu validation that decides every action by a case of its own. `menuDecision` answers nil for an action it has no
+/// case for, and `validateMenuItem` turns such an item off: an action left to a catch-all once stayed enabled where it
+/// did nothing (Leave Split View, with no split on screen). `MenuAuditTests` fails for any menu item it leaves undecided.
+@MainActor
+protocol MenuDeciding: NSMenuItemValidation {
+    func menuDecision(_ item: NSMenuItem) -> Bool?
 }
 
 /// A command's key equivalent, shared by the menu bar and the sidebar's + menu so the two cannot disagree.

@@ -13,7 +13,7 @@ import WebKit
 /// library like any other; this window only hosts it, and gives it to a browser window when asked.
 @MainActor
 public class PageWindowController: NSWindowController {
-    unowned let application: BrowserApplication
+    unowned let application: BrowserApplication // lint-allow: no-unowned owner reference, to become weak
     public let nodeID: NodeID
     let content = ContentViewController()
     let bar = PageWindowBar()

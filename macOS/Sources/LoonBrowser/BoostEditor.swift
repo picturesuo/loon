@@ -11,7 +11,7 @@ import LoonCore
 /// Every change applies to the page as it is made.
 @MainActor
 final class BoostEditor: NSViewController, NSTextViewDelegate, NSTextFieldDelegate {
-    unowned let library: BrowserApplication
+    unowned let library: BrowserApplication // lint-allow: no-unowned owner reference, to become weak
     let id: UUID
     let name = NSTextField()
     let enabled = NSSwitch()
@@ -103,14 +103,16 @@ final class BoostEditor: NSViewController, NSTextViewDelegate, NSTextFieldDelega
         }
         let fontWell = BoostWell(content: fonts)
 
-        sizeTile.choices = { [unowned self] in
+        sizeTile.choices = { [weak self] in
+            guard let self else { return [] }
             let current = boost?.look.textSize
             return [.init(title: "Site default", isSelected: current == nil) { [weak self] in self?.change { $0.look.textSize = nil } }]
                 + Boost.sizes.map { size in
                     .init(title: "\(size) px", isSelected: current == Double(size)) { [weak self] in self?.change { $0.look.textSize = Double(size) } }
                 }
         }
-        caseTile.choices = { [unowned self] in
+        caseTile.choices = { [weak self] in
+            guard let self else { return [] }
             let current = boost?.look.letterCase
             return [.init(title: "Site default", isSelected: current == nil) { [weak self] in self?.change { $0.look.letterCase = nil } }]
                 + Boost.cases.map { casing in
@@ -169,8 +171,9 @@ final class BoostEditor: NSViewController, NSTextViewDelegate, NSTextFieldDelega
 
         shareTile.symbol = "square.and.arrow.up"
         shareTile.setAccessibilityHelp("Copies a link to this Boost, or saves it as a file")
-        shareTile.choices = { [unowned self] in
-            BoostShare.choices(for: { [weak self] in self?.boost }, library: library, window: { [weak self] in self?.view.window },
+        shareTile.choices = { [weak self] in
+            guard let self else { return [] }
+            return BoostShare.choices(for: { [weak self] in self?.boost }, library: library, window: { [weak self] in self?.view.window },
                                copied: { [weak self] in self?.shareTile.value = "Link copied" })
         }
 
@@ -495,7 +498,7 @@ extension BrowserWindowController {
 /// Settings > Boosts: the person's own Boosts, then the ready-made ones Loon ships, a tile each.
 @MainActor
 final class BoostSettings: NSViewController {
-    unowned let library: BrowserApplication
+    unowned let library: BrowserApplication // lint-allow: no-unowned owner reference, to become weak
     /// Offered from this many own Boosts, when the list no longer fits the window.
     static let searchFrom = 10
     let filter = NSSearchField()
@@ -571,7 +574,7 @@ final class BoostSettings: NSViewController {
 /// A Boost's tile: its name over its site, Edit on the person's own, the dots with Share and Delete, and its switch.
 @MainActor
 final class BoostRow: SettingTile {
-    unowned let library: BrowserApplication
+    unowned let library: BrowserApplication // lint-allow: no-unowned owner reference, to become weak
     let id: UUID
     let isReadyMade: Bool
     let edit = BoostTile(label: "Edit", symbol: nil, form: .pill)

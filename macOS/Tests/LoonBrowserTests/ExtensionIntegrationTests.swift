@@ -89,6 +89,22 @@ final class ExtensionIntegrationTests: ShellTestCase {
 
     // MARK: Tests
 
+    /// An extension's keyboard shortcut runs its command for the selected tab, as Bitwarden's fill shortcut needs, but
+    /// one that is Loon's own never does: ⇧⌘L is Show Library.
+    func testAnExtensionShortcutRunsItsCommandButNeverOneOfLoonsOwn() async throws {
+        let id = try await install("commands", allow: ["storage", "tabs", "http://127.0.0.1/*"])
+        let tab = try await openTab("/page/one", title: "Page one")
+        try pressExtensionShortcut(37, [.maskCommand, .maskShift], in: window)
+        try pressExtensionShortcut(32, [.maskCommand, .maskShift], in: window)
+        try await waitAsync("the free shortcut's command ran") {
+            ((try? await self.storage(id))?["commands"] as? [[String: Any]])?.contains { $0["name"] as? String == "mark-page" } == true
+        }
+        let stored = try await storage(id)
+        let commands = try XCTUnwrap(stored["commands"] as? [[String: Any]])
+        XCTAssertEqual(commands.map { $0["name"] as? String }, ["mark-page"], "only the free shortcut ran, once: ⇧⌘L, pressed first, did not")
+        XCTAssertEqual(commands.first?["url"] as? String, tab.url?.absoluteString, "it ran for the selected tab")
+    }
+
     /// The private-windows brief: an extension not opted into private windows does not run in one, and an opted-in one
     /// does. Both run in the profile's own window.
     func testOnlyExtensionsOptedIntoPrivateWindowsRunThere() async throws {
@@ -475,7 +491,7 @@ final class ExtensionIntegrationTests: ShellTestCase {
         XCTAssertEqual(server.count("/page/ext"), 1, "opening the site controls does not reload the page")
 
         // Compact mode changes nothing: the buttons stay in the site controls.
-        try performMenu("Spaces", "Customize Space…")
+        try performMenu("Spaces", "Edit Space…")
         let customization = try XCTUnwrap(window.customization)
         customization.compactCheckbox.performClick(nil)
         window.window?.contentView?.layoutSubtreeIfNeeded()

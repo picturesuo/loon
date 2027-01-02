@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "Loon Fixture Commands",
+  "version": "1.0.0",
+  "description": "Synthetic test fixture: keyboard shortcuts, one free and one Loon's own, and an optional permission asked for from the popup.",
+  "permissions": ["storage", "tabs"],
+  "optional_permissions": ["privacy"],
+  "host_permissions": ["http://127.0.0.1/*"],
+  "background": { "service_worker": "sw.js" },
+  "action": { "default_title": "Loon Commands", "default_popup": "popup.html" },
+  "commands": {
+    "mark-page": { "suggested_key": { "default": "Ctrl+Shift+U" }, "description": "A shortcut Loon and macOS leave free" },
+    "show-library": { "suggested_key": { "default": "Ctrl+Shift+L" }, "description": "The shortcut of Loon's Show Library" }
+  }
+}

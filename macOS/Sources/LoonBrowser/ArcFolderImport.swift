@@ -8,8 +8,8 @@ import LoonCore
 
 /// File > Import from Arc, the launcher's Import from Arc and the sidebar's one-time offer: one click brings Arc's
 /// profiles, spaces, favorites, pinned tabs, folders, Today tabs, split views, archived tabs, visited sites and, after
-/// one macOS Keychain prompt, sign-ins over from Arc's own folder, with no preview, then says what came over and offers
-/// Undo for 30 seconds. Reading and planning run off the main thread; only the commit blocks it. See docs/import.md.
+/// one macOS Keychain prompt, sign-ins and saved passwords over from Arc's own folder, with no preview, then says what
+/// came over and offers Undo for 30 seconds. Reading and planning run off the main thread; only the commit blocks it. See docs/import.md.
 @MainActor
 extension ArcImportController {
     /// What one click came to, for tests and receipts.
@@ -34,7 +34,8 @@ extension ArcImportController {
     /// How long the summary offers Undo.
     static var undoSeconds: TimeInterval = 30
 
-    private static var isImporting = false
+    /// Whether an import from Arc's folder is running, either way in; one waits for the other.
+    static var isImporting = false
     /// The last outcome of a click, for tests and receipts, and the Undo it offers while `undoEnds` has not passed.
     private(set) static var lastFolderOutcome: FolderOutcome?
     private(set) static var lastUndo: ArcSidebarImport.Undo?
@@ -43,8 +44,8 @@ extension ArcImportController {
     /// The last import's summary drawn as a card, and the text it stands for, so the summary shown again (after
     /// Review… or How Did It Go?) is the same card.
     private(set) static var lastSummaryCard: (text: String, card: NoticeView.Card)?
-    /// The cookies the last import set, which its Undo removes first; dropped once Undo ends, so no sign-in is held
-    /// past it.
+    /// The cookies and passwords the last import added, which its Undo removes first; dropped once Undo ends, so
+    /// nothing of them is held past it.
     private static var lastSignInUndo = SignInUndo()
     /// What the last click did with Arc's sign-ins, for tests.
     private(set) static var lastSignInOutcome: SignInOutcome?
@@ -62,15 +63,16 @@ extension ArcImportController {
         lastExtensionFindings = nil
         lastSignInUndo = SignInUndo()
         lastSignInOutcome = nil
+        lastPasswordOutcome = nil
     }
 
     /// Shows the offer in `window` once per library: only while Arc's sidebar file is there and the library has
     /// neither brought Arc over nor turned the offer down.
     static func offerIfNeeded(in window: BrowserWindowController) {
         let application = window.application
-        guard !application.welcomeDue, let folder = application.arcDirectory, !application.store.answeredArcOffer,
+        guard !application.welcomeDue, !application.store.answeredArcOffer,
               !application.windows.contains(where: { $0 !== window && $0.sidebar.noticeView.text == offerText }),
-              FileManager.default.fileExists(atPath: folder.appending(path: ArcSidebarImport.sidebarFile).path(percentEncoded: false))
+              arcIsHere(for: application)
         else { return }
         let card = NoticeView.Card(mark: .offer, title: offerTitle, message: offerMessage)
         window.sidebar.noticeView.show(card: card, text: offerText, choices: [
@@ -85,11 +87,20 @@ extension ArcImportController {
         ])
     }
 
-    /// Whether Arc's sidebar file is on this Mac, so there is something to bring over.
+    /// Whether there is an Arc sidebar to bring over, or one macOS has to be asked for.
     static func arcIsHere(for application: BrowserApplication) -> Bool {
-        guard let folder = application.arcDirectory else { return false }
-        return FileManager.default.fileExists(atPath: folder.appending(path: ArcSidebarImport.sidebarFile).path(percentEncoded: false))
+        application.arcDirectory.map { ArcSidebarImport.hasSidebar(folder: $0) } ?? false
     }
+
+    /// Why Arc cannot be brought over, for the welcome's Arc choice; nil when it can. Neither says Arc itself is
+    /// missing: Loon looks only for its saved tabs, and a library that is not the person's own looks for nothing.
+    static func whyNoArc(for application: BrowserApplication) -> String? {
+        if application.arcDirectory == nil { return "Only your main library brings Arc over" }
+        return arcIsHere(for: application) ? nil : "No saved Arc tabs on this Mac"
+    }
+
+    /// What an import says in a library with no Arc folder (`BrowserApplication.arcDirectory`).
+    static let separateLibraryText = "Loon brings Arc over only into your main library, and this is a separate one. Nothing was imported."
 
     /// Undo for the last import while it is offered, as the summary's Undo button does; false once it has ended.
     @discardableResult
@@ -118,10 +129,7 @@ extension ArcImportController {
 
     private static func run(in window: BrowserWindowController) async -> FolderOutcome {
         let application = window.application
-        guard var folder = application.arcDirectory else {
-            return refuse("Loon can’t find Arc’s folder on this Mac. If you saved Arc’s export file, choose File > Import Arc Export File…",
-                          in: window)
-        }
+        guard var folder = application.arcDirectory else { return refuse(separateLibraryText, in: window) }
         let library: ArcSidebarImport.Library
         do {
             library = try await read(folder)
@@ -130,7 +138,7 @@ extension ArcImportController {
             try? await Task.sleep(for: savingRetryDelay)
             do { library = try await read(folder) } catch { return refuse(describe(error), in: window) }
         } catch .accessDenied {
-            guard let chosen = await chooseFolder(folder, in: window) else {
+            guard let chosen = await chooseFolder(folder, application: application, sheetOn: window.window) else {
                 return refuse("macOS didn’t let Loon read Arc’s folder. Nothing was imported.", in: window)
             }
             folder = chosen
@@ -142,16 +150,18 @@ extension ArcImportController {
         // Asked once Arc's sidebar is read, so a sidebar Loon cannot read never brings the Keychain prompt, and before
         // the library is snapshotted, so pages loading while the prompt waits do not make the sidebar plan again.
         let profile = window.profileID
-        let (signIns, signInsInChromium) = await readSignIns(Set(library.profiles), into: profile, folder: folder,
-                                                             application: application)
+        let arcRead = await readArc(Set(library.profiles), into: profile, folder: folder, application: application)
         let settings = spaceSettings()
         let icons = spaceIcons()
         let reserved = application.store.pendingProfileRemovals
         let snapshot = application.state
+        let starter = StarterSet.removal(of: application.store.starterSet, from: snapshot)
         let read = library
         let planned = await Task.detached(priority: .userInitiated) { () -> ArcSidebarImport.Plan? in
-            try? ArcSidebarImport.plan(read, into: profile, state: snapshot, reservedProfiles: reserved,
-                                       spaceSettings: settings, spaceIcon: icons)
+            try? starterSetAside(starter, then: snapshot) { state throws(CoreError) in
+                try ArcSidebarImport.plan(read, into: profile, state: state, reservedProfiles: reserved,
+                                          spaceSettings: settings, spaceIcon: icons)
+            }
         }.value
         do {
             var plan: ArcSidebarImport.Plan
@@ -159,23 +169,27 @@ extension ArcImportController {
                 plan = planned
             } else {
                 // The library changed while the plan was made: plan again against it as it is now.
-                plan = try ArcSidebarImport.plan(library, into: profile, state: application.state,
-                                                 reservedProfiles: application.store.pendingProfileRemovals,
-                                                 spaceSettings: spaceSettings(), spaceIcon: spaceIcons())
+                let reserved = application.store.pendingProfileRemovals, settings = spaceSettings(), icons = spaceIcons()
+                plan = try starterSetAside(StarterSet.removal(of: application.store.starterSet, from: application.state),
+                                           then: application.state) { state throws(CoreError) in
+                    try ArcSidebarImport.plan(library, into: profile, state: state, reservedProfiles: reserved,
+                                              spaceSettings: settings, spaceIcon: icons)
+                }
             }
             guard !plan.commands.isEmpty else {
                 if !plan.siteVisits.isEmpty { try application.tryPerformArcImport(plan) }
-                let (signInOutcome, signInUndo) = await addSignIns(signIns, into: profile, application: application)
-                lastSignInOutcome = signInOutcome
+                let (signInOutcome, passwordOutcome, signInUndo) = await addSignInsAndPasswords(arcRead, into: profile,
+                                                                                                application: application)
                 if !signInUndo.isEmpty {
-                    // Only sign-ins came over: Undo removes them and changes nothing else.
+                    // Only sign-ins or passwords came over: Undo removes them and changes nothing else.
                     startUndo(ArcSidebarImport.Undo(selectedSpaceID: application.state.selectedSpaceID), signIns: signInUndo)
                 }
                 let findings = await findExtensions(in: folder, library: library, into: profile, application: application)
-                let text = "Everything in Arc’s sidebar is already in Loon." + signInSentence(signInOutcome)
-                    + chromiumSignInsSentence(signInsInChromium) + extensionsSentence(findings)
+                let text = "Everything in Arc’s sidebar is already in Loon." + signInSentence(signInOutcome, passwordOutcome)
+                    + chromiumSignInsSentence(arcRead.cookiesInChromium) + extensionsSentence(findings)
                 let review = reviewAction(findings, in: window, summary: signInUndo.isEmpty ? nil : text)
-                lastSummaryCard = (text, summaryCard(text, title: "Already in Loon", counts: nil, signIns: signInOutcome))
+                lastSummaryCard = (text, summaryCard(text, title: "Already in Loon", counts: nil, signIns: signInOutcome,
+                                                     passwords: passwordOutcome))
                 if !signInUndo.isEmpty {
                     showWithUndo(text, also: review.map { [$0] } ?? [], in: window)
                 } else if let review, let card = lastSummaryCard?.card {
@@ -186,21 +200,22 @@ extension ArcImportController {
                 return .nothingNew
             }
             try application.tryPerformArcImport(plan)
-            // Sign-ins are set after the sidebar is in, so the profiles it made are there to receive them.
-            let (signInOutcome, signInUndo) = await addSignIns(signIns, into: profile, application: application)
-            lastSignInOutcome = signInOutcome
+            // Sign-ins and passwords are added after the sidebar is in, so the profiles it made are there to receive them.
+            let (signInOutcome, passwordOutcome, signInUndo) = await addSignInsAndPasswords(arcRead, into: profile,
+                                                                                            application: application)
             application.fetchIconsOfAddedRows(in: window.context)
             startUndo(plan.undo, signIns: signInUndo)
             // Extensions are read after the sidebar is in, so the profiles it made are there to receive them.
             let findings = await findExtensions(in: folder, library: library, into: profile, application: application)
-            let text = summary(plan, state: application.state, profile: profile) + signInSentence(signInOutcome)
-                + chromiumSignInsSentence(signInsInChromium)
+            let text = summary(plan, state: application.state, profile: profile) + signInSentence(signInOutcome, passwordOutcome)
+                + chromiumSignInsSentence(arcRead.cookiesInChromium)
                 + extensionsSentence(findings)
             // Review… shows the summary again with this button, so the button it carries leaves Review… out.
             let review = reviewAction(findings, in: window, summary: text,
                                       keeping: [ArcMoveCheckIn.action(counts: plan.counts, summary: text, in: window)])
             let checkIn = ArcMoveCheckIn.action(counts: plan.counts, summary: text, review: review, in: window)
-            lastSummaryCard = (text, summaryCard(text, title: summaryTitle, counts: plan.counts, signIns: signInOutcome))
+            lastSummaryCard = (text, summaryCard(text, title: summaryTitle, counts: plan.counts, signIns: signInOutcome,
+                                                 passwords: passwordOutcome))
             showWithUndo(text, also: [review, checkIn].compactMap(\.self), in: window)
             return .imported(plan.counts)
         } catch {
@@ -209,7 +224,7 @@ extension ArcImportController {
         }
     }
 
-    /// Offers `undo` and `signIns` for the next 30 seconds, then drops the sign-ins it holds.
+    /// Offers `undo` and `signIns` for the next 30 seconds, then drops the sign-ins and passwords it holds.
     private static func startUndo(_ undo: ArcSidebarImport.Undo, signIns: SignInUndo) {
         lastUndo = undo
         lastSignInUndo = signIns
@@ -222,9 +237,19 @@ extension ArcImportController {
         }
     }
 
-    /// " " and the summary's sentence on sign-ins, or nothing when Arc had none.
-    private static func signInSentence(_ outcome: SignInOutcome) -> String {
-        signInSummary(outcome).map { " " + $0 } ?? ""
+    /// Sets the sign-ins and adds the passwords `read` holds, after the sidebar is in, so the profiles it made are
+    /// there to receive them.
+    private static func addSignInsAndPasswords(_ read: ArcRead, into profile: ProfileID, application: BrowserApplication) async
+        -> (SignInOutcome, PasswordOutcome, SignInUndo) {
+        var (signIns, undo) = await addSignIns(read.cookies, into: profile, application: application)
+        lastSignInOutcome = signIns
+        let passwords = await addPasswords(read.passwords, into: profile, application: application, undo: &undo)
+        return (signIns, passwords, undo)
+    }
+
+    /// " " and the summary's sentences on sign-ins and passwords, or nothing when Arc had neither.
+    private static func signInSentence(_ signIns: SignInOutcome, _ passwords: PasswordOutcome) -> String {
+        signInAndPasswordSummary(signIns, passwords).map { " " + $0 } ?? ""
     }
 
     /// Shows `text` with Undo for what is left of its 30 seconds, or `atLeast` seconds when that is longer, and
@@ -250,12 +275,12 @@ extension ArcImportController {
         return true
     }
 
-    /// Takes back everything one import added: first the sign-ins it set, while their profiles are still there, then
-    /// the rest in one change. Visited sites stay.
+    /// Takes back everything one import added: first the sign-ins and passwords it added, while their profiles are
+    /// still there, then the rest in one change. Visited sites stay.
     static func undo(_ undo: ArcSidebarImport.Undo, signIns: SignInUndo = SignInUndo(),
                      in window: BrowserWindowController) async {
         let application = window.application
-        await removeSignIns(signIns, application: application)
+        let passwordsRemoved = await removeSignIns(signIns, application: application)
         do {
             try application.tryPerform(undo.commands(for: application.state), in: window)
             lastUndo = nil
@@ -263,8 +288,10 @@ extension ArcImportController {
             lastSummaryCard = nil
             lastSignInUndo = SignInUndo()
             window.show(space: application.state.spaces[undo.selectedSpaceID] != nil ? undo.selectedSpaceID : application.state.selectedSpaceID)
-            window.sidebar.showNotice("Removed what Loon brought over from Arc. Visited sites stay; History > Clear Browsing Data… clears them with Site suggestions ticked.",
-                                      style: .info)
+            let passwords = passwordsRemoved ? ""
+                : " Loon couldn’t remove the passwords it brought; delete them in Settings > Passwords."
+            window.sidebar.showNotice("Removed what Loon brought over from Arc. Visited sites stay; History > Clear Browsing Data… clears them with Site suggestions ticked."
+                                      + passwords, style: .info)
         } catch {
             application.report(error, in: window)
         }
@@ -290,10 +317,10 @@ extension ArcImportController {
         }
     }
 
-    /// An Open panel on Arc's folder: choosing it there gives Loon macOS's leave to read it.
-    private static func chooseFolder(_ folder: URL, in window: BrowserWindowController) async -> URL? {
+    /// An Open panel on Arc's folder, as a sheet on `window`: choosing it there gives Loon macOS's leave to read it.
+    static func chooseFolder(_ folder: URL, application: BrowserApplication, sheetOn window: NSWindow?) async -> URL? {
         if let chooseArcFolderOverride { return chooseArcFolderOverride() }
-        guard !window.application.isHidden, let nsWindow = window.window, nsWindow.isVisible else { return nil }
+        guard !application.isHidden, let nsWindow = window, nsWindow.isVisible else { return nil }
         let panel = NSOpenPanel()
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
@@ -309,16 +336,24 @@ extension ArcImportController {
         }
     }
 
+    /// The plan `make` gives for `state` with the untouched starter items of `removal` taken away first, as one batch
+    /// with the plan's own commands, and given back by its Undo. A plan that brings nothing takes nothing away.
+    nonisolated static func starterSetAside(_ removal: StarterSet.Removal?, then state: BrowserState,
+                                            _ make: (BrowserState) throws(CoreError) -> ArcSidebarImport.Plan) throws(CoreError)
+        -> ArcSidebarImport.Plan {
+        guard let removal else { return try make(state) }
+        var plan = try make(state.applying(removal.commands, now: Date()).0)
+        guard !plan.commands.isEmpty else { return try make(state) }
+        plan.commands = removal.commands + plan.commands
+        plan.undo.starterSet = removal
+        plan.undo.selectedSpaceID = state.selectedSpaceID
+        return plan
+    }
+
     /// New spaces take the next accents in turn, as File > New Space does, unless Arc's theme gives one.
     private static func spaceSettings() -> @Sendable (Int) -> SpaceSettings {
-        let presets = Theme.accentPresets
-        return { position in
-            var settings = SpaceSettings()
-            let accent = presets[position % presets.count]
-            settings.accent = accent
-            settings.tint = RGBAColor(red: accent.red, green: accent.green, blue: accent.blue, alpha: 0)
-            return settings
-        }
+        let presets = (0..<Theme.accentPresets.count).map(Theme.newSpaceSettings(at:))
+        return { position in presets[position % presets.count] }
     }
 
     /// Icons for imported spaces Arc gave no icon Loon can match, in turn, so none is drawn as its name's first letter.
@@ -348,10 +383,10 @@ extension ArcImportController {
 
     // MARK: Summary
 
-    /// The summary as a card: `title`, a line on sign-ins, the counts as chips and, under Details, every sentence after
+    /// The summary as a card: `title`, a line on sign-ins and passwords, the counts as chips and, under Details, every sentence after
     /// the first. `text` is the whole summary, which the card stands for.
     static func summaryCard(_ text: String, title: String, counts c: ArcSidebarImport.Counts?,
-                            signIns: SignInOutcome?) -> NoticeView.Card {
+                            signIns: SignInOutcome?, passwords: PasswordOutcome? = nil) -> NoticeView.Card {
         var chips: [String] = []
         if let c {
             let tabs = c.pinnedTabs + c.todayTabs
@@ -363,8 +398,14 @@ extension ArcImportController {
             if c.archived > 0 { chips.append(count(c.archived, "archived", "archived")) }
         }
         var message: String?
-        if case .imported(let added, _, _, _) = signIns, !added.isEmpty {
-            message = "Sign-ins for \(added.count == 1 ? "1 site" : "\(added.count.formatted()) sites") came too."
+        func sites(_ n: Int) -> String { n == 1 ? "1 site" : "\(n.formatted()) sites" }
+        var came: [String] = []
+        if case .imported(let added, _, _, _) = signIns, !added.isEmpty { came.append("Sign-ins for \(sites(added.count))") }
+        if case .imported(let added, _, _, _, _, _, _) = passwords, !added.isEmpty {
+            came.append("\(came.isEmpty ? "Passwords" : "passwords") for \(sites(added.count))")
+        }
+        if !came.isEmpty {
+            message = came.joined(separator: " and ") + " came too."
         } else if c == nil {
             message = "Everything in Arc’s sidebar is already in Loon."
         } else if chips.isEmpty {

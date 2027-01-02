@@ -30,4 +30,11 @@
 /// Browser to renderer: the answer. Arguments: id (int), answer JSON.
 #define LOON_IPC_PASSKEY_ANSWER "loon.passkey.answer"
 
+/// Renderer to browser: a document's sign-in fields, as `LoonPasswordScript.h` reports them. Arguments: kind, JSON,
+/// the document's origin as its renderer had it before the page's scripts ran.
+#define LOON_IPC_PASSWORD "loon.password"
+/// Browser to renderer: an answer for the frame's document: a saved login, or whether Loon's list is open and has a
+/// row chosen. Arguments: JSON.
+#define LOON_IPC_PASSWORD_FILL "loon.password.fill"
+
 #endif

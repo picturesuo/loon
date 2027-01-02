@@ -171,7 +171,9 @@ struct LibraryCopy {
     /// Only a copy that loads is offered.
     var isOffered: Bool { if case .success = test { true } else { false } }
 
-    var date: String { copy.saved.formatted(date: .long, time: .shortened) }
+    var date: String {
+        copy.saved.formatted(Date.FormatStyle(date: .long, time: .shortened, calendar: .autoupdatingCurrent, timeZone: .autoupdatingCurrent))
+    }
 
     /// What tells copies apart besides their date: how much each holds, or why it is not offered.
     @MainActor var detail: String {

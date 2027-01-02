@@ -18,7 +18,7 @@ import WebKit
 final class PageSleep {
     /// Why a page must stay loaded.
     enum Protection: Equatable {
-        case onScreen, recentlySeen, favorite, mediaPlaying, fullScreen, capturing, typedInto, loading, prompting
+        case onScreen, recentlySeen, favorite, mediaPlaying, fullScreen, smallVideo, capturing, typedInto, loading, prompting
         case downloading, noSavedHistory, nothingToRelease
     }
 
@@ -31,14 +31,15 @@ final class PageSleep {
     /// without a key (`beforeinput` only), and a web terminal every key press, so a character typed in a field counts
     /// too. Keys that scroll, copy or leave the page give it no text. The Chromium helper runs the same script
     /// (`kTextInputScript`).
+    /// It also says once when that was in a password field, and nothing of what was typed, for `PasskeyOffer`.
     /// A document restored from the back-forward cache tells again, after its restore has finished, since its
     /// commit cleared the tab's mark.
     static let textInputWorld = WKContentWorld.world(name: "LoonTextInput")
     static let textInputMessage = "loonTextInput"
     static let textInputScript = WKUserScript(source: """
         (function () {
-          var entered = false;
-          function tell() { window.webkit.messageHandlers.\(textInputMessage).postMessage(true); }
+          var entered = false, password = false;
+          function tell(inPassword) { window.webkit.messageHandlers.\(textInputMessage).postMessage(inPassword); }
           function typesText(event) {
             var field = event.composedPath()[0];
             return (event.key || '').length === 1 && !event.metaKey && !event.ctrlKey &&
@@ -46,17 +47,26 @@ final class PageSleep {
           }
           ['input', 'beforeinput', 'paste', 'drop', 'keydown'].forEach(function (type) {
             addEventListener(type, function (event) {
-              if (!entered && (type !== 'keydown' || typesText(event))) { entered = true; tell(); }
+              if (type === 'keydown' && !typesText(event)) return;
+              if (!entered) { entered = true; tell(false); }
+              if (!password && event.composedPath()[0].type === 'password') { password = true; tell(true); }
             }, true);
           });
-          window.addEventListener('pageshow', function (event) { if (event.persisted && entered) setTimeout(tell, 0); }, true);
+          window.addEventListener('pageshow', function (event) { if (event.persisted && entered) setTimeout(tell, 0, false); }, true);
         })();
         """, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: textInputWorld)
 
     /// Routes `textInputScript`'s messages to the page's own view.
     final class TextInputMessages: NSObject, WKScriptMessageHandler {
         func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-            MainActor.assumeIsolated { (message.webView as? PageWebView)?.onTextInput?() }
+            MainActor.assumeIsolated {
+                guard let page = message.webView as? PageWebView else { return }
+                if message.body as? Bool == true {
+                    page.onPasswordInput?(message.frameInfo.securityOrigin.host)
+                } else {
+                    page.onTextInput?()
+                }
+            }
         }
     }
 
@@ -73,7 +83,7 @@ final class PageSleep {
     var now: () -> Date = Date.init
     var pressurePace: TimeInterval = 5
 
-    private unowned let application: BrowserApplication
+    private unowned let application: BrowserApplication // lint-allow: no-unowned owner reference, to become weak
     /// When each live page was last on screen, or was created if it never was. In memory only: a page loaded
     /// after a launch counts from then.
     private var lastSeen: [NodeID: Date] = [:]
@@ -233,6 +243,7 @@ final class PageSleep {
         default: break
         }
         if page.isShowingFullScreen { return .fullScreen }
+        if application.smallVideo.holds(id) { return .smallVideo }
         if page.isCapturingMedia { return .capturing }
         if tab.hasTextInputSinceCommit { return .typedInto }
         if tab.isLoading { return .loading }

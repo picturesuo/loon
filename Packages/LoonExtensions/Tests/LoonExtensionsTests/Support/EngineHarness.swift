@@ -89,7 +89,8 @@ final class EngineHarness {
         storageDirectory: URL? = nil,
         persistsExtensionStorage: Bool = false,
         backgroundStartupTimeout: Duration = .seconds(10),
-        registrationConcurrency: Int = 4
+        registrationConcurrency: Int = 4,
+        applicationNameForUserAgent: String? = nil
     ) throws -> Profile {
         let storeID = storeID ?? UUID()
         storeIDs.insert(storeID)
@@ -102,7 +103,8 @@ final class EngineHarness {
             websiteDataStore: WKWebsiteDataStore(forIdentifier: storeID),
             persistsExtensionStorage: persistsExtensionStorage,
             backgroundStartupTimeout: backgroundStartupTimeout,
-            registrationConcurrency: registrationConcurrency
+            registrationConcurrency: registrationConcurrency,
+            applicationNameForUserAgent: applicationNameForUserAgent
         ))
         let shell = TestShell()
         host.delegate = shell

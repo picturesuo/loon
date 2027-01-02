@@ -8,8 +8,9 @@ import LoonCore
 
 /// The hidden sidebar's peek: resting the pointer on the window's left edge, or dragging a tab there, slides the
 /// whole sidebar in as a floating panel over the page, and it slides away once the pointer has left it and nothing
-/// holds it. The page is never resized: the panel is a window overlay, and the sidebar's own content moves into it
-/// and back, so the same address field, list and bottom strip serve the docked sidebar and the peek.
+/// holds it. The page is never resized: the panel is a window overlay, and the sidebar's own content moves into it,
+/// staying there while the sidebar is hidden, and back once it docks, so the same address field, list and bottom strip
+/// serve the docked sidebar and the peek.
 ///
 /// A full screen page covers the docked sidebar, in Loon's window (`FullScreenCover`) or in one of WebKit's own. While it
 /// does, the edge and the peek are over it there, whether the sidebar under it is docked or hidden.
@@ -34,7 +35,7 @@ final class SidebarPeek: NSObject {
 
     enum Phase: Equatable { case hidden, showing, shown, hiding }
 
-    private unowned let browser: BrowserWindowController
+    private unowned let browser: BrowserWindowController // lint-allow: no-unowned owner reference, to become weak
     let edge = PeekEdgeView()
     let hover = PeekHoverView()
     let buttonCorner = WindowButtonCornerView()
@@ -121,7 +122,11 @@ final class SidebarPeek: NSObject {
         if page != nil { browser.closeLibrary() }
         dock()
         isOverFullScreenPage = page != nil
-        if edge.superview !== host { place(in: host) }
+        if edge.superview !== host {
+            // The content goes to the other window on its next peek, not with the page's own switch.
+            browser.sidebar.takeContentBack()
+            place(in: host)
+        }
         pointerWhenHidden = nil
         edge.isHidden = !isSidebarAway
         updateWindowButtons()
@@ -394,7 +399,7 @@ final class SidebarPeek: NSObject {
         pointerExitedPeek()
     }
 
-    /// Slides the peek back out of sight; the sidebar's content returns to its column once it is gone.
+    /// Slides the peek back out of sight.
     func hide() {
         guard isShown else { return }
         leaveTimer?.invalidate()
@@ -429,10 +434,12 @@ final class SidebarPeek: NSObject {
         // The Library was the peek's: the column, hidden or just opened, shows the tabs.
         browser.closeLibrary()
         browser.shelf?.finishLeaving()
-        // The recent files list sits on the sidebar's content, which goes back to the hidden column.
+        // The recent files list sits on the sidebar's content, which goes out of sight.
         if isSidebarAway { browser.recentFiles?.hide() }
         hover.isHidden = true
-        browser.sidebar.takeContentBack()
+        // A hidden sidebar's content stays in the peek for the next one: moving it rebuilds the layout of every view in
+        // it, two frames each way.
+        if !browser.sidebarItem.isCollapsed { browser.sidebar.takeContentBack() }
         edge.isHidden = !isSidebarAway
         updateWindowButtons()
         // A row clicked in the peek left the keyboard on the list, which is now out of sight in the hidden column:

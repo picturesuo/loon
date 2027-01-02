@@ -8,7 +8,7 @@ import SQLite3
 
 /// Copies of the library in a `Backups` folder beside it, to go back to after an upgrade that went wrong, a damaged
 /// file or a return to an earlier Loon. Each copy is every row at one moment (`VACUUM INTO`) except History visits,
-/// site suggestions and the tabs' back and forward history, written under a temporary name, checked with
+/// site suggestions, the tabs' back and forward history and the feedback account, written under a temporary name, checked with
 /// `PRAGMA quick_check`, flushed to the drive and only then given its name, so a copy's name always means a whole,
 /// checked copy. A copy is one file in rollback journal mode with the library's schema version, which the build that
 /// wrote that version opens as its own library.
@@ -155,7 +155,7 @@ public enum LibraryBackup {
             readingLibrary = true
             try db.run("VACUUM INTO ?", [.text(partial.path(percentEncoded: false))])
             readingLibrary = false
-            try leaveOutBrowsing(partial)
+            try leaveOutPrivate(partial)
             try check(partial)
             if let saved {
                 do {
@@ -183,18 +183,20 @@ public enum LibraryBackup {
 
     /// Empties the History visits, site suggestions and page histories of a copy, so that clearing them and the 90-day
     /// limit hold for the copies too, and so that the copy made before an upgrade never holds the form text earlier
-    /// builds saved in page histories: a restored copy has its tabs, favorites, archive and settings. Secure delete and
-    /// a vacuum leave nothing of those rows in the file.
-    private static func leaveOutBrowsing(_ copy: URL) throws(CoreError) {
+    /// builds saved in page histories; and leaves out the feedback account, so Delete My Account leaves its address and
+    /// key in no copy. A restored copy has its tabs, favorites, archive and settings. Secure delete and a vacuum leave
+    /// nothing of those rows in the file.
+    private static func leaveOutPrivate(_ copy: URL) throws(CoreError) {
         let db = try Database(path: copy.path(percentEncoded: false), busyTimeoutMilliseconds: 0)
         defer { db.close() }
-        let tables = try db.query("SELECT name FROM sqlite_schema WHERE type = 'table' AND name IN ('history_visits', 'site_visits', 'tab_sessions')") {
+        let tables = try db.query("SELECT name FROM sqlite_schema WHERE type = 'table' AND name IN ('history_visits', 'site_visits', 'tab_sessions', 'meta')") {
             s throws(CoreError) in s.text(0)
         }
         guard !tables.isEmpty else { return }
         // No journal: a copy cut short here is still a .partial file, which is removed whole.
         try db.execute("PRAGMA journal_mode = OFF; PRAGMA secure_delete = ON;")
-        for table in tables { try db.execute("DELETE FROM \(table)") }
+        for table in tables where table != "meta" { try db.execute("DELETE FROM \(table)") }
+        if tables.contains("meta") { try db.run("DELETE FROM meta WHERE key = ?", [.text(LoonStore.feedbackAccountKey)]) }
         try db.execute("VACUUM")
     }
 

@@ -31,6 +31,8 @@ public final class BrowserContext {
     weak var boostLibrary: BrowserApplication?
     /// The app's ad and tracker blocker; nil in a context made outside an application.
     var contentBlocking: ContentBlocking?
+    /// The app's one small video window; nil in a context made outside an application.
+    weak var smallVideo: SmallVideoController?
     /// Whether ads are allowed on a site for this context's pages, when its profile's allowed sites are not in the
     /// library the blocker reads (a private window's); nil asks the blocker.
     var adsAllowed: ((String) -> Bool)?
@@ -51,6 +53,15 @@ public final class BrowserContext {
     /// Remembers a person's answer for a capability on a site in this profile, from the site panel or a prompt's
     /// Remember for This Site.
     var rememberSitePermission: (SitePermission, SiteCapability, String) -> Void = { _, _, _ in }
+    /// The profile's saved passwords; a private window's are those of the profile it was opened from, which it fills
+    /// but never saves to. Nil in a context made outside an application.
+    var passwords: PasswordStore?
+    /// Opens Settings > Passwords on the profile whose passwords these are, from Passwords… under a field.
+    var showPasswords: () -> Void = {}
+    /// Tells the person of an error their pages' work met, such as a password Loon could not save.
+    var report: (any Error) -> Void = { _ in }
+    /// Whether Settings > Privacy > Passkeys lets Loon offer Touch ID after a sign-in (`PasskeyOffer`).
+    var offersTouchID: () -> Bool = { false }
     /// Media requests a person refused without remembering the answer, per (top-level origin, requesting origin,
     /// kind), so a page cannot ask again and again. Kept for the life of the process and never shared between
     /// profiles; a remembered answer is the profile's (`sitePermission`).

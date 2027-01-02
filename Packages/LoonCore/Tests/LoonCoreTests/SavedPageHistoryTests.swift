@@ -39,6 +39,32 @@ import Testing
         #expect(try pages(of: clean) == Recording.pages)
     }
 
+    /// The ask: "A Loon tab that went to sleep comes back at the exact place the person was reading." A shrunk page
+    /// comes back at the zoom its scroll was recorded in, so each entry's fit is kept with the history, Back and Forward
+    /// pages' too, and is kept again when the history is cleaned a second
+    /// time, as an upgrade does.
+    @Test func eachShrunkPagesFitIsKeptWithItsHistory() throws {
+        let back = SavedPageHistory.Fit(zoom: 0.9276, needed: 1188), current = SavedPageHistory.Fit(zoom: 0.9613, needed: 1188)
+        let saved = try #require(SavedPageHistory.withoutFormText(Recording.history, fits: [0: back, 2: current]))
+        #expect(SavedPageHistory.fits(of: saved) == [0: back, 2: current])
+        #expect(SavedPageHistory.fit(of: saved) == current, "the page shown is the third")
+        #expect(try pages(of: saved) == Recording.pages)
+        #expect(SavedPageHistory.fits(of: try #require(SavedPageHistory.withoutFormText(saved))) == [0: back, 2: current])
+        #expect(SavedPageHistory.fits(of: try #require(SavedPageHistory.withoutFormText(Recording.history))) == [:])
+    }
+
+    /// A history saved by the build before, with only the current page's fit, still opens that page at it.
+    @Test func aHistorySavedWithOnlyTheCurrentPagesFitKeepsIt() throws {
+        let state = try #require(try PropertyListSerialization.propertyList(
+            from: Recording.history.dropFirst(4), options: .mutableContainers, format: nil) as? NSMutableDictionary)
+        state["LoonFitZoom"] = 0.9276
+        state["LoonFitNeeded"] = 1188.0
+        let old = Recording.history.prefix(4) + (try PropertyListSerialization.data(fromPropertyList: state, format: .binary, options: 0))
+        let fit = SavedPageHistory.Fit(zoom: 0.9276, needed: 1188)
+        #expect(SavedPageHistory.fits(of: old) == [2: fit])
+        #expect(SavedPageHistory.fits(of: try #require(SavedPageHistory.withoutFormText(old))) == [2: fit])
+    }
+
     /// What cannot be read whole cannot be checked, so none of it is saved.
     @Test func aHistoryThatCannotBeReadWholeIsNotSaved() throws {
         for count in stride(from: 0, to: Recording.history.count, by: 7) {

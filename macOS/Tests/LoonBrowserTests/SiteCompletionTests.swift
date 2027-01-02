@@ -29,6 +29,8 @@ extension AddressSuggestionTests {
         return tab
     }
 
+    func localPage(_ path: String) -> URL { URL(string: "http://localhost:\(server.port)\(path)")! }
+
     func searches(for query: String) -> Int {
         server.requests.filter { $0.path == "/page/search" && $0.query == "q=\(query)" }.count
     }
@@ -144,6 +146,43 @@ extension AddressSuggestionTests {
         try returnKey()
         try await waitForLoad(tab, title: "Fixture Home")
         XCTAssertEqual(tab.url, localHome)
+        XCTAssertTrue(window.window?.firstResponder === tab.webView, "the page has the keyboard, as after Return in the field")
+    }
+
+    /// A site completed to its own home page, visited often, takes no second row for it (the approved preview leaves
+    /// out what the field already offers).
+    func testASiteCompletedToItsHomePageListsNoSecondRowForIt() async throws {
+        try await visitLocalSite("/", title: "Fixture Home")
+        try addMadeUpVisits(to: localHome, title: "Fixture Home", count: 2)
+        try await visitLocalSite("/page/next", title: "Page next")
+        try focusAddress()
+        try await waitForOftenPages()
+        try type("loc")
+        XCTAssertEqual(field.stringValue, localSite)
+        XCTAssertNil(field.completedSite?.page)
+        XCTAssertFalse(suggestions.entries.contains { $0.target == .page(localHome) }, "\(suggestions.titles)")
+    }
+
+    /// Typing with many often visited pages: each page's search words are worked out once when the pages are read,
+    /// not for each typed letter, and the figure a letter takes is logged for the record.
+    func testTypingWithManyOftenVisitedPagesReusesTheirRows() async throws {
+        _ = try await visitDeepPageOften()
+        try addManyMadeUpPages(3000)
+        try focusAddress()
+        try await wait("the many pages to be read") { self.browser.oftenPages.pages(in: self.window.profileID).count > 3000 }
+        let rows = browser.oftenPages.rows(in: window.profileID)
+        var times: [Duration] = []
+        for letter in "page 12" {
+            let start = ContinuousClock.now
+            try type(String(letter))
+            times.append(ContinuousClock.now - start)
+        }
+        XCTAssertEqual(suggestions.entries.filter { $0.kind == .historyPage }.count, CommandBarSearch.historyPageLimit)
+        let after = browser.oftenPages.rows(in: window.profileID)
+        XCTAssertEqual(after.count, rows.count)
+        XCTAssertTrue(zip(rows, after).allSatisfy { $0 === $1 }, "no row is made again for a typed letter")
+        let slowest = times.max() ?? .zero
+        print("often pages typing: \(rows.count) pages, slowest letter \(slowest), median \(times.sorted()[times.count / 2])")
     }
 
     /// ⌘↩ searches what was typed even when that text would open as an address by itself.
@@ -400,8 +439,131 @@ extension AddressSuggestionTests {
     }
 }
 
+extension AddressSuggestionTests {
+    // MARK: Often visited pages
+
+    /// Often visited pages, the approved plan of the request that Loon "get me back to the page that I visit more
+    /// often": the fixture's deep page stands for one stock's page, visited once here and twice more in made-up
+    /// History, then left for another page, so what Return opens shows which page it chose.
+    func visitDeepPageOften() async throws -> BrowserTab {
+        let tab = try await visitLocalSite("/page/deep", title: "Page deep")
+        try addMadeUpVisits(to: localPage("/page/deep"), title: "Page deep", count: 2)
+        try await visitLocalSite("/page/next", title: "Page next")
+        return tab
+    }
+
+    func testTypingTheSiteOfAnOftenVisitedPageCompletesToThatPageAndReturnOpensIt() async throws {
+        let tab = try await visitDeepPageOften()
+        try focusAddress()
+        try await waitForOftenPages()
+        try type("loc")
+        XCTAssertEqual(field.stringValue, localSite + "/page/deep", "the page's address, without scheme or trailing slash")
+        let editor = try XCTUnwrap(field.textField.currentEditor() as? NSTextView)
+        XCTAssertEqual(editor.selectedRange(), NSRange(location: 3, length: field.stringValue.count - 3))
+        XCTAssertEqual(suggestions.entries.first?.kind, .homePage, "the home page is the first row under it")
+        XCTAssertEqual(suggestions.entries.first?.target, .page(localHome))
+        XCTAssertEqual(suggestions.entries.first?.detail, "Home page", "labeled as the home page")
+        XCTAssertNil(suggestions.entries.first?.address, "its address is its title; it is not shown twice")
+        XCTAssertNil(suggestions.highlightedIndex, "nothing is chosen, so Return opens what the field reads")
+        try returnKey()
+        try await waitForLoad(tab, title: "Page deep")
+        XCTAssertEqual(tab.url, localPage("/page/deep"))
+        XCTAssertEqual(server.count("/"), 0, "the home page was not opened")
+    }
+
+    func testDownAndReturnOpensTheHomePageUnderACompletedPage() async throws {
+        let tab = try await visitDeepPageOften()
+        try focusAddress()
+        try await waitForOftenPages()
+        try type("loc")
+        XCTAssertEqual(field.stringValue, localSite + "/page/deep")
+        try arrow(down: true)
+        XCTAssertEqual(suggestions.highlightedIndex, 0)
+        try returnKey()
+        try await waitForLoad(tab, title: "Fixture Home")
+        XCTAssertEqual(tab.url, localHome)
+        XCTAssertTrue(window.window?.firstResponder === tab.webView, "the page has the keyboard, as after Return in the field")
+    }
+
+    /// Intent: a stock page checked often, at the narrowest sidebar. A page's long address completed after the typed
+    /// letters must not scroll them out of the field, as selecting the added part did.
+    func testALongCompletedAddressKeepsTheTypedLettersInViewAtTheNarrowestSidebar() async throws {
+        try browser.tryPerform([.setSidebarWidth(180)])
+        let name = "aapl-stock-quote-and-price-history-for-the-last-five-years"
+        try await visitLocalSite("/page/\(name)", title: "Page \(name)")
+        try addMadeUpVisits(to: localPage("/page/\(name)"), title: "Page \(name)", count: 2)
+        try await visitLocalSite("/page/next", title: "Page next")
+        try focusAddress()
+        try await waitForOftenPages()
+        try type("loc")
+        XCTAssertEqual(field.stringValue, localSite + "/page/" + name)
+        let editor = try XCTUnwrap(field.textField.currentEditor() as? NSTextView)
+        try await wait("the typed letters back at the field's start", timeout: 3) { editor.visibleRect.minX < 0.5 }
+    }
+
+    func testAWordOfAnOftenVisitedPagesTitleListsItAndReturnStillSearches() async throws {
+        let tab = try await visitDeepPageOften()
+        try focusAddress()
+        try await waitForOftenPages()
+        try type("deep")
+        XCTAssertEqual(field.stringValue, "deep", "no site starts so; nothing completes")
+        let row = try XCTUnwrap(suggestions.entries.first { $0.kind == .historyPage })
+        XCTAssertEqual(row.title, "Page deep")
+        XCTAssertEqual(row.target, .page(localPage("/page/deep")))
+        try returnKey()
+        try await waitForLoad(tab, title: "Page search")
+        XCTAssertEqual(searches(for: "deep"), 1, "Return searches the word")
+
+        try focusAddress()
+        try type("deep")
+        let index = try XCTUnwrap(suggestions.entries.firstIndex { $0.kind == .historyPage })
+        for _ in 0...index { try arrow(down: true) }
+        try returnKey()
+        try await waitForLoad(tab, title: "Page deep")
+        XCTAssertEqual(tab.url, localPage("/page/deep"), "Down and Return opens the listed page")
+    }
+
+    func testClearingSiteSuggestionsWhileAPageIsCompletedTakesItBack() async throws {
+        let tab = try await visitDeepPageOften()
+        try focusAddress()
+        try await waitForOftenPages()
+        try type("loc")
+        XCTAssertEqual(field.stringValue, localSite + "/page/deep")
+        try await clearSiteSuggestions()
+        XCTAssertEqual(field.stringValue, "loc", "the completed page is gone")
+        XCTAssertNil(field.completedSite)
+        XCTAssertEqual(browser.oftenPages.pages(in: window.profileID), [], "nothing read before the clear is suggested")
+        try returnKey()
+        try await waitForLoad(tab, title: "Page search")
+        XCTAssertEqual(searches(for: "loc"), 1)
+        XCTAssertGreaterThanOrEqual(try browser.store.historyVisits(in: window.profileID, matching: "deep").count, 3,
+                                    "History keeps the visits")
+    }
+
+    func testAPrivateWindowSuggestsNoOftenVisitedPage() async throws {
+        _ = try await visitDeepPageOften()
+        try focusAddress()
+        try await waitForOftenPages()
+        field.abandonEditing()
+        try performMenu("File", "New Private Window")
+        let privateWindow = try XCTUnwrap(browser.privateBrowsers.last?.windows.first)
+        defer { privateWindow.window?.performClose(nil) }
+        privateWindow.newTab()
+        try focusAddress(in: privateWindow)
+        let privateField = privateWindow.sidebar.addressField
+        try type("loc", in: privateWindow)
+        XCTAssertEqual(privateField.stringValue, "loc", "nothing completes in a private window")
+        privateField.textField.currentEditor()?.selectAll(nil)
+        try type("deep", in: privateWindow)
+        XCTAssertEqual(privateField.stringValue, "deep")
+        XCTAssertFalse(privateWindow.sidebar.suggestions.entries.contains { $0.kind == .historyPage || $0.kind == .visitedSite })
+        XCTAssertEqual(privateWindow.application.oftenPages.pages(in: privateWindow.profileID), [])
+    }
+}
+
 extension CommandBarTests {
     var launcherSite: String { "localhost:\(server.port)" }
+    func localPage(_ path: String) -> URL { URL(string: "http://localhost:\(server.port)\(path)")! }
 
     func visitLauncherSite() async throws {
         let tab = try XCTUnwrap(window.selectedTab)
@@ -738,6 +900,136 @@ extension CommandBarTests {
         XCTAssertNil(replaced, "the library refused the replacement")
         XCTAssertEqual(window.shownSplit?.members, members)
         XCTAssertEqual(browser.typedLoads, [:], "nothing staged is left for a tab that was never made")
+    }
+}
+
+extension CommandBarTests {
+    func testTheLauncherCompletesAnOftenVisitedPageFirstWithItsHomePageNext() async throws {
+        let tab = try XCTUnwrap(window.selectedTab)
+        try await visitLauncherSite()
+        try addMadeUpVisits(to: localPage("/page/deep"), title: "Page deep", count: 2)
+        window.navigate(to: localPage("/page/next"))
+        try await waitForLoad(tab, title: "Page next")
+        let before = Set(temporaryTabs().map(\.id))
+        try open()
+        try await waitForOftenPages()
+        try type("loc")
+        XCTAssertEqual(bar.overlay.field.stringValue, launcherSite + "/page/deep")
+        XCTAssertEqual(bar.rows.first?.kind, .visitedPage)
+        XCTAssertEqual(bar.rows.first?.detail, "Visited page")
+        XCTAssertEqual(bar.rows.first?.title, launcherSite + "/page/deep")
+        XCTAssertEqual(bar.rows.dropFirst().first?.target, .page(URL(string: "http://localhost:\(server.port)/")!),
+                       "the home page right under it")
+        XCTAssertEqual(bar.rows.dropFirst().first?.detail, "Home page")
+        XCTAssertEqual(bar.selectedIndex, 0)
+        try returnKey()
+        let fresh = try XCTUnwrap(temporaryTabs().first { !before.contains($0.id) })
+        let opened = try XCTUnwrap(browser.liveTabs[fresh.id])
+        try await waitForLoad(opened, title: "Page deep")
+    }
+
+    func testAWordOfAnOftenVisitedPagesTitleIsListedInTheLauncherButReturnSearches() async throws {
+        let tab = try XCTUnwrap(window.selectedTab)
+        try await visitLauncherSite()
+        try addMadeUpVisits(to: localPage("/page/deep"), title: "Page deep", count: 2)
+        window.navigate(to: localPage("/page/next"))
+        try await waitForLoad(tab, title: "Page next")
+        try open()
+        try await waitForOftenPages()
+        try type("deep")
+        XCTAssertNotEqual(bar.rows.first?.kind, .historyPage, "never the top hit")
+        XCTAssertEqual(bar.rows.first?.kind, .searchWeb)
+        let index = try XCTUnwrap(bar.rows.firstIndex { $0.kind == .historyPage })
+        XCTAssertEqual(bar.rows[index].title, "Page deep")
+        let cell = try XCTUnwrap(bar.overlay.table.view(atColumn: 0, row: index, makeIfNecessary: true) as? CommandBarCell)
+        XCTAssertEqual(cell.suffixLabel.stringValue, " - localhost", "the row shows the site Return opens")
+        try returnKey()
+        let searched = try XCTUnwrap(window.selectedTab)
+        try await waitForLoad(searched, title: "Page search")
+        XCTAssertEqual(server.requests.last { $0.path == "/page/search" }?.query, "q=deep")
+    }
+}
+
+extension CommandBarTests {
+    /// A page open in a tab and visited often is listed once, as the tab.
+    func testAnOftenVisitedPageOpenInATabIsListedOnce() async throws {
+        let tab = try XCTUnwrap(window.selectedTab)
+        try await visitLauncherSite()
+        try addMadeUpVisits(to: localPage("/page/deep"), title: "Page deep", count: 2)
+        _ = try await openTab("/page/next", title: "Page next")
+        XCTAssertFalse(window.selectedTab === tab)
+        try open()
+        try await waitForOftenPages()
+        try type("deep")
+        let address = launcherSite + "/page/deep"
+        XCTAssertEqual(bar.rows.filter { $0.address == address }.count, 1, "\(bar.rows.map(\.title))")
+        XCTAssertFalse(bar.rows.contains { $0.kind == .historyPage })
+    }
+
+    /// In Add Pane mode a site completed to its often visited page lists its home page right under it, as the
+    /// launcher does.
+    func testAddPaneListsTheHomePageUnderACompletedPage() async throws {
+        let tab = try XCTUnwrap(window.selectedTab)
+        try await visitLauncherSite()
+        try addMadeUpVisits(to: localPage("/page/deep"), title: "Page deep", count: 2)
+        window.navigate(to: localPage("/page/next"))
+        try await waitForLoad(tab, title: "Page next")
+        try performMenu("Tabs", "Open in Split View")
+        XCTAssertTrue(bar.isOpen)
+        try await waitForOftenPages()
+        try type("loc")
+        XCTAssertEqual(bar.overlay.field.stringValue, launcherSite + "/page/deep")
+        XCTAssertEqual(bar.rows.first?.kind, .visitedPage)
+        XCTAssertEqual(bar.rows.dropFirst().first?.kind, .homePage)
+        XCTAssertEqual(bar.rows.dropFirst().first?.target, .page(URL(string: "http://localhost:\(server.port)/")!))
+    }
+}
+
+extension ShellTestCase {
+    /// Adds `count` distinct made-up pages to the window's profile's History, each visited three times an hour apart,
+    /// in one transaction.
+    func addManyMadeUpPages(_ count: Int, file: StaticString = #filePath, line: UInt = #line) throws {
+        var handle: OpaquePointer?
+        XCTAssertEqual(sqlite3_open_v2(try XCTUnwrap(browser.store.url).path, &handle, SQLITE_OPEN_READWRITE, nil), SQLITE_OK,
+                       file: file, line: line)
+        defer { sqlite3_close(handle) }
+        var sql = "BEGIN;"
+        for page in 0..<count {
+            for visit in 1...3 {
+                let time = Date().addingTimeInterval(-3600 * Double(visit)).timeIntervalSinceReferenceDate
+                sql += """
+                    INSERT INTO history_visits (profile_id, url, title, visited_at, search_text)
+                    VALUES ('\(window.profileID)', 'https://site\(page % 50).example.test/page/\(page)', 'Page \(page)',
+                    \(time), 'page \(page)');
+                    """
+            }
+        }
+        sql += "COMMIT;"
+        XCTAssertEqual(sqlite3_exec(handle, sql, nil, nil, nil), SQLITE_OK, file: file, line: line)
+    }
+
+    /// Adds `count` made-up visits of `url` to the window's profile's History, an hour apart before now, as days of
+    /// checking a page would leave them; a test cannot wait the 30 minutes that make two loads two visits.
+    func addMadeUpVisits(to url: URL, title: String, count: Int, file: StaticString = #filePath, line: UInt = #line) throws {
+        var handle: OpaquePointer?
+        XCTAssertEqual(sqlite3_open_v2(try XCTUnwrap(browser.store.url).path, &handle, SQLITE_OPEN_READWRITE, nil), SQLITE_OK,
+                       file: file, line: line)
+        defer { sqlite3_close(handle) }
+        for index in 1...count {
+            let time = Date().addingTimeInterval(-3600 * Double(index)).timeIntervalSinceReferenceDate
+            let sql = """
+                INSERT INTO history_visits (profile_id, url, title, visited_at, search_text)
+                VALUES ('\(window.profileID)', '\(url.absoluteString)', '\(title)', \(time), '\(title.lowercased())')
+                """
+            XCTAssertEqual(sqlite3_exec(handle, sql, nil, nil, nil), SQLITE_OK, file: file, line: line)
+        }
+    }
+
+    /// Waits until the window's profile's often visited pages, read as editing started, have arrived.
+    func waitForOftenPages(file: StaticString = #filePath, line: UInt = #line) async throws {
+        try await wait("the often visited pages to be read", file: file, line: line) {
+            !self.browser.oftenPages.pages(in: self.window.profileID).isEmpty
+        }
     }
 }
 

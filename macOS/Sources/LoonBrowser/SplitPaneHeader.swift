@@ -18,15 +18,19 @@ final class SplitPaneHeader: NSView {
     let remove = BarButton(symbol: "xmark", label: "Remove Pane from Split", id: "pane.remove", side: 26)
     let link = NSImageView()
     let site = NSTextField(labelWithString: "")
+    /// The link glyph and the site as one button, with room around them.
+    let address: PaneAddressButton
     /// The page's top color; nil while the pane has no WebKit page, which shows the window's color.
     private(set) var pageColor: NSColor?
     private weak var observedPage: WKWebView?
     private var colorObservations: [NSKeyValueObservation] = []
 
     init(pane: ContentViewController) {
+        address = PaneAddressButton(link: link, site: site)
         super.init(frame: .zero)
         for (button, action) in [(back, #selector(pane.paneBack)), (forward, #selector(pane.paneForward)),
-                                 (reload, #selector(pane.paneReload)), (remove, #selector(pane.removePane))] {
+                                 (reload, #selector(pane.paneReload)), (remove, #selector(pane.removePane)),
+                                 (address, #selector(pane.paneSearch))] as [(NSButton, Selector)] {
             button.target = pane
             button.action = action
         }
@@ -36,13 +40,11 @@ final class SplitPaneHeader: NSView {
         }
         link.image = Theme.symbol("link", "Address", pointSize: 12, weight: .semibold)
         link.setAccessibilityElement(false)
+        site.setAccessibilityElement(false)
         site.font = Self.siteFont
         site.alignment = .center
         site.lineBreakMode = .byTruncatingTail
         site.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        let address = NSStackView(views: [link, site])
-        address.spacing = 5
-        address.setHuggingPriority(.defaultHigh, for: .horizontal)
         let nav = NSStackView(views: [back, forward, reload])
         nav.spacing = 1
         for child in [nav, address, remove] as [NSView] {
@@ -78,6 +80,8 @@ final class SplitPaneHeader: NSView {
         let name = Self.siteName(tab?.url)
         site.stringValue = waiting ? Self.waitingTitle : name ?? ""
         link.isHidden = waiting || name == nil
+        address.isHidden = !waiting && name == nil
+        address.setAccessibilityLabel(site.stringValue)
         observe(waiting ? nil : tab?.webView)
     }
 
@@ -138,11 +142,66 @@ final class SplitPaneHeader: NSView {
         ink = Self.ink(on: fill)
         site.textColor = ink
         link.contentTintColor = ink
+        address.ink = ink
         for button in [back, forward, reload, remove] as [NSButton] { button.contentTintColor = ink }
     }
 
     override func draw(_ dirtyRect: NSRect) {
         fill.setFill()
         bounds.fill()
+    }
+}
+
+/// A click on the site searches or opens another address in its pane. Under the pointer it shows a plate in the
+/// header's ink, so it reads on any page color.
+@MainActor
+final class PaneAddressButton: NSButton {
+    var ink: NSColor = .white { didSet { needsDisplay = true } }
+    private var hovering = false { didSet { if hovering != oldValue { needsDisplay = true } } }
+
+    init(link: NSImageView, site: NSTextField) {
+        super.init(frame: .zero)
+        title = ""
+        isBordered = false
+        toolTip = "Search or Enter Address"
+        setAccessibilityHelp("Search or enter an address in this pane")
+        identifier = NSUserInterfaceItemIdentifier("pane.address")
+        let content = NSStackView(views: [link, site])
+        content.spacing = 5
+        content.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(content)
+        NSLayoutConstraint.activate([
+            content.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
+            content.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
+            content.centerYAnchor.constraint(equalTo: centerYAnchor),
+            heightAnchor.constraint(equalToConstant: 26),
+        ])
+        trackPointer([.mouseEnteredAndExited, .activeInActiveApp])
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    // The size comes from the glyph and the site inside; an empty title's own size would fight it.
+    override var intrinsicContentSize: NSSize { NSSize(width: NSView.noIntrinsicMetric, height: NSView.noIntrinsicMetric) }
+    override var alignmentRectInsets: NSEdgeInsets { NSEdgeInsetsZero }
+
+    // The glyph and the label would otherwise take the click themselves, and they have no action.
+    override func hitTest(_ point: NSPoint) -> NSView? { super.hitTest(point) == nil ? nil : self }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard isEnabled, isHighlighted || hovering else { return }
+        ink.withAlphaComponent(isHighlighted ? 0.16 : 0.08).setFill()
+        NSBezierPath(roundedRect: bounds, xRadius: 6, yRadius: 6).fill()
+    }
+
+    override func drawFocusRingMask() { NSBezierPath(roundedRect: bounds, xRadius: 6, yRadius: 6).fill() }
+    override var focusRingMaskBounds: NSRect { bounds }
+
+    override func mouseEntered(with event: NSEvent) { hovering = true }
+    override func mouseExited(with event: NSEvent) { hovering = false }
+    // A button that moved to another window under the pointer would keep its plate until the pointer left it.
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        hovering = false
     }
 }

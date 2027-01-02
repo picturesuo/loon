@@ -119,6 +119,9 @@ final class ChromiumPageView: NSView, PageView, LCBrowserDelegate {
     var onWidthChange: (() -> Void)?
     private(set) var browser: LCBrowser?
     private weak var tab: BrowserTab?
+    /// The tab, kept while Chromium starts a download the page asked for: the page may close itself, and `close()`
+    /// let go of its tab, before Chromium reports the download.
+    private var tabAwaitingDownload: BrowserTab?
     private(set) var isShowingFullScreen = false
     private(set) var isUsingCamera = false
     private(set) var isUsingMicrophone = false
@@ -337,10 +340,10 @@ final class ChromiumPageView: NSView, PageView, LCBrowserDelegate {
     }
 
     func browser(_ browser: LCBrowser, willNavigateMainFrameTo url: String, userGesture: Bool,
-                 isRedirect: Bool, linkClick: Bool) -> LCNavigationDecision {
+                 isRedirect: Bool, linkClick: Bool, sendsForm: Bool) -> LCNavigationDecision {
         guard let tab else { return .cancel }
-        return tab.chromiumWillNavigate(to: url, userGesture: userGesture, isRedirect: isRedirect, linkClick: linkClick)
-            ? .allow : .cancel
+        return tab.chromiumWillNavigate(to: url, userGesture: userGesture, isRedirect: isRedirect, linkClick: linkClick,
+                                        sendsForm: sendsForm) ? .allow : .cancel
     }
 
     /// Chromium's dispositions for a clicked link: a tab for ⌘ or the middle button (in front with ⇧), a window for ⇧.
@@ -442,8 +445,12 @@ final class ChromiumPageView: NSView, PageView, LCBrowserDelegate {
         }
     }
 
+    func browser(_ browser: LCBrowser, awaitsDownloads awaits: Bool) {
+        tabAwaitingDownload = awaits ? tab : nil
+    }
+
     func browser(_ browser: LCBrowser, downloadWillBegin identifier: UInt32, url: String, suggestedName: String) -> String? {
-        tab?.chromiumDownloadWillBegin(identifier, url: URL(string: url), suggestedName: suggestedName)
+        (tab ?? tabAwaitingDownload)?.chromiumDownloadWillBegin(identifier, url: URL(string: url), suggestedName: suggestedName)
     }
 
     func browser(_ browser: LCBrowser, willSendKeyEvent event: NSEvent) -> Bool {
@@ -478,6 +485,19 @@ final class ChromiumPageView: NSView, PageView, LCBrowserDelegate {
 
     func browserDidReceiveTextInput(_ browser: LCBrowser) {
         tab?.hasTextInputSinceCommit = true
+    }
+
+    func browser(_ browser: LCBrowser, passwordInputInFrameAt address: String) {
+        tab?.passkeyOffer.signInStarted(on: URL(string: address)?.host())
+    }
+
+    func browser(_ browser: LCBrowser, passwordFields kind: String, json: String, inFrame frame: String, address: String,
+                 origin: String, isMain: Bool) {
+        guard let tab else { return }
+        let reported = SiteOrigin(url: URL(string: origin))
+        let place = PagePasswords.Frame(origin: PasswordRule.frameOrigin(reported: reported, address: URL(string: address)),
+                                        isMain: isMain) { [weak browser] json in browser?.fillPassword(inFrame: frame, json: json) }
+        tab.passwords.heard(kind, json, from: place)
     }
 
     func browser(_ browser: LCBrowser, passkeyRequest id: Int32, json: String?, gesture: Bool, origin: String) {
@@ -688,7 +708,8 @@ extension BrowserTab {
     /// a clicked link may open elsewhere (`opensLinkElsewhere`), a top-level `data:` document and every other
     /// app's scheme are refused, and a clicked Boost link asks to add its Boost. Returns whether the navigation goes
     /// ahead, and tells the core it started.
-    func chromiumWillNavigate(to address: String, userGesture: Bool, isRedirect: Bool, linkClick: Bool) -> Bool {
+    func chromiumWillNavigate(to address: String, userGesture: Bool, isRedirect: Bool, linkClick: Bool,
+                              sendsForm: Bool) -> Bool {
         guard let url = URL(string: address) else { return false }
         let scheme = url.scheme?.lowercased() ?? ""
         if Self.webSchemes.contains(scheme) {
@@ -710,11 +731,13 @@ extension BrowserTab {
             }
             return false
         }
+        mainFrameRequestSendsForm = sendsForm
         if isRedirect, let navigation = chromiumNavigation {
             if navigation.redirectedFrom == nil, let current = page.current, current.token == navigation.token {
                 chromiumNavigation?.redirectedFrom = current.target
             }
             send(.didRedirect(navigation.token, url: url))
+            mainFrameRedirected(navigation.token)
             return true
         }
         endPageLoad(.superseded)
@@ -768,7 +791,7 @@ extension BrowserTab {
                                   description: Self.chromiumErrorDescription(code: code, text: text))
         endPageLoad(.failed)
         let token = chromiumNavigation?.token
-        send(committed ? .didFail(token, failure) : .didFailProvisional(token, failure))
+        send(committed ? .didFail(token, failure) : .didFailProvisional(token, inLoonWords(failure, of: token)))
     }
 
     /// A sentence for a Chromium network error, in the words WebKit's pages use for the common ones.
@@ -842,10 +865,10 @@ extension BrowserTab {
     /// file it writes to. A tab whose own first navigation it was has no page to keep (T39).
     func chromiumDownloadWillBegin(_ identifier: UInt32, url: URL?, suggestedName: String) -> String? {
         let current = page.current?.token
-        if !hasShownPage { send(.becameDownload(current, isWebApp: appName != nil)) }
+        if !hasShownPage, let current { send(.becameDownload(current, isWebApp: appName != nil)) }
         guard let item = context.downloads.adoptChromium(identifier, sourceURL: url, suggestedFilename: suggestedName,
                                                          profileID: context.profile.id, pageURL: committedURL),
-              let partial = item.partialURL else { return nil }
+              let partial = item.partial?.url else { return nil }
         startedDownloads.removeAll { $0.state != .inProgress }
         startedDownloads.append(item)
         if settlesWhenDownloadArrives, !hasShownPage {

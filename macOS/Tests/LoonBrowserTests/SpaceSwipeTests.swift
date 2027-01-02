@@ -107,7 +107,7 @@ final class SpaceSwipeTests: ShellTestCase {
 
     private var list: NSView { window.sidebar.outlineView.enclosingScrollView! }
     /// The first row of the shown space's own tabs: these rows and the heading move between spaces, not the whole list.
-    private var tabRow: CALayer? { window.sidebar.visibleTabRows.first?.layer }
+    private var tabRow: CALayer? { window.sidebar.visibleOwnRows(from: false).first?.layer }
     private var width: CGFloat { window.sidebar.contentView.bounds.width }
 
     /// How far a layer is drawn from where it is laid out, as the screen shows it now.
@@ -202,7 +202,7 @@ final class SpaceSwipeTests: ShellTestCase {
         XCTAssertEqual(count(NSTableRowView.self), rows, "no row views")
         // Reading's 201 rows start where this space's one tab does, and only those down to the list's end are drawn.
         let outline = window.sidebar.outlineView
-        let room = list.convert(list.bounds, to: outline).maxY - window.sidebar.tabRowsRect.minY
+        let room = list.convert(list.bounds, to: outline).maxY - window.sidebar.ownRowsRect(from: false).minY
         let drawn = try XCTUnwrap(window.spaceMotion.swipeDrawings[reading]).rows
         XCTAssertEqual(drawn.count, Int((room / (Theme.rowHeight + outline.intercellSpacing.height)).rounded(.up)))
         XCTAssertEqual(Array(drawn.prefix(2)), [SpaceSwipeDrawing.Row(pages: [readingTab], isSelected: true),
@@ -226,7 +226,7 @@ final class SpaceSwipeTests: ShellTestCase {
         try trackpadScroll(rows, .changed, -Int32(sidebar.contentView.bounds.width * 0.6), time: 1.2)
         XCTAssertFalse(privateWindow.spaceMotion.isFollowingSwipe)
         XCTAssertEqual(try shift(sidebar.spaceHeading.layer), 0, accuracy: 0.01)
-        XCTAssertEqual(try shift(sidebar.visibleTabRows.first?.layer), 0, accuracy: 0.01)
+        XCTAssertEqual(try shift(sidebar.visibleOwnRows(from: false).first?.layer), 0, accuracy: 0.01)
         try trackpadScroll(rows, .ended, 0, time: 1.5)
     }
 
@@ -386,6 +386,48 @@ final class SpaceSwipeTests: ShellTestCase {
         window.selectNextSpace(nil)
         try await waitUntilRowsAreOnTheirWay()
         try check("switching by key")
+    }
+
+    /// Folders specific to a space slide with it. Everything from the first of them down, the line and New Tab included,
+    /// moves together; the shared folders above stay. Swiping back toward a space with none moves the tabs alone.
+    func testAOneSpaceFolderSlidesWithTheLineNewTabAndTabsBelowIt() async throws {
+        let sidebar = window.sidebar, plans = NodeID(), plain = SpaceID()
+        let folders = browser.state.children(of: .kept(window.profileID)).map(\.id)
+        // Swiping on from Home comes to Reading, which has the folder, and back to Plain, which has none.
+        try browser.tryPerform([.createSpace(id: plain, profileID: window.profileID, name: "Plain"),
+                                .createFolder(id: plans, title: "Plans", at: Location(.kept(window.profileID))),
+                                .setFolderSpace(plans, reading)])
+        window.window?.contentView?.layoutSubtreeIfNeeded()
+        func shifts() throws -> (shared: [CGFloat], newTab: CGFloat, tab: CGFloat) {
+            func layer(_ row: Int) -> CALayer? { sidebar.outlineView.rowView(atRow: row, makeIfNecessary: true)?.layer }
+            return (try folders.map { try shift(layer(sidebar.row(of: $0))) },
+                    try shift(layer(sidebar.outlineView.row(forItem: sidebar.item(.section(.temporary))))), try shift(tabRow))
+        }
+        try trackpadScroll(list, .began, -4, time: 1)
+        try trackpadScroll(list, .changed, -96, time: 1.2)
+        var now = try shifts()
+        XCTAssertEqual(now.shared, [0, 0], "the shared folders stay")
+        XCTAssertEqual(now.newTab, -100, accuracy: 0.5)
+        XCTAssertEqual(now.tab, -100, accuracy: 0.5)
+        XCTAssertEqual(window.spaceMotion.swipeDrawings[reading]?.rows.map(\.pages), [[plans], [], [readingTab]])
+        // Turning back past the start brings the other neighbor in, beside which New Tab stays.
+        try trackpadScroll(list, .changed, 200, time: 1.4)
+        now = try shifts()
+        XCTAssertEqual(now.shared, [0, 0])
+        XCTAssertEqual(now.newTab, 0, "no folder on either side: New Tab stays")
+        XCTAssertEqual(now.tab, 100, accuracy: 0.5)
+        try trackpadScroll(list, .changed, -Int32(100 + width * 0.6), time: 1.6)
+        try trackpadScroll(list, .ended, 0, time: 1.9)
+        XCTAssertEqual(window.spaceID, reading)
+        try await waitUntilRowsAreOnTheirWay()
+        let folder = sidebar.outlineView.rowView(atRow: sidebar.row(of: plans), makeIfNecessary: false)?.layer
+        XCTAssertGreaterThan(abs(try shift(folder)), 1, "the folder comes in with the rows below it")
+        now = try shifts()
+        XCTAssertEqual(now.shared, [0, 0])
+        XCTAssertGreaterThan(abs(now.newTab), 1)
+        try await settle()
+        now = try shifts()
+        XCTAssertEqual([now.newTab, now.tab, try shift(folder)], [0, 0, 0])
     }
 
     /// The request that sidebars be consistent across spaces: rows are pictured in the ink the window shows them in, so

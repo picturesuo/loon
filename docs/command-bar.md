@@ -2,7 +2,7 @@
 
 The command bar is Loon's launcher: a quick way to jump to anything already in Loon (a space, a folder,
 a tab, temporary, kept or favorite, or a saved web app), to run one of Loon's commands (Copy Link,
-Close Tab, Settings, Extensions, Customize Space, Library, a new space or window, split view, About Loon) and to open what you type:
+Close Tab, Settings, Extensions, Edit Space, Library, a new space or window, split view, About Loon) and to open what you type:
 whatever you enter gets a row that opens it as an address or searches the web for it, followed by the searches
 your search engine suggests for it. It is a search
 field over at most five rows, one line to a row, with no headings and no hint line. The address field suggests the same pages while you
@@ -61,7 +61,7 @@ its text white; a color too light for white words to read at 4.5:1 is deepened t
 | Row | It says |
 |---|---|
 | Tab, or a kept tab, favorite or web app whose page is open | Switch to Tab |
-| Kept tab, favorite or web app not open, visited site, Open address | Open |
+| Kept tab, favorite or web app not open, visited site or page, Open address | Open |
 | Folder | Show Folder |
 | Space | Go to Space |
 | Search the web, search suggestion | Search |
@@ -79,7 +79,8 @@ the views only apply the frame it returns.
 
 Only the profile the window shows; another profile's spaces, tabs and apps never appear: spaces, folders,
 open and kept tabs, favorites, web apps and commands. Blank tabs and archived tabs are not listed.
-A page's address is searched; for a page that is not open its site shows after the title.
+A page's address is searched; for a page that is not open, an often visited page of History included, its site shows
+after the title.
 
 ## With nothing typed
 
@@ -98,12 +99,17 @@ Five rows at most, in this order:
 - An open tab of **another space** is never the top hit, so Return never carries you
   into another space unless you choose its row: a match in this space that matches as well (by the order
   below) takes the top instead, and when there is none, the typed text's row leads and is selected. Spaces, favorites and
-  kept items, which belong to no other space, can still be the top hit.
-- The **Visited site** row comes next when a tab took the top.
+  kept items, which belong to no other space, can still be the top hit. A folder another space keeps to itself, and what
+  is in it, count as that space's and name it first, as “Kept tab · Home › Plans”.
+- The **Visited site** row comes next when a tab took the top. When the field completed to one of the site's often
+  visited pages, its row is **Visited page**, opening that page, and the site's **Home page** is listed right under it.
 - Then **Search Google for “…”** (named after the profile's search engine) or **Open …**, the typed text (below).
 - Then the **search suggestions** of the profile's engine, as in Arc, each with a magnifier (below).
 - Then the best other matches of every kind, tabs, kept tabs, favorites, folders, web apps,
-  spaces and commands together, until there are five rows. While there are suggestions, the matches
+  spaces and commands together, then up to three **Visited page** rows, often visited pages of History whose title or
+  address holds every typed word (see Often visited pages in [the macOS shell](macos.md)), until there are five rows.
+  A Visited page row is never the top hit, and a page a listed row already shows gets none, so Return on a plain
+  word still searches. While there are suggestions, the matches
   keep two rows when there are two, so a tab of another space stays one ↓ away; suggestions fill the rest.
 
 For example, with a tab titled "hello" open only in another space and Google as the engine, typing
@@ -123,7 +129,7 @@ then the "hello" tab with Switch to Tab. Return searches; ↓ to the tab and Ret
 | New Boost, Zap | The site controls' Boosts row; the Boost button at the end of the address field opens the site's own Boost first. Listed only on a page that can have a Boost. A new Boost is saved with its first change |
 | Clear Tabs | Tabs menu (⇧⌘K); archives the space's tabs no window shows; listed only when there is one |
 | Open in Split View, Remove from Split View, Close Split View | Tabs menu (⌃⇧=, ⌃⇧-); listed only when they can act. Remove from Split View takes the page with the keyboard out of the split on screen and leaves it open as a tab |
-| Customize Space | Spaces > Customize Space… (⌃⌘,) |
+| Edit Space | Spaces > Edit Space… (⌃⌘,); "customize" finds it too |
 | Settings | Loon > Settings… (⌘,), on the pane it showed last |
 | General Settings, Appearance Settings, Privacy Settings, Boosts Settings | Settings on that pane |
 | Extensions | Settings on its Extensions pane, the extension manager, where nothing is allowed until you switch it on |
@@ -134,7 +140,7 @@ then the "hello" tab with Switch to Tab. Return searches; ↓ to the tab and Ret
 | About Loon | Loon > About Loon, or Help > Acknowledgements: the standard About panel with the app's name, version and credits, the licences of Loon and the software it includes |
 
 A command is found by its title or by words people use for it (for example "settings" finds Settings,
-each of its panes and Customize Space), never by its shortcut. Each word you type must start one of those words:
+each of its panes and Edit Space, and "customize" finds Edit Space), never by its shortcut. Each word you type must start one of those words:
 "sett" or "block" find them, but "loc" or "ark" find no command, so Return searches for them instead of running
 Privacy Settings or Copy Link as Markdown. Loon has no feedback form or contact link, so the bar
 offers none.
@@ -184,8 +190,10 @@ way the address field does (`you` reads `youtube.com`, `tube.com` selected; see 
 [the macOS shell](macos.md)) and lists a **Visited site** row. When a tab of this profile is open on
 that site, is not the tab the window shows and matches what you typed, that tab is the top hit and Return switches to it, with the
 Visited site row right under it; otherwise the Visited site row is the top hit, selected, and Return
-opens that site's home page. In Add Pane mode the Visited site row is always first and opens in the
-new pane. Backspace removes the completion,
+opens that site's home page. When the site has a page visited more often than its home page, the field completes to
+that page instead and the row is **Visited page**: an open tab showing that page takes the top in its place, and the
+site's **Home page** is the next row. In Add Pane mode the Visited site or Visited page row is always first,
+then that Home page row, and either opens in the new pane. Backspace removes the completion,
 and the list always matches what you typed, not the completed text. While the site is completed,
 ⌘Return searches the typed text, even text that would open as an address by itself, and even when
 the shown site was forgotten meanwhile. A completion belongs to the profile it was found in.
@@ -229,14 +237,14 @@ so Return never acts on a row you did not choose.
 ## What Return does
 
 - **Tab, kept tab, favorite:** shows it in this window, switching to its space first when it is an open tab
-  of another one, and opens any closed folders it is in. The page is the same live page: it is not
+  of another one or in a folder only another one shows, and opens any closed folders it is in. The page is the same live page: it is not
   reloaded or duplicated, and its scripts and typed input stay. The page gets keyboard focus. In a split
   view, a page of this space that is not in the split takes the place of the page in the pane with the
   keyboard, which stays in the sidebar as an ordinary tab; a page already in the split just gets the keyboard
   in its own pane. In Add Pane mode the chosen tab fills the empty pane and no page leaves the split.
 - **Space:** shows that space, as its button does, and focuses its page.
 - **Folder:** opens the folder and the folders around
-  it in the sidebar, and scrolls it into view. The space stays, and focus goes back to where it was.
+  it in the sidebar, and scrolls it into view. The space stays, unless only another one shows the folder, and focus goes back to where it was.
 - **Web app:** opens the way the app is set to open: in its own window (brought forward if already
   open) or as a tab in this window.
 - **Command:** does what its menu item does. Focus goes back where it was, unless the command moves

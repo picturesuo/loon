@@ -162,8 +162,9 @@ public enum PageEvent: Hashable, Sendable {
     case didFailProvisional(NavigationToken?, PageFailure)
     case didFail(NavigationToken?, PageFailure)
     case processTerminated
-    /// The token is the current navigation's when the response policy began (the host captures it).
-    case becameDownload(NavigationToken?, isWebApp: Bool)
+    /// The token is the current navigation's when the response policy began (the host captures it). It is not
+    /// optional: a conversion that cannot name its navigation could end whichever one is current when it lands.
+    case becameDownload(NavigationToken, isWebApp: Bool)
     /// The main-frame action policy allowed a navigation that is not a same-document change (W17).
     case willStartNavigation(URL)
     // KVO; never a token

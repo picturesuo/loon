@@ -44,13 +44,17 @@ final class ProblemView: NSView {
     override var wantsUpdateLayer: Bool { true }
     override func updateLayer() { layer?.backgroundColor = NSColor.textBackgroundColor.cgColor }
 
-    /// Says what stopped `tab`'s page, wherever that page shows: its process ended, its load failed, or it stalled
-    /// with nothing drawn. Hidden when nothing did; returns whether it shows.
+    /// Says what stopped `tab`'s page, wherever that page shows: its process ended, its site never answered, its load
+    /// failed, or it stalled with nothing drawn. Hidden when nothing did; returns whether it shows.
     @discardableResult
     func show(problemOf tab: BrowserTab?) -> Bool {
         if let tab, tab.isCrashed {
             configure(symbol: "bolt.horizontal.circle", title: "This page stopped working",
                       detail: "Its web content process ended. Other tabs were not affected.", action: "Reload Page")
+        } else if let tab, case .navigationFailed(let url, let code, let domain, let description) = tab.pageError,
+                  BrowserTab.isTimeOut(code: code, domain: domain) {
+            configure(symbol: "wifi.exclamationmark", title: "\(url?.host() ?? "The site") didn’t answer",
+                      detail: description, action: "Try Again")
         } else if let tab, case .navigationFailed(let url, _, _, let description) = tab.pageError {
             configure(symbol: "wifi.exclamationmark", title: "Can’t open this page",
                       detail: [url?.removingUserInfo.absoluteString, description].compactMap { $0 }.joined(separator: "\n"),

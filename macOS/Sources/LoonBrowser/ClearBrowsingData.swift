@@ -32,7 +32,7 @@ final class ClearBrowsingDataPrompt: NSObject {
             case .cookies: "Signs you out of most sites."
             case .cache: "Copies of pages and pictures kept to load faster."
             case .archivedTabs: "Tabs closed in that time, with their back and forward history."
-            case .siteSuggestions: "Sites the address field completes as you type."
+            case .siteSuggestions: "Sites completed as you type, and every page suggested from before now."
             }
         }
 
@@ -182,7 +182,11 @@ extension BrowserApplication {
         if !library.isEmpty {
             // Deleting archive entries ends no live page, so its effects need no carrying out; the windows redraw.
             try store.clearBrowsingData(library, from: range, in: profile)
-            if library.contains(.siteSuggestions) { siteSuggestionsCleared(in: profile) }
+            if library.contains(.siteSuggestions) {
+                siteSuggestionsCleared(in: profile)
+            } else if library.contains(.history) {
+                historyRemoved(in: profile)
+            }
             refreshWindows()
         }
         var types: Set<String> = []

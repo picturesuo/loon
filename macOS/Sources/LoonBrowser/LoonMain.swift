@@ -15,7 +15,7 @@ public enum LoonMain {
         do {
             options = try LaunchOptions.parse(arguments)
         } catch {
-            FileHandle.standardError.write(Data("Loon: \(error)\n\(LaunchOptions.usage)\n".utf8))
+            try? FileHandle.standardError.write(contentsOf: Data("Loon: \(error)\n\(LaunchOptions.usage)\n".utf8))
             exit(64)
         }
         if let path = ProcessInfo.processInfo.environment["LOON_FLOW_LOG"], !path.isEmpty {

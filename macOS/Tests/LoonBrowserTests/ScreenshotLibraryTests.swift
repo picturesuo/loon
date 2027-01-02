@@ -15,14 +15,17 @@ final class ScreenshotLibraryTests: ShellTestCase {
     private var folder: URL { dataDirectory.appending(path: "Screenshots", directoryHint: .isDirectory) }
     private var tray: TrayButton { window.sidebar.spaceBar.trayButton }
     /// The screenshots' pictures in view over the sidebar, oldest first.
-    private var pictures: [ScreenshotHover] { window.hoveringScreenshots.filter { $0.window != nil } }
+    private var pictures: [FileHover] { window.hoveringFiles.filter { $0.window != nil } }
 
     override func setUp() async throws {
         try await super.setUp()
         Motion.reducedOverride = false
+        // A picture never comes out under the pointer, so the pointer rests on the page whatever the real one does.
+        RecentFilesController.pointerOverride = { window in NSPoint(x: window.frame.width - 40, y: window.frame.height / 2) }
     }
 
     override func tearDown() async throws {
+        RecentFilesController.pointerOverride = nil
         Motion.reducedOverride = nil
         try await super.tearDown()
     }
@@ -165,9 +168,9 @@ final class ScreenshotLibraryTests: ShellTestCase {
         XCTAssertFalse(tray.hasUnseen, "nothing has gone in yet")
 
         for picture in [first, second] {
-            try await wait("a picture to go in") { picture.layer?.animation(forKey: ScreenshotHover.landingAnimationKey) != nil }
+            try await wait("a picture to go in") { picture.layer?.animation(forKey: FileHover.landingAnimationKey) != nil }
             let layer = try XCTUnwrap(picture.layer)
-            let landing = try XCTUnwrap(layer.animation(forKey: ScreenshotHover.landingAnimationKey) as? CAAnimationGroup)
+            let landing = try XCTUnwrap(layer.animation(forKey: FileHover.landingAnimationKey) as? CAAnimationGroup)
             let shrink = try XCTUnwrap(landing.animations?.first as? CABasicAnimation)
             // Core Animation itself says where the layer ends up.
             CATransaction.begin()
@@ -209,7 +212,7 @@ final class ScreenshotLibraryTests: ShellTestCase {
         window.sidebarItem.isCollapsed = true
         try await watchFolder()
         try await takeScreenshots(("Hidden.png", .systemOrange))
-        XCTAssertEqual(window.hoveringScreenshots, [])
+        XCTAssertEqual(window.hoveringFiles, [])
         XCTAssertFalse(window.peek.isShown)
         XCTAssertTrue(tray.hasUnseen, "the button says so once the sidebar is back")
     }
@@ -223,7 +226,7 @@ final class ScreenshotLibraryTests: ShellTestCase {
         window.recentFilesList.show()
         XCTAssertEqual(pictures, [])
         try await takeScreenshots(("During.png", .systemTeal))
-        XCTAssertEqual(window.hoveringScreenshots, [])
+        XCTAssertEqual(window.hoveringFiles, [])
         XCTAssertEqual(window.recentFilesList.items.map(\.name), ["During.png", "Before.png"])
         window.recentFilesList.hide()
         XCTAssertFalse(tray.hasUnseen)

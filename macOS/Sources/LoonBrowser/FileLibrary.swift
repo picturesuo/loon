@@ -18,7 +18,7 @@ import UniformTypeIdentifiers
 /// new file not looked at yet; ⇧⌘J opens Downloads and ⇧⌘L Archived Tabs. Escape or Back returns to the tabs.
 @MainActor
 final class ShelfController: NSObject {
-    unowned let browser: BrowserWindowController
+    unowned let browser: BrowserWindowController // lint-allow: no-unowned owner reference, to become weak
     let view = LibraryView()
     /// Every file the shown section lists, in its order (day by day).
     private(set) var items: [ShelfItem] = []
@@ -766,12 +766,35 @@ final class LibraryView: NSView, NSSearchFieldDelegate {
 }
 
 /// What the sidebar's own surface is drawn with, for the recent files that sit on it: the system sidebar material
-/// under the space's tint, or the solid estimate of both when the sidebar is drawn solid.
+/// under the space's tint, or the solid estimate of both when the sidebar is drawn solid. Its top `topFade` points
+/// fade in from clear, so the tabs it covers fade out under it instead of being cut by its edge.
 @MainActor
 final class SidebarSurfaceView: NSView {
     private let material = NSVisualEffectView()
-    private let wash = TintedView()
+    private let wash = FadingWash()
     private(set) var isSolid = false
+    var topFade: CGFloat = 0 {
+        didSet {
+            guard topFade != oldValue else { return }
+            wash.topFade = topFade
+            material.maskImage = topFade > 0 ? Self.fadeMask(topFade) : nil
+        }
+    }
+
+    /// A mask for the material: clear at the top, opaque `fade` points down and below. Its middle row stretches to the
+    /// surface's height. The material is masked with its own `maskImage`: a mask on a layer above a behind-window
+    /// material can lose its blur.
+    private static func fadeMask(_ fade: CGFloat) -> NSImage {
+        let image = NSImage(size: NSSize(width: 1, height: fade + 1), flipped: false) { rect in
+            NSColor.black.setFill()
+            NSRect(x: 0, y: 0, width: 1, height: 1).fill()
+            NSGradient(starting: .black, ending: .clear)?.draw(in: NSRect(x: 0, y: 1, width: 1, height: fade), angle: 90)
+            return true
+        }
+        image.capInsets = NSEdgeInsets(top: fade, left: 0, bottom: 0, right: 0)
+        image.resizingMode = .stretch
+        return image
+    }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -800,6 +823,22 @@ final class SidebarSurfaceView: NSView {
 
     /// The color drawn on top, for tests: the tint over the material, or the solid estimate.
     var washColor: NSColor { wash.tint }
+
+    /// The tint, its top `topFade` points fading in from clear.
+    private final class FadingWash: NSView {
+        var tint: NSColor = .clear { didSet { needsDisplay = true } }
+        var topFade: CGFloat = 0 { didSet { needsDisplay = true } }
+
+        override func draw(_ dirtyRect: NSRect) {
+            let fade = min(topFade, bounds.height)
+            let solid = NSRect(x: 0, y: isFlipped ? fade : 0, width: bounds.width, height: bounds.height - fade)
+            tint.setFill()
+            solid.fill(using: .sourceOver)
+            guard fade > 0 else { return }
+            let top = NSRect(x: 0, y: isFlipped ? 0 : bounds.height - fade, width: bounds.width, height: fade)
+            NSGradient(starting: tint, ending: tint.withAlphaComponent(0))?.draw(in: top, angle: isFlipped ? -90 : 90)
+        }
+    }
 
     /// The surface and its material take no clicks themselves; the view that holds the surface answers for them.
     /// Views placed on the surface, such as the recent files' rows, take their own clicks and drags.

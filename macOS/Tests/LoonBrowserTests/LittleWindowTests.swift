@@ -48,6 +48,27 @@ final class LittleWindowTests: ShellTestCase {
         return try XCTUnwrap(browser.littleWindows.values.first, file: file, line: line)
     }
 
+    /// Clearing Site suggestions takes back a site completed in a little window's field, as in a browser window's, so
+    /// the field reads what was typed and Return cannot open a forgotten site.
+    func testClearingSiteSuggestionsTakesBackALittleWindowsCompletion() async throws {
+        let port = try XCTUnwrap(server.base.port)
+        let shown = try XCTUnwrap(window.selectedTab)
+        window.navigate(to: URL(string: "http://localhost:\(port)/page/one")!)
+        try await waitForLoad(shown, title: "Page one")
+        delegate().application(NSApp, open: [server.url("/page/handed")])
+        let little = try onlyLittleWindow()
+        try await waitForLoad(try XCTUnwrap(little.tab), title: "Page handed")
+        let field = little.addressField
+        XCTAssertTrue(try XCTUnwrap(little.window).makeFirstResponder(field.textField))
+        let editor = try XCTUnwrap(field.textField.currentEditor() as? NSTextView)
+        editor.selectAll(nil)
+        editor.insertText("loc", replacementRange: editor.selectedRange())
+        XCTAssertEqual(field.stringValue, "localhost:\(port)", "the visited site completes")
+        try await clearSiteSuggestions()
+        XCTAssertEqual(field.stringValue, "loc", "the completion is taken back")
+        XCTAssertNil(field.completedSite)
+    }
+
     func testLinkFromAnotherAppOpensOneLittleWindowWithANewTemporaryTab() async throws {
         XCTAssertTrue(browser.opensLinksInLittleWindow, "on by default, as in Arc")
         let shown = try await openTabAlone("/page/shown", title: "Page shown")

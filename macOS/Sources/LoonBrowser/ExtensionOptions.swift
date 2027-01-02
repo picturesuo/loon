@@ -62,7 +62,7 @@ final class ExtensionOptionsWindowController: NSWindowController, NSWindowDelega
         shown(in: application).forEach { $0.close() }
     }
 
-    unowned let application: BrowserApplication
+    unowned let application: BrowserApplication // lint-allow: no-unowned owner reference, to become weak
     let profileID: ProfileID
     let extensionID: ExtensionID
     /// The page in a WebKit profile.
@@ -181,7 +181,7 @@ final class ExtensionOptionsChromiumPage: ChromiumServicePage {
     }
 
     override func browser(_ browser: LCBrowser, willNavigateMainFrameTo url: String, userGesture: Bool,
-                          isRedirect: Bool, linkClick: Bool) -> LCNavigationDecision {
+                          isRedirect: Bool, linkClick: Bool, sendsForm: Bool) -> LCNavigationDecision {
         guard let target = URL(string: url) else { return .cancel }
         if ExtensionOptionsWindowController.isOwnPage(target, of: origin) { return .allow }
         openInTab(target)

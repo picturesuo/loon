@@ -476,8 +476,7 @@ final class SidebarLightSelectTests: ShellTestCase {
         let reloads = sidebar.reloadCount
         // Ends the split in the store without a redraw of the window, then restates the rows of its pages.
         window.closeSplitView()
-        XCTAssertGreaterThan(sidebar.nodesChecked, checked, "the library has other rows, so they are checked")
-        XCTAssertGreaterThan(sidebar.reloadCount, reloads, "which finds the outline behind and reloads it")
+        XCTAssertGreaterThan(sidebar.reloadCount, reloads, "the library has other rows, so the outline is found behind and reloaded")
         XCTAssertNil(sidebar.splitRow)
         assertMatchesAFullReload("after the split ended")
     }

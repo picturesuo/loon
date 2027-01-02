@@ -852,8 +852,10 @@ final class FavoriteIconTests: ShellTestCase {
     func testLookCutShortByThePageReplacingItselfIsTriedAgain() async throws {
         let tab = try await openTab("/page/seed", title: "Page seed"), view = try XCTUnwrap(tab.webView)
         stubPageFetch(view, answer: """
-            if (location.pathname === '/search') return new Promise(() => {});
-            return new Response(Uint8Array.from(atob('\(try favoriteIconArtwork().base64EncodedString())'), c => c.charCodeAt(0)));
+            const icon = () => new Response(Uint8Array.from(atob('\(try favoriteIconArtwork().base64EncodedString())'), c => c.charCodeAt(0)));
+            // Held by the page, which WebKit keeps for Back: this read answers only once the test lets it.
+            if (location.pathname === '/search') return new Promise(done => { globalThis.answer = () => done(icon()); });
+            return icon();
             """)
         let cache = window.context.favoriteIcons
         let first = try XCTUnwrap(URL(string: "https://query.invalid/search")), final = try XCTUnwrap(URL(string: "https://query.invalid/results"))
@@ -862,6 +864,11 @@ final class FavoriteIconTests: ShellTestCase {
         try await visit(final, in: tab, title: "Results")
         try await wait("the final document supplies the icon") { cache.image(for: final) != nil }
         XCTAssertTrue(try rowIcon(tab.nodeID) === cache.image(for: final))
+        XCTAssertEqual(browser.iconLooksUnderWay, 0, "no look waits for the document that went away")
+        // WebKit keeps the web view for as long as the first page owes an answer.
+        tab.goBack()
+        try await waitForLoad(tab, title: "Searching")
+        _ = try await XCTUnwrap(tab.pageView).runScript("answer()", arguments: [:])
     }
 
     // Review of this change: a shell read belongs to the document that declared its icon. Replacing the page
@@ -1430,6 +1437,31 @@ final class FavoriteIconTests: ShellTestCase {
         XCTAssertNil(browser.fetchMissingIcons(in: window.context), "once per launch")
         XCTAssertEqual(sites.flatMap(\.requests).count, 12)
         for cookie in cookies { await store.deleteCookie(cookie) }
+    }
+
+    // Requested: launch without its long main-thread freeze. The launch pass runs just after the first window opens,
+    // before its page is made, and read and decoded the saved icon of every kept row's site only to learn that it was
+    // there: 341 ms for 1,000 sites. Whether the file is there is all it needs.
+    func testTheLaunchPassReadsNoSavedIconToFindTheSitesThatHaveNone() throws {
+        let art = try XCTUnwrap(FavoriteIcons.thumbnail(try favoriteIconArtwork()))
+        let profile = window.profileID
+        let sites = try ["https://alder.invalid/", "https://birch.invalid/"].map { try XCTUnwrap(URL(string: $0)) }
+        try browser.tryPerform(sites.map { .openTab(url: $0.appending(path: "grove"), title: "Grove", at: Location(.kept(profile))) })
+        for site in sites {
+            window.context.favoriteIcons.store(art, origin: try XCTUnwrap(FavoriteIcons.origin(site)), persistent: true)
+        }
+        profileIDs.formUnion(browser.state.profiles.keys.map(\.rawValue))
+        browser.shutDown()
+        // Let go of the window while the browser it holds unowned is still there.
+        window = nil
+        try openBrowser()
+        // No window: no row asks for its icon, so every read is the pass's own.
+        let context = browser.requireContext(for: profile)
+
+        XCTAssertNil(browser.fetchMissingIcons(in: context), "both sites have an icon saved, so none is asked")
+        XCTAssertEqual(context.favoriteIcons.filesRead, 0, "the pass read no saved icon")
+        XCTAssertNotNil(context.favoriteIcons.image(for: sites[0]), "the icon an earlier launch saved")
+        XCTAssertEqual(context.favoriteIcons.filesRead, 1)
     }
 
     // Every row should carry an icon whatever its site, as Arc's do: rows an Arc import adds fetch theirs now

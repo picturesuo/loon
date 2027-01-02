@@ -37,6 +37,10 @@ public final class BrowserApplication: NSObject {
     /// prompt. Nil for a hidden run (tests, background checks), so none ever reaches the person's Keychain; a test
     /// sets its own stand-in.
     var arcSafeStorage: ArcSafeStorage?
+    /// Where each profile's password file key is kept: the login Keychain, one item for each profile; for a hidden run
+    /// (tests, background checks) keys held in memory only, so none ever reaches the person's Keychain. A private
+    /// window's browser uses its opener's.
+    var passwordKeys: PasswordKeys
     /// Imports in a hidden run that wanted Arc's cookie password with no stand-in set; the base test fails on any.
     var refusedKeychainReads = 0
     let news: BuildNews
@@ -71,6 +75,8 @@ public final class BrowserApplication: NSObject {
     public private(set) var littleWindows: [NodeID: LittleWindowController] = [:]
     /// Live pages by node. A node without an entry is not loaded; its row still shows.
     public private(set) var liveTabs: [NodeID: BrowserTab] = [:]
+    /// What was closed since Loon was opened, oldest first, for Reopen Closed Tab.
+    var sessionCloses: [SessionClose] = []
     private(set) var contexts: [ProfileID: BrowserContext] = [:]
     let iconUpkeep = IconUpkeep()
     private(set) var extensionCoordinators: [ProfileID: ExtensionCoordinator] = [:]
@@ -82,6 +88,10 @@ public final class BrowserApplication: NSObject {
     var launchRecovery: LaunchRecovery?
     /// Typed addresses of nodes about to be created, handed to their live tab (`BrowserTab.typedTarget`).
     private(set) var typedLoads: [NodeID: URL] = [:]
+    /// The often visited pages typing suggests, per profile.
+    private(set) lazy var oftenPages = OftenPageSuggestions(application: self)
+    /// Tabs closed with their video in the small window: undo brings each back paused (`BrowserTab.opensPaused`).
+    private var reopensPaused: Set<NodeID> = []
     /// The one History window (History > Show History), once opened.
     var historyWindow: HistoryWindowController?
 
@@ -151,6 +161,8 @@ public final class BrowserApplication: NSObject {
     private(set) lazy var pageSleep = PageSleep(application: self)
     /// Asks WebKit which pages play media, for sound their script world cannot see.
     private(set) lazy var mediaWatch = MediaWatch(application: self)
+    /// The one small window a playing video follows the person in; a private window shares its opener's.
+    private(set) lazy var smallVideo: SmallVideoController = privateParent?.smallVideo ?? SmallVideoController(application: self)
     /// Each profile's runtime phase (machine 3): whether a runtime may exist and when removal attempts run.
     private(set) var profileRuntime = ProfileRuntime()
     /// Running removals of deleted profiles' data, by profile: the attempt under way or waiting.
@@ -163,7 +175,8 @@ public final class BrowserApplication: NSObject {
                                            .seconds(8), .seconds(15), .seconds(30), .seconds(60)]
     /// Test seam: replaces the removal of a deleted profile's stored data.
     var removeProfileDataOverride: ((ProfileID) async throws -> Void)?
-    let updates = AppUpdates()
+    /// The app's updater, which a private window's browser shares.
+    let updates: AppUpdates
     /// Whether Loon is the Mac's default browser and the request to make it so. Tests replace it with stand-in handlers.
     var defaultBrowser: DefaultBrowser
     /// Whether the sidebar offers to make Loon the default browser (`startDefaultBrowserOffer`).
@@ -193,6 +206,7 @@ public final class BrowserApplication: NSObject {
          contentRules: URL? = Bundle.main.urls(forResourcesWithExtension: "xz", subdirectory: "ContentRules")?.first,
          boostPresets: URL? = Bundle.main.url(forResource: "Boosts", withExtension: nil),
          arcDirectory: URL? = nil, startsNewLibrary: Bool = false) throws {
+        Self.registerPageTypingDefaults()
         let (openedStore, isNewLibrary) = try FlowTrace.interval("LibraryOpen") { () throws -> (LoonStore, Bool) in
             if let identifierMove, !identifierMove.waitForEarlierApp() { throw CoreError.earlierAppRunning(identifierMove.earlier) }
             try LibraryRename.run(directory: dataDirectory, database: StorageNames.database,
@@ -224,10 +238,12 @@ public final class BrowserApplication: NSObject {
         let setAside = LibraryRecovery.setAsideProfiles(in: dataDirectory, besides: known)
         ChromiumEngine.removeLeftoverCacheFolders(keeping: known.union(setAside))
         downloads = DownloadCenter(directory: downloadsDirectory)
+        updates = AppUpdates()
         self.searchTemplateOverride = searchTemplateOverride
         self.promptPolicy = promptPolicy
         isHidden = hidden
         arcSafeStorage = hidden ? nil : .keychain
+        passwordKeys = hidden ? .memory() : .cached(.keychain())
         keepsHiddenPagesRunning = hidden
         self.persistsExtensionStorage = persistsExtensionStorage
         defaultBrowser = DefaultBrowser(bundle: .main, handlers: hidden ? NoWebLinkHandlers() : SystemWebLinkHandlers())
@@ -245,9 +261,14 @@ public final class BrowserApplication: NSObject {
             let windows = (self?.windows ?? []) + (self?.privateBrowsers.flatMap(\.windows) ?? [])
             windows.filter { $0.profileID == item.profileID }.forEach { $0.downloadDidChange(item) }
         }
+        updates.waitingChanged = { [weak self] in
+            guard let self else { return }
+            (windows + privateBrowsers.flatMap(\.windows)).forEach { $0.sidebar.updateFooter() }
+        }
         // At launch no window shows anything yet.
         _ = try? store.perform(.archiveIdleTabs(keeping: []))
-        launchUpkeep = { [unowned self] in
+        launchUpkeep = { [weak self] in
+            guard let self else { return }
             // Pictures whose deletion a quit or crash cut short, or whose item was never saved, go now.
             easelStorage.sweep(keeping: state, setAside: setAside,
                                setAsidePictures: LibraryRecovery.setAsidePictures(in: dataDirectory,
@@ -285,10 +306,12 @@ public final class BrowserApplication: NSObject {
         // Bringing Arc over fills a library that keeps things, so a private window neither offers nor reads Arc.
         arcDirectory = nil
         downloads = parent.downloads
+        updates = parent.updates
         // Ads stay blocked as in the profile's windows; the list is the app's one compiled copy.
         contentBlocking = parent.contentBlocking
         searchTemplateOverride = parent.searchTemplateOverride
         promptPolicy = parent.promptPolicy
+        passwordKeys = parent.passwordKeys
         isHidden = parent.isHidden
         keepsHiddenPagesRunning = parent.keepsHiddenPagesRunning
         persistsExtensionStorage = false
@@ -339,6 +362,19 @@ public final class BrowserApplication: NSObject {
         browser.shutDown()
     }
 
+    /// Text typed in a web page stays as typed: no automatic spelling correction (which also capitalizes a field's first
+    /// word), smart quotes or smart dashes. Without Loon's own value WebKit follows the Mac's settings; its correction
+    /// follows the Mac's Text Replacement, which is on by default. These are registered defaults, never saved, so a
+    /// choice in WebKit's right-click Spelling and Grammar or Substitutions menu is saved over them and kept. Text
+    /// Replacement itself and spell checking stay as the Mac has them. WebKit reads these once, as its first page starts.
+    static func registerPageTypingDefaults() {
+        UserDefaults.standard.register(defaults: [
+            "WebAutomaticSpellingCorrectionEnabled": false,
+            "WebAutomaticQuoteSubstitutionEnabled": false,
+            "WebAutomaticDashSubstitutionEnabled": false,
+        ])
+    }
+
     /// Commands a private window's library takes: tabs opened, shown, moved, renamed, split and closed within its one
     /// space. Everything that would keep a page (keep, favorites, folders, web apps, easels, spaces, profiles,
     /// archiving) is refused, so no surface can offer it by mistake.
@@ -381,23 +417,63 @@ public final class BrowserApplication: NSObject {
     }
 
     /// What Clear and the idle sweep leave open: `nodesOnScreen`; every page playing sound or using the camera
-    /// or microphone, as Arc never clears or archives a tab playing media; and every page that took text since it
-    /// loaded, typed, pasted or dropped, which is in no saved state, so archiving the tab would lose it as a reload
-    /// would (`PageSleep` leaves such a page awake for the same reason).
+    /// or microphone, as Arc never clears or archives a tab playing media; one whose video is in the small window; and
+    /// every page that took text since it loaded, typed, pasted or dropped, which is in no saved state, so archiving the
+    /// tab would lose it as a reload would (`PageSleep` leaves such a page awake for the same reason).
     var nodesInUse: Set<NodeID> {
-        nodesOnScreen.union(liveTabs.values.filter { !$0.isClosed && ($0.isUsingMedia || $0.hasTextInputSinceCommit) }
-            .map(\.nodeID))
+        nodesOnScreen.union(liveTabs.values.filter {
+            !$0.isClosed && ($0.isUsingMedia || $0.hasTextInputSinceCommit || smallVideo.holds($0.nodeID))
+        }.map(\.nodeID))
     }
 
     /// Every node a window shows: each browser window's selected node and the pages of the split it
     /// shows, and each web app window's and little window's node.
     var nodesOnScreen: Set<NodeID> {
-        var shown = Set(appWindows.keys).union(littleWindows.keys)
-        for window in windows {
-            if let id = window.selectedNodeID { shown.insert(id) }
-            if let split = window.shownSplit { shown.formUnion(split.members) }
+        Set(shownPages.flatMap(\.nodes))
+    }
+
+    /// Each window with the nodes it shows.
+    var shownPages: [(window: NSWindow?, nodes: Set<NodeID>)] {
+        windows.map { window in
+            var nodes = Set(window.shownSplit?.members ?? [])
+            if let id = window.selectedNodeID { nodes.insert(id) }
+            return (window.window, nodes)
+        } + appWindows.map { ($1.window, [$0]) } + littleWindows.map { ($1.window, [$0]) }
+    }
+
+    /// The window of `shown`, and the one WebKit shows a full screen page of it in.
+    func windows(showing shown: (window: NSWindow?, nodes: Set<NodeID>)) -> [NSWindow] {
+        let pages = shown.nodes.compactMap { liveTabs[$0]?.pageView }.filter { $0.isFullScreen(outside: shown.window) }
+        return ([shown.window] + pages.map { $0.window }).compactMap { $0 }
+    }
+
+    /// Whether the window of `shown`, or a page of it, is on its way in or out of full screen, which changes the desktop
+    /// with nobody swiping.
+    func isChangingDesktop(_ shown: (window: NSWindow?, nodes: Set<NodeID>)) -> Bool {
+        windows.first { $0.window === shown.window }?.nativeTransition != nil
+            || shown.nodes.contains { (liveTabs[$0]?.webView as? PageWebView)?.isSlidingFullScreen == true }
+    }
+
+    /// Puts a page back in the window that shows its tab, if one does.
+    func takeBack(_ tab: BrowserTab) {
+        for window in windows { window.pane(showing: tab)?.show(tab) }
+        for window in Array(appWindows.values) as [PageWindowController] + Array(littleWindows.values) where window.content.shownTab === tab {
+            window.content.show(tab)
         }
-        return shown
+    }
+
+    /// Shows a page in the window it belongs to and brings that window forward.
+    func bringUp(_ tab: BrowserTab) {
+        let id = tab.nodeID
+        var shown: NSWindow? = (appWindows[id] ?? littleWindows[id])?.window
+        if shown == nil, let browser = tab.host as? BrowserWindowController ?? window(showing: tab.context.profile.id) {
+            browser.showFound(node: id)
+            shown = browser.window
+        }
+        guard !isHidden, let shown else { return }
+        if shown.isMiniaturized { shown.deminiaturize(nil) }
+        shown.makeKeyAndOrderFront(nil)
+        NSApp.activate()
     }
 
     private func runLaunchUpkeep() {
@@ -411,6 +487,7 @@ public final class BrowserApplication: NSObject {
     func screenDidChange() {
         FlowTrace.interval("ScreenChange") {
             pageSleep.screenDidChange(nodesOnScreen)
+            smallVideo.viewDidChange()
             for window in windows { window.sidebar.refreshNowPlaying() }
         }
     }
@@ -460,6 +537,7 @@ public final class BrowserApplication: NSObject {
         if !isPrivate { context.rememberedZoom = { [weak self] site in self?.store.pageZoom(forSite: site, in: id) } }
         context.boostLibrary = boostLibrary
         context.contentBlocking = contentBlocking
+        context.smallVideo = smallVideo
         // The shared blocker reads the opening library; a private window's allowed sites are in its own store.
         if isPrivate {
             context.adsAllowed = { [weak self] site in self?.store.adsAllowed(onSite: site, in: id) ?? false }
@@ -471,6 +549,13 @@ public final class BrowserApplication: NSObject {
         context.rememberSitePermission = { [weak self] permission, capability, site in
             self?.setSitePermission(permission, for: capability, onSite: site, in: id)
         }
+        context.offersTouchID = { [weak self] in self?.offersTouchID ?? false }
+        context.passwords = passwordStore(for: id)
+        context.showPasswords = { [weak self] in
+            guard let self else { return }
+            _ = SettingsWindowController.show(for: self, pane: .passwords, profile: isPrivate ? privateExtensionsProfile : id)
+        }
+        context.report = { [weak self] error in self?.report(error, in: self?.frontWindow) }
         context.documentMayShowIcon = { [weak self] tab in self?.discoverFavoriteIcon(of: tab) }
         context.documentDidFinish = { [weak self] tab in self?.readSiteName(of: tab) }
         context.displayNames.onArrival = { [weak self] pages, files in
@@ -600,6 +685,16 @@ public final class BrowserApplication: NSObject {
 
     func existingContext(for id: ProfileID) -> BrowserContext? { contexts[id] }
 
+    /// A profile's saved passwords, in its folder. A private window's browser has no profile folders: it reads those of
+    /// the profile it was opened from, and none when that profile is gone.
+    func passwordStore(for id: ProfileID) -> PasswordStore? {
+        if isPrivate {
+            guard let privateParent, let opener = privateExtensionsProfile, privateParent.state.profiles[opener] != nil else { return nil }
+            return privateParent.passwordStore(for: opener)
+        }
+        return PasswordStore(folder: profileDirectory(id), profile: id.rawValue, keys: passwordKeys)
+    }
+
     func profileDirectory(_ id: ProfileID) -> URL {
         dataDirectory.appending(path: "\(StorageNames.profiles)/\(id.rawValue.uuidString)", directoryHint: .isDirectory)
     }
@@ -637,19 +732,28 @@ public final class BrowserApplication: NSObject {
     /// - Parameter refresh: false skips the redraw of every window. A caller that passes false must then
     ///   restate the rows it changed itself: a later tab switch restates only the rows of the pages it moves
     ///   between, so a row changed without a redraw can stay stale.
+    /// - Parameter deletion: the kept item `commands` delete, which Reopen Closed Tab then brings back whole.
     @discardableResult
     func tryPerform(_ commands: [Command], in window: BrowserWindowController? = nil,
-                    refresh: Bool = true) throws(CoreError) -> CommandEffects {
+                    refresh: Bool = true, deleting deletion: KeptDeletion? = nil) throws(CoreError) -> CommandEffects {
         if isPrivate, !commands.allSatisfy(Self.isAllowedInPrivateWindow) {
             throw .invalidOperation("a private window keeps nothing")
         }
         let previousBoosts = state.boosts
         let mayOrphanIcons = commands.contains(where: mayOrphanIconFiles)
+        let closes = deletion.map(closes(byDeleting:)) ?? self.closes(by: commands)
         let effects = try FlowTrace.interval("StoreCommit") { () throws(CoreError) -> CommandEffects in
             try store.perform(commands)
         }
         if previousBoosts != state.boosts { refreshBoosts() }
         apply(effects)
+        remember(closes)
+        if !closes.isEmpty {
+            window?.changedSinceClose = false
+        } else if commands.contains(where: \.hasNoUndo), !commands.contains(where: \.bringsBack), store.lastCommitChanged {
+            // Only a change takes ⌘Z away: a row dropped back where it was leaves the tab closed before it to bring back.
+            window?.noteChangeWithoutUndo()
+        }
         if mayOrphanIcons || !effects.closedTabs.isEmpty || !effects.profileChanged.isEmpty {
             FlowTrace.interval("IconPrune") { for context in contexts.values { pruneIconFiles(in: context) } }
         }
@@ -673,13 +777,13 @@ public final class BrowserApplication: NSObject {
     /// Performs commands that may need consent: deleting kept items, or moving into another
     /// profile. The person is asked, and only a yes retries with that consent.
     @discardableResult
-    func performWithConsent(in window: BrowserWindowController?, discarding subject: String = "",
+    func performWithConsent(in window: BrowserWindowController?, discarding subject: String = "", deleting deletion: KeptDeletion? = nil,
                             _ build: (_ discard: Bool, _ crossProfile: CrossProfileConsent) -> [Command]) -> CommandEffects? {
         var discard = false
         var consent = CrossProfileConsent.reject
         while true {
             do {
-                return try tryPerform(build(discard, consent), in: window)
+                return try tryPerform(build(discard, consent), in: window, deleting: deletion)
             } catch .wouldDiscardKeptItems(let summary) where !discard {
                 guard confirm(.discard(summary, subject: subject), in: window) else { return nil }
                 discard = true
@@ -821,11 +925,17 @@ public final class BrowserApplication: NSObject {
         for window in windows { window.sidebar.updateRows([id]) }
     }
 
-    /// First when tabs close: stops their sound and video, then saves their history. Saving waits for the disk, which a
-    /// busy Mac can keep waiting, and a page is released only once the close is saved too: it would play on until
-    /// then. A tab whose close the library refuses stays open, paused.
+    /// First when tabs close: stops their sound and video, the small window included, then saves their history. Saving
+    /// waits for the disk, which a busy Mac can keep waiting, and a page is released only once the close is saved too: it
+    /// would play on until then. A tab whose close the library refuses stays open, paused.
     func prepareToClose(_ ids: [NodeID]) {
-        for id in ids { liveTabs[id]?.pauseMedia() }
+        // A Peek goes with the page under it, and before it, so Reopen Closed Tab brings the page back first.
+        for window in windows where window.selectedNodeID.map(ids.contains) == true { window.linkPeek?.close() }
+        for tab in ids.compactMap({ liveTabs[$0] }) {
+            tab.pauseMedia()
+            if smallVideo.holds(tab.nodeID) { reopensPaused.insert(tab.nodeID) }
+            smallVideo.gone(tab)
+        }
         for id in ids { saveSessionNow(id) }
     }
 
@@ -935,6 +1045,8 @@ public final class BrowserApplication: NSObject {
         try await ExtensionHost.removePersistentStorage(profileID: id.rawValue)
         try await BrowserProfile.removeStorage(identifier: id.rawValue)
         try ChromiumEngine.removeCacheFolder(of: id)
+        // Its saved passwords' key, which is kept outside the folder.
+        try passwordKeys.delete(id.rawValue)
         // Removed only through real folders, as easel pictures are: never through a linked Profiles folder or a
         // linked profile folder, whose target is not Loon's.
         let directory = profileDirectory(id)
@@ -965,13 +1077,16 @@ public final class BrowserApplication: NSObject {
         let requested = requestedURLs.removeValue(forKey: id)
         let tab = BrowserTab(nodeID: id, context: requireContext(for: profileID), url: requested ?? node.url,
                              title: node.title, sessionState: saved)
-        // A kept tab reset to its home page (`resetToHomePage`) keeps the history of the page it was left on.
-        tab.loadsPendingOverRestoredHistory = requested == nil && saved != nil && node.kind == .tab && node.isKept
-            && node.homeURL != nil && node.url == node.homeURL
+        // A kept tab put back on its home page (`homeReset`), also one deleted since and restored from the archive,
+        // keeps the history of the page it was left on.
+        tab.loadsPendingOverRestoredHistory = requested == nil && saved != nil && node.kind == .tab
         if node.kind == .webApp { tab.appName = node.displayTitle }
         tab.typedTarget = typedLoads.removeValue(forKey: id)
+        tab.opensPaused = reopensPaused.remove(id) != nil
         tab.host = host
         liveTabs[id] = tab
+        // Opened again, by hand or not: a page asleep later is not a close to take back.
+        sessionCloses.removeAll { if case .kept(let node) = $0.what { node.id == id } else { false } }
         pageSleep.pageCreated(id)
         return tab
     }
@@ -984,6 +1099,7 @@ public final class BrowserApplication: NSObject {
         pendingSessionSaves.remove(old)
         tab.nodeID = new
         liveTabs[new] = tab
+        smallVideo.moved(tab, from: old)
         pageSleep.pageCreated(new)
         scheduleSessionSaveIfIdle(of: tab)
     }
@@ -1184,6 +1300,37 @@ public final class BrowserApplication: NSObject {
         }
     }
 
+    // MARK: Touch ID offers
+
+    /// Settings > Privacy > Passkeys > Offer Touch ID after sign-in, for every profile. Private windows offer none.
+    var offersTouchID: Bool { (privateParent?.store ?? store).isOn(.touchIDOffers) }
+
+    func setOffersTouchID(_ on: Bool) {
+        if let privateParent { return privateParent.setOffersTouchID(on) }
+        defer { settingsDidChange() }
+        do {
+            try store.set(.touchIDOffers, on: on)
+        } catch {
+            report(error, in: nil)
+        }
+    }
+
+    // MARK: The small video window
+
+    /// Settings > General > Keep playing videos in view: whether a playing video goes to the small window as its page
+    /// leaves view. On unless turned off; a private window reads its opening library's switch.
+    var keepsPlayingVideosInView: Bool { (privateParent?.store ?? store).isOn(.playingVideosStayInView) }
+
+    func setKeepsPlayingVideosInView(_ on: Bool) {
+        if let privateParent { return privateParent.setKeepsPlayingVideosInView(on) }
+        defer { settingsDidChange() }
+        do {
+            try store.set(.playingVideosStayInView, on: on)
+        } catch {
+            report(error, in: nil)
+        }
+    }
+
     // MARK: Launcher highlight
 
     /// Settings > Appearance > Launcher highlight: the color the launcher and the address field's suggestions fill a
@@ -1348,8 +1495,18 @@ public final class BrowserApplication: NSObject {
     /// `profile`'s site suggestions were cleared, all or some: completions showing one go, and so do the icons of
     /// sites no row names.
     func siteSuggestionsCleared(in profile: ProfileID) {
-        for window in windows where window.profileID == profile { window.revalidateSiteCompletions() }
+        historyRemoved(in: profile)
         if let context = contexts[profile] { pruneIconFiles(in: context) }
+    }
+
+    /// Visits of `profile` were removed from History, or its site suggestions cleared: a completion or a listed page
+    /// it no longer suggests goes (`OftenPageSuggestions.pages(in:)`).
+    func historyRemoved(in profile: ProfileID) {
+        for window in windows where window.profileID == profile {
+            window.revalidateSiteCompletions()
+            window.oftenPagesChanged()
+        }
+        for window in littleWindows.values where window.profileID == profile { window.addressField.revalidateSiteCompletion() }
     }
 
     /// Remembers that a page of `url`'s site committed in `profile`, for site completion; `typed` when its
@@ -1654,13 +1811,6 @@ public final class BrowserApplication: NSObject {
         return controller
     }
 
-    /// ⇧⌘T in a little window: the profile's newest archived tab, back where it was, in a little window.
-    func reopenClosedTabInLittleWindow(profile: ProfileID) {
-        guard let entry = state.archiveEntries(in: profile).first,
-              perform([.restoreArchived(entry.id)], in: nil) != nil else { return }
-        openLittleWindow(showing: entry.id)
-    }
-
     func littleWindowDidClose(_ controller: LittleWindowController) {
         guard littleWindows[controller.nodeID] === controller else { return }
         littleWindows[controller.nodeID] = nil
@@ -1714,6 +1864,7 @@ public final class BrowserApplication: NSObject {
         ExtensionOptionsWindowController.forget(self)
         historyWindow?.shutDown()
         historyWindow = nil
+        oftenPages.close()
         if !isPrivate { for id in liveTabs.keys { saveSessionNow(id) } }
         closeAll()
         // A private window's host is its opening profile's, which only that profile unloads.
@@ -1802,7 +1953,7 @@ protocol TabPresenting: AnyObject {
 public struct Confirmation: Equatable, Sendable {
     public enum Kind: Equatable, Sendable {
         case discardKeptItems, crossProfileMove, deleteProfile, uninstallExtension, discardNoteText, quitDuringDownloads,
-            deletePasskey
+            deletePasskey, deletePassword
     }
     public var kind: Kind
     public var title: String
@@ -1826,15 +1977,13 @@ public struct Confirmation: Equatable, Sendable {
     static func discard(_ summary: DiscardSummary, subject: String) -> Confirmation {
         var parts: [String] = []
         func count(_ n: Int, _ one: String, _ many: String) { if n > 0 { parts.append("\(n) \(n == 1 ? one : many)") } }
-        count(summary.keptTabs, "kept tab", "kept tabs")
         count(summary.webApps, "web app", "web apps")
-        count(summary.folders, "folder", "folders")
         count(summary.easels, "easel", "easels")
-        let what = subject.isEmpty ? "This" : "“\(subject)”"
         return Confirmation(
             kind: .discardKeptItems,
-            title: subject.isEmpty ? "Delete kept items?" : "Delete “\(subject)”?",
-            message: "\(what) holds \(ListFormatter.localizedString(byJoining: parts)). They will be deleted and can’t be restored. Open temporary tabs go to the archive.",
+            title: "Delete “\(subject)”?",
+            message: summary.folders == 0 ? "It can’t be restored."
+                : "It holds \(ListFormatter.localizedString(byJoining: parts)), which can’t be restored. Its kept tabs go to the archive.",
             confirmTitle: "Delete", isDestructive: true)
     }
 

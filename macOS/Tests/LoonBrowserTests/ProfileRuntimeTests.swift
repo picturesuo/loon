@@ -140,7 +140,7 @@ final class ProfileRuntimeTests: ShellTestCase {
         XCTAssertTrue(ExtensionOptionsWindowController.shown(in: browser).isEmpty)
         await browser.waitForProfileRemovals()
         XCTAssertEqual(browser.store.pendingProfileRemovals, [], "the deleted profile's data is gone")
-        try await settle(settings)
+        try await settleExtensionsSettings(settings)
     }
 
     func test_D06_extensionsSettingsOfADeletedProfileDoNotResurrectItsRuntime() async throws {
@@ -169,17 +169,10 @@ final class ProfileRuntimeTests: ShellTestCase {
         await settings.refreshTask?.value
         XCTAssertNil(browser.existingContext(for: deleted), "D06: no context comes back for the deleted profile")
         XCTAssertFalse(exists(browser.profileDirectory(deleted)), "D06: the deleted profile's folder is not recreated")
-        try await settle(settings)
+        try await settleExtensionsSettings(settings)
     }
 
     // MARK: Helpers
-
-    /// Closes an Extensions settings window and lets its last refresh finish (see KnownDefectTests).
-    private func settle(_ settings: ExtensionsSettingsController) async throws {
-        SettingsWindowController.forget(browser)
-        try await Task.sleep(for: .milliseconds(300))
-        await settings.refreshTask?.value
-    }
 
     private func fixture(_ name: String) -> URL {
         ExtensionIntegrationTests.fixtures.appending(path: name, directoryHint: .isDirectory)

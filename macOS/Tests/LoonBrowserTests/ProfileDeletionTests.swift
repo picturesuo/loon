@@ -77,8 +77,8 @@ final class ProfileDeletionTests: ShellTestCase {
         XCTAssertNotNil(browser.state.profiles[profile], "declining deletes nothing")
         XCTAssertEqual(asked.message, """
             Its spaces, kept tabs, web apps and extensions will be removed from this Mac, along with site data \
-            (cookies and sign-ins), passkeys and the website storage its extensions kept. Some system records of its \
-            extensions, such as remembered permissions, may remain. A download that is already running may \
+            (cookies and sign-ins), passkeys, saved passwords and the website storage its extensions kept. Some system \
+            records of its extensions, such as remembered permissions, may remain. A download that is already running may \
             still finish saving to your download folder. This can’t be undone.
             """)
     }

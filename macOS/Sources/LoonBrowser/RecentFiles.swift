@@ -12,7 +12,7 @@ import AppKit
 /// instead. A row drags its file to a page, to Finder or to another app.
 @MainActor
 final class RecentFilesController: NSObject {
-    unowned let browser: BrowserWindowController
+    unowned let browser: BrowserWindowController // lint-allow: no-unowned owner reference, to become weak
     let view = RecentFilesView()
     static let limit = 4
     /// How long the pointer rests on the button before the list shows.
@@ -296,6 +296,7 @@ final class RecentFilesView: NSView {
         setAccessibilityRole(.group)
         setAccessibilityLabel("Recent files")
         surface.translatesAutoresizingMaskIntoConstraints = false
+        surface.topFade = OverlayScrollView.edgeFade
         let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("item"))
         table.addTableColumn(column)
         table.headerView = nil
@@ -316,7 +317,7 @@ final class RecentFilesView: NSView {
         NSLayoutConstraint.activate([
             surface.topAnchor.constraint(equalTo: topAnchor),
             surface.leadingAnchor.constraint(equalTo: leadingAnchor), surface.trailingAnchor.constraint(equalTo: trailingAnchor),
-            table.topAnchor.constraint(equalTo: surface.topAnchor, constant: Self.listPadding),
+            table.topAnchor.constraint(equalTo: surface.topAnchor, constant: surface.topFade + Self.listPadding),
             table.leadingAnchor.constraint(equalTo: surface.leadingAnchor),
             table.trailingAnchor.constraint(equalTo: surface.trailingAnchor),
             tableHeight,
@@ -330,8 +331,14 @@ final class RecentFilesView: NSView {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
-    /// Where the pointer keeps the list: the rows' surface, in this view's coordinates.
-    var pointerAreas: [NSRect] { [surface.frame] }
+    /// Where the pointer keeps the list: the rows' surface below its fade, in this view's coordinates. The fade
+    /// leaves the tabs it shows through to their own clicks.
+    var pointerAreas: [NSRect] {
+        var area = surface.frame
+        area.size.height = max(0, area.height - surface.topFade)
+        if isFlipped { area.origin.y += surface.topFade }
+        return [area]
+    }
 
     /// Only the surface takes clicks; the strip below it stays reachable.
     override func hitTest(_ point: NSPoint) -> NSView? {

@@ -33,13 +33,8 @@ public final class LittleWindowController: PageWindowController {
         addressField.target = self
         addressField.action = #selector(addressCommitted)
         addressField.onFinishEditing = { [weak self] in self?.focusPage() }
-        addressField.siteCompletion.profile = { [weak self] in self?.profileID }
-        addressField.siteCompletion.lookup = { [weak application] typed, profile in
-            application?.store.siteCompletion(for: typed, in: profile)
-        }
-        addressField.siteCompletion.remembers = { [weak application] site, profile in
-            application?.store.siteVisits[profile]?[site] != nil
-        }
+        addressField.siteCompletion.complete(from: { [weak application] in application },
+                                             profile: { [weak self] in self?.profileID })
         addressField.onSearchTyped = { [weak self] typed in
             guard let self, let tab else { return }
             tab.load(tab.context.addressInput.search(typed).url)
@@ -124,7 +119,7 @@ public final class LittleWindowController: PageWindowController {
         guard let tab else { return }
         addressField.revalidateSiteCompletion()
         if let site = addressField.completedSite {
-            tab.load(site.homeURL, typed: true)
+            tab.load(site.url, typed: true)
         } else if let url = addressField.pageAddress {
             tab.load(url, typed: true)
         } else if let destination = tab.context.addressInput.resolve(addressField.stringValue) {
@@ -209,10 +204,17 @@ public final class LittleWindowController: PageWindowController {
     @objc func zoomOutPage(_ sender: Any?) { application.zoom(tab, steps: -1) }
     @objc func actualSizePage(_ sender: Any?) { application.zoom(tab, steps: 0) }
 
-    /// ⇧⌘T: brings back the newest closed tab of the profile in a little window, where it was archived from.
+    /// ⇧⌘T: brings back what was closed last in the profile, a single tab in a little window and the rest in a browser
+    /// window, which has rows for it.
     @objc func reopenClosedTab(_ sender: Any?) {
-        guard let profile = profileID else { return }
-        application.reopenClosedTabInLittleWindow(profile: profile)
+        guard let profile = profileID, let close = application.lastClose(in: profile) else { return }
+        if case .tabs(let closed, _) = close, case let tabs = closed.filter(application.isClosed), tabs.count == 1 {
+            guard application.perform([.restoreArchived(tabs[0].id)], in: nil) != nil else { return }
+            application.openLittleWindow(showing: tabs[0].id)
+        } else if let browser = browserWindow() {
+            browser.reopenClosedTab()
+            if !application.isHidden { browser.showWindow(nil) }
+        }
     }
 
     // MARK: TabHost
@@ -257,8 +259,10 @@ public final class LittleWindowController: PageWindowController {
     }
 }
 
-extension LittleWindowController: NSMenuItemValidation {
-    public func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+extension LittleWindowController: MenuDeciding {
+    public func validateMenuItem(_ menuItem: NSMenuItem) -> Bool { menuDecision(menuItem) ?? false }
+
+    func menuDecision(_ menuItem: NSMenuItem) -> Bool? {
         switch menuItem.action {
         case #selector(openInSpace(_:)): return spaceID != nil
         case #selector(chooseSpace(_:)): return profileID != nil
@@ -270,8 +274,11 @@ extension LittleWindowController: NSMenuItemValidation {
         case #selector(zoomInPage(_:)): return application.canZoom(tab, steps: 1)
         case #selector(zoomOutPage(_:)): return application.canZoom(tab, steps: -1)
         case #selector(actualSizePage(_:)): return application.canZoom(tab, steps: 0)
-        case #selector(reopenClosedTab(_:)): return profileID.map { !application.state.archiveEntries(in: $0).isEmpty } ?? false
-        default: return true
+        case #selector(reopenClosedTab(_:)): return profileID.flatMap { application.lastClose(in: $0) } != nil
+        case #selector(reloadPage(_:)): return tab.map { !$0.isBlank } ?? false
+        case #selector(stopLoading(_:)): return tab?.isLoading ?? false
+        case #selector(openInChosenSpace(_:)), #selector(openLocation(_:)), #selector(closeTab(_:)): return true
+        default: return nil
         }
     }
 }
@@ -310,8 +317,8 @@ final class OpenInSpacePlate: NSView {
         // A menu opens as the button goes down, so one press can go on to a space.
         otherSpacesButton.sendAction(on: .leftMouseDown)
         for button in [openButton, otherSpacesButton] {
-            button.pressed = { [weak self, unowned button] down in
-                guard let self else { return }
+            button.pressed = { [weak self, weak button] down in
+                guard let self, let button else { return }
                 pressed = down ? button : nil
                 // The menu took the pointer's moves while it was open.
                 if !down, let window { hover(at: window.mouseLocationOutsideOfEventStream) }

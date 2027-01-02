@@ -40,6 +40,10 @@ public final class ExtensionHost: Sendable {
         /// released as soon as registration returns, before the background readiness wait, so slow or
         /// failing workers never hold one. Values below 1 count as 1.
         public var registrationConcurrency: Int
+        /// The browser name the extension's own pages and workers give in their user agent, after WebKit's
+        /// "AppleWebKit/… (KHTML, like Gecko)", as tabs give theirs. Extensions tell browsers apart by it, and
+        /// some stop when it names none: Bitwarden's background reads a null device and ends at start.
+        public var applicationNameForUserAgent: String?
 
         public init(
             profileID: UUID,
@@ -49,7 +53,8 @@ public final class ExtensionHost: Sendable {
             importLimits: ExtensionImportLimits = .default,
             allowsInspection: Bool = false,
             backgroundStartupTimeout: Duration = .seconds(10),
-            registrationConcurrency: Int = 4
+            registrationConcurrency: Int = 4,
+            applicationNameForUserAgent: String? = nil
         ) {
             self.profileID = profileID
             self.storageDirectory = storageDirectory
@@ -59,6 +64,7 @@ public final class ExtensionHost: Sendable {
             self.allowsInspection = allowsInspection
             self.backgroundStartupTimeout = backgroundStartupTimeout
             self.registrationConcurrency = registrationConcurrency
+            self.applicationNameForUserAgent = applicationNameForUserAgent
         }
     }
 
@@ -120,6 +126,12 @@ public final class ExtensionHost: Sendable {
             ? .init(identifier: configuration.profileID)
             : .nonPersistent()
         controllerConfiguration.defaultWebsiteDataStore = configuration.websiteDataStore
+        if let name = configuration.applicationNameForUserAgent {
+            // The property hands out a copy, so the change is set back.
+            let pages = controllerConfiguration.webViewConfiguration ?? WKWebViewConfiguration()
+            pages.applicationNameForUserAgent = name
+            controllerConfiguration.webViewConfiguration = pages
+        }
         controller = WKWebExtensionController(configuration: controllerConfiguration)
         controllerDelegate.host = self
         controller.delegate = controllerDelegate
@@ -656,6 +668,16 @@ public final class ExtensionHost: Sendable {
         context.performAction(for: tab)
     }
 
+    /// The command of a loaded extension whose keyboard shortcut (its manifest's `commands`) `event` is, first in
+    /// install order. In a private window only extensions opted into private windows count. Performing it
+    /// (`WKWebExtensionContext.performCommand`) acts on the focused window's active tab.
+    public func command(for event: NSEvent, inPrivateWindow: Bool) -> WKWebExtension.Command? {
+        for record in records where !inPrivateWindow || record.allowsPrivateBrowsing {
+            if let command = contexts[record.id]?.command(for: event) { return command }
+        }
+        return nil
+    }
+
     // MARK: - Menus
 
     /// The items enabled extensions made for a tab's own menu (`menus.create` or `contextMenus.create` with the `tab`
@@ -755,21 +777,6 @@ public final class ExtensionHost: Sendable {
             }
             try activateTab(tab)
         }
-    }
-
-    /// Replaces a tab with another in the same slot, for example after a process swap that needed a new web view.
-    public func replaceTab(_ oldTab: ExtensionTab, with newTab: ExtensionTab) throws {
-        try requireOpen(oldTab)
-        guard newTab.host == nil else { throw ExtensionHostError.tabAlreadyOpen }
-        guard let window = oldTab.window, let index = window.tabs.firstIndex(of: oldTab) else { throw ExtensionHostError.tabNotOpen }
-        try checkAttachment(of: newTab, in: window)
-        window.tabs[index] = newTab
-        newTab.window = window
-        newTab.host = self
-        if window.activeTab === oldTab { window.activeTab = newTab }
-        oldTab.window = nil
-        oldTab.host = nil
-        controller.didReplaceTab(oldTab, with: newTab)
     }
 
     /// Reports a tab change the host cannot observe itself, such as size or zoom.

@@ -128,14 +128,21 @@ enum ArcImportController {
             return .refused(reason)
         }
         let plan: ArcImport.Plan
+        let starter: StarterSet.Removal?
         do {
-            plan = try makePlan(export, in: window, source: source)
+            (plan, starter) = try makePlan(export, in: window, source: source)
         } catch {
             let reason = BrowserApplication.describe(error)
             inform(refusal, reason, in: window)
             return .failed(reason)
         }
-        let preview = preview(of: export, plan: plan, fileName: name, state: window.state)
+        var preview = preview(of: export, plan: plan, fileName: name, state: window.state)
+        if preview.canImport, let starter, let going = starterSetGoing(starter) {
+            // Right after what Loon will add: this import has no Undo, so the person can still say no.
+            var paragraphs = preview.message.components(separatedBy: "\n\n")
+            paragraphs.insert(going, at: min(1, paragraphs.count))
+            preview.message = paragraphs.joined(separator: "\n\n")
+        }
         lastPreview = preview
         guard preview.canImport else {
             inform(preview.title, preview.message, in: window)
@@ -144,8 +151,9 @@ enum ArcImportController {
         guard ask(preview, in: window) else { return .cancelled }
         do {
             // Planned again against the library as it is now, in case anything changed meanwhile.
-            let current = try makePlan(export, in: window, source: source)
-            try window.application.tryPerform(current.commands, in: window)
+            let (current, starter) = try makePlan(export, in: window, source: source)
+            // This import offers no Undo, so the untouched starter items it takes away do not come back.
+            try window.application.tryPerform((starter?.commands ?? []) + current.commands, in: window)
             window.application.fetchIconsOfAddedRows(in: window.context)
             window.sidebar.showNotice(result(of: current, export: export), style: .info)
             return .imported(links: current.linksToAdd, folders: current.foldersToAdd)
@@ -176,9 +184,17 @@ enum ArcImportController {
         }
     }
 
+    /// The plan for the library with its untouched starter items taken away, which the import does first when it brings
+    /// anything (`StarterSet.removal(of:from:)`); `starterSet` names them.
     private static func makePlan(_ export: ArcImport.Export, in window: BrowserWindowController,
-                                 source: ArcImport.Source) throws(CoreError) -> ArcImport.Plan {
-        try ArcImport.plan(export, into: window.profileID, state: window.state, source: source)
+                                 source: ArcImport.Source) throws(CoreError) -> (plan: ArcImport.Plan, starterSet: StarterSet.Removal?) {
+        let state = window.state
+        if let removal = StarterSet.removal(of: window.application.store.starterSet, from: state) {
+            let plan = try ArcImport.plan(export, into: window.profileID, state: state.applying(removal.commands, now: Date()).0,
+                                          source: source)
+            if plan.linksToAdd + plan.foldersToAdd > 0 { return (plan, removal) }
+        }
+        return (try ArcImport.plan(export, into: window.profileID, state: state, source: source), nil)
     }
 
     // MARK: Text
@@ -363,6 +379,18 @@ enum ArcImportController {
         case .html(let line): "Line \(line) is HTML, which a list of links doesn’t have."
         case .nestedTooDeeply(let line): "Line \(line) is nested more than eight levels deep."
         }
+    }
+
+    /// What an import that takes `removal` away says will go, or nil when nothing will.
+    static func starterSetGoing(_ removal: StarterSet.Removal) -> String? {
+        let favorites = removal.items.filter { !$0.isFolder }.count, folders = removal.items.count - favorites
+        var parts: [String] = []
+        if favorites > 0 { parts.append(phrase(favorites, "favorite", "favorites")) }
+        if folders > 0 { parts.append(phrase(folders, "folder", "folders")) }
+        if let space = removal.space { parts.append("the \(space.name) space") }
+        guard let last = parts.popLast() else { return nil }
+        let list = parts.isEmpty ? last : parts.joined(separator: ", ") + " and " + last
+        return "The starter items you haven’t used go for good: \(list)."
     }
 
     private static func phrase(_ count: Int, _ one: String, _ many: String) -> String {

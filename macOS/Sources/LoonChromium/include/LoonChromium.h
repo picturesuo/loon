@@ -61,6 +61,8 @@ NS_SWIFT_UI_ACTOR
 + (void)shutdown;
 /// Runs pending engine work now. For tests that wait on the main run loop.
 + (void)pumpOnce;
+/// The major version of the Chromium Loon was built with, known without starting the engine.
+@property (class, nonatomic, readonly) NSInteger chromiumMajorVersion;
 @end
 
 /// One profile's storage: its cookies, caches and site data, in a folder of its own under the root cache path.
@@ -119,9 +121,10 @@ NS_SWIFT_UI_ACTOR
 - (void)browserDidCreate:(LCBrowser *)browser;
 /// A main-frame navigation is about to start (or follow a server redirect). `linkClick` is whether the person
 /// started it in the page, with a link or a script answering their click, rather than by a form, Back, Forward or
-/// reload. Return Cancel to stop it.
+/// reload. `sendsForm` is whether the request is a POST. Return Cancel to stop it.
 - (LCNavigationDecision)browser:(LCBrowser *)browser willNavigateMainFrameTo:(NSString *)url
-                    userGesture:(BOOL)userGesture isRedirect:(BOOL)isRedirect linkClick:(BOOL)linkClick;
+                    userGesture:(BOOL)userGesture isRedirect:(BOOL)isRedirect linkClick:(BOOL)linkClick
+                      sendsForm:(BOOL)sendsForm;
 /// A link the page asked to open elsewhere (Command-click, middle-click, Shift-click). Return YES when the shell
 /// opened it, NO to load it in this page instead. (A `target=_blank` link asks for a popup instead.)
 - (BOOL)browser:(LCBrowser *)browser openURL:(NSString *)url disposition:(LCOpenDisposition)disposition
@@ -178,6 +181,9 @@ NS_SWIFT_UI_ACTOR
 - (nullable NSString *)browser:(LCBrowser *)browser downloadWillBegin:(uint32_t)identifier url:(NSString *)url
                  suggestedName:(NSString *)suggestedName;
 /// A key press is about to reach the page. Return YES to take it from the page.
+/// YES once the page asks for a download, NO once Chromium reported or dropped every download it asked for. A page
+/// can close, and its tab go, before Chromium reports one, which `browser:downloadWillBegin:` must still take.
+- (void)browser:(LCBrowser *)browser awaitsDownloads:(BOOL)awaits;
 - (BOOL)browser:(LCBrowser *)browser willSendKeyEvent:(NSEvent *)event;
 /// The page did not handle a key press.
 - (void)browser:(LCBrowser *)browser unhandledKeyEvent:(NSEvent *)event;
@@ -185,11 +191,18 @@ NS_SWIFT_UI_ACTOR
 - (void)browserDidTakeFocus:(LCBrowser *)browser;
 /// A document of the page received text input for the first time.
 - (void)browserDidReceiveTextInput:(LCBrowser *)browser;
+/// A password field in the frame that shows `address` was typed in for the first time.
+- (void)browser:(LCBrowser *)browser passwordInputInFrameAt:(NSString *)address;
 /// The page's document, whose origin its renderer gives as `origin`, asks for a passkey, or with no `json` no longer
 /// wants the one it asked for under `identifier`. `gesture` is whether the person had just clicked or pressed a key
 /// in it. Answer with `answerPasskeyRequest:json:`. Embedded frames never ask.
 - (void)browser:(LCBrowser *)browser passkeyRequest:(int)identifier json:(nullable NSString *)json gesture:(BOOL)gesture
          origin:(NSString *)origin;
+/// A document of the page reported its sign-in fields, as `LoonPasswordScript.h` describes `kind` and `json`.
+/// `frame` is Chromium's identifier for its frame, `address` the frame's address as the browser process committed it
+/// and `origin` the document's origin as its renderer had it. Answer with `fillPasswordInFrame:json:`.
+- (void)browser:(LCBrowser *)browser passwordFields:(NSString *)kind json:(NSString *)json inFrame:(NSString *)frame
+        address:(NSString *)address origin:(NSString *)origin isMain:(BOOL)isMain;
 /// The page entered or left full screen.
 - (void)browser:(LCBrowser *)browser fullscreenChanged:(BOOL)fullscreen;
 /// The page started or stopped capturing the camera or microphone.
@@ -278,6 +291,8 @@ NS_SWIFT_UI_ACTOR
 - (void)sendMediaCommand:(NSString *)command toFrame:(NSString *)frame;
 /// Answers the shown document's passkey request `identifier`.
 - (void)answerPasskeyRequest:(int)identifier json:(NSString *)json;
+/// Hands `json` to the password script of the document in `frame`, as `browser:passwordFields:…` named it.
+- (void)fillPasswordInFrame:(NSString *)frame json:(NSString *)json;
 /// Closes the page; `browserDidClose:` follows.
 - (void)close;
 @end
@@ -285,6 +300,8 @@ NS_SWIFT_UI_ACTOR
 /// The scripts of `LoonPasskeyScript.h`, which Chromium pages get from their helper and WebKit pages from Loon.
 FOUNDATION_EXPORT NSString *const LCPasskeyPageScript;
 FOUNDATION_EXPORT NSString *const LCPasskeyGestureScript;
+/// The script of `LoonPasswordScript.h`, which Chromium documents get from their helper and WebKit ones from Loon.
+FOUNDATION_EXPORT NSString *const LCPasswordPageScript;
 
 /// One page in a browser's back and forward history.
 @interface LCHistoryEntry : NSObject

@@ -42,6 +42,9 @@ kept and temporary tabs from `BrowserState`, and makes every change, including d
   Arc and bookmarks imports store the space's accent color at strength 0 instead.
 - **Node** - a folder, tab, web app or easel in one `Container`:
   - `.kept(profile)`: the kept tree all of a profile's spaces share. Folders nest without limit.
+    A top-level folder can show in one of the spaces only (`BrowserState.folderSpaces`), with
+    everything in it. `onlySpace(of:)` names the one space that shows a node, nil for every
+    space, and `isVisible(_:in:)` is the one rule every list and search reads.
   - `.temporary(space)`: the space's flat list of temporary tabs.
   - `.favorites(profile)`: tabs and web apps shared by all of a profile's spaces.
 
@@ -69,7 +72,9 @@ kept and temporary tabs from `BrowserState`, and makes every change, including d
 
 Every entity has a stable UUID. A tab keeps its id when it is kept, unkept,
 moved, archived and restored. Sibling order is a dense `position` index,
-rewritten inside the same transaction as the move.
+rewritten inside the same transaction as the move. `BrowserState` keeps the ids of each
+container's and folder's children in an index it updates with every node it writes, so
+`children(of:parent:)` and `childIDs(of:parent:)` read one group instead of every node of the library.
 
 ## Commands and the store
 
@@ -96,7 +101,8 @@ commit. Whoever keeps something made from the library reads one of three
 counters instead. `stateRevision` moves with every commit. `structureRevision`
 moves only with a commit that gave the library other rows: a node added,
 removed, moved or of another kind, a folder opened or closed, the kept items
-hidden or shown, or a split view made, changed or ended. `revision(ofSpace:)`
+hidden or shown, a folder kept to one space or shown in all again, or a split
+view made, changed or ended. `revision(ofSpace:)`
 moves only with a commit after which a window showing that space draws
 something else: the space's tabs or split view, its profile's kept items or
 favorites, or what every window shows, such as a space's name. The store works
@@ -104,7 +110,10 @@ these out from the rows the commit wrote. In the macOS shell the launcher and
 the address field search one reading of the library for each `stateRevision`,
 the sidebar checks its rows against the library only once `structureRevision`
 has moved, and a command redraws the window it was given in and each window
-whose space's revision moved since it was drawn.
+whose space's revision moved since it was drawn. `lastCommitChanged` says whether the last commit
+gave the library another state, worked out from the rows it wrote rather than by comparing the whole library.
+`nodesPlacedOtherwise(sinceStructure:)` names the nodes whose place in the sidebar changed since a given
+`structureRevision` among its last 64, or nil when a change reaches every row, so the sidebar can update only those rows.
 
 The rules the store enforces:
 
@@ -113,7 +122,9 @@ The rules the store enforces:
 - **Kept items are never silently destroyed.** Closing a kept tab or web app
   only unloads it. Deleting a folder or profile that holds kept tabs or
   apps throws `wouldDiscardKeptItems` unless the caller passes
-  `discardKeptItems: true`. `ungroupFolder` removes a folder but keeps its
+  `discardKeptItems: true`. `KeptDeletion` gives the batch that deletes a kept
+  item with its kept tabs moved to the archive first, so only web apps and
+  easels need that consent, and the batch that undoes it. `ungroupFolder` removes a folder but keeps its
   contents. Deleting a space archives its temporary tabs and leaves the kept
   items, which belong to the profile. The last profile, and
   a profile's last space, cannot be deleted.
@@ -175,6 +186,15 @@ The rules the store enforces:
   deleted. Moves within the space keep a page in. Restoring a closed page does not
   bring it back into its split. Idle archiving spares every page of a split,
   since the ones beside the focused page are on screen too.
+- **A kept item always shows in at least one space of its profile.**
+  `setFolderSpace(_:_:)` shows a top-level kept folder in one space only, or in
+  every space again with nil. It changes no node, so the folder has its old
+  place back. `folderSpaceProblem(_:in:)` says why a choice is refused
+  (`invalidState`): not a folder, not at the top of a kept tree, or a space of
+  another profile. The choice ends in the same transaction when its space is
+  deleted or the folder is deleted, ungrouped, put in another folder or moved to
+  another profile. A selection or split of another space that held one of its
+  pages lets go of it, as when a tab moves to another space.
 - **Page zoom is remembered per profile and site.** `setPageZoom(_:forSite:in:)`
   keeps the zoom a person chose for a site (`PageZoom.site(of:)`: an HTTP(S)
   origin, never a path, query or user name) in a `meta` row keyed by profile
@@ -202,7 +222,7 @@ The rules the store enforces:
   writable open. A value
   this build does not know reads as Neutral and is left as it is.
   `setSidebarStrength(_:)` keeps the library's one strength (`sidebarStrength`),
-  changed in the macOS sidebar look editor, as the alpha of the four numbers in
+  changed in macOS Edit Space or the sidebar look editor, as the alpha of the four numbers in
   the `meta` row `sidebar_tint`; the color before it, which earlier builds drew in
   every space, stays as it was saved and is not drawn. It rewrites no space
   either. A new library is created with Neutral
@@ -220,6 +240,15 @@ The rules the store enforces:
   `meta` row `default_browser_offer`, and `defaultBrowserOfferEnded` reads it, so the macOS shell's
   sidebar offer to make Loon the default browser is not made again. It needs no schema change, and
   builds that do not know the row ignore it.
+- **A new library is offered the starter set once.** The migration that creates a library writes the `meta` row
+  `starter_set` as `due`, in the creation transaction, so a library opened from disk or made by an earlier build is
+  never offered it. `endStarterSetOffer(workSettings:)` ends the offer: on a library that still has one profile, one
+  space and nothing kept or in favorites (`StarterSet.fits`), it adds the six favorites, the Work space and the two
+  folders and, in the same transaction, replaces the row with a JSON record of what it added; otherwise it writes
+  `skipped`. `StarterSet.removal(of:from:)` names the recorded items still as they were added (same title, never
+  activated, a folder still empty and expanded, a favorite at the same address, in the same order among the others)
+  and the Work space while it is unchanged, empty and has no folder kept to it; an import deletes those and its
+  `ArcSidebarImport.Undo` puts them back at their places. Builds that do not know the row ignore it.
 - **The open windows are one `meta` row.** `setOpenWindows(_:)` keeps the shell's open browser windows,
   front to back, each with its space, the tab, web app or easel it showed and its frame (`WindowPlacement`),
   in the `meta` row `open_windows`, so the next launch reopens them; `openWindows` reads them. The row is
@@ -241,8 +270,17 @@ The rules the store enforces:
   `recordSiteVisit(to:typed:in:)` counts a committed top-level page, holding
   each count at its largest value instead of overflowing; when a profile passes
   `SiteMemory.capacity` (500) sites, the least recently visited is removed in
-  the same transaction. `clearSiteVisits(in:)` removes one profile's rows, and
-  deleting a profile removes its rows first in the same transaction. A row whose
+  the same transaction. `clearSiteVisits(in:)` removes one profile's rows and
+  writes the time of the clear to the `meta` row
+  `site_suggestions_cleared:<profile id>`, as does `clearBrowsingData` with site
+  suggestions at any range; deleting a profile removes its rows and that row in
+  the same transaction.
+  `oftenPages(in:)`, and `HistoryReader.oftenPages` off the main thread, read
+  the profile's pages from `history_visits` visited at least three times since
+  the later of 90 days ago and that clear, leaving out what
+  `OftenPages.isNeverSuggested` names; `historyRemovals(in:)` changes with each
+  removal from the profile's History or suggestions, so pages read before it are
+  not offered again. A row whose
   site is not a plain site is ignored and left as it is.
   `SiteMemory.completion(for:among:)` picks the site for the typed text. Text
   that already reads as a whole address completes nothing, so the shell opens it
@@ -313,6 +351,15 @@ The rules the store enforces:
   have closed one) is removed once the library has loaded cleanly (a read-only
   file keeps it until a writable open); a row in any other form, such as a later
   build's, is left exactly as it is.
+
+- **One-space folders live in `meta` rows**, one per folder, keyed
+  `folder_space:<folder id>` with the space's id as the value, so they need no
+  schema change and rewrite no node. An earlier build of the same schema ignores
+  the rows and shows the folders in every space. What it then leaves behind never
+  refuses the library: a row whose folder or space no longer fits is ignored,
+  and removed once the library has loaded cleanly; a selection of a page another
+  space's folder holds is cleared, in the file with the next commit; and a row in
+  any other form, such as a later build's, is left as it is.
 
 - **The sidebar's layout lives in one `meta` row**, `sidebar_layout`, for every space and window
   (`BrowserState.sidebar`): its width, whether its rows are compact and whether the kept items are hidden, written
@@ -387,10 +434,10 @@ The rules the store enforces:
 - `LoonStore(url:createsLibrary: false)` throws `libraryMissing` for a missing or empty file instead of
   creating a library, before SQLite could delete the log beside it. An upgrade that a step or the checks refuse
   throws `upgradeFailed`; a file SQLite cannot read, a failed `quick_check` included, throws `database`.
-- A copy leaves out History visits, site suggestions and the tabs' saved histories: in the `.partial` file,
-  with `secure_delete` on, `history_visits`, `site_visits` and `tab_sessions` are emptied and
-  the file is vacuumed, so clearing them and the 90-day limit hold for every
-  copy and nothing of those rows stays in it. `Daily.make()` first writes any earlier copy that still has rows in
+- A copy leaves out History visits, site suggestions, the tabs' saved histories and the feedback account: in the
+  `.partial` file, with `secure_delete` on, `history_visits`, `site_visits` and `tab_sessions` are emptied, the
+  `feedback_account` row of `meta` is deleted and the file is vacuumed, so clearing them, the 90-day limit and
+  Delete My Account hold for every copy and nothing of those rows stays in it. `Daily.make()` first writes any earlier copy that still has rows in
   `tab_sessions` again the same way, keeping its name and modification time. A deleted profile's other rows
   stay in the copies made before it was deleted until newer copies replace them.
 - Each copy is written under a `.partial` name, must pass `PRAGMA quick_check`,
@@ -518,6 +565,17 @@ against SQLite's own in-memory database:
   read-only file keeps them, a refused library is not written); and seeded random sequences with split views mixed in keep every
   invariant, end a split only through its own command or one of those rules,
   and reopen to the same state.
+- **One-space folders.** Seeded random commands (`FolderSpaceRuleTests`), with an
+  earlier build's edits to the file simulated among them, keep four rules after
+  every step: every kept item shows in at least one space of its profile; on then
+  off gives back the same library; what was written reads back the same; and a
+  library an earlier build edited opens with every kept item. Examples
+  (`FolderSpaceTests`) cover the refusals, each way a choice ends, the rows'
+  form, stale and foreign rows, and an import beside a folder of the same name.
+- **Children index.** Seeded random commands (`ChildrenIndexTests`), with reopens among them, check
+  after every step that each container's and folder's listed children are the nodes with that parent,
+  in order, that `lastCommitChanged` is true exactly when the library differs from before the commit, and that
+  `nodesPlacedOtherwise(sinceStructure:)` names every node placed otherwise since any of its last 64 revisions.
 - **One kept list.** A schema 6 library's lists join by the rules above, every item with its id, across profiles,
   nested folders, chosen names, selections and splits; 300 seeded libraries lose and double no page; the sidebar takes the
   selected space's layout; the copy made first still opens at schema 6; and a library that cannot be written shows

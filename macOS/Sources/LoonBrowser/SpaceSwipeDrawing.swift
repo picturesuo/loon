@@ -6,7 +6,7 @@
 import AppKit
 import LoonCore
 
-/// A neighboring space's heading and the rows in view of its own tabs, drawn once from the store into one bitmap, for a
+/// A neighboring space's heading and its own rows in view, drawn once from the store into one bitmap, for a
 /// space swipe to bring in beside the fingers before the window switches. It makes no view: each part is placed where
 /// the sidebar's views place theirs and drawn as they draw theirs, so the picture is what the window shows once it
 /// switches. `SpaceSwipeDrawingTests` compares the two pixel by pixel.
@@ -15,7 +15,8 @@ import LoonCore
 /// icon, the hover pill and a half's close button.
 @MainActor
 struct SpaceSwipeDrawing {
-    /// A drawn row: its page, or its split's pages in reading order, and whether its plate was drawn.
+    /// A drawn row: its page or folder, its split's pages in reading order, or none for New Tab, and whether its plate
+    /// was drawn.
     struct Row: Equatable {
         var pages: [NodeID]
         var isSelected: Bool
@@ -28,42 +29,75 @@ struct SpaceSwipeDrawing {
     /// The rows drawn, top to bottom: those in view, however many the space has.
     let rows: [Row]
 
+    /// A row of the list and where it starts: a node `level` folders deep, or New Tab.
+    private struct Place {
+        var node: NodeID?
+        var level = 0
+        var top: CGFloat
+        var height: CGFloat
+    }
+
     /// Draws `space` as `browser`'s sidebar would show it after a switch there from a space of the same profile:
-    /// `selection`'s row selected, in `chrome` and `accent`, the list where that switch leaves it.
-    init?(of space: Space, selecting selection: NodeID?, chrome: SidebarChrome, accent: NSColor,
+    /// `selection`'s row selected, in `chrome` and `accent`, the list where that switch leaves it. The rows are the space's
+    /// tabs, or, from its one-space `folders` on, those with the line and New Tab too
+    /// (`SidebarViewController.ownRowsRect`).
+    init?(of space: Space, selecting selection: NodeID?, from folders: Bool, chrome: SidebarChrome, accent: NSColor,
           in browser: BrowserWindowController, scale: CGFloat) {
         let sidebar = browser.sidebar, outline = sidebar.outlineView, header = sidebar.spaceHeading
         guard let root = sidebar.contentView, let scroll = outline.enclosingScrollView else { return nil }
         let state = browser.state
         let split = SidebarViewController.splitRow(state, space: space.id)
-        var siblings: [(position: Int, id: NodeID)] = []
-        for node in state.nodes.values where node.container == .temporary(space.id) {
-            // A split's other pages are halves of its row.
-            if let split, split.lead != node.id, split.members.contains(node.id) { continue }
-            siblings.append((node.position, node.id))
+        var tabs: [(position: Int, id: NodeID)] = []
+        var kept: [NodeID?: [(position: Int, id: NodeID)]] = [:]
+        var hasKeptItems = false
+        for node in state.nodes.values {
+            if node.container == .temporary(space.id) {
+                // A split's other pages are halves of its row.
+                if let split, split.lead != node.id, split.members.contains(node.id) { continue }
+                tabs.append((node.position, node.id))
+            } else if node.container == .kept(space.profileID), !browser.hidesEasel(node) {
+                hasKeptItems = hasKeptItems || state.isVisible(node, in: space)
+                // At the top only the space's own folders are drawn: the shared rows are the same in both spaces and stay.
+                if folders, node.parentID != nil || state.folderSpaces[node.id] == space.id {
+                    kept[node.parentID, default: []].append((node.position, node.id))
+                }
+            }
         }
-        let ids = SidebarViewController.inOrder(siblings)
 
         // The colors the window's own views are drawn in: a picture in them shows on the screen as those views do.
         let colors = root.window?.colorSpace ?? .sRGB
         let pen = Pen(scale: scale, control: outline, colors: colors)
         let clip = scroll.contentView, viewport = clip.bounds, insets = clip.contentInsets
         let rowHeight = sidebar.compact ? Theme.compactRowHeight : Theme.rowHeight
-        let pitch = rowHeight + outline.intercellSpacing.height
-        // The kept items above are the profile's, so the space's own rows start where the shown space's do.
-        let top = sidebar.tabRowsRect.minY
+        let gap = outline.intercellSpacing.height, pitch = rowHeight + gap
+        // The rows above are every space's, so the space's own start where the shown space's do.
+        let top = sidebar.ownRowsRect(from: folders).minY
+        var places: [Place] = [], end = top
+        func add(_ node: NodeID?, level: Int = 0, height: CGFloat? = nil) {
+            places.append(Place(node: node, level: level, top: end, height: height ?? pitch))
+            end += height ?? pitch
+        }
+        func add(rowsIn parent: NodeID?, level: Int) {
+            for id in SidebarViewController.inOrder(kept[parent] ?? []) {
+                add(id, level: level)
+                if state.nodes[id]?.isExpanded == true { add(rowsIn: id, level: level + 1) }
+            }
+        }
+        if folders {
+            add(rowsIn: nil, level: 0)
+            add(nil, height: pitch + (hasKeptItems ? NewTabRowView.lineHeight : 0))
+        }
+        for id in SidebarViewController.inOrder(tabs) { add(id) }
         // A switch within a profile keeps the list where it is, as far as the new rows reach (`rebuildOutline`).
-        let scrolled = pen.snap(max(-insets.top, min(viewport.minY, top + CGFloat(ids.count) * pitch + insets.bottom - viewport.height)))
+        let scrolled = pen.snap(max(-insets.top, min(viewport.minY, end + insets.bottom - viewport.height)))
         let bandTop = max(top, scrolled), bandBottom = scrolled + viewport.height
-        let first = max(0, Int(((bandTop - top) / pitch).rounded(.down)))
-        let last = min(ids.count, Int(((bandBottom - top) / pitch).rounded(.up))) - 1
-        let inView = first <= last ? Array(ids[first...last]) : []
+        let inView = places.filter { $0.top + $0.height > bandTop && $0.top < bandBottom }
 
         // Only whole rows are drawn, with room around them for the plate's shadow, and the part in view is cut out
         // after: a label cut by the edge of what it is drawn into lays its text out again in what is left.
         let room = SelectionStyle.shadowRoom
-        let rowsTop = top + CGFloat(first) * pitch
-        let rowsHeight = inView.isEmpty ? 0 : CGFloat(inView.count) * pitch + 2 * room
+        let rowsTop = inView.first?.top ?? top
+        let rowsHeight = inView.last.map { $0.top + $0.height - rowsTop + 2 * room } ?? 0
         let headSize = header.bounds.size, rowWidth = outline.bounds.width
         guard let bitmap = Self.bitmap(NSSize(width: max(headSize.width, rowWidth), height: rowsHeight + headSize.height), scale: scale,
                                        colors: colors),
@@ -78,10 +112,14 @@ struct SpaceSwipeDrawing {
         outline.effectiveAppearance.performAsCurrentDrawingAppearance {
             let plate = SelectionStyle.plate(accent: accent, background: chrome.background, appearance: outline.effectiveAppearance,
                                              increaseContrast: chrome.increaseContrast, emphasized: false)
-            let cellX = Theme.rowIconX - NodeCellView.iconInset
             let cellEnd = outline.numberOfColumns > 0 ? outline.rect(ofColumn: 0).maxX : rowWidth
-            for (index, id) in inView.enumerated() {
-                let row = NSRect(x: 0, y: room + CGFloat(index) * pitch, width: rowWidth, height: pitch)
+            for place in inView {
+                let row = NSRect(x: 0, y: room + place.top - rowsTop, width: rowWidth, height: place.height)
+                guard let id = place.node else {
+                    pen.newTab(in: row.insetBy(dx: 0, dy: gap / 2), cellEnd: cellEnd, showsLine: hasKeptItems, chrome: chrome)
+                    drawn.append(Row(pages: [], isSelected: false))
+                    continue
+                }
                 let isSelected = id == selectedRow
                 if isSelected {
                     let inset = max(0, (row.height - Theme.rowPlateHeight) / 2)
@@ -89,12 +127,14 @@ struct SpaceSwipeDrawing {
                                                 xRadius: Theme.sidebarCorner, yRadius: Theme.sidebarCorner))
                 }
                 // The cell sits in the middle of its row's height, the room between rows above and below it.
-                let cell = NSRect(x: cellX, y: row.minY + outline.intercellSpacing.height / 2, width: max(0, cellEnd - cellX), height: rowHeight)
+                let cellX = Theme.rowIconX - NodeCellView.iconInset + CGFloat(place.level) * outline.indentationPerLevel
+                let cell = NSRect(x: cellX, y: row.minY + gap / 2, width: max(0, cellEnd - cellX), height: rowHeight)
                 var pages = [id]
                 if let split, split.lead == id {
                     pages = split.members
                     let focused = selection.flatMap { split.members.contains($0) ? $0 : nil }
-                    for (half, member) in zip(Self.halves(split.members.count, in: cell, rowWidth: rowWidth), split.members) {
+                    let wide = focused.flatMap { split.members.firstIndex(of: $0) }
+                    for (half, member) in zip(Self.halves(split.members.count, in: cell, rowWidth: rowWidth, wide: wide), split.members) {
                         guard let node = state.nodes[member] else { continue }
                         pen.page(node, in: half, half: true, selected: member == focused, space: space.id, chrome: chrome,
                                  accent: accent, compact: sidebar.compact, browser: browser)
@@ -108,7 +148,8 @@ struct SpaceSwipeDrawing {
         }
         header.effectiveAppearance.performAsCurrentDrawingAppearance {
             pen.heading(space, in: NSRect(x: 0, y: headTop, width: headSize.width, height: headSize.height), color: chrome.secondary,
-                        hasKeptItems: sidebar.hasKeptItems, caret: header.caretButton.isHidden ? nil : header.caretButton.image)
+                        hasKeptItems: hasKeptItems, caret: header.showsCaret(hasKeptItems: hasKeptItems) ? header.caretButton.image : nil,
+                        edit: header.editButton.isHidden ? nil : header.editButton.image)
         }
         NSGraphicsContext.restoreGraphicsState()
         rows = drawn
@@ -136,20 +177,29 @@ struct SpaceSwipeDrawing {
                             y: room + shownBand.minY - clip.frame.minY + scrolled - rowsTop,
                             width: shownBand.width, height: shownBand.height),
                      framed: scroll.convert(shownBand, to: root))
+        // The list fades at an edge with rows past it, as `OverlayScrollView` fades it once these rows are its own.
+        if let list, let scroll = scroll as? OverlayScrollView {
+            let edges = scroll.fadingEdges
+            let opacity: (top: CGFloat, bottom: CGFloat) = (edges.top && scrolled > 0.5 ? 0 : 1,
+                                                            edges.bottom && end - (scrolled + viewport.height) > 0.5 ? 0 : 1)
+            let shownClip = scroll.convert(clip.frame.intersection(scroll.visibleRect), to: root)
+            if opacity != (1, 1), shownClip.height > 2 * OverlayScrollView.edgeFade {
+                let mask = CAGradientLayer()
+                OverlayScrollView.shape(mask, over: shownClip.offsetBy(dx: -list.frame.minX, dy: -list.frame.minY), opacity: opacity,
+                                        down: root.layer?.contentsAreFlipped() ?? root.isFlipped)
+                list.mask = mask
+            }
+        }
     }
 
     /// The frames of a split row's halves in its `cell`, as `SplitRowCellView.layout` gives them: 3 pt inside the row's
     /// plate, which runs 8 pt in from each edge of the row.
-    private static func halves(_ count: Int, in cell: NSRect, rowWidth: CGFloat) -> [NSRect] {
+    private static func halves(_ count: Int, in cell: NSRect, rowWidth: CGFloat, wide: Int?) -> [NSRect] {
         let start = Theme.sidebarInset + SplitRowCellView.inset - cell.minX
         let end = max(start, min(cell.width, rowWidth - Theme.sidebarInset - cell.minX) - SplitRowCellView.inset)
-        let gap = SplitRowCellView.gap, parts = CGFloat(max(count, 1))
-        let width = max(0, (end - start - gap * (parts - 1)) / parts)
-        return (0..<count).map { index in
-            let x = (start + CGFloat(index) * (width + gap)).rounded()
-            let next = (start + CGFloat(index + 1) * (width + gap) - gap).rounded()
-            return NSRect(x: cell.minX + x, y: cell.minY + SplitRowCellView.inset, width: max(0, next - x),
-                          height: max(0, cell.height - 2 * SplitRowCellView.inset))
+        return SplitRowCellView.spans(count: count, from: start, to: end, wide: wide).map { span in
+            NSRect(x: cell.minX + span.x, y: cell.minY + SplitRowCellView.inset, width: span.width,
+                   height: max(0, cell.height - 2 * SplitRowCellView.inset))
         }
     }
 
@@ -308,14 +358,14 @@ struct Pen {
         cg.restoreGState()
     }
 
-    /// A tab's row in `cell`, or its half of a split row: what `NodeCellView.configure` shows, laid out as the cell's
+    /// A node's row in `cell`, or a tab's half of a split row: what `NodeCellView.configure` shows, laid out as the cell's
     /// constraints lay it out.
     func page(_ node: Node, in cell: NSRect, half: Bool, selected: Bool, space: SpaceID, chrome: SidebarChrome, accent: NSColor,
               compact: Bool, browser: BrowserWindowController) {
         let tab = browser.application.liveTabs[node.id]
         let site = NodeCellView.siteIcon(of: node, tab: tab, icons: browser.context.favoriteIcons, chrome: chrome)
         let font = NSFont.systemFont(ofSize: compact || half ? Theme.compactRowTitleSize : Theme.rowTitleSize,
-                                     weight: selected ? .medium : .regular)
+                                     weight: NodeCellView.titleWeight(node.kind, selected: selected))
         var title = NodeCellView.title(of: node, tab: tab).text
         var forms: [String] = []
         var showsTitle = true
@@ -329,7 +379,7 @@ struct Pen {
         }
         let side = Theme.siteIconSize
         let iconX = half ? (showsTitle ? NodeCellView.halfIconInset : snap((cell.width - side) / 2)) : NodeCellView.iconInset
-        let icon = NodeCellView.tabIcon(of: node, tab: tab, site: site)
+        let icon = NodeCellView.icon(of: node, tab: tab, site: site, chrome: chrome)
         if !site.loading, let image = icon.image {
             show(image, in: frame(of: image, around: place(NSSize(width: side, height: side), at: iconX, in: cell)),
                  tint: icon.tint, alpha: site.alpha)
@@ -344,7 +394,8 @@ struct Pen {
                 show(mark, in: frame(of: mark, around: place(NSSize(width: close, height: close), at: edge, in: cell)), tint: chrome.secondary, button: true)
             }
         }
-        if !half, let badge = browser.splitPosition(of: node.id, in: space).flatMap(NodeCellView.splitBadge) {
+        let split = browser.splitPosition(of: node.id, in: space)
+        if !half, let badge = split.map(NodeCellView.splitBadge) ?? (node.kind == .webApp ? NodeCellView.appBadge(node) : nil) {
             edge -= (atRowEnd ? NodeCellView.endInset : NodeCellView.accessoryGap) + NodeCellView.badgeWidth
             atRowEnd = false
             show(badge, in: frame(of: badge, width: NodeCellView.badgeWidth, at: edge, in: cell), tint: chrome.tertiary)
@@ -385,23 +436,50 @@ struct Pen {
         write(title, font: font, color: site.quiet ? chrome.secondary : .labelColor, in: words)
     }
 
-    /// The space's icon and name in `rect`, and the kept items' `caret` when the window's heading shows it, laid out
-    /// as `SpaceHeadingView`'s constraints lay them out.
-    func heading(_ space: Space, in rect: NSRect, color: NSColor, hasKeptItems: Bool, caret: NSImage?) {
+    /// The New Tab row in `cell`, which reaches the sidebar's left edge and ends at `cellEnd`, with the line above it
+    /// while there are kept rows: what `NewTabRowView.layout` places.
+    func newTab(in cell: NSRect, cellEnd: CGFloat, showsLine: Bool, chrome: SidebarChrome) {
+        let top = cell.minY + (showsLine ? NewTabRowView.lineHeight : 0), height = cell.maxY - top
+        if showsLine {
+            let inset = NewTabRowView.lineInset
+            box(NSRect(x: inset, y: cell.minY + NewTabRowView.lineTop, width: max(0, cellEnd - 2 * inset), height: 1), corner: 0,
+                fill: Theme.sidebarDivider.cgColor, edge: nil, edgeWidth: 0)
+        }
+        if let plus = NewTabRowView.plusMark {
+            show(plus, in: NSRect(x: Theme.rowIconX, y: top + (height - 16) / 2, width: 16, height: 16), tint: chrome.secondary)
+        }
+        let font = NSFont.systemFont(ofSize: Theme.rowTitleSize), words = size(of: NewTabRowView.words, font: font)
+        let leading = Theme.rowTitleX - 2
+        write(NewTabRowView.words, font: font, color: chrome.secondary,
+              in: NSRect(x: leading, y: top + (height - words.height) / 2, width: max(0, cellEnd - 10 + 2 - leading), height: words.height))
+    }
+
+    /// The space's icon and name in `rect`, and the kept items' `caret` and the `edit` button when the window's heading
+    /// shows them, laid out as `SpaceHeadingView`'s constraints lay them out.
+    func heading(_ space: Space, in rect: NSRect, color: NSColor, hasKeptItems: Bool, caret: NSImage?, edit: NSImage?) {
         let icon = Theme.spaceIcon(space.icon, name: space.name, size: Theme.siteIconSize, color: color)
         show(icon, in: frame(of: icon, around: place(NSSize(width: Theme.siteIconSize, height: Theme.siteIconSize), at: Theme.rowIconX, in: rect)))
         let font = NSFont.systemFont(ofSize: SpaceHeadingView.nameSize, weight: .semibold)
         let natural = size(of: space.name, font: font)
         let leading = Theme.rowTitleX - 2
-        // The caret's room after the name is kept while there are kept items, whether or not the caret shows.
-        let caretRoom = hasKeptItems ? 1 + SpaceHeadingView.caretSide - SpaceHeadingView.caretOverhang : 0
-        let limit = rect.width - Theme.rowIconX - caretRoom + 2
+        // The caret's room after the name is kept while there are kept items, whether or not the caret shows; with the
+        // edit button, both end before it.
+        let end = rect.width - Theme.rowIconX, editStart = end - SpaceHeadingView.editSide
+        let caretRoom = 1 + SpaceHeadingView.caretSide
+        var nameEnd = edit == nil ? end : editStart - SpaceHeadingView.editGap
+        if hasKeptItems { nameEnd = min(nameEnd, (edit == nil ? end + SpaceHeadingView.caretOverhang : editStart) - caretRoom) }
+        let limit = nameEnd + 2
         let width = max(0, min((natural.width * scale).rounded(.up) / scale, limit - leading))
         let name = place(NSSize(width: width, height: natural.height), at: leading, in: rect)
         write(space.name, font: font, color: color, in: name, singleLine: true)
         if let caret {
             let side = SpaceHeadingView.caretSide
             show(caret, in: frame(of: caret, around: place(NSSize(width: side, height: side), at: name.maxX - rect.minX - 2 + 1, in: rect)),
+                 tint: color, button: true)
+        }
+        if let edit {
+            let side = SpaceHeadingView.editSide
+            show(edit, in: frame(of: edit, around: place(NSSize(width: side, height: side), at: editStart, in: rect)),
                  tint: color, button: true)
         }
     }

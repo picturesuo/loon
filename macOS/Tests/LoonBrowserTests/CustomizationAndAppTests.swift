@@ -97,10 +97,10 @@ final class CustomizationAndAppTests: ShellTestCase {
         XCTAssertEqual(window.shownSplit?.members, [chat.nodeID, docs.nodeID], "choosing it splits the browser window")
     }
 
-    /// The sidebar look editor sets one glass and one strength (18 % at first) for every space and window, a new
-    /// profile's included, and one space's color, its accent (the approved plan for Loon's space-switch animation: each
-    /// space draws its own color). Both are kept after relaunch. A space button's menu edits that button's space.
-    func testSidebarLookEditorSetsOneStrengthForEverySpaceAndAColorForOne() async throws {
+    /// Edit Space sets one glass and one strength (18 % at first) for every space and window, a new profile's included,
+    /// and one space's color, its accent (the approved plan for Loon's space-switch animation: each space draws its own
+    /// color). Both are kept after relaunch. A space button's menu edits that button's space.
+    func testEditSpaceSetsOneStrengthForEverySpaceAndAColorForOne() async throws {
         let sidebar = window.sidebar, home = window.spaceID
         let materials = sequence(first: sidebar.view, next: { $0.superview }).filter { $0 is NSVisualEffectView }
         XCTAssertEqual(materials.count, 1, "one native sidebar material, the window's own")
@@ -124,37 +124,38 @@ final class CustomizationAndAppTests: ShellTestCase {
         XCTAssertEqual(try paintedAlpha(otherWindow.sidebar), 0)
 
         window.show(space: home)
-        window.presentSidebarLook()
-        let editor = try XCTUnwrap(window.sidebarLook)
-        XCTAssertEqual(editor.neutralButton.state, .on)
-        XCTAssertEqual(editor.tintedButton.state, .off)
-        XCTAssertTrue(editor.strengthSlider.isHiddenOrHasHiddenAncestor, "Neutral Glass shows no hue or strength to set")
+        window.customizeSpace(nil)
+        let editor = try XCTUnwrap(window.customization)
+        XCTAssertEqual(editor.glassControl.selectedSegment, 0, "Neutral Glass")
+        XCTAssertTrue(editor.strengthSlider.isHiddenOrHasHiddenAncestor, "Neutral Glass shows no strength to set")
+        let neutralHeight = editor.preferredContentSize.height
 
-        editor.tintedButton.performClick(nil)
+        choose(.tinted, in: editor)
         XCTAssertEqual(browser.sidebarGlass, .tinted)
         XCTAssertFalse(editor.strengthSlider.isHiddenOrHasHiddenAncestor)
-        XCTAssertEqual(markedHues(editor), [232], "the first space's color")
-        XCTAssertEqual(editor.hueLabel.stringValue, "This space’s color: Home")
-        // All eight hues fit the editor at full size, before and after switching to Neutral and back, which hides
-        // and shows the row and lays the editor out again.
-        try assertEveryHueFits(editor)
-        editor.neutralButton.performClick(nil)
-        editor.tintedButton.performClick(nil)
-        try assertEveryHueFits(editor)
-        // Clicking the chosen mode or hue again keeps its mark.
-        editor.tintedButton.performClick(nil)
-        try hueButton(232, in: editor).performClick(nil)
-        XCTAssertEqual(editor.tintedButton.state, .on)
-        XCTAssertEqual(markedHues(editor), [232])
+        XCTAssertGreaterThan(editor.preferredContentSize.height, neutralHeight, "the panel grows to show the strength")
+        XCTAssertEqual(markedColors(editor), [232], "the first space's color")
+        // All eight colors and the custom one fit the panel at full size, before and after switching to Neutral and
+        // back, which hides and shows the strength and lays the panel out again.
+        try assertEveryColorFits(editor)
+        choose(.neutral, in: editor)
+        XCTAssertEqual(editor.preferredContentSize.height, neutralHeight, accuracy: 0.5, "and returns to its Neutral height")
+        choose(.tinted, in: editor)
+        try assertEveryColorFits(editor)
+        // Choosing the chosen glass or color again keeps its mark.
+        choose(.tinted, in: editor)
+        try colorButton(232, in: editor).performClick(nil)
+        XCTAssertEqual(editor.glassControl.selectedSegment, 1)
+        XCTAssertEqual(markedColors(editor), [232])
         XCTAssertEqual(editor.strengthSlider.doubleValue, 18, "the accepted strength")
-        XCTAssertEqual(editor.strengthLabel.stringValue, "Strength 18 %")
-        // Home's hue changes Home only; the strength reaches every space in every window at once.
+        XCTAssertEqual(editor.strengthLabel.stringValue, "18%")
+        // Home's color changes Home only; the strength reaches every space in every window at once.
         let researchAccent = try XCTUnwrap(state.spaces[research]).settings.accent
         let rows = state.spaces.mapValues(\.settings.tint)
-        try hueButton(24, in: editor).performClick(nil)
+        try colorButton(24, in: editor).performClick(nil)
         editor.strengthSlider.doubleValue = 40
         send(editor.strengthSlider)
-        XCTAssertEqual(editor.strengthLabel.stringValue, "Strength 40 %")
+        XCTAssertEqual(editor.strengthLabel.stringValue, "40%")
         let look = RGBAColor(sidebarHue: 24, alpha: 0.4)
         XCTAssertEqual(state.spaces[home]?.settings.accent, RGBAColor(accentHue: 24))
         XCTAssertEqual(state.spaces[research]?.settings.accent, researchAccent, "another space keeps its color")
@@ -203,7 +204,7 @@ final class CustomizationAndAppTests: ShellTestCase {
         }
         _ = try XCTUnwrap(window.createSpace(in: window.profileID, name: "Errands"))
 
-        // The space buttons still work beside the look, and their menu opens the editor too.
+        // The space buttons still work beside the look, and their menu's Edit Space… edits that button's space.
         let bar = sidebar.spaceBar
         XCTAssertEqual(bar.chips.count, 3)
         let first = try XCTUnwrap(bar.chips.first), second = try XCTUnwrap(bar.chips.dropFirst().first)
@@ -216,13 +217,16 @@ final class CustomizationAndAppTests: ShellTestCase {
         XCTAssertEqual(second.toolTip, "Research")
         first.performClick(nil)
         XCTAssertEqual(window.spaceID, home)
-        let menuItem = try XCTUnwrap(second.menu?.item(withTitle: "Edit Sidebar Look…"))
+        XCTAssertNil(second.menu?.item(withTitle: "Edit Sidebar Look…"), "Edit Space holds the look")
+        let menuItem = try XCTUnwrap(second.menu?.item(withTitle: "Edit Space…"))
         XCTAssertTrue(NSApp.sendAction(try XCTUnwrap(menuItem.action), to: menuItem.target, from: menuItem))
-        let other = try XCTUnwrap(window.sidebarLook)
-        XCTAssertEqual(other.hueLabel.stringValue, "This space’s color: Research")
-        try hueButton(175, in: other).performClick(nil)
+        let other = try XCTUnwrap(window.customization)
+        XCTAssertEqual(other.spaceID, research)
+        try colorButton(175, in: other).performClick(nil)
         XCTAssertEqual(state.spaces[research]?.settings.accent, RGBAColor(accentHue: 175), "the space whose button was clicked")
-        XCTAssertEqual(RGBAColor(sidebar.background.tint), look, "and not the one shown")
+        XCTAssertEqual(state.spaces[home]?.settings.accent, RGBAColor(accentHue: 24), "and not another")
+        XCTAssertEqual(RGBAColor(sidebar.background.tint).hueDegrees, 175, accuracy: 1, "the window shows that space's color")
+        XCTAssertEqual(sidebar.background.tint.alphaComponent, 0.4, accuracy: 0.001)
 
         try relaunch()
         XCTAssertEqual(browser.sidebarGlass, .tinted, "the setting survives relaunch")
@@ -230,12 +234,12 @@ final class CustomizationAndAppTests: ShellTestCase {
         window.sidebar.accessibilityDisplayOptions = { (false, false) }
         browser.refreshWindows()
         XCTAssertEqual(RGBAColor(window.sidebar.background.tint), look, "the look survives relaunch")
-        window.presentSidebarLook()
-        let restored = try XCTUnwrap(window.sidebarLook)
-        XCTAssertEqual(restored.tintedButton.state, .on)
-        XCTAssertEqual(markedHues(restored), [24])
+        window.customizeSpace(nil)
+        let restored = try XCTUnwrap(window.customization)
+        XCTAssertEqual(restored.glassControl.selectedSegment, 1)
+        XCTAssertEqual(markedColors(restored), [24])
         XCTAssertEqual(restored.strengthSlider.doubleValue, 40)
-        restored.neutralButton.performClick(nil)
+        choose(.neutral, in: restored)
         XCTAssertTrue(restored.strengthSlider.isHiddenOrHasHiddenAncestor)
         XCTAssertEqual(try paintedAlpha(window.sidebar), 0, "Neutral Glass in every space")
         try relaunch()
@@ -274,18 +278,24 @@ final class CustomizationAndAppTests: ShellTestCase {
         XCTAssertEqual(RGBAColor(appWindow.bar.tint), RGBAColor(sidebarHue: 205, alpha: 0.4))
     }
 
-    /// The hues the editor marks as chosen.
-    func markedHues(_ editor: SidebarLookController) -> [Double] {
-        zip(editor.hueButtons, SidebarLookController.hues).filter { $0.0.state == .on }.map(\.1)
+    /// The hues of the colors Edit Space marks as chosen.
+    func markedColors(_ panel: SpaceCustomizationController) -> [Double] {
+        zip(panel.accentButtons, SidebarLookController.hues).filter { $0.0.state == .on }.map(\.1)
     }
 
-    func hueButton(_ hue: Double, in editor: SidebarLookController) throws -> NSButton {
-        try XCTUnwrap(zip(editor.hueButtons, SidebarLookController.hues).first { $0.1 == hue }?.0)
+    func colorButton(_ hue: Double, in panel: SpaceCustomizationController) throws -> NSButton {
+        try XCTUnwrap(zip(panel.accentButtons, SidebarLookController.hues).first { $0.1 == hue }?.0)
+    }
+
+    /// Picks Neutral or Tinted Glass in Edit Space, as a click on its segment does.
+    func choose(_ glass: SidebarGlass, in panel: SpaceCustomizationController) {
+        panel.glassControl.selectedSegment = glass == .tinted ? 1 : 0
+        send(panel.glassControl)
     }
 
     /// The library an older build saved (`Fixtures/pre-rename-library`: Studio's tint chosen at 0.2, Errands made with
     /// the old 0.12 default) opens in Neutral Glass. Errands keeps its hue with no strength of its own, and Studio
-    /// keeps 0.2. Tinted Glass with no strength saved draws each space at its own; choosing Tinted Glass in the editor
+    /// keeps 0.2. Tinted Glass with no strength saved draws each space at its own; choosing Tinted Glass in Edit Space
     /// saves the strength it shows for every space and rewrites neither space.
     func testAnOlderLibrarysDefaultTintOpensNeutralWhileAChosenStrengthSurvives() throws {
         profileIDs.formUnion(browser.state.profiles.keys.map(\.rawValue))
@@ -322,12 +332,12 @@ final class CustomizationAndAppTests: ShellTestCase {
         var faint = try XCTUnwrap(state.spaces[studio]).settings
         faint.tint.alpha = 0.01
         browser.perform([.updateSpaceSettings(studio, faint)], in: window)
-        window.presentSidebarLook()
-        let editor = try XCTUnwrap(window.sidebarLook)
+        window.customizeSpace(nil)
+        let editor = try XCTUnwrap(window.customization)
         XCTAssertEqual(window.sidebar.background.tint.alphaComponent, 0.01, accuracy: 0.001)
-        XCTAssertEqual(editor.strengthLabel.stringValue, "Strength 1 %")
+        XCTAssertEqual(editor.strengthLabel.stringValue, "1%")
         XCTAssertEqual(editor.strengthSlider.doubleValue, 5, "the slider shows the nearest it offers")
-        window.sidebarLook = nil
+        window.customization = nil
         faint.tint.alpha = 0.2
         browser.perform([.updateSpaceSettings(studio, faint)], in: window)
         try browser.store.setSidebarGlass(.neutral)
@@ -360,19 +370,21 @@ final class CustomizationAndAppTests: ShellTestCase {
     }
 
     /// Spaces saved in the pink and the purple earlier builds gave a profile's fourth and fifth space still show their
-    /// color marked in both pickers (one list of colors, marked alike in both), and one far from all eight shows none.
+    /// color marked in both pickers (one list of colors, marked alike in both), and one far from all eight shows none:
+    /// Edit Space then marks its custom color dot instead, filled with that color.
     func testBothPickersMarkTheColorNearestASpacesOwn() throws {
         window.customizeSpace(nil)
         let panel = try XCTUnwrap(window.customization)
-        window.presentSidebarLook()
-        let look = try XCTUnwrap(window.sidebarLook)
+        let look = SidebarLookController(application: browser, window: window, place: .settings)
+        _ = look.view
         for (accent, marked) in [(RGBAColor(red: 0.80, green: 0.27, blue: 0.47), 3), (RGBAColor(red: 0.53, green: 0.38, blue: 0.86), 4),
                                  (RGBAColor(red: 0.8, green: 0.8, blue: 0.1), nil)] as [(RGBAColor, Int?)] {
             browser.setAccent(accent, of: window.spaceID, in: window)
             look.reload()
-            panel.reload()
             XCTAssertEqual(look.hueButtons.map(\.isOn), (0..<8).map { $0 == marked }, "the look editor, \(accent)")
-            XCTAssertEqual(panel.accentButtons.map { $0.state == .on }, (0..<8).map { $0 == marked }, "Customize Space, \(accent)")
+            XCTAssertEqual(panel.accentButtons.map { $0.state == .on }, (0..<8).map { $0 == marked }, "Edit Space, \(accent)")
+            XCTAssertEqual(panel.accentWell.isChosen, marked == nil, "the custom color dot, \(accent)")
+            XCTAssertEqual(RGBAColor(panel.accentWell.color), accent)
         }
     }
 
@@ -382,7 +394,7 @@ final class CustomizationAndAppTests: ShellTestCase {
         try await waitForLoad(tab, title: "Page styled")
         let home = window.spaceID
 
-        try performMenu("Spaces", "Customize Space…")
+        try performMenu("Spaces", "Edit Space…")
         let panel = try XCTUnwrap(window.customization)
         XCTAssertEqual(panel.spaceID, home)
         // The icon choices are 28 pt wells, six to a row of equal widths (within a point of rounding) across the panel, which is as tall as its contents.
@@ -401,16 +413,16 @@ final class CustomizationAndAppTests: ShellTestCase {
         browser.setSidebarGlass(.tinted, in: window)
         XCTAssertTrue(browser.setSidebarStrength(0.25, in: window))
         assertSidebarIsDrawn(with: RGBAColor(sidebarHue: Theme.accentPresets[2].hueDegrees, alpha: 0.25))
-        // The sidebar look editor's hues and this panel's accents set the same value, from the same eight colors: a pick
-        // in either is marked in both.
-        window.presentSidebarLook()
-        let look = try XCTUnwrap(window.sidebarLook)
+        // Settings' sidebar look editor's hues and this panel's colors set the same value, from the same eight colors: a
+        // pick in either is marked in both.
+        let look = SidebarLookController(application: browser, window: window, place: .settings)
+        _ = look.view
         XCTAssertEqual(look.hueButtons.map(\.isOn), (0..<8).map { $0 == 2 })
-        try hueButton(330, in: look).performClick(nil)
+        let violet = try XCTUnwrap(zip(look.hueButtons, SidebarLookController.hues).first { $0.1 == 330 }?.0)
+        violet.performClick(nil)
         XCTAssertEqual(state.spaces[home]?.settings.accent, RGBAColor(accentHue: 330))
         assertSidebarIsDrawn(with: RGBAColor(sidebarHue: 330, alpha: 0.25))
         XCTAssertEqual(panel.accentButtons.map { $0.state == .on }, (0..<8).map { $0 == 3 })
-        window.sidebarLook = nil
 
         XCTAssertEqual(panel.widthSlider.minValue, 180)
         XCTAssertEqual(panel.widthSlider.maxValue, 320, "the slider ends at the widest the sidebar is shown")
@@ -495,11 +507,55 @@ final class CustomizationAndAppTests: ShellTestCase {
         XCTAssertEqual(window.sidebarWidth, 300, accuracy: 1)
     }
 
+    /// Intent: the owner asked for Edit Space to be "formatted better", one plain panel with rounded fields like the
+    /// sidebar's, the eight color dots without the wide swatch, clear sections and the sidebar look in the same panel.
+    /// Every setting stays reachable there, each color has a VoiceOver name of its own, Tab moves between the two
+    /// fields, and typing goes in inside the rounded fill rather than at its edge.
+    func testEditSpaceIsOnePanelWithTheSidebarLookRoundedFieldsAndNamedColors() throws {
+        let home = window.spaceID
+        try performMenu("Spaces", "Edit Space…")
+        let panel = try XCTUnwrap(window.customization)
+        let host = NSWindow(contentRect: panel.view.bounds, styleMask: [.titled], backing: .buffered, defer: false)
+        host.isReleasedWhenClosed = false
+        host.contentViewController = panel
+        defer { host.contentViewController = nil }
+        // AppKit works the Tab order out when a popover's window is first shown, which a window never ordered in skips.
+        host.recalculateKeyViewLoop()
+        let controls: [NSView] = [panel.nameField, panel.emojiField, panel.archivePopup, panel.glassControl,
+                                  panel.strengthSlider, panel.widthSlider, panel.compactCheckbox, panel.accentWell]
+            + panel.iconButtons + panel.accentButtons
+        for control in controls {
+            XCTAssertTrue(control.isDescendant(of: panel.view), "\(control.identifier?.rawValue ?? "?") is in the panel")
+        }
+        XCTAssertEqual(panel.accentButtons.map { $0.accessibilityLabel() ?? "" },
+                       ["Blue", "Teal", "Orange", "Pink", "Purple", "Green", "Sky Blue", "Gold"].map { "\($0) accent color" })
+        XCTAssertEqual(panel.accentWell.accessibilityLabel(), "Custom accent color")
+        XCTAssertEqual(panel.strengthSlider.accessibilityLabel(), "Tint strength for every space")
+        XCTAssertEqual((0..<panel.glassControl.segmentCount).map { panel.glassControl.label(forSegment: $0) },
+                       ["Neutral Glass", "Tinted Glass"])
+        try assertEveryColorFits(panel)
+
+        XCTAssertTrue(host.makeFirstResponder(panel.nameField))
+        let editor = try XCTUnwrap(panel.nameField.currentEditor() as? NSTextView)
+        let typing = editor.enclosingScrollView?.frame ?? editor.frame
+        let inField = panel.nameField.convert(typing, from: editor.enclosingScrollView?.superview ?? editor.superview)
+        XCTAssertGreaterThanOrEqual(inField.minX, PanelFieldCell.inset - 0.5, "the text starts inside the rounded fill")
+        XCTAssertLessThanOrEqual(inField.maxX, panel.nameField.bounds.maxX - PanelFieldCell.inset + 0.5)
+        XCTAssertEqual(inField.midY, panel.nameField.bounds.midY, accuracy: 1, "and is centered in its height")
+        editor.selectAll(nil)
+        editor.insertText("Studio", replacementRange: editor.selectedRange())
+        editor.doCommand(by: #selector(NSResponder.insertTab(_:)))
+        XCTAssertTrue(panel.emojiField.currentEditor() != nil,
+                      "Tab goes from the name to the emoji field, not \(String(describing: panel.nameField.nextValidKeyView))")
+        XCTAssertEqual(state.spaces[home]?.name, "Studio", "and leaving the name keeps it")
+        try saveViewScreenshot("edit-space-one-panel", view: try XCTUnwrap(host.contentView))
+    }
+
     /// Intent: the owner's "you can use emojis as spaces. lets do that too": any emoji, typed or picked from Emoji &
     /// Symbols into Customize's field, becomes the space's icon at once, and a second one replaces the first.
     func testAnyEmojiTypedOrPickedBecomesTheSpacesIconAtOnce() throws {
         let home = window.spaceID
-        try performMenu("Spaces", "Customize Space…")
+        try performMenu("Spaces", "Edit Space…")
         let panel = try XCTUnwrap(window.customization)
         // The panel's popover is not shown in hidden runs; a window that is never ordered in gives the field its editor.
         let host = NSWindow(contentRect: panel.view.bounds, styleMask: [.titled], backing: .buffered, defer: false)
@@ -736,7 +792,7 @@ final class CustomizationAndAppTests: ShellTestCase {
         window.window?.appearance = nil
     }
 
-    /// The ask: Customize… opens its panel above the space button in the window's bottom strip, where the panel
+    /// The ask: Edit Space… opens its panel above the space button in the window's bottom strip, where the panel
     /// stays over the window, not under the window's bottom edge. The strip itself stands in while the space buttons
     /// are hidden, and the panel opens above it too. AppKit places a popover by the room each screen has, moving one
     /// shown far off every screen back toward them, so the test reads the edge the window asks AppKit for. The space
@@ -758,50 +814,22 @@ final class CustomizationAndAppTests: ShellTestCase {
         XCTAssertEqual(request(from: strip), RecordingPopover.Request(anchor: strip, rect: strip.bounds, edge: .maxY))
     }
 
-    /// The editor's popover grows to show the hues and strength when Tinted Glass is chosen and returns to its
-    /// Neutral height when Neutral Glass is chosen again. The editor's own frame can be larger than a popover that
-    /// kept its old size, which clips the editor's top, so the popover's window is measured. AppKit can put a
-    /// popover's second resize in one turn of the run loop off to the next, so each size is waited for.
-    func testTheSidebarLookPopoverFollowsTheGlassChoice() async throws {
-        let host = NSWindow(contentRect: NSRect(x: -4000, y: -4000, width: 400, height: 400), styleMask: .borderless,
-                            backing: .buffered, defer: false)
-        host.isReleasedWhenClosed = false
-        host.orderFrontRegardless()
-        defer { host.close() }
-        let anchor = NSView(frame: NSRect(x: 186, y: 10, width: 28, height: 28))
-        host.contentView?.addSubview(anchor)
-        let editor = SidebarLookController(application: browser, window: window)
-        let popover = NSPopover()
-        popover.animates = false
-        popover.contentViewController = editor
-        popover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .maxY)
-        defer { popover.close() }
-        let shown = try XCTUnwrap(editor.view.window)
-        let neutral = shown.frame.height
-        editor.tintedButton.performClick(nil)
-        try await wait("Tinted to show the hues and strength") { shown.frame.height > neutral + 40 }
-        editor.neutralButton.performClick(nil)
-        try await wait("Neutral to return to its height") { abs(shown.frame.height - neutral) <= 0.5 }
-    }
-
-    /// Every hue swatch is on screen at 24 points, side by side and inside the editor's 16-point margins, at the
-    /// width the editor asks for. AppKit can meet a row too wide for that width by breaking the width constraint
-    /// and widening the editor, which leaves the frames fitting, so the width actually laid out is checked too.
-    func assertEveryHueFits(_ editor: SidebarLookController, file: StaticString = #filePath, line: UInt = #line) throws {
-        editor.view.layoutSubtreeIfNeeded()
-        let asked = try XCTUnwrap(editor.widthConstraint,
-                                  "the editor sets its own width", file: file, line: line)
-        XCTAssertEqual(editor.view.bounds.width, asked.constant, accuracy: 0.5, "laid out at the width it asks for",
-                       file: file, line: line)
-        let inside = editor.view.bounds.insetBy(dx: 16, dy: 0)
-        let frames = editor.hueButtons.map { $0.convert($0.bounds, to: editor.view) }
-        XCTAssertEqual(frames.count, 8, file: file, line: line)
-        for (frame, hue) in zip(frames, SidebarLookController.hues) {
-            XCTAssertEqual(frame.width, 24, accuracy: 0.5, "hue \(Int(hue))", file: file, line: line)
-            XCTAssertTrue(inside.contains(frame), "hue \(Int(hue)) \(frame) in \(inside)", file: file, line: line)
+    /// Each of Edit Space's eight color dots and its custom color dot is on screen at 22 points, side by side and inside
+    /// the panel's 16-point margins, at the panel's 330-point width.
+    func assertEveryColorFits(_ panel: SpaceCustomizationController, file: StaticString = #filePath, line: UInt = #line) throws {
+        panel.view.layoutSubtreeIfNeeded()
+        XCTAssertEqual(panel.view.bounds.width, 330, accuracy: 0.5, "laid out at its own width", file: file, line: line)
+        let inside = panel.view.bounds.insetBy(dx: 16, dy: 0)
+        let dots: [NSView] = panel.accentButtons + [panel.accentWell]
+        let frames = dots.map { $0.convert($0.bounds, to: panel.view) }
+        XCTAssertEqual(frames.count, 9, file: file, line: line)
+        for (index, frame) in frames.enumerated() {
+            XCTAssertEqual(frame.width, 22, accuracy: 0.5, "dot \(index)", file: file, line: line)
+            XCTAssertEqual(frame.height, 22, accuracy: 0.5, "dot \(index)", file: file, line: line)
+            XCTAssertTrue(inside.contains(frame), "dot \(index) \(frame) in \(inside)", file: file, line: line)
         }
         for (left, right) in zip(frames, frames.dropFirst()) {
-            XCTAssertLessThanOrEqual(left.maxX, right.minX, "swatches do not overlap", file: file, line: line)
+            XCTAssertLessThanOrEqual(left.maxX, right.minX, "dots do not overlap", file: file, line: line)
         }
     }
 

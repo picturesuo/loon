@@ -42,9 +42,10 @@ extension ExtensionHost: ProfileExtensions {
 @MainActor
 public protocol ChromiumExtensionEngine: AnyObject {
     /// Copies the package at `package` to `folder`, adding what the engine needs beside the extension's own files,
-    /// and loads that copy. Chromium turns a loaded extension on with every API permission its manifest requires.
+    /// and loads that copy (`ChromiumBridgePackage.prepare`), with the optional API permissions the person allowed
+    /// as required ones. Chromium turns a loaded extension on with every API permission its manifest requires.
     /// Returns Chromium's id for it.
-    func load(package: URL, into folder: URL) async throws -> String
+    func load(package: URL, into folder: URL, grantedOptionalPermissions: Set<String>) async throws -> String
     func setEnabled(_ enabled: Bool, chromiumID: String) async throws
     /// Lets the extension reach exactly these host match patterns; none means it reaches no site until the person
     /// grants one.
@@ -72,6 +73,8 @@ public struct ChromiumLoadedExtension: Sendable, Equatable {
 /// - Installs copy a validated package into host-owned storage; nothing reaches Chromium until it is turned on.
 /// - Nothing is granted on install. Chromium grants an extension the API permissions its manifest requires as one
 ///   set, so turning one on needs every required permission granted, and denying one turns it off.
+/// - An optional API permission is the person's to allow, in Settings or when the extension asks; Chromium then runs
+///   the extension with it as a required one, and without the person's yes it never has it.
 /// - Site access is the host patterns the person granted. Chromium loads an unpacked extension with the manifest's
 ///   whole site access, so a first load, and a load again of one Chromium lost, has it until `setSiteAccess` narrows
 ///   it a moment later.
@@ -93,6 +96,8 @@ public final class ChromiumExtensionHost: ProfileExtensions {
     public weak var engine: (any ChromiumExtensionEngine)?
     /// Told after any change to which extensions run, so the extension bar can redraw.
     public var onChange: (@MainActor () -> Void)?
+    /// Asks the person about what an extension's `permissions.request` adds; nil answers no to everything.
+    public var permissionPrompt: (@MainActor (ExtensionPermissionRequest) async -> ExtensionPermissionResponse)?
 
     private var records: [ExtensionRecord] {
         didSet {
@@ -278,7 +283,8 @@ public final class ChromiumExtensionHost: ProfileExtensions {
                 if chromiumID == nil || record.loadsNewFiles == true {
                     // Loading into the folder Chromium already knows reloads the extension under the same id.
                     let loaded = try await engine.load(package: packageURL(directoryName: record.directoryName),
-                                                       into: loadedURL(directoryName: record.directoryName))
+                                                       into: loadedURL(directoryName: record.directoryName),
+                                                       grantedOptionalPermissions: grantedOptionalPermissions(report))
                     // A new package with a different manifest key is a different extension to Chromium.
                     if let old = chromiumID, old != loaded { try await engine.uninstall(chromiumID: old) }
                     chromiumID = loaded
@@ -359,8 +365,10 @@ public final class ChromiumExtensionHost: ProfileExtensions {
                             try await engine.setSiteAccess(grantedPatterns(record), chromiumID: chromiumID)
                             if loaded[chromiumID] != true { try await engine.setEnabled(true, chromiumID: chromiumID) }
                         } else {
-                            let chromiumID = try await engine.load(package: packageURL(directoryName: record.directoryName),
-                                                                   into: loadedURL(directoryName: record.directoryName))
+                            let chromiumID = try await engine.load(
+                                package: packageURL(directoryName: record.directoryName),
+                                into: loadedURL(directoryName: record.directoryName),
+                                grantedOptionalPermissions: grantedOptionalPermissions(try capabilityReport(record)))
                             try update(record.id) { $0.chromiumID = chromiumID }
                             try await engine.setSiteAccess(grantedPatterns(record), chromiumID: chromiumID)
                         }
@@ -408,13 +416,75 @@ public final class ChromiumExtensionHost: ProfileExtensions {
            Self.stored(decision)?.granted == true {
             throw ExtensionHostError.unsupportedByBrowser(reason)
         }
+        let before = grantedOptionalPermissions(try capabilityReport(record(id)))
         try update(id) { $0.permissions[permission] = Self.stored(decision) }
         let record = try record(id)
-        guard record.isEnabled else { return }
         let report = try capabilityReport(record)
-        if report.permissions.contains(where: { $0.name == permission && $0.requirement == .required && $0.status != .granted }) {
+        if record.isEnabled,
+           report.permissions.contains(where: { $0.name == permission && $0.requirement == .required && $0.status != .granted }) {
             try await disable(id)
+        } else if grantedOptionalPermissions(report) != before {
+            try await loadAgain(id)
         }
+    }
+
+    /// Answers an extension's `chrome.permissions.request`, as Chrome would: everything asked for must be in the
+    /// manifest, and what is already allowed needs no asking. Anything more goes to the person through
+    /// `permissionPrompt`, as one question, and only their yes to all of it grants it; nothing is recorded for a no.
+    /// Returns whether all of it is allowed now. Site patterns count as declared when the manifest names them, or
+    /// names every site.
+    public func requestPermissions(_ permissions: [String], origins: [String], for id: ExtensionID) async throws -> Bool {
+        let report = try capabilityReport(record(id))
+        var missingPermissions: Set<String> = []
+        for name in Set(permissions) {
+            guard let declared = report.permissions.first(where: { $0.name == name }), declared.support == .recognized else {
+                throw ChromiumExtensionError.callRefused("Only permissions specified in the manifest may be requested.")
+            }
+            if declared.status != .granted { missingPermissions.insert(name) }
+        }
+        let everySite = report.hostAccess.contains { ["<all_urls>", "*://*/*"].contains($0.pattern) }
+        var missingOrigins: Set<String> = []
+        for pattern in Set(origins) {
+            let declared = report.hostAccess.first { $0.pattern == pattern }
+            guard Self.isMatchPattern(pattern), declared != nil || everySite else {
+                throw ChromiumExtensionError.callRefused("Only permissions specified in the manifest may be requested.")
+            }
+            if declared?.status != .granted { missingOrigins.insert(pattern) }
+        }
+        if missingPermissions.isEmpty, missingOrigins.isEmpty { return true }
+        guard let permissionPrompt else { return false }
+        let answer = await permissionPrompt(ExtensionPermissionRequest(
+            extensionID: id, extensionName: report.displayName, tab: nil,
+            permissions: missingPermissions, hostPatterns: missingOrigins, urls: []))
+        guard missingPermissions.isSubset(of: answer.allowedPermissions),
+              missingOrigins.isSubset(of: answer.allowedHostPatterns) else { return false }
+        let before = grantedOptionalPermissions(report)
+        try update(id) { record in
+            for name in missingPermissions { record.permissions[name] = StoredDecision(granted: true, expires: answer.expires) }
+            for pattern in missingOrigins { record.hostPatterns[pattern] = StoredDecision(granted: true, expires: answer.expires) }
+        }
+        if grantedOptionalPermissions(try capabilityReport(record(id))) != before {
+            try await loadAgain(id)
+        } else if !missingOrigins.isEmpty {
+            try await serially { [self] in
+                let record = try record(id)
+                guard let chromiumID = record.chromiumID, let engine else { return }
+                try await engine.setSiteAccess(grantedPatterns(record), chromiumID: chromiumID)
+            }
+        }
+        return true
+    }
+
+    /// Has Chromium load a turned-on extension's files again, with its allowed optional permissions as they are now;
+    /// one that is off loads them when it is next turned on. Chromium restarts the extension, which closes its pages.
+    private func loadAgain(_ id: ExtensionID) async throws {
+        guard try record(id).chromiumID != nil else { return }
+        try update(id) { $0.loadsNewFiles = true }
+        if try record(id).isEnabled { try await enable(id) }
+    }
+
+    private func grantedOptionalPermissions(_ report: ExtensionCapabilityReport) -> Set<String> {
+        Set(report.permissions.filter { $0.requirement == .optional && $0.support == .recognized && $0.status == .granted }.map(\.name))
     }
 
     /// Records the decision and narrows or widens a loaded extension's site access to match.
@@ -468,10 +538,8 @@ public final class ChromiumExtensionHost: ProfileExtensions {
         for (names, requirement) in [(strings(manifest["permissions"]), ExtensionCapabilityReport.Requirement.required),
                                      (strings(manifest["optional_permissions"]), .optional)] {
             for name in CapabilityReportBuilder.unique(names.filter { !isPattern($0) }) {
-                // Chromium grants an optional API permission only through its own permissions.request prompt, which
-                // Loon's pages do not show, so Loon offers no Allow that would do nothing.
                 let support: ExtensionCapabilityReport.Support = withheldPermissions[name].map { .unavailableInHost(reason: $0) }
-                    ?? (requirement == .optional ? .unavailableInHost(reason: Self.optionalPermissionReason) : .recognized)
+                    ?? .recognized
                 permissions.append(.init(name: name, requirement: requirement, support: support,
                                          status: map(record.permissions[name])))
             }
@@ -505,8 +573,6 @@ public final class ChromiumExtensionHost: ProfileExtensions {
             hasInjectedContent: !(manifest["content_scripts"] as? [Any] ?? []).isEmpty,
             hasActionPopup: (manifest["action"] as? [String: Any])?["default_popup"] != nil)
     }
-
-    static let optionalPermissionReason = "Chromium profiles cannot turn on an optional permission yet."
 
     /// Permissions Chromium honors that Loon deliberately does not give an extension here; `ChromiumBridgePackage`
     /// leaves them out of the copy Chromium loads.
@@ -601,6 +667,8 @@ public enum ChromiumExtensionError: Error, Equatable, Sendable, LocalizedError {
     case requiredPermissionsNotGranted([String])
     case engineUnavailable
     case engineRefused(String)
+    /// An extension's own call refused, in Chrome's words, which the extension may be reading for.
+    case callRefused(String)
 
     public var errorDescription: String? {
         switch self {
@@ -608,6 +676,7 @@ public enum ChromiumExtensionError: Error, Equatable, Sendable, LocalizedError {
             "Chromium runs an extension only with every permission it requires. Allow \(names.joined(separator: ", ")) first."
         case .engineUnavailable: "Chromium is not running for this profile."
         case .engineRefused(let detail): "Chromium could not load the extension: \(detail)"
+        case .callRefused(let message): message
         }
     }
 }
