@@ -29,14 +29,48 @@ execFileSync('/bin/sh', [join(site, 'build.sh'), out, '--sign-up', '--board', '0
 const read = (name) => readFileSync(join(out, name), 'utf8');
 const meta = (html, key) => html.match(new RegExp(`<meta (?:property|name)="${key}" content="([^"]*)">`))?.[1];
 
+const pages = readdirSync(out).filter((name) => name.endsWith('.html'));
+
+// Also asked: a shared link to any page shows the picture picked for it, site/share.jpg, large.
+for (const name of pages) {
+  test(`${name} shows the share picture when its link is shared`, () => {
+    const html = read(name);
+    const canonical = html.match(/<link rel="canonical" href="([^"]*)">/)?.[1];
+    assert.ok(canonical, 'canonical link');
+    assert.ok(meta(html, 'og:title'), 'og:title');
+    assert.ok(meta(html, 'og:description'), 'og:description');
+    assert.ok(meta(html, 'og:type'), 'og:type');
+    assert.equal(meta(html, 'og:url'), canonical);
+    assert.equal(meta(html, 'og:image'), 'https://loonbrowser.com/share.jpg');
+    assert.equal(meta(html, 'og:image:width'), '1200');
+    assert.equal(meta(html, 'og:image:height'), '630');
+    assert.ok(meta(html, 'og:image:alt'), 'og:image:alt');
+    assert.equal(meta(html, 'twitter:card'), 'summary_large_image');
+    assert.ok(meta(html, 'twitter:image:alt'), 'twitter:image:alt');
+  });
+}
+
+// A JPEG's size is in its start-of-frame segment (SOF0 to SOF15, less DHT, JPG and DAC): height, then width.
+function jpegSize(bytes) {
+  assert.equal(bytes.readUInt16BE(0), 0xffd8, 'a JPEG');
+  for (let at = 2; at + 9 < bytes.length; at += 2 + bytes.readUInt16BE(at + 2)) {
+    assert.equal(bytes[at], 0xff, 'a JPEG segment');
+    const marker = bytes[at + 1];
+    if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) {
+      return { width: bytes.readUInt16BE(at + 7), height: bytes.readUInt16BE(at + 5) };
+    }
+  }
+  assert.fail('no frame header');
+}
+
+test('share.jpg is in the build at 1200 by 630', () => {
+  assert.deepEqual(jpegSize(readFileSync(join(out, 'share.jpg'))), { width: 1200, height: 630 });
+});
+
 for (const [name, address] of [['index.html', 'https://loonbrowser.com/'], ['arc-backup.html', 'https://loonbrowser.com/arc-backup.html']]) {
   test(`${name} tells search engines what Loon is`, () => {
     const html = read(name);
     assert.match(html, new RegExp(`<link rel="canonical" href="${address}">`));
-    assert.ok(meta(html, 'og:title'), 'og:title');
-    assert.ok(meta(html, 'og:description'), 'og:description');
-    assert.equal(meta(html, 'og:url'), address);
-    assert.equal(meta(html, 'twitter:card'), 'summary');
     const entries = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)];
     assert.equal(entries.length, 1, 'one JSON-LD entry');
     const app = JSON.parse(entries[0][1]);
