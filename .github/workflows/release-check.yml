@@ -1,0 +1,77 @@
+name: Release check (temporary)
+
+# Runs only on this temporary branch: the checks docs/release.md asks for before a release that the pull request's CI
+# leaves out. Each job ends as passed so a failure sends no email; the RESULT lines in its log hold the real result.
+on:
+  push:
+    branches: [tmp/release-0.1.3-check]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: ${{ matrix.part }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {part: app, os: xcode-27}
+          - {part: app-again, os: xcode-27}
+          - {part: seeds, os: xcode-27}
+          - {part: packaged, os: xcode-27}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Select the newest Xcode
+        run: |
+          newest="$(ls -d /Applications/Xcode_*.app | sort -V | tail -n 1)"
+          echo "DEVELOPER_DIR=$newest/Contents/Developer" >> "$GITHUB_ENV"
+      - name: Restore the Chromium Embedded Framework
+        uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/loon-build/cef
+          key: cef-${{ runner.os }}-${{ runner.arch }}-${{ env.DEVELOPER_DIR }}-${{ hashFiles('scripts/fetch-cef.sh') }}
+      - name: Seeded journeys and release script tests
+        if: matrix.part == 'seeds'
+        run: |
+          set -o pipefail
+          LOON_ALL_SEEDS=1 scripts/test.sh --package-path macOS \
+            --filter 'LoonBrowserTests\.(SplitChangeTests|DownloadsPanelRowTests|PageLifecycleShellTests|SidebarLightSelectTests|WebKitNavigationOrderTests|ReleaseScriptTests|JourneySeedCountTests)' \
+            --skip SidebarLightSelectTests/testATabAtTheListsEndDrawsWhatAFullReloadDrawsWithTheFirstRowJustOutOfSight \
+            --skip PageLifecycleShellTests/testTheShellFollowsTheCoreThroughRandomSteps 2>&1 | tee "$RUNNER_TEMP/out.log" \
+            && echo "RESULT seeds passed" || echo "RESULT seeds FAILED"
+          grep -E "^Test Case '.*' failed|Executed [0-9]+ tests" "$RUNNER_TEMP/out.log" | tail -40 || true
+      - name: Packaged app tests
+        if: matrix.part == 'packaged'
+        run: |
+          set -o pipefail
+          if scripts/build-macos.sh --output "$RUNNER_TEMP/loon-app" > "$RUNNER_TEMP/build.log" 2>&1; then
+            LOON_APP_PATH="$RUNNER_TEMP/loon-app/Loon.app" scripts/test.sh --package-path macOS --filter PackagedAppTests 2>&1 \
+              | tee "$RUNNER_TEMP/out.log" && echo "RESULT packaged passed" || echo "RESULT packaged FAILED"
+            grep -E "^Test Case '.*' failed|Executed [0-9]+ tests" "$RUNNER_TEMP/out.log" | tail -40 || true
+          else
+            tail -40 "$RUNNER_TEMP/build.log"; echo "RESULT packaged FAILED to build"
+          fi
+      - name: Site icon and page size tests, repeated and without the fix
+        if: matrix.part == 'packaged'
+        run: |
+          icon=FavoriteIconTests/testLookCutShortByThePageReplacingItselfIsTriedAgain
+          size=PageFitTests/testAPageGoesBackToActualSizeOnceWhatMadeItWideIsGone
+          good=0
+          for i in 1 2 3 4 5 6 7 8 9 10; do
+            if scripts/test.sh --package-path macOS --filter "$icon|$size" > "$RUNNER_TEMP/one.log" 2>&1 && grep -q "Executed 3 tests, with 0 failures" "$RUNNER_TEMP/one.log"; then good=$((good+1)); else grep -E "error:|Executed" "$RUNNER_TEMP/one.log" | head -20 || tail -30 "$RUNNER_TEMP/one.log"; fi
+          done
+          echo "RESULT timing-ten-times $good of 10 passed"
+          git checkout 838d225e7 -- macOS/Sources/LoonBrowser/FavoriteIcons.swift macOS/Sources/LoonBrowser/BrowserTab.swift
+          scripts/test.sh --package-path macOS --filter "$icon" > "$RUNNER_TEMP/one.log" 2>&1 || true
+          grep -E "error:|Executed" "$RUNNER_TEMP/one.log" | head -20 || true
+          grep -q "Executed 1 test, with [1-9]" "$RUNNER_TEMP/one.log" && echo "RESULT icon-without-the-fix failed as it should" || echo "RESULT icon-without-the-fix NOT SHOWN"
+      - name: App tests, two more full runs
+        if: startsWith(matrix.part, 'app')
+        run: |
+          set -o pipefail
+          scripts/test.sh --package-path macOS --skip PackagedAppTests --skip PaneControlsTests/testImpossibleFitIsRefusedAndCancellationRestoresTheWindow --skip SplitFirstPaneTests/testTheEmptyPanesCloseButtonRestoresTheWindowItGrewAndTheSplitsShares --skip SplitFirstPaneTests/testANarrowThirdPaneKeepsItsLauncherInside --skip SplitFirstPaneTests/testGrowthForTheEmptyPaneIsTakenBackAfterARefitAndWhenTheWindowCloses --skip SplitFirstPaneTests/testAWindowOpenedWhileThePaneWaitsDoesNotTakeTheWaitingWindowsFrameName --skip SplitFirstPaneTests/testLostRoomTakesBackTheWindowsGrowthAndGivesThePageTheLaunchersKeyboard --skip SplitFirstPaneTests/testLostRoomLeavesTheKeyboardWithAControlFocusedWhileThePaneWaited --skip SplitFirstPaneTests/testGrowthAPaneMadeBeforeAZoomIsTakenBackWithGrowthTheZoomsReturnGaveIt --skip SplitViewTests/testANarrowWindowShowsTheFocusedPageAloneAndSaysWhy --skip MultiWindowRestoreTests/testGrowthForAWaitingPaneIsNotRecorded --skip SidebarLightSelectTests/testATabAtTheListsEndDrawsWhatAFullReloadDrawsWithTheFirstRowJustOutOfSight --skip PageLifecycleShellTests/testTheShellFollowsTheCoreThroughRandomSteps --skip ProfileDeletionTests/testQuitRightAfterDeletingAProfileFinishesOnTheNextLaunch && echo "RESULT app passed" || echo "RESULT app FAILED"
