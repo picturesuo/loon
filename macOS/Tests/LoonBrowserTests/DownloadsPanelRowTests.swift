@@ -112,19 +112,22 @@ final class DownloadsPanelRowTests: ShellTestCase {
         table.reloadData()
         table.selectRowIndexes(selection, byExtendingSelection: false)
         layout()
-        // A relative time ("2 minutes ago") moves on by itself; a row restates it when it is configured again.
-        func timeless(_ rows: [ShelfController.RowState]) -> [ShelfController.RowState] {
-            rows.map { row in
-                var row = row
-                if row.status == "Just now" || row.status.hasSuffix(" ago") { row.status = "(when)" }
-                return row
-            }
+        // An age ("9 seconds ago") moves on by itself; a row restates it when it is configured again, and a longer one can
+        // leave the site or the size no room.
+        func timeless(_ row: ShelfController.RowState, beside other: ShelfController.RowState) -> ShelfController.RowState {
+            func isAge(_ status: String) -> Bool { status == "Just now" || status.hasSuffix(" ago") }
+            guard isAge(row.status), isAge(other.status) else { return row }
+            var row = row
+            if row.status != other.status { (row.site, row.details) = (nil, nil) }
+            row.status = "(when)"
+            return row
         }
-        let reloaded = timeless(recent.rowStates())
-        let drawn = timeless(shown)
-        if drawn != reloaded {
+        let again = recent.rowStates()
+        let drawn = zip(shown, again).map { timeless($0, beside: $1) }
+        let reloaded = zip(again, shown).map { timeless($0, beside: $1) }
+        if shown.count != again.count || drawn != reloaded {
             var lines = ["\(what()): rows differ from a full reload"]
-            if drawn.count != reloaded.count { lines.append("count \(drawn.count) vs \(reloaded.count)") }
+            if shown.count != again.count { lines.append("count \(shown.count) vs \(again.count)") }
             for (a, b) in zip(drawn, reloaded) where a != b { lines.append("\(a)\n vs \(b)") }
             XCTFail(lines.joined(separator: "\n"), file: file, line: line)
         }

@@ -144,7 +144,8 @@ enum Feedback {
     static func problem(_ status: Int, _ answer: [String: Any]) -> String {
         if status == 429 {
             let until = (answer["until"] as? String).flatMap { untilFormat.date(from: $0) }
-            let time = until.map { $0.formatted(date: .omitted, time: .shortened) }
+            let time = until.map { $0.formatted(Date.FormatStyle(date: .omitted, time: .shortened, calendar: .autoupdatingCurrent,
+                                                                timeZone: .autoupdatingCurrent)) }
             return "Loon’s service takes no more today." + (time.map { " Try again after \($0)." } ?? " Try again tomorrow.")
         }
         if status == 410 { return "That code has run out. Send a new code." }
@@ -631,7 +632,7 @@ final class FeedbackWindowController: NSWindowController, NSWindowDelegate {
         let popover = NSPopover()
         popover.contentViewController = content
         popover.behavior = .transient
-        popover.show(relativeTo: thumbnail.bounds, of: thumbnail, preferredEdge: .maxX)
+        popover.show(from: thumbnail, opening: .right)
         picturePopover = popover
     }
 

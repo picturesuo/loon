@@ -263,9 +263,10 @@ Continue:
 1. **Bring your browser over**: **Arc** imports Arc's sidebar in one click, as the sidebar offer does (see
    [import.md](import.md#one-click-from-arcs-folder)); **Another browser** picks a bookmarks file and imports it
    ([import.md](import.md)); **Start fresh** skips both and answers the Arc offer, which does not come back. The Arc
-   choice is disabled when Arc is not on this Mac. After an import the step shows what came over as a title, one
-   line and count chips, with the rest under **Details**, **Undo**, and **Review…** when Arc has
-   [extensions](import.md#extensions) to bring over.
+   choice is disabled, and says why, when Arc's sidebar file is not on this Mac or the library is a separate one
+   (`--data-dir`). When macOS refuses Loon the folder, the choice stays on and asks for it. After an import the
+   step shows what came over as a title, one line and count chips, with the rest under **Details**, **Undo**, and
+   **Review…** when Arc has [extensions](import.md#extensions) to bring over.
 
    On a library this build just made that is still empty, leaving this step without an import (Start fresh,
    Continue or closing the window) adds the starter set, and the Start fresh choice says "Six favorites and two

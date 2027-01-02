@@ -169,6 +169,27 @@ final class ArcFolderImportTests: ShellTestCase {
         XCTAssertEqual(browser.state.spaces, before.spaces)
     }
 
+    /// The welcome's Arc choice with no saved sidebar, and with a folder macOS refuses Loon, which asks for it.
+    func testTheWelcomeTellsARefusedArcFolderFromAMissingOne() async throws {
+        let missing = browser.showWelcome(in: window, appIcon: AppIconController(defaults: nil, iconsDirectory: nil))
+        XCTAssertFalse(missing.arcTile.isEnabled)
+        XCTAssertEqual(missing.arcTile.detail, "No saved Arc tabs on this Mac")
+        missing.close()
+
+        try writeArcFolder()
+        let folder = try XCTUnwrap(arcDirectory).path(percentEncoded: false)
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: folder)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder) }
+        let refused = browser.showWelcome(in: window, appIcon: AppIconController(defaults: nil, iconsDirectory: nil))
+        defer { refused.close() }
+        XCTAssertTrue(refused.arcTile.isEnabled)
+        var asked = 0
+        ArcImportController.chooseArcFolderOverride = { asked += 1; return nil }
+        let outcome = await ArcImportController.bringOver(in: window)
+        XCTAssertEqual(outcome, .refused("macOS didn’t let Loon read Arc’s folder. Nothing was imported."))
+        XCTAssertEqual(asked, 1)
+    }
+
     func testTheWelcomesUndoGoesOnceItsTimeEnds() async throws {
         try writeArcFolder()
         try relaunch()

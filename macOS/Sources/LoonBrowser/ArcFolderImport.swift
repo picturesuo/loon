@@ -70,9 +70,9 @@ extension ArcImportController {
     /// neither brought Arc over nor turned the offer down.
     static func offerIfNeeded(in window: BrowserWindowController) {
         let application = window.application
-        guard !application.welcomeDue, let folder = application.arcDirectory, !application.store.answeredArcOffer,
+        guard !application.welcomeDue, !application.store.answeredArcOffer,
               !application.windows.contains(where: { $0 !== window && $0.sidebar.noticeView.text == offerText }),
-              FileManager.default.fileExists(atPath: folder.appending(path: ArcSidebarImport.sidebarFile).path(percentEncoded: false))
+              arcIsHere(for: application)
         else { return }
         let card = NoticeView.Card(mark: .offer, title: offerTitle, message: offerMessage)
         window.sidebar.noticeView.show(card: card, text: offerText, choices: [
@@ -87,11 +87,20 @@ extension ArcImportController {
         ])
     }
 
-    /// Whether Arc's sidebar file is on this Mac, so there is something to bring over.
+    /// Whether there is an Arc sidebar to bring over, or one macOS has to be asked for.
     static func arcIsHere(for application: BrowserApplication) -> Bool {
-        guard let folder = application.arcDirectory else { return false }
-        return FileManager.default.fileExists(atPath: folder.appending(path: ArcSidebarImport.sidebarFile).path(percentEncoded: false))
+        application.arcDirectory.map { ArcSidebarImport.hasSidebar(folder: $0) } ?? false
     }
+
+    /// Why Arc cannot be brought over, for the welcome's Arc choice; nil when it can. Neither says Arc itself is
+    /// missing: Loon looks only for its saved tabs, and a library that is not the person's own looks for nothing.
+    static func whyNoArc(for application: BrowserApplication) -> String? {
+        if application.arcDirectory == nil { return "Only your main library brings Arc over" }
+        return arcIsHere(for: application) ? nil : "No saved Arc tabs on this Mac"
+    }
+
+    /// What an import says in a library with no Arc folder (`BrowserApplication.arcDirectory`).
+    static let separateLibraryText = "Loon brings Arc over only into your main library, and this is a separate one. Nothing was imported."
 
     /// Undo for the last import while it is offered, as the summary's Undo button does; false once it has ended.
     @discardableResult
@@ -120,10 +129,7 @@ extension ArcImportController {
 
     private static func run(in window: BrowserWindowController) async -> FolderOutcome {
         let application = window.application
-        guard var folder = application.arcDirectory else {
-            return refuse("Loon can’t find Arc’s folder on this Mac. If you saved Arc’s export file, choose File > Import Arc Export File…",
-                          in: window)
-        }
+        guard var folder = application.arcDirectory else { return refuse(separateLibraryText, in: window) }
         let library: ArcSidebarImport.Library
         do {
             library = try await read(folder)

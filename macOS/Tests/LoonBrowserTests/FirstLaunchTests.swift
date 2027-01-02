@@ -230,6 +230,21 @@ final class FirstLaunchTests: ShellTestCase {
         XCTAssertEqual(defaults.string(forKey: AppIcon.Choice.key), "beanie", "unticked, back to the default icon")
     }
 
+    /// A separate library (`--data-dir`) never looks for Arc, so it must not say Arc is missing: a person with Arc
+    /// installed was told it wasn't on their Mac.
+    func testASeparateLibraryNeverSaysArcIsMissing() async throws {
+        XCTAssertNil(browser.arcDirectory)
+        let welcome = showWelcome()
+        XCTAssertFalse(welcome.arcTile.isEnabled)
+        XCTAssertEqual(welcome.arcTile.detail, "Only your main library brings Arc over")
+        try saveWelcome(welcome, "1-separate-library")
+        let text = "Loon brings Arc over only into your main library, and this is a separate one. Nothing was imported."
+        let outcome = await ArcImportController.bringOver(in: window)
+        XCTAssertEqual(outcome, .refused(text))
+        let passwords = await ArcImportController.bringPasswords(preferred: window.profileID, application: browser, sheetOn: nil)
+        XCTAssertEqual(passwords.text, text)
+    }
+
     func testAnotherBrowsersBookmarksComeOverFromTheFirstStep() throws {
         try """
         <!DOCTYPE NETSCAPE-Bookmark-file-1>
@@ -244,7 +259,7 @@ final class FirstLaunchTests: ShellTestCase {
         ArcImportController.chooseFileOverride = { [unowned self] in bookmarksFile }
         ArcImportController.previewHandler = { _ in true }
         let welcome = showWelcome()
-        XCTAssertFalse(welcome.arcTile.isEnabled, "no Arc on this test's Mac")
+        XCTAssertFalse(welcome.arcTile.isEnabled, "a test's library has no Arc folder")
         welcome.browserTile.performClick(nil)
         XCTAssertTrue(welcome.showsResult)
         XCTAssertEqual(welcome.resultTitle.stringValue, "Your bookmarks are here")

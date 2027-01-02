@@ -233,7 +233,7 @@ extension ArcImportController {
         defer { isImporting = false }
         lastPasswordOutcome = nil
         guard var folder = application.arcDirectory else {
-            return PasswordImport(text: "Loon can’t find Arc’s folder on this Mac.", undo: SignInUndo())
+            return PasswordImport(text: separateLibraryText, undo: SignInUndo())
         }
         var sidebar: ArcSidebarImport.Sidebar
         do {

@@ -141,6 +141,16 @@ source, copy every such change into the private repository with `git am`, keepin
 4. In `site/board.json`, add `"version": "VERSION"` to each done item this release carries, so the
    [request board](#the-request-board) says it is out instead of coming with the next Loon.
 
+## Main's rules
+
+A ruleset on `picturesuo/loon` guards `main`: every change arrives by pull request, and a pull request merges only
+after the eight checks in `.github/workflows/ci.yml` pass, the `Sign-off` check included, each reported by GitHub
+Actions. It asks for no approving review, and it refuses force pushes and deleting `main`. A pull request from outside
+the repository waits for a maintainer to approve each of its workflow runs, every edit made on github.com must be
+signed off, and security problems can be reported privately from the Security tab. Publishing source to
+`picturesuo/loon` goes through a pull request too, so it passes the same checks. A job renamed in `ci.yml` needs the
+ruleset changed in the same step, or every merge waits for a check that never reports.
+
 ## Signing without a Developer ID
 
 Without a paid Apple Developer Program membership there is no Developer ID certificate and no notarization,

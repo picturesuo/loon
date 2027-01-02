@@ -240,9 +240,9 @@ final class WelcomeWindowController: NSWindowController, NSWindowDelegate {
         freshTile.target = self
         freshTile.action = #selector(startFresh)
         if application.store.starterSetDue { freshTile.detail = Self.starterDetail }
-        if !ArcImportController.arcIsHere(for: application) {
+        if let why = ArcImportController.whyNoArc(for: application) {
             arcTile.isEnabled = false
-            arcTile.detail = "Arc isn’t on this Mac"
+            arcTile.detail = why
         }
         for tile in [arcTile, browserTile, freshTile] { tiles.addArrangedSubview(tile) }
         tiles.spacing = 16

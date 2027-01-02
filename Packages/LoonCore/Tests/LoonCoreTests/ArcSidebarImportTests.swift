@@ -167,6 +167,9 @@ import Testing
         let denied = ArcSidebarImport.FileAccess(size: { _ in throw CocoaError(.fileReadNoPermission) },
                                                  contents: { _ in Data() }, copy: { _, _ in })
         #expect(rejection { _ = try ArcSidebarImport.read(folder: arc, scratch: scratch, access: denied) } == .accessDenied)
+        #expect(ArcSidebarImport.hasSidebar(folder: arc, access: denied), "refused is not missing")
+        #expect(ArcSidebarImport.hasSidebar(folder: arc))
+        #expect(!ArcSidebarImport.hasSidebar(folder: arc.appending(path: "nowhere")))
     }
 
     // MARK: Planning and importing

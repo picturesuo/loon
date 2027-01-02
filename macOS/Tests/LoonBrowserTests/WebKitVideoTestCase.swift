@@ -102,9 +102,9 @@ class WebKitVideoTestCase: FullScreenTestCase {
         typealias AppWindow = @convention(block) (NSApplication) -> NSWindow?
         replace("keyWindow", of: NSApplication.self, { _ in MainActor.assumeIsolated { Self.key } } as AppWindow)
         replace("mainWindow", of: NSApplication.self, { [weak nsWindow] _ in nsWindow } as AppWindow)
-        // AppKit calls an app active as WebKit's window gets the keyboard. The app stays inactive here, and a remote view's
-        // one-time watch for it throws when it is told again, which ends the whole test run.
-        replace("setIsActive:", of: NSApplication.self, { _, _ in } as @convention(block) (NSApplication, Bool) -> Void)
+        // For a panel like the small video window AppKit takes the real keyboard from whoever is at the Mac. Where it cannot,
+        // as on GitHub's Macs, it calls the hidden app active, which a remote view's one-time watch can answer by throwing.
+        replace("_isNonactivatingPanel", of: SmallVideoPanel.self, { _ in false } as @convention(block) (NSWindow) -> Bool)
     }
 
     override func tearDown() async throws {

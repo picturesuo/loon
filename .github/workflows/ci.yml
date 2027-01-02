@@ -14,6 +14,10 @@ permissions:
   contents: read
 
 jobs:
+  # Main's ruleset on picturesuo/loon requires these jobs by their names, the matrix's package names
+  # included, and accepts them only from GitHub Actions (docs/release.md, "Main's rules"). Renaming or
+  # removing one blocks every merge until the ruleset names it again. A job an `if:` skips counts as
+  # passed, so no required job may be skipped on pull requests.
   # One job per package so the suites run side by side on separate runners.
   # scripts/test.sh gives each run a disposable home and temporary folder.
   packages:

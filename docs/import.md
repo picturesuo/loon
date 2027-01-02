@@ -24,8 +24,8 @@ or the app's own import button. Opening Arc after the shutdown and then importin
 
 ## One click from Arc's folder
 
-Loon offers it once per library: when Arc's sidebar file is on this Mac and the library has never brought Arc
-over, the sidebar shows a card, "Moving from Arc? Bring your spaces, tabs and favorites over in one click.",
+Loon offers it once per library: when Arc's sidebar file is on this Mac (or macOS refuses to say) and the
+library has never brought Arc over, the sidebar shows a card, "Moving from Arc? Bring your spaces, tabs and favorites over in one click.",
 with **Bring Over** and **Not Now**. Either answer is kept, and the offer never comes back. On a library's
 first launch the offer waits for the [welcome window](macos.md#welcome), whose first step makes the same
 import or answers the offer with Start fresh. The same import is in **File > Import from Arc** and in the

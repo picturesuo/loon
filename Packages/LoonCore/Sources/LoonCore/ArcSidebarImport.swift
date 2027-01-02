@@ -235,6 +235,12 @@ extension ArcSidebarImport {
         return library
     }
 
+    /// Whether Arc's folder `root` has a sidebar file to read. A folder macOS refuses to show Loon counts as having one:
+    /// it is not known to be missing, and reading it is what asks for leave.
+    public static func hasSidebar(folder root: URL, access: FileAccess = .disk) -> Bool {
+        do { return try access.size(root.appending(path: sidebarFile)) != nil } catch { return isPermissionError(error) }
+    }
+
     /// Reads only the sidebar file in Arc's folder `root`.
     public static func readSidebar(folder root: URL, access: FileAccess = .disk) throws(Rejection) -> Sidebar {
         let sidebarURL = root.appending(path: sidebarFile)
