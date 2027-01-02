@@ -818,6 +818,8 @@ and Delete Space on a profile's only space are dimmed.
   microphone while its page uses them (slashed while the page has paused them), from WebKit's camera and
   microphone capture state. Closing a tab pauses its media first, before the library is saved, and silences the
   page as it is released: WebKit keeps a page it is done with a moment longer, and Chromium closes one in its own time.
+  Chromium drops a download whose page goes before the server answers, so a closed page waits for the answer, hidden,
+  for up to 60 seconds; one using the camera or microphone lets go of them at once and asks for the file again.
   While a page of the window's profile that no window shows makes sound, a strip
   above the space bar gives its icon and name, Pause (Play again for media Loon paused) and Show, which
   brings the page up in this window; with several it shows the one that started most recently and a count
@@ -2160,7 +2162,8 @@ prompts, error and crash recovery, keyboard tab commands), they check:
   then plays no sound; a display that is only asleep does not matter;
 - on WebKit and Chromium, a tab closed with its x or ⌘W while another writer holds the library stops its
   clip before the library is free, and Reopen Closed Tab brings back a page that plays; a closed page WebKit still
-  holds plays nothing though it asks to, and a closing Chromium page's Web Audio is muted at once;
+  holds plays nothing though it asks to, and a closing Chromium page's Web Audio is muted at once; one still waiting
+  for a download to start lets go of the camera and microphone at once, and the download still finishes;
 - a committed page whose head script never answers stops loading after it makes no progress, on WebKit and
   Chromium, with no error; having drawn nothing it says it did not finish loading, and its Reload asks for the page
   again and shows it once its script answers;

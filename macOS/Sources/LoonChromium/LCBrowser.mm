@@ -54,6 +54,7 @@ NSString *const LCPasswordPageScript = @LOON_PASSWORD_PAGE_SCRIPT;
 - (void)clientDevToolsResult:(int)identifier success:(BOOL)success json:(NSData *)json;
 - (void)clientWebAudioEvent:(NSString *)method params:(NSData *)params;
 - (void)clientRenderProcessEnded;
+- (void)clientCapturesMedia:(BOOL)captures;
 @property (nonatomic, readonly) CefRefPtr<CefClient> cefClient;
 @property (nonatomic, readonly, nullable) NSView *pageView;
 @property (nonatomic, readonly) BOOL closeRequestedByShell;
@@ -221,6 +222,7 @@ class LoonClient : public CefClient,
     void OnMediaAccessChange(CefRefPtr<CefBrowser>, bool video, bool audio) override {
         LCBrowser *owner = owner_;
         [owner.delegate browser:owner mediaCaptureChangedVideo:video audio:audio];
+        [owner clientCapturesMedia:video || audio];
     }
 
     // MARK: Sound
@@ -559,6 +561,10 @@ static const NSTimeInterval LCDownloadRequestWait = 60;
     /// when its page closes, so a closing page waits for them too.
     NSCountedSet<NSString *> *_requestedDownloads;
     BOOL _closesAfterDownloads;
+    /// The page uses the camera or microphone.
+    BOOL _capturesMedia;
+    /// The closing page went blank before its requested downloads were reported, so the blank page asks for them again.
+    BOOL _asksForDownloadsAgain;
     /// Chromium asked to close the page (DoClose): it finishes closing once the page's view leaves its parent.
     BOOL _closeStarted;
     BOOL _committed;
@@ -1070,11 +1076,24 @@ static const NSTimeInterval LCDownloadRequestWait = 60;
 }
 
 /// Downloads outlive the navigation; the page's scripts, camera and microphone do not. A download Chromium has not
-/// reported yet still belongs to the page's document, which the navigation would cancel, so it waits for them.
+/// reported yet still belongs to the page's document, which the navigation would cancel, so it waits for them, unless
+/// the page uses the camera or microphone: those end now, and the blank page asks for the downloads again.
 - (void)blankHeldPage {
-    if (!_closesAfterDownloads || _requestedDownloads.count) return;
+    if (!_closesAfterDownloads || _asksForDownloadsAgain) return;
+    if (_requestedDownloads.count) {
+        if (!_capturesMedia) return;
+        _asksForDownloadsAgain = YES;
+    }
     _browser->GetMainFrame()->LoadURL(ToCef(@"about:blank"));
     [self failPendingCalls];
+}
+
+- (void)askForDownloadsAgain {
+    for (NSString *url in _requestedDownloads.allObjects) {
+        for (NSUInteger left = [_requestedDownloads countForObject:url]; left > 0; left--) {
+            _browser->GetHost()->StartDownload(ToCef(url));
+        }
+    }
 }
 
 - (void)stopWaitingForDownloadRequests {
@@ -1186,7 +1205,15 @@ static const NSTimeInterval LCDownloadRequestWait = 60;
     [self finishClosingIfDownloadsEnded];
 }
 
+- (void)clientCapturesMedia:(BOOL)captures {
+    _capturesMedia = captures;
+    // Chromium can start the devices after the page closed, when the person allowed them just before.
+    if (captures) [self blankHeldPage];
+}
+
 - (void)clientDownloadRequested:(NSString *)url {
+    // Already counted when the page first asked.
+    if (_asksForDownloadsAgain) return;
     if (!_requestedDownloads) _requestedDownloads = [NSCountedSet set];
     BOOL first = _requestedDownloads.count == 0;
     [_requestedDownloads addObject:url];
@@ -1225,6 +1252,7 @@ static const NSTimeInterval LCDownloadRequestWait = 60;
     [_evaluations removeAllObjects];
     for (void (^completion)(NSString *) in evaluations) completion(nil);
     [_delegate browser:self didCommitMainFrameURL:url];
+    if (_asksForDownloadsAgain && _closesAfterDownloads && [url isEqualToString:@"about:blank"]) [self askForDownloadsAgain];
     [LCBrowser settleZooms];
 }
 

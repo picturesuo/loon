@@ -7,6 +7,7 @@ import AppKit
 import LoonChromium
 import LoonCore
 import SQLite3
+import Synchronization
 import XCTest
 @testable import LoonBrowser
 
@@ -1338,6 +1339,70 @@ final class ChromiumPageContractTests: PageContractTests {
         try await saveScreenshot("chromium-media-capture")
         try await pageScript("window.stream.getTracks().forEach(track => track.stop()); return 1", in: tab)
         try await wait("no glyphs") { self.media(of: tab) == [] }
+    }
+
+    /// A page closed while a download it asked for has no answer yet lets go of the camera and microphone at once,
+    /// in every order of the download, the capture and the close, and the download still finishes.
+    func testAClosedChromiumPageWaitingForADownloadEndsItsCameraAndMicrophone() async throws {
+        let asked = Mutex<[String: Int]>([:])
+        let server = try FixtureServer(answer: { request in
+            guard request.path == "/file", let name = request.query else {
+                return FixtureServer.Route(body: Data("<!doctype html><title>Call</title>".utf8))
+            }
+            var file = FixtureServer.attachment(name: "\(name).txt", body: Data("Loon".utf8))
+            // The page's own request never gets an answer; one after it does.
+            if asked.withLock({ $0[name, default: 0] += 1; return $0[name] == 1 }) {
+                file.holdKey = name
+                file.holdsHead = true
+            }
+            return file
+        })
+        defer { server.stop() }
+        let downloads = window.context.downloads
+        let orders = [["download", "allow", "close"], ["download", "capture", "close"], ["capture", "download", "close"]]
+        for (index, order) in orders.enumerated() {
+            let name = order.joined(separator: "-")
+            window.newTab()
+            let tab = try XCTUnwrap(window.selectedTab)
+            try typeAddress(server.url("/").absoluteString)
+            try await waitForLoad(tab, title: "Call")
+            let view = try XCTUnwrap(tab.chromiumView), page = try XCTUnwrap(view.browser)
+            for step in order {
+                switch step {
+                case "download":
+                    startScript("""
+                        const link = document.createElement('a');
+                        link.href = '/file?\(name)';
+                        link.download = '';
+                        link.click();
+                        """, in: tab)
+                    try await wait("\(name): the server to hold the download") { server.isHolding(name) }
+                case "allow", "capture":
+                    startScript("window.stream = await navigator.mediaDevices.getUserMedia({video: true, audio: true})", in: tab)
+                    try await wait("\(name): the camera prompt") { !tab.prompts.isEmpty || view.isCapturingMedia }
+                    if !tab.prompts.isEmpty { window.content.promptBar.primaryButton.performClick(nil) }
+                    // "allow" closes the page before Chromium has started the devices.
+                    if step == "allow" {
+                        XCTAssertFalse(view.isCapturingMedia)
+                    } else {
+                        try await wait("\(name): both devices") { view.isUsingCamera && view.isUsingMicrophone }
+                    }
+                default:
+                    window.closeNode(tab.nodeID)
+                }
+            }
+            do {
+                try await wait("\(name): the camera and microphone to end") {
+                    page.url == "about:blank" && !view.isCapturingMedia
+                }
+            } catch {
+                XCTFail("the page shows \(page.url), camera \(view.isUsingCamera), microphone \(view.isUsingMicrophone)")
+                throw error
+            }
+            try await wait("\(name): the download to finish") {
+                downloads.items.count == index + 1 && downloads.items.allSatisfy { $0.state == .finished }
+            }
+        }
     }
 
     private func media(of tab: BrowserTab) -> [String]? {
