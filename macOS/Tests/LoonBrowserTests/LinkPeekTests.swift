@@ -297,6 +297,35 @@ final class LinkPeekTests: ShellTestCase {
         XCTAssertEqual(window.selectedNodeID, temporary.nodeID, "the archived tab came back")
     }
 
+    /// The ask: ⇧⌘T brings back what was closed last, so the newer of a Peek and a kept tab comes first, and a tab Loon
+    /// put away for being idle comes before neither.
+    func testReopenClosedTabBringsBackTheNewerOfAPeekAndAKeptTabBeforeAnIdleTab() async throws {
+        let kept = try await showKeptApp()
+        try await click(elementID: "out", in: kept)
+        _ = try await waitForPeek(title: "Page outside")
+        window.closeTab(nil)
+        let idle = NodeID()
+        var settings = window.space.settings
+        settings.archiveTemporaryTabsAfter = 0.000_001
+        try browser.tryPerform([.openTab(id: idle, url: server.url("/page/idle"), title: "Page idle", at: Location(.temporary(window.spaceID))),
+                                .updateSpaceSettings(window.spaceID, settings)])
+        browser.archiveIdleTabs()
+        XCTAssertEqual(browser.state.archive[idle]?.reason, .idle)
+
+        window.reopenClosedTab(nil)
+        _ = try await waitForPeek(title: "Page outside")
+        // Closing the kept tab closes the Peek over it first, so the tab is what was closed last.
+        window.closeNode(kept.nodeID)
+        XCTAssertNil(browser.liveTabs[kept.nodeID])
+        window.reopenClosedTab(nil)
+        XCTAssertEqual(window.selectedNodeID, kept.nodeID)
+        XCTAssertNotNil(window.selectedTab, "the kept tab is open again")
+        XCTAssertEqual(window.linkPeek?.isOpen, false)
+        window.reopenClosedTab(nil)
+        _ = try await waitForPeek(title: "Page outside")
+        XCTAssertNotNil(browser.state.archive[idle])
+    }
+
     func testTicksPersistAcrossRelaunchAndTurnPeekOff() async throws {
         let general = SettingsWindowController.show(for: browser, pane: .general).general
         XCTAssertEqual(general.peekOtherSitesSwitch.state, .on, "on by default, as in Arc")

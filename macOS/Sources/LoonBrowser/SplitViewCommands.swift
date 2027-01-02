@@ -713,9 +713,11 @@ extension BrowserWindowController {
         let remaining = split.removing([id])
         let cleanup: [Command] = isUntouchedBlankTab(id) ? [.deleteNode(id)] : []
         if let next {
-            // One commit, with the full redraw: selecting `next` while the old split is still on screen would
-            // take a blank page left in it for one leaving the split, and remove it.
-            guard application.perform([.setSplitView(spaceID, remaining), .activate(next)] + cleanup, in: self) != nil else { return }
+            // One commit; selecting `next` then shows the split without the page, so the window is drawn once. Only
+            // a blank page's removal takes its row away, which needs the whole redraw.
+            guard application.perform([.setSplitView(spaceID, remaining), .activate(next)] + cleanup, in: self,
+                                      refresh: !cleanup.isEmpty) != nil else { return }
+            if cleanup.isEmpty { syncOtherWindowsOnSpace() }
             select(node: next, activate: false, staged: application.holdsRestore)
         } else {
             guard application.perform([.setSplitView(spaceID, remaining)] + cleanup, in: self, refresh: !cleanup.isEmpty) != nil else { return }

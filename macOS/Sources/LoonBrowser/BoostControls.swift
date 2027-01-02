@@ -133,7 +133,8 @@ class BoostTile: NSButton {
         case .tile: return NSSize(width: NSView.noIntrinsicMetric, height: Self.height)
         case .pill:
             let text = (pillWords as NSString).size(withAttributes: [.font: labelFont]).width
-            return NSSize(width: ceil(text) + (symbol == nil ? 22 : 36), height: Self.pillHeight)
+            // Matches draw(): 10 points each side of the words, and the glyph's own width plus its 4-point gap.
+            return NSSize(width: ceil(text) + 22 + (glyph.map { ceil($0.size.width) + 4 } ?? 0), height: Self.pillHeight)
         case .plain:
             guard !value.isEmpty else { return NSSize(width: Self.pillHeight, height: Self.pillHeight) }
             let text = (value as NSString).size(withAttributes: [.font: Self.valueFont]).width
@@ -168,7 +169,7 @@ class BoostTile: NSButton {
     private var glyph: NSImage? {
         let pointSize: CGFloat = switch form { case .tile: 13; case .pill: 11; case .plain: value.isEmpty ? 13 : 11 }
         return symbol.flatMap { Theme.symbol($0, label, pointSize: pointSize, weight: .semibold) }?
-            .inked(!isEnabled ? .tertiaryLabelColor : isLit ? .controlAccentColor : .secondaryLabelColor)
+            .inked(!isEnabled ? .tertiaryLabelColor : isLit ? .controlAccentColor : tone == .destructive ? Self.destructiveInk : .secondaryLabelColor)
     }
 
     override func mouseEntered(with event: NSEvent) { hovering = true; needsDisplay = true }
@@ -403,7 +404,11 @@ class SettingTile: NSView {
 
     required init?(coder: NSCoder) { nil }
 
+    /// False for a tile inside a card that paints the fill for both.
+    var paintsCard = true
+
     override func draw(_ dirtyRect: NSRect) {
+        guard paintsCard else { return }
         BoostTile.fill.setFill()
         NSBezierPath(roundedRect: bounds, xRadius: BoostTile.corner, yRadius: BoostTile.corner).fill()
     }

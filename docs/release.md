@@ -70,7 +70,7 @@ LOON_APP_PATH=/tmp/loon-app/Loon.app scripts/test.sh --package-path macOS --filt
    folder, so the everyday build in `macOS/.build/app` stays as it is. `--app` skips the build.
 3. **Numbers the release copy.** The copy of Loon.app in the release folder gets `CFBundleVersion` set to the
    build number and a `LoonSourceCommit` key naming the commit. The committed `macOS/App/Info.plist` keeps
-   `0.1.2` build `1`, so two builds of the same source stay identical (`BuildHygieneTests`). The version,
+   `0.1.3` build `1`, so two builds of the same source stay identical (`BuildHygieneTests`). The version,
    `CFBundleShortVersionString`, comes from that file; change it there for a new version.
 4. **Keeps the symbols.** `Loon.app.dSYM` is zipped into the release at once, because the next
    `scripts/build-macos.sh` run deletes it, and the ZIP's UUIDs must match `dwarfdump --uuid` of the shipped
@@ -153,7 +153,9 @@ macOS remembers each person's answers about the camera, the microphone and their
 designated requirement. An ad hoc signature names that build's code hash, so every update would be asked
 about again. A certificate is named by its hash, so as long as every release is signed with the same
 certificate, the answers carry over. That is why Loon's releases use one self-made certificate kept for good,
-and why the release script refuses another signer unless `--new-signer` is passed.
+and why the release script refuses another signer unless `--new-signer` is passed. Login Keychain items are
+different: macOS ties them to the build's code hash unless Apple issued the certificate, so each update asks once
+for the Mac's password before it reads the key to a profile's passwords ([macos.md](macos.md#passwords)).
 
 `scripts/make-signing-certificate.sh` made that certificate, once: a 3072-bit RSA key and a code signing
 certificate named "Loon Release Signing", valid for 30 years, added to the login keychain so that
@@ -482,20 +484,46 @@ A page needs this of `https://board.loonbrowser.com`:
   [format above](#the-request-board). The service reads its items without `done` to know which can be voted on and
   what the AI should count as a repeat.
 
-The service keeps, for each vote, a one-way code of the browser's number and the item. For the daily limits it keeps a code
-of the network address, whose key changes each day; both the key and the codes are deleted at midnight UTC.
+Loon's Help > Send Feedback… and Report a Bug… window ([macos.md](macos.md#feedback-and-bug-reports)) uses four calls,
+each a POST of JSON, which a page's plain form cannot send and whose answers no page can read:
 
-`node --test site/board/worker.test.mjs` runs the service over SQLite with stand-ins for the AI, mail and Turnstile. To set
-it up, do as for the sign-up service above, from `site/board/` with the database `loon-board`, and set two secrets:
+- `/account/code` with `email` emails a 6-digit code from support@loonbrowser.com through Resend's API. It lasts 15
+  minutes and 5 tries, and a new one replaces it. Each mailbox gets 3 a day (an address and its +tag spellings
+  together), each network 10 and the service 50 in all, half of Resend's free 100 emails a day. Past a limit it answers 429 with `until`, the next midnight UTC.
+- `/account/confirm` with `email` and `code` answers `{ "key" }`, 32 random bytes in hex, which makes or replaces the
+  address's account. A wrong code answers 400 with the tries `left`; a used, replaced or run-out one answers 410.
+- `/report` with `email`, `key`, `kind` (`bug`, `idea` or `other`), `text` (up to 5,000 characters), `lines` (up to five)
+  and an optional `picture` (a JPEG of up to 1 MB in base64) emails the owner through the `send_email` binding, from
+  feedback@loonbrowser.com with Reply-To the person, and keeps nothing of it. Each account sends 10 a day.
+- `/account/delete` with `email` and `key` deletes the account and any code waiting for the address.
+
+A key the service does not know answers 401. Accounts hold the address, a SHA-256 code of the key and the day it was
+proven; codes are kept only as SHA-256 too, beside their address, and the step that runs every minute deletes a code
+within a minute of its 15 minutes. The day's limits are counted in `asks` with codes of the network and the address under
+the day's key, deleted within a minute of midnight UTC with the vote limits.
+
+The service keeps, for each vote, a one-way code of the browser's number and the item. For the daily limits it keeps a code
+of the network address, whose key changes each day; both the key and the codes are deleted within a minute of midnight UTC.
+
+`node --test site/board/worker.test.mjs` runs the service over SQLite with stand-ins for the AI, mail, Resend and Turnstile. To set
+it up, do as for the sign-up service above, from `site/board/` with the database `loon-board`, and set three secrets:
 
 ```sh
 npx wrangler@4.177.0 secret put OWNER              # the mailbox support@ goes to, already confirmed in Email Routing
 npx wrangler@4.177.0 secret put TURNSTILE_SECRET   # of a Turnstile widget for loonbrowser.com
+npx wrangler@4.177.0 secret put RESEND_KEY         # a Resend API key that may send from loonbrowser.com, for feedback codes
 ```
 
-Set both before the support@ rule in Email Routing changes from forwarding to this Worker, or mail cannot be forwarded.
-Its daily steps are Cron Triggers, which need the account's workers.dev subdomain: Cloudflare makes one the first time
-the Workers page in the dashboard opens, and refuses the schedules on deploy until it exists. `workers_dev: false` keeps
+To add the feedback accounts to a board already running, run `schema.sql` again with
+`npx wrangler@4.177.0 d1 execute loon-board --remote --file schema.sql`, which adds only the tables it does not have, set
+`RESEND_KEY`, then deploy. The report email goes to `OWNER` from feedback@loonbrowser.com, which the binding can send
+from as the daily step's email does from board@loonbrowser.com.
+
+Set `OWNER` and `TURNSTILE_SECRET` before the support@ rule in Email Routing changes from forwarding to this Worker, or mail cannot be forwarded.
+Its steps are Cron Triggers: the daily one and one every minute, which uses 1,440 of the account's 100,000 requests a
+day and writes rows only when a code has run out or a day has ended. With the sign-up service's one, the account uses
+three of the free plan's five. They need the account's workers.dev subdomain: Cloudflare makes one the first time the
+Workers page in the dashboard opens, and refuses the schedules on deploy until it exists. `workers_dev: false` keeps
 this Worker off it.
 To take an item down, delete it and its votes by its id:
 

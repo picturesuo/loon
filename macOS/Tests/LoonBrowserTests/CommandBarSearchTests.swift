@@ -6,6 +6,7 @@
 import AppKit
 import Foundation
 import LoonCore
+import LoonCoreTestSupport
 import XCTest
 @testable import LoonBrowser
 
@@ -271,5 +272,87 @@ final class CommandBarSearchTests: XCTestCase {
         let menuKey = symbols.filter { item.keyEquivalentModifierMask.contains($0.0) }.map(\.1).joined()
             + item.keyEquivalent.uppercased()
         XCTAssertEqual(CommandBarSearch.entry(for: .newFolder).address, menuKey)
+    }
+
+    /// Intent: "Make a 10,000-item library as quick as a small one" (fix 4 of the owner's smoothness review). The launcher
+    /// searches ASCII text byte by byte. Rule: for every row's folded title and address and every word typed, it finds
+    /// a word exactly where Foundation's `contains` does: each start and end of every word of the library, in either case, and
+    /// text where one character has two spellings, which only Foundation's comparison treats as equal.
+    func testTheLaunchersTextSearchFindsWhatFoundationFinds() throws {
+        let state = try library()
+        let rows = CommandBarSearch.list(in: state, profile: profile, currentSpace: home).rows(with: everyCommand).map { $0 }
+        var pieces = Set<String>()
+        for row in rows {
+            for word in (row.title + " " + row.other).split(separator: " ") {
+                for count in 1...word.count { pieces.formUnion([String(word.prefix(count)), String(word.suffix(count))]) }
+            }
+        }
+        pieces.formUnion(pieces.map { $0.uppercased() })
+        var found = 0, checked = 0
+        for row in rows {
+            for piece in pieces {
+                for (text, isASCII) in [(row.title, row.titleIsASCII), (row.other, row.otherIsASCII)] {
+                    let expected = text.contains(piece)
+                    if CommandBarSearch.holds(text, isASCII: isASCII, piece) != expected { XCTFail("“\(piece)” in “\(text)”") }
+                    if expected { found += 1 }
+                    checked += 1
+                }
+            }
+        }
+        XCTAssertGreaterThan(found, 1000, "of \(checked)")
+        // "é" as one character and as "e" with an accent: Foundation finds either in the other.
+        let decomposed = "ecole e\u{301}cole", composed = "\u{e9}cole"
+        XCTAssertEqual(CommandBarSearch.holds(decomposed, isASCII: false, composed), decomposed.contains(composed))
+        XCTAssertEqual(CommandBarSearch.holds(composed, isASCII: false, "e\u{301}"), composed.contains("e\u{301}"))
+        // An ASCII word whose bytes run into an accent that follows them: Foundation does not find it there.
+        let accented = "cafe\u{301}"
+        XCTAssertEqual(CommandBarSearch.holds(accented, isASCII: false, "cafe"), accented.contains("cafe"))
+    }
+
+    /// Intent: "Make a 10,000-item library as quick as a small one" (fix 4 of the owner's smoothness review). A letter
+    /// typed on searches only the rows the text before it matched. Rule: whichever text came before, the launcher lists
+    /// for the text now exactly the rows a search of every row lists, so a narrowed search never loses or adds a row.
+    /// Checked on every ordered pair of steps of typing seeded random texts drawn from the library's own titles,
+    /// addresses and command names, forward (typing on) and back (deleting, editing earlier words).
+    func testASearchOfTheRowsTheTextBeforeMatchedListsWhatASearchOfEveryRowLists() throws {
+        let state = try library()
+        let rows = CommandBarSearch.list(in: state, profile: profile, currentSpace: home).rows(with: everyCommand).map { $0 }
+        var wordSet = Set<String>()
+        for row in rows {
+            let text: String = [row.entry.title, row.entry.address ?? "", row.entry.keywords].joined(separator: " ")
+            for word in text.split(whereSeparator: { !$0.isLetter && !$0.isNumber }) { wordSet.insert(String(word)) }
+        }
+        let words = wordSet.sorted()
+        var rng = SeededGenerator(seed: 1079)
+        func search(_ query: String, among candidates: [Int]?) -> (rows: [CommandBarEntry], matched: [Int]) {
+            var matched: [Int] = []
+            let found = CommandBarSearch.typedRows(rows, among: candidates, query: query, site: nil,
+                                                   action: CommandBarSearch.action(for: query, input: AddressInput()),
+                                                   shown: tides, matched: &matched) { _ in false }
+            return (found, matched)
+        }
+        var narrowed = 0, compared = 0
+        for _ in 0..<150 {
+            // One to three words, each a library word, its start or a piece of it, in the case and accents people type.
+            let text = (0..<Int.random(in: 1...3, using: &rng)).map { _ -> String in
+                let word = words.randomElement(using: &rng)!
+                let start = Int.random(in: 0..<word.count, using: &rng)
+                let piece = String(word.dropFirst(Bool.random(using: &rng) ? 0 : start).prefix(Int.random(in: 1...word.count, using: &rng)))
+                return Int.random(in: 0..<4, using: &rng) == 0 ? piece.uppercased() : piece
+            }.joined(separator: " ")
+            let steps = (1...text.count).map { String(text.prefix($0)) }
+            let full = steps.map { search($0, among: nil) }
+            for (earlier, before) in zip(steps, full) {
+                for (later, expected) in zip(steps, full) {
+                    let narrows = CommandBarSearch.narrows(CommandBarSearch.searchWords(earlier), to: CommandBarSearch.searchWords(later))
+                    let found = search(later, among: narrows ? before.matched : nil)
+                    XCTAssertEqual(found.rows, expected.rows, "“\(later)” after “\(earlier)”")
+                    XCTAssertEqual(found.matched, expected.matched, "“\(later)” after “\(earlier)”")
+                    compared += 1
+                    if narrows, before.matched.count < rows.count { narrowed += 1 }
+                }
+            }
+        }
+        XCTAssertGreaterThan(narrowed, 500, "searches read fewer rows than the library holds, of \(compared)")
     }
 }

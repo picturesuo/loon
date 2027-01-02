@@ -8,9 +8,9 @@ import LoonCore
 import XCTest
 @testable import LoonBrowser
 
-/// The colors of the address field's Boost button, from the Boost icon part of the plan that redesigned Settings and
-/// the Boost panel: quiet when off and blue while a Boost changes the page, each at least 3:1 against the address
-/// field in Light and Dark over all 8 sidebar colors.
+/// The color of the address field's glyphs, the Boost button's among them, from the Boost icon part of the plan that
+/// redesigned Settings and the Boost panel: quiet, and at least 3:1 against the address field in Light and Dark over
+/// all 8 sidebar colors.
 @MainActor
 final class BoostButtonColorTests: XCTestCase {
     /// WCAG 2's minimum for an icon against what it is drawn on, the 3:1 the plan asks for.
@@ -65,30 +65,17 @@ final class BoostButtonColorTests: XCTestCase {
                            "within the one step the strength is raised by: \(shown.rawValue)")
         }
     }
-
-    /// The Mac's blue, its accent unless the person chose another, stays blue while it is moved toward the text color:
-    /// the same hue, with at least a quarter of its saturation left where Dark's strongest tints pale it most.
-    func testTheLitGlyphReadsOverEverySidebarColorAndStaysBlue() throws {
-        try everySidebar { sidebar, chrome, appearance in
-            var system: NSColor?
-            appearance.performAsCurrentDrawingAppearance { system = NSColor.systemBlue.usingColorSpace(.sRGB) }
-            let blue = try XCTUnwrap(system)
-            let lit = try XCTUnwrap(chrome.fieldGlyph(lit: blue).usingColorSpace(.sRGB))
-            XCTAssertGreaterThanOrEqual(SidebarChrome.contrast(lit, chrome.field), Self.iconContrast, sidebar)
-            XCTAssertEqual(lit.alphaComponent, 1, sidebar)
-            XCTAssertEqual(lit.hueComponent, blue.hueComponent, accuracy: 0.01, sidebar)
-            XCTAssertGreaterThanOrEqual(lit.saturationComponent, 0.25 * blue.saturationComponent, sidebar)
-        }
-    }
 }
 
-/// The Boost button in the window, from the same plan: it wears the quiet color while no Boost is on and the lit one
-/// while a Boost changes the page.
+/// The Boost button in the window. It wears the grey of the glyphs beside it whether or not a Boost is on, as was
+/// asked once the plan's blue for a Boost that is on had shipped: the button is not colored. Its name still says when a
+/// Boost is on, for VoiceOver.
 @MainActor
 final class BoostButtonTests: ShellTestCase {
-    /// On the plan card's own sidebar, the look editor's teal at its strongest, the system's secondary label reads at
-    /// 2.7:1 in Dark and its blue under 2:1. The pictures show the button at its real 17 points.
-    func testTheButtonIsQuietWhenOffAndBlueWhileABoostChangesThePageOverAStrongTint() async throws {
+    /// On the plan card's own sidebar, the look editor's teal at its strongest, where the system's secondary label
+    /// reads at 2.7:1 in Dark. The address field follows the focused pane of a split, so the split is covered too. The
+    /// pictures show the button at its real 17 points.
+    func testTheButtonIsTheGreyOfTheGlyphsBesideItWhetherOrNotABoostIsOn() async throws {
         _ = try await openTab("/field-notes", title: "Atlas field notes")
         let field = window.sidebar.addressField, button = field.boostButton
         defer { window.window?.appearance = nil }
@@ -105,37 +92,37 @@ final class BoostButtonTests: ShellTestCase {
             }
             return chrome.contrast(of: try XCTUnwrap(drawn), over: chrome.field)
         }
-        func show(_ appearance: NSAppearance.Name) {
-            window.window?.appearance = NSAppearance(named: appearance)
-            window.window?.contentView?.layoutSubtreeIfNeeded()
-            drawSidebar(with: teal)
-        }
-
-        for (name, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
-            show(appearance)
-            XCTAssertEqual(button.accessibilityLabel(), "Boost This Site", name)
-            XCTAssertEqual(button.contentTintColor, field.siteControlsButton.contentTintColor,
-                           "at rest it is the grey of the glyphs beside it: \(name)")
-            XCTAssertLessThan(try XCTUnwrap(button.contentTintColor).alphaComponent, 1, "quiet, never full ink: \(name)")
-            XCTAssertGreaterThanOrEqual(try contrast(of: button.contentTintColor), BoostButtonColorTests.iconContrast, name)
-            try await saveScreenshot("boost-button-teal-off-\(name)", appearance: appearance)
-        }
-
-        try browser.tryPerform([.addBoost(boost)])
-        for (name, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
-            show(appearance)
-            XCTAssertEqual(button.accessibilityLabel(), "Edit Boost Readable", name)
-            var accent: NSColor?
-            window.sidebar.view.effectiveAppearance.performAsCurrentDrawingAppearance {
-                accent = NSColor.controlAccentColor.usingColorSpace(.sRGB)
+        func check(_ state: String, label: String) async throws {
+            for (name, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+                window.window?.appearance = NSAppearance(named: appearance)
+                window.window?.contentView?.layoutSubtreeIfNeeded()
+                drawSidebar(with: teal)
+                XCTAssertFalse(button.isHidden, "\(state), \(name)")
+                XCTAssertEqual(button.accessibilityLabel(), label, "\(state), \(name)")
+                XCTAssertEqual(button.contentTintColor, field.siteControlsButton.contentTintColor,
+                               "the grey of the glyphs beside it: \(state), \(name)")
+                XCTAssertLessThan(try XCTUnwrap(button.contentTintColor).alphaComponent, 1, "quiet: \(state), \(name)")
+                XCTAssertGreaterThanOrEqual(try contrast(of: button.contentTintColor), BoostButtonColorTests.iconContrast,
+                                            "\(state), \(name)")
+                try await saveScreenshot("boost-button-teal-\(state)-\(name)", appearance: appearance)
             }
-            XCTAssertEqual(button.contentTintColor, window.sidebar.chrome.fieldGlyph(lit: try XCTUnwrap(accent)),
-                           "it takes the Mac's accent, as far as the field lets it read: \(name)")
-            XCTAssertNotEqual(button.contentTintColor, field.siteControlsButton.contentTintColor,
-                              "it stands apart from the glyphs at rest: \(name)")
-            XCTAssertGreaterThanOrEqual(try contrast(of: button.contentTintColor), BoostButtonColorTests.iconContrast, name)
-            try await saveScreenshot("boost-button-teal-lit-\(name)", appearance: appearance)
         }
+
+        try await check("off", label: "Boost This Site")
+        try browser.tryPerform([.addBoost(boost)])
+        try await check("on", label: "Edit Boost Readable")
+
+        try performMenu("Tabs", "Open in Split View")
+        let chooser = try XCTUnwrap(window.commandBar)
+        // Another site, so that the pane it opens in has no Boost.
+        chooser.setQuery("http://localhost:\(server.port)/page/two")
+        chooser.activateSelection()
+        let other = try XCTUnwrap(window.selectedTab)
+        try await waitForLoad(other, title: "Page two")
+        XCTAssertEqual(window.pageArea.panes.count, 2)
+        try await check("split-off", label: "Boost This Site")
+        window.focus(window.pageArea.panes[0])
+        try await check("split-on", label: "Edit Boost Readable")
     }
 
     /// The plan's sentence for a Boosts page with none of the person's own follows the Boost button's picture and

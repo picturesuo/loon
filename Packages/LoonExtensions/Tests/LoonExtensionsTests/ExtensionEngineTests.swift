@@ -24,14 +24,26 @@ final class ExtensionEngineTests: XCTestCase {
 
     // MARK: Helpers
 
-    private func installMessenger(in profile: EngineHarness.Profile, grant: Bool = true) async throws -> ExtensionID {
+    private func installMessenger(in profile: EngineHarness.Profile, grant: Bool = true, enable: Bool = true) async throws -> ExtensionID {
         let installed = try await profile.host.install(from: EngineHarness.fixture("messenger"))
         if grant {
             try await profile.host.setPermission("storage", .grant(), for: installed.id)
             try await profile.host.setHostAccess("http://127.0.0.1/*", .grant(), for: installed.id)
         }
-        try await profile.host.enable(installed.id)
+        if enable { try await profile.host.enable(installed.id) }
         return installed.id
+    }
+
+    /// Records `id` as enabled in the install list under `storage`, as a session before a relaunch would have,
+    /// without loading it in this process. A real relaunch is a new process; here the old host lives on, and when
+    /// its unload of an extension reaches WebKit after the new host loaded the same id, the new copy stops
+    /// answering messages for good. So a relaunch test must never load an extension in both hosts.
+    private func recordAsEnabled(_ id: ExtensionID, storage: URL) throws {
+        let file = ExtensionStateFile(url: storage.appending(path: "extensions.json"))
+        var records = try file.load()
+        let index = try XCTUnwrap(records.firstIndex { $0.id == id })
+        records[index].isEnabled = true
+        try file.save(records)
     }
 
     /// Loads the test page and waits for the messenger's content script to receive its service-worker reply.
@@ -667,6 +679,20 @@ final class ExtensionEngineTests: XCTestCase {
         }
     }
 
+    /// Bitwarden's background ended at start in a WebKit profile because extension pages named no browser.
+    func testExtensionPagesAndWorkersGiveTheConfiguredBrowserName() async throws {
+        let name = "Chrome/160.0.0.0 Safari/537.36"
+        let profile = try harness.makeProfile(applicationNameForUserAgent: name)
+        let id = try await installMessenger(in: profile)
+        let agents = try await harness.evaluateInExtension(profile.host, id, """
+            return [navigator.userAgent, await chrome.runtime.sendMessage({type: "agent"})];
+            """) as? [String]
+        XCTAssertEqual(agents?.count, 2)
+        for (place, agent) in zip(["page", "service worker"], agents ?? []) {
+            XCTAssertTrue(agent.hasSuffix("(KHTML, like Gecko) " + name), "\(place): \(agent)")
+        }
+    }
+
     func testActionPopupAndBadgeAreAttributedToExtensionAndTab() async throws {
         let profile = try harness.makeProfile()
         let id = try await installMessenger(in: profile)
@@ -762,13 +788,12 @@ final class ExtensionEngineTests: XCTestCase {
         let profileID = UUID()
         let storeID = UUID()
         var profile = try harness.makeProfile(id: profileID, storeID: storeID, storageDirectory: storage)
-        let id = try await installMessenger(in: profile)
+        let id = try await installMessenger(in: profile, enable: false)
         let disabled = try await profile.host.install(from: EngineHarness.fixture("marker"))
         try await profile.host.setHostAccess("http://127.0.0.1/*", .deny(), for: disabled.id)
 
-        // Quitting unloads without touching settings; a new host over the same storage stands in for the relaunch.
-        profile.host.unloadAll()
-        XCTAssertEqual(profile.host.installedExtensions.map(\.isEnabled), [true, false])
+        // A new host over the same storage stands in for the relaunch.
+        try recordAsEnabled(id, storage: storage)
         profile = try harness.makeProfile(id: profileID, storeID: storeID, storageDirectory: storage)
         XCTAssertEqual(profile.host.installedExtensions.map(\.id), [id, disabled.id])
         XCTAssertEqual(profile.host.installedExtensions.map(\.isEnabled), [true, false])
@@ -940,7 +965,7 @@ final class ExtensionEngineTests: XCTestCase {
         let storeID = UUID()
         var profile = try harness.makeProfile(id: profileID, storeID: storeID, storageDirectory: storage, backgroundStartupTimeout: .seconds(3))
         let broken = try await profile.host.install(from: EngineHarness.fixture("broken-worker"))
-        let good = try await installMessenger(in: profile)
+        let good = try await installMessenger(in: profile, enable: false)
 
         // Enabling the broken extension finishes even though WebKit never reports its worker's startup.
         let enable = try await finishes("enable of a broken worker") { [host = profile.host] in try await host.enable(broken.id) }
@@ -952,6 +977,7 @@ final class ExtensionEngineTests: XCTestCase {
 
         // On relaunch the broken extension comes first and must not hold up the one after it.
         profile.host.unloadAll()
+        try recordAsEnabled(good, storage: storage)
         profile = try harness.makeProfile(id: profileID, storeID: storeID, storageDirectory: storage, backgroundStartupTimeout: .seconds(3))
         XCTAssertEqual(profile.host.installedExtensions.map(\.id), [broken.id, good])
         let failures = try await finishes("restore") { [host = profile.host] in await host.restore() }.get()

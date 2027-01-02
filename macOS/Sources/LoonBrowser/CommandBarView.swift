@@ -442,8 +442,12 @@ final class CommandBarCell: NSTableCellView {
     private var cueAtEnd: NSLayoutConstraint!
     private(set) var isSelectedRow = false
 
+    /// Cells made so far, for tests.
+    private(set) static var made = 0
+
     init() {
         super.init(frame: .zero)
+        Self.made += 1
         identifier = Self.reuseID
         for box in [iconBox, arrowBox] {
             box.wantsLayer = true

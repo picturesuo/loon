@@ -318,10 +318,12 @@ import Testing
     }
 
     /// The choice for history in the copies: they leave out History visits and site suggestions, so Clear History,
-    /// Clear Site Suggestions and the 90-day limit hold for every copy too. The file holds nothing of those rows, and
+    /// Clear Site Suggestions and the 90-day limit hold for every copy too. LOON-1070's plan: Delete My Account deletes
+    /// the feedback account's email and key, so no copy holds them either. The file holds nothing of those rows, and
     /// every other row is copied.
-    @Test func copiesLeaveOutHistoryAndSiteSuggestions() throws {
+    @Test func copiesLeaveOutHistorySiteSuggestionsAndTheFeedbackAccount() throws {
         let created = try LoonStore(url: dir.database)
+        try created.setFeedbackAccount(FeedbackAccount(email: "sam@example.com", key: String(repeating: "5e", count: 32)))
         try created.openTab("kept", in: .kept(created.profile))
         try created.recordSiteVisit(to: URL(string: "https://private-site.example/")!, typed: true, in: created.profile)
         _ = try created.recordHistoryVisit(to: page("visited"), title: "A private page title", in: created.profile)
@@ -349,14 +351,16 @@ import Testing
                 "the library keeps them")
         let otherRows = try logicalDump(dir.database).split(separator: "\n").filter {
             !$0.hasPrefix("INSERT INTO history_visits ") && !$0.hasPrefix("INSERT INTO site_visits ")
+                && !$0.hasPrefix("INSERT INTO meta VALUES('feedback_account',")
         }
+        #expect(try logicalDump(dir.database).contains("INSERT INTO meta VALUES('feedback_account',"), "the library keeps it")
         #expect(try logicalDump(daily.target).split(separator: "\n") == otherRows)
         for copy in [daily.target, beforeUpgrade] {
             let raw = try RawDatabase(copy)
             #expect(raw.scalar("SELECT count(*) FROM site_visits") == 0, "\(copy.lastPathComponent)")
             #expect(quickCheck(copy) == ["ok"])
             let bytes = try fileBytes(copy)
-            for trace in ["private-site.example", "A private page title", "example.test/visited"] {
+            for trace in ["private-site.example", "A private page title", "example.test/visited", "sam@example.com", String(repeating: "5e", count: 32)] {
                 #expect(bytes.range(of: Data(trace.utf8)) == nil, "\(copy.lastPathComponent) holds \(trace)")
             }
         }

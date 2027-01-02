@@ -6,8 +6,8 @@
 import AppKit
 import WebKit
 
-/// A right-click on a link in a WebKit page offers a tab browser's places for it: Open Link in New Tab, in a
-/// Background Tab, in Split View and in Peek, ahead of WebKit's own Open Link and in place of its Open Link in New
+/// A right-click on a link in a WebKit page offers a tab browser's places for it: Open Link in New Tab, which opens
+/// behind the page, in Split View and in Peek, ahead of WebKit's own Open Link and in place of its Open Link in New
 /// Window. WebKit's items that open an image or video "in New Window" say New Tab, which is where Loon opens them.
 /// Selected text's Search with Google searches with the profile's engine in a new tab: WebKit's own item hands the
 /// words to Safari through the system's Search With service.
@@ -33,12 +33,11 @@ enum PageContextMenu {
 
     /// Where a right-clicked link can open, in menu order.
     enum Place: CaseIterable {
-        case newTab, backgroundTab, splitView, peek
+        case newTab, splitView, peek
 
         var title: String {
             switch self {
             case .newTab: "Open Link in New Tab"
-            case .backgroundTab: "Open Link in Background Tab"
             case .splitView: "Open Link in Split View"
             case .peek: "Open Link in Peek"
             }
@@ -47,7 +46,6 @@ enum PageContextMenu {
         var identifier: NSUserInterfaceItemIdentifier {
             switch self {
             case .newTab: NSUserInterfaceItemIdentifier("page.openLinkInNewTab")
-            case .backgroundTab: NSUserInterfaceItemIdentifier("page.openLinkInBackgroundTab")
             case .splitView: NSUserInterfaceItemIdentifier("page.openLinkInSplitView")
             case .peek: NSUserInterfaceItemIdentifier("page.openLinkInPeek")
             }

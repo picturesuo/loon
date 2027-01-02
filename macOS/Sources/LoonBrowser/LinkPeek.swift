@@ -71,23 +71,12 @@ enum LinkPeekPolicy {
 /// `SidebarPeek`.)
 @MainActor
 final class LinkPeek: NSObject {
-    /// A Peek just closed, for Reopen Closed Tab (⇧⌘T) until a tab is archived after it.
-    struct Closed {
-        var url: URL
-        var title: String
-        var sessionState: Data?
-        var profileID: ProfileID
-        /// The profile's newest archived tab when the Peek closed: a different one means a tab closed since.
-        var newestArchived: NodeID?
-    }
-
-    unowned let browser: BrowserWindowController
+    unowned let browser: BrowserWindowController // lint-allow: no-unowned owner reference, to become weak
     /// The Peek's page while it shows.
     private(set) var tab: BrowserTab?
     /// The node of the page the Peek opened from, which Open in Split View puts it beside.
     private(set) var origin: NodeID?
     private(set) var view: LinkPeekView?
-    private(set) var closed: Closed?
     /// Test seam: where Copy Link writes.
     var pasteboard = NSPasteboard.general
 
@@ -109,7 +98,7 @@ final class LinkPeek: NSObject {
         page.host = self
         tab = page
         self.origin = origin
-        closed = nil
+        browser.application.forgetPeek()
         let overlay = view ?? makeView()
         overlay.isHidden = false
         overlay.alphaValue = 1
@@ -123,9 +112,9 @@ final class LinkPeek: NSObject {
     func close(remembering: Bool = true) {
         guard let tab else { return }
         if remembering, let url = tab.url, !BrowserTab.isBlankURL(url) {
-            closed = Closed(url: url, title: tab.title, sessionState: tab.sessionStateData,
-                            profileID: tab.context.profile.id,
-                            newestArchived: browser.state.archiveEntries(in: tab.context.profile.id).first?.id)
+            browser.application.remember(.init(url: url, title: tab.title, sessionState: tab.sessionStateData),
+                                         in: tab.context.profile.id)
+            browser.changedSinceClose = false
         }
         self.tab = nil
         origin = nil
@@ -135,20 +124,12 @@ final class LinkPeek: NSObject {
         browser.focusShownPage()
     }
 
-    /// Whether ⇧⌘T would bring the last Peek back: it closed in this window's profile and no tab was archived since.
-    var canReopen: Bool {
-        guard let closed, closed.profileID == browser.profileID, browser.selectedTab != nil else { return false }
-        return browser.state.archiveEntries(in: closed.profileID).first?.id == closed.newestArchived
-    }
-
-    /// Shows the last closed Peek again, with its history, over the page shown now.
-    @discardableResult
-    func reopen() -> Bool {
-        guard canReopen, let closed, let source = browser.selectedTab else { return false }
+    /// Shows a closed Peek again, with its history, over the page shown now.
+    func reopen(_ closed: SessionClose.Peek) {
+        guard let source = browser.selectedTab else { return }
         let page = BrowserTab(nodeID: NodeID(), context: source.context, url: closed.url, title: closed.title,
                               sessionState: closed.sessionState)
         show(page, origin: source.nodeID)
-        return true
     }
 
     /// The window's selection moved: the Peek belonged to the page that was shown.
@@ -211,6 +192,7 @@ final class LinkPeek: NSObject {
         overlay.onOpenInSplitView = { [weak self] in self?.openInSplitView() }
         overlay.onCopyLink = { [weak self] in self?.copyLink() }
         overlay.onReload = { [weak self] in self?.tab?.reload() }
+        overlay.noAnswerBar.onStop = { [weak self] in self?.tab?.stopLoading() }
         let root = browser.pageArea.view
         overlay.translatesAutoresizingMaskIntoConstraints = false
         root.addSubview(overlay, positioned: .above, relativeTo: nil)
@@ -308,6 +290,7 @@ final class LinkPeekView: NSView {
     let pageContainer = NSView()
     /// Over the page rather than in its place: the page keeps the keyboard, so Escape still closes the Peek.
     let problemView = ProblemView()
+    let noAnswerBar = NoAnswerBar()
     let site = NSTextField(labelWithString: "")
     let closeButton = BarButton(symbol: "xmark", label: "Close Peek (Esc)", id: "linkPeek.close", side: 26)
     let copyLinkButton = BarButton(symbol: "link", label: "Copy Link", id: "linkPeek.copyLink", side: 26)
@@ -361,7 +344,8 @@ final class LinkPeekView: NSView {
         problemView.isHidden = true
         problemView.actionButton.target = self
         problemView.actionButton.action = #selector(reloadPressed)
-        for child in [bar, pageContainer, problemView] {
+        noAnswerBar.isHidden = true
+        for child in [bar, pageContainer, problemView, noAnswerBar] {
             child.translatesAutoresizingMaskIntoConstraints = false
             panel.addSubview(child)
         }
@@ -391,6 +375,9 @@ final class LinkPeekView: NSView {
             problemView.leadingAnchor.constraint(equalTo: pageContainer.leadingAnchor),
             problemView.trailingAnchor.constraint(equalTo: pageContainer.trailingAnchor),
             problemView.bottomAnchor.constraint(equalTo: pageContainer.bottomAnchor),
+            noAnswerBar.topAnchor.constraint(equalTo: pageContainer.topAnchor, constant: 10),
+            noAnswerBar.centerXAnchor.constraint(equalTo: pageContainer.centerXAnchor),
+            noAnswerBar.widthAnchor.constraint(lessThanOrEqualTo: pageContainer.widthAnchor, constant: -24),
 
             closeButton.leadingAnchor.constraint(equalTo: bar.leadingAnchor, constant: 6),
             closeButton.centerYAnchor.constraint(equalTo: bar.centerYAnchor),
@@ -437,7 +424,7 @@ final class LinkPeekView: NSView {
         site.toolTip = tab.pageError == nil ? tab.displayTitle : name
         copyLinkButton.isEnabled = !tab.addressDisplay.link.isEmpty
         copiedSign.pageShows(tab.addressDisplay.link)
-        problemView.show(problemOf: tab)
+        noAnswerBar.show(waitOf: problemView.show(problemOf: tab) ? nil : tab)
     }
 
     override func updateLayer() {

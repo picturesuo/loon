@@ -58,8 +58,8 @@ public final class WebAppWindowController: PageWindowController {
         refresh()
     }
 
-    /// The settings of the space whose look the app's window takes: every space of its profile shows the app, so the one
-    /// last shown in that profile.
+    /// The settings of the space whose look the app's window takes: the one last shown in its profile, since
+    /// more than one may show the app.
     private var spaceSettings: SpaceSettings {
         let state = application.state
         let space = state.profileID(ofNode: nodeID).flatMap { state.profiles[$0]?.lastSelectedSpaceID }
@@ -84,10 +84,11 @@ public final class WebAppWindowController: PageWindowController {
     @objc func openInBrowser() {
         guard let profile = application.state.profileID(ofNode: nodeID) else { return }
         application.perform([.setDisplayMode(nodeID, .tab)], in: nil)
-        let space = application.state.profiles[profile]!.lastSelectedSpaceID
+        let only = node.flatMap(application.state.onlySpace)
+        let space = only ?? application.state.profiles[profile]!.lastSelectedSpaceID
         let browser = application.windows.first { $0.spaceID == space } ?? application.window(showing: profile)
             ?? application.openWindow(space: space)
-        browser.select(node: nodeID)
+        if only == nil { browser.select(node: nodeID) } else { browser.showFound(node: nodeID) }
         if !application.isHidden { browser.showWindow(nil) }
     }
 
@@ -123,13 +124,15 @@ public final class WebAppWindowController: PageWindowController {
 
 // MARK: - Menu bar commands (first responder chain)
 
-extension WebAppWindowController: NSMenuItemValidation {
+extension WebAppWindowController: MenuDeciding {
     @objc func zoomInPage(_ sender: Any?) { application.zoom(tab, steps: 1) }
     @objc func zoomOutPage(_ sender: Any?) { application.zoom(tab, steps: -1) }
     @objc func actualSizePage(_ sender: Any?) { application.zoom(tab, steps: 0) }
     @objc func toggleContentBlocking(_ sender: Any?) { application.setBlocksAdsAndTrackers(!application.store.blocksAdsAndTrackers) }
 
-    public func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+    public func validateMenuItem(_ menuItem: NSMenuItem) -> Bool { menuDecision(menuItem) ?? false }
+
+    func menuDecision(_ menuItem: NSMenuItem) -> Bool? {
         if let page = validatePageCommand(menuItem) { return page }
         switch menuItem.action {
         case #selector(findInPage(_:)): return content.canFind
@@ -138,7 +141,8 @@ extension WebAppWindowController: NSMenuItemValidation {
         case #selector(zoomOutPage(_:)): return application.canZoom(tab, steps: -1)
         case #selector(actualSizePage(_:)): return application.canZoom(tab, steps: 0)
         case #selector(toggleContentBlocking(_:)): return application.validateBlockingItem(menuItem)
-        default: return true
+        case #selector(showHistory(_:)), #selector(showLibrary(_:)): return true
+        default: return nil
         }
     }
 }

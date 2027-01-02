@@ -95,7 +95,7 @@
     { id: 'peek', title: 'Peek at a link', how: 'In Common loon, click the link. <span class="ld-nw"><kbd>Esc</kbd> closes it.</span>', touch: 'In Common loon, tap the link.', learned: 'Look first. Keep it only if you want.' },
     { id: 'search', title: 'Search the web', how: 'Press <kbd>T</kbd>, type \u201caurora\u201d and open a result.', touch: 'Tap New Tab, type \u201caurora\u201d and open a result.', learned: 'Loon uses the search engine you pick.' },
     { id: 'folder', title: 'Make a folder', how: 'Click <kbd>+</kbd>, then New Folder. Name it and drag a tab in.', touch: 'Tap Show me. In Loon you drag tabs in.', learned: 'Tabs in a folder stay, even after you close them.' },
-    { id: 'private', title: 'Stay private', how: 'Ads start out blocked. Point at the address and click the sliders to see.', touch: 'Ads start out blocked. Tap the sliders next to the address to see.', learned: 'Ads and trackers are blocked. No account, no tracking.' },
+    { id: 'private', title: 'Stay private', how: 'Ads start out blocked. Point at the address and click the sliders to see.', touch: 'Ads start out blocked. Tap the sliders next to the address to see.', learned: 'Ads and trackers are blocked. No account to browse, no tracking.' },
     { id: 'star', title: 'Keep it free', how: 'Loon costs nothing. If you enjoy it, please star it on GitHub.', touch: 'Loon costs nothing. If you enjoy it, please star it on GitHub.', learned: 'Thank you. Stars help people find Loon.' }
   ];
 

@@ -178,8 +178,7 @@ final class IslandShellTests: ShellTestCase {
             XCTAssertEqual(header.site.font, NSFont.systemFont(ofSize: 13, weight: .semibold))
             XCTAssertFalse(header.link.isHidden, "a link glyph before the domain")
             XCTAssertEqual(header.site.stringValue, "127.0.0.1:\(server.port)")
-            let address = try XCTUnwrap(header.site.superview)
-            XCTAssertEqual(address.frame.midX, header.bounds.midX, accuracy: 1, "the domain is centered")
+            XCTAssertEqual(header.address.frame.midX, header.bounds.midX, accuracy: 1, "the domain is centered")
         }
 
         XCTAssertTrue(right.isFocusedPane)
@@ -200,6 +199,93 @@ final class IslandShellTests: ShellTestCase {
         root.layoutSubtreeIfNeeded()
         XCTAssertTrue(area.focusGlow.isHidden, "a page shown alone has no glow")
         XCTAssertEqual(area.grid.frame, root.bounds, "and reaches every edge with the sidebar hidden")
+    }
+
+    /// Resizing the window or dragging the divider beside a focused pane painted that whole pane again at every step,
+    /// most of a 60 Hz frame, to show a thin outline and a soft glow. Asked for as a split that resizes without it: the
+    /// glow keeps the one picture it was drawn with, stretched around the pane at every size.
+    func testResizingASplitNeverDrawsItsGlowAgain() async throws {
+        let first = try await openTab("/page/one", title: "Page one")
+        let second = try await openTab("/page/two", title: "Page two")
+        try browser.tryPerform([.setSplitView(window.spaceID, SplitView(members: [first.nodeID, second.nodeID]))])
+        window.select(second)
+        let area = window.pageArea!
+        /// The glow's picture. A hidden window draws only when pictured.
+        func glow() async throws -> AnyObject {
+            _ = try await WindowSnapshot.png(of: window)
+            XCTAssertEqual(area.focusGlow.frame, area.panes[1].view.frame.insetBy(dx: -12, dy: -12))
+            return try XCTUnwrap(area.focusGlow.layer?.contents) as AnyObject
+        }
+        window.window?.setContentSize(NSSize(width: 1280, height: 820))
+        let drawn = try await glow()
+        window.window?.setContentSize(NSSize(width: 1180, height: 760))
+        let resized = try await glow()
+        XCTAssertTrue(resized === drawn, "a new window size stretches the same picture")
+        let pane = area.panes[1].view.frame
+        drag(try XCTUnwrap(area.grid.dividers.first), toX: pane.minX - 60)
+        let dragged = try await glow()
+        XCTAssertGreaterThan(area.panes[1].view.frame.width, pane.width + 40)
+        XCTAssertTrue(dragged === drawn, "a dragged divider stretches the same picture")
+    }
+
+    /// What `docs/macos.md` promises of the focused pane, a 2 pt outline in the space's accent and a soft 6 pt glow, in
+    /// the window's picture: in Light and Dark, and after the space's color changes. Two points out, the glow is the color
+    /// it was when it was painted at the pane's own size (`PaneSizedGlow`), in the same window: a color typed from one
+    /// Mac failed on GitHub's, whose display has one pixel per point and an sRGB profile. It paints nothing under the
+    /// pane, which is not opaque while it waits for its page.
+    func testTheFocusedPanesOutlineAndGlowTakeTheSpacesColorInLightAndDark() async throws {
+        defer { window.window?.appearance = nil }
+        let first = try await openTab("/page/one", title: "Page one")
+        let second = try await openTab("/page/two", title: "Page two")
+        try browser.tryPerform([.setSplitView(window.spaceID, SplitView(members: [first.nodeID, second.nodeID]))])
+        window.select(second)
+        let area = window.pageArea!
+        let root = try XCTUnwrap(window.window?.contentView?.superview)
+        // Red reads on a light and a dark window, so the outline is the accent itself; blue has to be lightened in Dark.
+        let red = [255.0, 0, 0], blue = [0.0, 0, 255]
+        let looks: [(accent: [Double], look: NSAppearance.Name, outline: [Double]?)] = [
+            (red, .aqua, red), (red, .darkAqua, red), (blue, .aqua, blue), (blue, .darkAqua, nil),
+        ]
+        for (accent, look, outline) in looks {
+            let what = "\(accent) in \(look.rawValue)"
+            let tint = RGBAColor(red: accent[0] / 255, green: accent[1] / 255, blue: accent[2] / 255, alpha: 1)
+            var settings = window.space.settings
+            settings.accent = tint
+            browser.perform([.updateSpaceSettings(window.spaceID, settings)], in: window)
+            let pane = area.panes[1].view.convert(area.panes[1].view.bounds, to: root)
+            /// The color `x` points right of the pane's left edge, a quarter of its height from an end (the divider's
+            /// grip is at the middle), in a picture of the window.
+            func color(_ x: CGFloat, in png: Data) throws -> [Double] {
+                let picture = try XCTUnwrap(NSBitmapImageRep(data: png))
+                let scale = CGFloat(picture.pixelsWide) / root.bounds.width
+                return try rgb(try XCTUnwrap(picture.shownColor(x: Int((pane.minX + x) * scale),
+                                                                y: Int((root.bounds.height - pane.midY - pane.height / 4) * scale))))
+            }
+            func assertNear(_ shown: [Double], _ wanted: [Double], _ part: String) {
+                XCTAssertTrue(zip(shown, wanted).allSatisfy { abs($0 - $1) <= 6 }, "\(part), \(what): \(shown), not \(wanted)")
+            }
+            let png = try await WindowSnapshot.png(of: window, appearance: NSAppearance(named: look))
+
+            let glow = area.focusGlow
+            let sized = PaneSizedGlow(frame: glow.frame, color: NSColor(tint))
+            area.grid.addSubview(sized, positioned: .below, relativeTo: nil)
+            glow.isHidden = true
+            let painted = try await WindowSnapshot.png(of: window, appearance: NSAppearance(named: look))
+            sized.removeFromSuperview()
+            glow.isHidden = false
+
+            assertNear(try color(-1.75, in: png), try color(-1.75, in: painted), "the glow 2 pt out")
+            if let outline {
+                assertNear(try color(1, in: png), outline, "the outline")
+            } else {
+                XCTAssertGreaterThan(try color(1, in: png)[0], 20, "the outline is lighter than the accent, \(what)")
+            }
+        }
+        let glow = area.focusGlow
+        let alone = try XCTUnwrap(glow.bitmapImageRepForCachingDisplay(in: glow.bounds))
+        glow.cacheDisplay(in: glow.bounds, to: alone)
+        XCTAssertEqual(alone.colorAt(x: alone.pixelsWide / 2, y: alone.pixelsHigh / 2)?.alphaComponent, 0,
+                       "nothing is painted under the pane")
     }
 
     /// A white header flashed over the dark blank page of a page newly opened in a split, until the page first painted.
@@ -229,5 +315,38 @@ final class IslandShellTests: ShellTestCase {
     private func rgb(_ color: NSColor) throws -> [Double] {
         let c = try XCTUnwrap(color.usingColorSpace(.sRGB))
         return [c.redComponent, c.greenComponent, c.blueComponent].map { Double($0 * 255).rounded() }
+    }
+}
+
+/// The focused pane's glow as Loon drew it before it became one stretched picture: blurred at the pane's own size on
+/// every draw, 6 pt as `docs/macos.md` gives it, in the accent at 70%. The test reads what the stretched picture must
+/// still look like from it.
+private final class PaneSizedGlow: NSView {
+    let color: NSColor
+
+    init(frame: NSRect, color: NSColor) {
+        self.color = color
+        super.init(frame: frame)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let card = bounds.insetBy(dx: FocusGlowView.reach, dy: FocusGlowView.reach)
+        let radius = PageAreaController.islandRadius
+        let shadow = NSShadow()
+        shadow.shadowBlurRadius = 6
+        shadow.shadowOffset = .zero
+        shadow.shadowColor = color.withAlphaComponent(0.7)
+        let outline = NSBezierPath(roundedRect: card, xRadius: radius, yRadius: radius)
+        let outside = NSBezierPath(rect: bounds)
+        outside.append(outline)
+        outside.windingRule = .evenOdd
+        NSGraphicsContext.saveGraphicsState()
+        outside.addClip()
+        shadow.set()
+        color.setFill()
+        outline.fill()
+        NSGraphicsContext.restoreGraphicsState()
     }
 }

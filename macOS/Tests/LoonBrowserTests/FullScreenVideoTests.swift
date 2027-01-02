@@ -232,6 +232,95 @@ final class FullScreenVideoTests: WebKitVideoTestCase {
         XCTAssertTrue(page.superview === area)
     }
 
+    // MARK: The small video window
+
+    /// The owner's report: leaving a full screen video for another page ended full screen and opened no small window.
+    func testChoosingAnotherPageSendsAFullScreenVideoToTheSmallWindow() async throws {
+        let other = try XCTUnwrap(window.newTab(url: site.url("/other")))
+        try await waitForLoad(other, title: "Other")
+        let (tab, video) = try await playFilmInFullScreen()
+        // The page can go out only once the slide out of full screen has ended.
+        let slide = Self.slide
+        Self.slide = 0.9
+        defer { Self.slide = slide }
+        window.select(other)
+        try await wait("the slide to end") {
+            XCTAssertFalse(self.isSliding && self.browser.smallVideo.panel.isVisible, "out during the slide")
+            return !self.isSliding
+        }
+        try await waitForTheEnd(of: XCTUnwrap(tab.webView), in: video)
+        try await waitUntilOut(tab)
+        clickRow(of: tab)
+        try await waitUntilBack(tab)
+    }
+
+    func testAnotherDesktopSendsAFullScreenVideoToTheSmallWindow() async throws {
+        let (tab, video) = try await playFilmInFullScreen()
+        try changeDesktop(away: true)
+        try await waitUntilOut(tab)
+        try await waitForTheEnd(of: XCTUnwrap(tab.webView), in: video)
+        try changeDesktop(away: false)
+        try await waitUntilBack(tab)
+    }
+
+    /// Here because the page counts as visible to WebKit, as it does on a display: it must never learn that it left.
+    func testTheReturnButtonShowsTheVideosSpaceAndTabStillPlaying() async throws {
+        let tab = try await playFilm(), home = window.spaceID
+        _ = try await js("window.hidings = 0; document.addEventListener('visibilitychange', () => hidings++); return null", in: tab)
+        window.show(space: try XCTUnwrap(window.createSpace(in: window.profileID, name: "Elsewhere")))
+        let other = try XCTUnwrap(window.newTab(url: site.url("/other")))
+        try await waitForLoad(other, title: "Other")
+        try await waitUntilOut(tab)
+        browser.smallVideo.panel.controls.back.performClick(nil)
+        try await waitUntilBack(tab)
+        XCTAssertEqual(window.spaceID, home)
+        XCTAssertEqual(window.selectedNodeID, tab.nodeID)
+        let hidings = try await js("return hidings", in: tab) as? Int
+        XCTAssertEqual(hidings, 0)
+    }
+
+    private func playFilm() async throws -> BrowserTab {
+        try skipWhileTheSpeakerIsOff()
+        let tab = try XCTUnwrap(window.newTab(url: server.url("/film/full")))
+        try await letWebKitShow(tab)
+        try await waitForLoad(tab)
+        try await waitAsync("the film to arrive") { (try? await self.js("return film.readyState > 2", in: tab)) as? Bool == true }
+        try await click(elementID: "play", in: tab)
+        try await wait("Loon to hear of the film") { tab.smallVideo != nil }
+        return tab
+    }
+
+    private func playFilmInFullScreen() async throws -> (BrowserTab, NSWindow) {
+        let tab = try await playFilm()
+        let video = try await goFullScreen(XCTUnwrap(tab.webView))
+        try await Task.sleep(for: .seconds(0.6))
+        XCTAssertFalse(browser.smallVideo.panel.isVisible, "going full screen keeps the video there")
+        return (tab, video)
+    }
+
+    private func waitUntilOut(_ tab: BrowserTab, line: UInt = #line) async throws {
+        try await wait("the small window", line: line) {
+            tab.webView?.window === self.browser.smallVideo.panel && self.browser.smallVideo.state.out == tab.nodeID
+        }
+        let plays = try await js("return !film.paused", in: tab) as? Bool
+        XCTAssertEqual(plays, true, "still playing", line: line)
+    }
+
+    private func waitUntilBack(_ tab: BrowserTab, line: UInt = #line) async throws {
+        try await wait("the video to be back", line: line) { !self.browser.smallVideo.panel.isVisible && self.browser.smallVideo.state.out == nil }
+        let plays = try await js("return !film.paused", in: tab) as? Bool
+        XCTAssertEqual(plays, true, "still playing", line: line)
+    }
+
+    /// Every window is on the desktop swiped away, or on the one in use.
+    private func changeDesktop(away: Bool) throws {
+        replace("isOnActiveSpace", { _ in !away } as @convention(block) (NSWindow) -> Bool)
+        let visible = try XCTUnwrap(class_getInstanceMethod(NSWindow.self, #selector(getter: NSWindow.isVisible)))
+        let real = method_setImplementation(visible, imp_implementationWithBlock({ _ in true } as @convention(block) (NSWindow) -> Bool))
+        defer { method_setImplementation(visible, real) }
+        NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.activeSpaceDidChangeNotification, object: NSWorkspace.shared)
+    }
+
     // MARK: Helpers
 
     /// Runs `start`, then `action` once WebKit says the full screen state of `tab`'s page changed and `isNow` is true: two

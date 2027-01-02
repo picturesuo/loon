@@ -199,7 +199,7 @@ enum Schema {
             let ids = try db.query("SELECT node_id FROM tab_sessions") { s throws(CoreError) in s.text(0) }
             for id in ids {
                 let saved = try db.query("SELECT data FROM tab_sessions WHERE node_id = ?", [.text(id)]) { s throws(CoreError) in s.blob(0) }
-                if let clean = saved.first.flatMap(SavedPageHistory.withoutFormText) {
+                if let clean = saved.first.flatMap { SavedPageHistory.withoutFormText($0) } {
                     try db.run("UPDATE tab_sessions SET data = ? WHERE node_id = ?", [.blob(clean), .text(id)])
                 } else {
                     try db.run("DELETE FROM tab_sessions WHERE node_id = ?", [.text(id)])
@@ -303,6 +303,8 @@ enum Persistence {
                     try db.execute("PRAGMA user_version = \(migration.version); PRAGMA application_id = \(Schema.applicationID);")
                 }
                 if removesFormText { try setMeta(freedPagesHoldFormTextKey, to: "1", in: db) }
+                // In the transaction that makes the library, so only a library this build creates is ever offered the set.
+                if version == 0 { try setMeta(starterSetKey, to: starterSetDue, in: db) }
                 try check()
             }
         } catch .database(let code, _) where readableAsStored && code & 0xff == SQLITE_READONLY {
@@ -448,6 +450,17 @@ enum Persistence {
             try state.validate()
             return state
         }
+        // A folder's space that no longer fits it is ignored, so the folder shows everywhere. An earlier build ignores
+        // every one, and may have left another space's selection or split on a page in the folder: those go before the
+        // check below, which would refuse the library for them.
+        for row in try folderSpaceRows(db) where state.folderSpaceProblem(row.folder, in: row.space) == nil {
+            state.folderSpaces[row.folder] = row.space
+        }
+        for space in state.spaces.values {
+            guard let node = space.selectedNodeID.flatMap({ state.nodes[$0] }), node.kind != .folder,
+                  node.container == .kept(space.profileID), !state.isVisible(node, in: space) else { continue }
+            state.spaces[space.id]!.selectedNodeID = nil
+        }
         // A split view row that does not describe a valid split of a present space (an earlier build,
         // which ignores these rows, may have closed one of its pages) is ignored, never a reason to refuse.
         for row in splits where state.splitViewProblem(row.split, in: row.space) == nil {
@@ -570,6 +583,14 @@ enum Persistence {
         }
         for (space, split) in new.splitViews where old?.splitViews[space] != split {
             try setMeta(splitViewKey(space), to: splitViewText(split), in: db)
+            try written()
+        }
+        for folder in (old?.folderSpaces ?? [:]).keys where new.folderSpaces[folder] == nil {
+            try deleteMeta(folderSpaceKey(folder), in: db)
+            try written()
+        }
+        for (folder, space) in new.folderSpaces where old?.folderSpaces[folder] != space {
+            try setMeta(folderSpaceKey(folder), to: space.description, in: db)
             try written()
         }
         if old?.sidebar != new.sidebar {
@@ -726,6 +747,15 @@ enum Persistence {
     /// The `meta` row recording that Home spaces from builds without the loon icon were given it
     /// (`LoonStore.giveHomeSpacesTheirIcon`). Like `default_browser_offer` it needs no schema change.
     static let homeSpaceIconKey = "home_space_icon"
+
+    // MARK: Starter set
+
+    /// The `meta` row of the starter set (`StarterSet`): `due` from the library's creation until its welcome's first
+    /// step ends, then the JSON of `StarterSet.Record` when it was added, or `skipped`. A library without the row, any
+    /// made by an earlier build, is never offered it.
+    static let starterSetKey = "starter_set"
+    static let starterSetDue = "due"
+    static let starterSetSkipped = "skipped"
 
     // MARK: Open windows
 
@@ -1146,6 +1176,40 @@ enum Persistence {
         }
     }
 
+    /// `meta` rows holding when a profile last cleared its site suggestions, keyed `site_suggestions_cleared:<profile id>`
+    /// and valued in seconds since the reference date. Pages visited before it are not suggested (`OftenPages.start`).
+    static let siteSuggestionsClearedPrefix = "site_suggestions_cleared:"
+
+    static func siteSuggestionsClearedKey(_ profile: ProfileID) -> String { siteSuggestionsClearedPrefix + profile.description }
+
+    static func writeSiteSuggestionsCleared(_ date: Date, of profile: ProfileID, in db: Database) throws(CoreError) {
+        try setMeta(siteSuggestionsClearedKey(profile), to: String(date.timeIntervalSinceReferenceDate), in: db)
+    }
+
+    static func deleteSiteSuggestionsCleared(of profile: ProfileID, in db: Database) throws(CoreError) {
+        try deleteMeta(siteSuggestionsClearedKey(profile), in: db)
+    }
+
+    /// The profile's pages visited at least `OftenPages.minimumVisits` times since `OftenPages.start`, each with the
+    /// title of its latest visit, before `OftenPages.suggested` leaves out what is never suggested. Runs on the
+    /// `history_visits_by_time` index.
+    static func oftenPages(_ db: Database, in profile: ProfileID, now: Date) throws(CoreError) -> [OftenPage] {
+        let cleared = try metaValue(siteSuggestionsClearedKey(profile), in: db).flatMap(TimeInterval.init)
+            .map(Date.init(timeIntervalSinceReferenceDate:))
+        let start = OftenPages.start(now: now, clearedAt: cleared)
+        // SQLite gives a bare column beside MAX() the value of the row holding the maximum: the latest visit's title.
+        let rows = try db.query("""
+            SELECT url, title, COUNT(*), MAX(visited_at) FROM history_visits
+            WHERE profile_id = ? AND visited_at >= ? GROUP BY url HAVING COUNT(*) >= ?
+            """, [.text(profile.description), .double(start.timeIntervalSinceReferenceDate),
+                  .int(Int64(OftenPages.minimumVisits))]) { s throws(CoreError) in (s.text(0), s.text(1), s.int(2), s.double(3)) }
+        return rows.compactMap { address, title, count, time in
+            URL(string: address).map {
+                OftenPage(url: $0, title: title, visitCount: count, lastVisit: Date(timeIntervalSinceReferenceDate: time))
+            }
+        }
+    }
+
     /// Removes visits made before `cutoff`, profile by profile so each delete runs on the time index. Returns how
     /// many it removed.
     static func pruneHistory(_ db: Database, before cutoff: Date, profiles: some Sequence<ProfileID>) throws(CoreError) -> Int {
@@ -1235,6 +1299,46 @@ enum Persistence {
                   splitViewForms.contains(where: value.hasPrefix) else { return false }
             return !loaded.contains(key)
         }.map(\.key)
+        guard !ignored.isEmpty else { return }
+        try? transaction(db) { () throws(CoreError) in
+            for key in ignored { try deleteMeta(key, in: db) }
+        }
+    }
+
+    // MARK: One-space folders
+
+    /// `meta` rows naming the one space a top-level kept folder shows in, keyed `folder_space:<folder id>` with the
+    /// space's id as the value. Like split views they leave the schema unchanged, so earlier builds of the same schema
+    /// still open the file: they ignore the rows and show the folders in every space.
+    static let folderSpacePrefix = "folder_space:"
+
+    static func folderSpaceKey(_ folder: NodeID) -> String { folderSpacePrefix + folder.description }
+
+    /// Every folder space row whose key and value are in the form this build writes, without checking it against the
+    /// library.
+    static func folderSpaceRows(_ db: Database) throws(CoreError) -> [(key: String, folder: NodeID, space: SpaceID)] {
+        try metaRows(prefix: folderSpacePrefix, in: db).compactMap { key, value in
+            guard let folder = UUID(uuidString: String(key.dropFirst(folderSpacePrefix.count))), folderSpaceKey(NodeID(folder)) == key,
+                  let space = UUID(uuidString: value) else { return nil }
+            return (key, NodeID(folder), SpaceID(space))
+        }
+    }
+
+    /// The selections the file names that `load` cleared, by space.
+    static func clearedSelections(_ db: Database, state: BrowserState) throws(CoreError) -> [SpaceID: NodeID] {
+        guard !state.folderSpaces.isEmpty else { return [:] }
+        let saved = try db.query("SELECT id, selected_node_id FROM spaces WHERE selected_node_id IS NOT NULL") { s throws(CoreError) in
+            (SpaceID(try uuid(s.text(0))), NodeID(try uuid(s.text(1))))
+        }
+        return Dictionary(uniqueKeysWithValues: saved.filter { state.spaces[$0.0]?.selectedNodeID == nil })
+    }
+
+    /// Removes the folder space rows that `load` ignored because an earlier build deleted or moved the folder or its
+    /// space, so they cannot count again later. A row in any other form, such as a later build's, is left as it is.
+    /// Run it as `removeIgnoredSplitViews`: only on a library that loaded cleanly.
+    static func removeIgnoredFolderSpaces(_ db: Database, keeping state: BrowserState) {
+        guard let rows = try? folderSpaceRows(db) else { return }
+        let ignored = rows.filter { state.folderSpaces[$0.folder] != $0.space }.map(\.key)
         guard !ignored.isEmpty else { return }
         try? transaction(db) { () throws(CoreError) in
             for key in ignored { try deleteMeta(key, in: db) }

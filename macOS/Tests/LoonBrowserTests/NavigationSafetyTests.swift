@@ -455,7 +455,7 @@ final class DownloadQuarantineTests: ShellTestCase {
         try await waitForLoad(tab, title: "File Link")
         try await click(elementID: "dl", in: tab)
         try await wait("download held mid-transfer") {
-            self.server.isHolding("receipt.pdf") && self.item(named: "receipt.pdf")?.partialURL != nil
+            self.server.isHolding("receipt.pdf") && self.item(named: "receipt.pdf")?.partial != nil
         }
         let download = try XCTUnwrap(item(named: "receipt.pdf"))
         let source = try XCTUnwrap(download.sourceURL)

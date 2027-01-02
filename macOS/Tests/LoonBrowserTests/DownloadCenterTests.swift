@@ -40,7 +40,7 @@ final class DownloadCenterTests: ShellTestCase {
     private func waitWriting(_ name: String, _ item: DownloadCenter.Item) async throws {
         try await wait("the download writing") {
             self.server.isHolding(name) && item.state == .inProgress
-                && item.partialURL.map { FileManager.default.fileExists(atPath: $0.path(percentEncoded: false)) } == true
+                && item.partial.map { FileManager.default.fileExists(atPath: $0.url.path(percentEncoded: false)) } == true
         }
     }
 
@@ -53,7 +53,7 @@ final class DownloadCenterTests: ShellTestCase {
         XCTAssertEqual(destination.lastPathComponent, "saved-report.txt")
         XCTAssertTrue(FileManager.default.fileExists(atPath: destination.path(percentEncoded: false)))
         XCTAssertEqual(partials(), [], "no partial file is left")
-        XCTAssertNil(item.partialURL)
+        XCTAssertNil(item.partial)
         XCTAssertEqual(item.progress, 1)
         XCTAssertNotNil(item.endedAt)
         XCTAssertEqual(shelfRows(), ["saved-report.txt|Just now"])
@@ -64,7 +64,7 @@ final class DownloadCenterTests: ShellTestCase {
         let name = "cancelled-report.txt"
         let item = try await startDownload(name, mode: "slow")
         try await waitWriting(name, item)
-        let partial = try XCTUnwrap(item.partialURL)
+        let partial = try XCTUnwrap(item.partial?.url)
         XCTAssertTrue(FileManager.default.fileExists(atPath: partial.path(percentEncoded: false)), "WebKit is writing the partial file")
         downloads.cancel(item)
         XCTAssertEqual(item.state, .cancelled)
@@ -82,14 +82,14 @@ final class DownloadCenterTests: ShellTestCase {
         let name = "same-name.txt"
         let first = try await startDownload(name, mode: "slow")
         try await waitWriting(name, first)
-        let firstPartial = try XCTUnwrap(first.partialURL)
+        let firstPartial = try XCTUnwrap(first.partial?.url)
         downloads.cancel(first)
         server.release(name)
         try await startDownload(name, mode: "slow")
         try await wait("a second download adopted") { self.downloads.items.count == 2 }
         let second = downloads.items[1]
-        try await wait("the second download writing") { second.state == .inProgress && second.partialURL != nil }
-        let secondPartial = try XCTUnwrap(second.partialURL)
+        try await wait("the second download writing") { second.state == .inProgress && second.partial != nil }
+        let secondPartial = try XCTUnwrap(second.partial?.url)
         try await Task.sleep(for: .seconds(1))
         XCTAssertTrue(FileManager.default.fileExists(atPath: secondPartial.path(percentEncoded: false)),
                       "the second download's file is still there (same path as the first's: \(secondPartial == firstPartial))")
@@ -278,7 +278,7 @@ final class DownloadCenterTests: ShellTestCase {
         let answer = await downloads.download(try XCTUnwrap(item.webKitDownload), decideDestinationUsing: response(for: item), suggestedFilename: "late-ask-again.txt")
         XCTAssertNil(answer, "no file is offered to a cancelled download")
         XCTAssertEqual(item.state, .cancelled)
-        XCTAssertNil(item.partialURL)
+        XCTAssertNil(item.partial)
         XCTAssertNil(item.destination)
         server.release(name)
     }

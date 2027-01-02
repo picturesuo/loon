@@ -543,7 +543,6 @@ final class SplitViewTests: ShellTestCase {
         try performMenu("Tabs", "Keep Tab")
         try performContextMenu("Open in Split View", for: docs.nodeID)
         assertShowsSplit(leading: kept, trailing: docs, focused: docs)
-        browser.confirmationHandler = { $0.kind == .discardKeptItems }
         window.deleteNode(kept.nodeID)
         XCTAssertNil(state.nodes[kept.nodeID])
         XCTAssertNil(state.splitViews[space])

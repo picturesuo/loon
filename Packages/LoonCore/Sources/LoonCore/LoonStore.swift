@@ -25,10 +25,21 @@ public final class LoonStore {
     /// Changes with every commit to `state`, so whatever was prepared from the library is prepared again only then.
     @ObservationIgnored public private(set) var stateRevision = 0
     /// Changes with every commit that gave the library other rows: a node added, removed, moved or of another
-    /// kind, a folder opened or closed, the kept items hidden or shown, or a split view made, changed or ended. A
+    /// kind, a folder opened or closed or kept to one space, the kept items hidden or shown, or a split view changed. A
     /// list drawn at one revision still has the library's rows in order while it reads the same revision.
     @ObservationIgnored public private(set) var structureRevision = 0
+    /// Whether the last commit left the library otherwise than it found it, as `!=` on the states would say.
+    @ObservationIgnored public private(set) var lastCommitChanged = false
+    /// For each of the last commits that moved `structureRevision`, oldest first: the revision it made and the nodes it
+    /// placed otherwise, or nil when it changed what places every row (`BrowserState.nodesPlacedOtherwise(than:)`).
+    @ObservationIgnored private var placements: [(revision: Int, nodes: Set<NodeID>?)] = []
+    /// How many commits `placements` remembers: a window that missed more draws all its rows again.
+    private static let placementsKept = 64
     @ObservationIgnored private var spaceRevisions: [SpaceID: Int] = [:]
+    /// Selections the file still names that loading cleared, since an earlier build left them on a page another space's
+    /// folder holds. The first commit saves them cleared: once that page is deleted, a row still naming it would make
+    /// the library unreadable.
+    @ObservationIgnored private var clearedSelections: [SpaceID: NodeID] = [:]
     /// Profiles deleted with consent whose website and extension data the shell has not yet
     /// confirmed removed. Each is recorded in the same transaction as the deletion, so quitting
     /// or crashing right afterwards never loses it; `completeProfileRemoval(_:)` retires it.
@@ -71,16 +82,31 @@ public final class LoonStore {
     /// Changes with every write to history (a visit, a title, a deletion, a clear, a profile's deletion), so a
     /// History window knows to search again. History itself stays on disk, never in memory.
     public private(set) var historyRevision = 0
+    /// Per profile, changes with every write that removes its History or stops its pages from being suggested (a
+    /// deletion, a clear of History or of site suggestions, the profile's deletion), so often pages read before it
+    /// (`oftenPages(in:)`) are not suggested again. Kept per profile so one profile's clear leaves another's pages.
+    private var historyRemovalCounts: [ProfileID: Int] = [:]
+
+    public func historyRemovals(in profile: ProfileID) -> Int { historyRemovalCounts[profile, default: 0] }
     /// Whether this library has brought over Arc's sidebar or turned down the offer to, so the offer is not
     /// shown again. One `meta` row records it.
     public private(set) var answeredArcOffer: Bool
     /// Whether this library's first launch showed the welcome (import, looks, icon, tour and default browser), so it
     /// is shown once. One `meta` row records it.
     public private(set) var seenWelcome: Bool
+    /// Whether this library was made by this build and its welcome's first step has not ended yet, so the starter
+    /// set may still be added (`endStarterSetOffer(workSettings:)`). One `meta` row records it.
+    public private(set) var starterSetDue: Bool
+    /// The starter set as it was added, for an import to take away what is still untouched; nil when none was added.
+    public private(set) var starterSet: StarterSet.Record?
     /// When to ask once whether the person still uses Loon after moving from Arc, if they asked for that reminder in
     /// the import summary's "How Did It Go?" window; nil otherwise. One `meta` row holds it, and nothing else
     /// about the move is kept.
     public private(set) var arcMoveReminder: Date?
+    /// The feedback account Help > Send Feedback… and Report a Bug… send as: the address proven with an emailed code and
+    /// the key Loon's service gave for it. nil until the first proof, and again after Delete My Account. One `meta` row
+    /// holds it.
+    public private(set) var feedbackAccount: FeedbackAccount?
     /// The browser windows that were open when the shell last recorded them (`setOpenWindows`), front to back, so the
     /// next launch reopens them. Empty when none were recorded or open, or the record is in a form this build cannot
     /// read. A window's space may have been deleted since.
@@ -168,7 +194,11 @@ public final class LoonStore {
         // Only once the whole library loaded: a refused library is never written.
         Persistence.removeLegacyUserInfo(database, afterEachWrite: afterEachLegacyUserInfoWrite)
         // Opened as stored before schema 7, `state` holds splits the file does not until its lists are joined there too.
-        if opened.schema.sharedKept { Persistence.removeIgnoredSplitViews(database, keeping: state) }
+        if opened.schema.sharedKept {
+            Persistence.removeIgnoredSplitViews(database, keeping: state)
+            Persistence.removeIgnoredFolderSpaces(database, keeping: state)
+            clearedSelections = try Persistence.clearedSelections(database, state: state)
+        }
         // One opened as stored, below this build's schema, stays as it is and gets its id with the upgrade.
         if url != nil, let newest = migrations.map(\.version).max(), (try? database.scalarInt("PRAGMA user_version")) == newest {
             Persistence.giveLibraryID(database)
@@ -187,8 +217,13 @@ public final class LoonStore {
         self.launcherHighlight = try Persistence.loadLauncherHighlight(database)
         self.answeredArcOffer = try Persistence.metaValue(Self.arcOfferKey, in: database) != nil
         self.seenWelcome = try Persistence.metaValue(Self.welcomeKey, in: database) != nil
+        let starter = try Persistence.metaValue(Persistence.starterSetKey, in: database)
+        self.starterSetDue = starter == Persistence.starterSetDue
+        self.starterSet = starter.flatMap { try? JSONDecoder().decode(StarterSet.Record.self, from: Data($0.utf8)) }
         self.arcMoveReminder = try Persistence.metaValue(Self.arcMoveReminderKey, in: database)
             .flatMap(TimeInterval.init).map(Date.init(timeIntervalSince1970:))
+        self.feedbackAccount = try Persistence.metaValue(Self.feedbackAccountKey, in: database)
+            .flatMap { try? JSONDecoder().decode(FeedbackAccount.self, from: Data($0.utf8)) }
         self.openWindows = try Persistence.loadOpenWindows(database)
         self.state = state
         self.sidebarGlass = storedGlass ?? .neutral
@@ -203,6 +238,21 @@ public final class LoonStore {
     /// items and favorites, its split view, or what every window shows. A window drawn at one revision still shows the
     /// library while it reads the same one.
     public func revision(ofSpace space: SpaceID) -> Int { spaceRevisions[space] ?? 0 }
+
+    /// Every node placed otherwise by the commits since `structureRevision` was `revision` (added, removed, or of another
+    /// container, parent, position, kind or openness), so a list drawn then can redraw only those rows; a node moved and
+    /// moved back may be among them. Nil when one of those commits changed what places every row, or is too long ago to
+    /// be remembered: the list is then drawn anew.
+    public func nodesPlacedOtherwise(sinceStructure revision: Int) -> Set<NodeID>? {
+        guard revision != structureRevision else { return [] }
+        guard revision < structureRevision, let first = placements.firstIndex(where: { $0.revision == revision + 1 }) else { return nil }
+        var nodes = Set<NodeID>()
+        for placement in placements[first...] {
+            guard let placed = placement.nodes else { return nil }
+            nodes.formUnion(placed)
+        }
+        return nodes
+    }
 
     /// Applies one command atomically and returns what the shell must do with
     /// live web views.
@@ -229,8 +279,10 @@ public final class LoonStore {
         if let reused = next.profiles.keys.first(where: reserved.contains) {
             throw .duplicateID("profile \(reused)")
         }
+        var saved = state
+        for (space, node) in clearedSelections { saved.spaces[space]!.selectedNodeID = node }
         try Persistence.transaction(database) { () throws(CoreError) in
-            try Persistence.write(from: state, to: next, in: database, schema: schema, afterEachWrite: afterEachWrite)
+            try Persistence.write(from: saved, to: next, in: database, schema: schema, afterEachWrite: afterEachWrite)
             for id in effects.profileChanged {
                 try database.run("DELETE FROM tab_sessions WHERE node_id = ?", [.text(id.description)])
             }
@@ -240,10 +292,17 @@ public final class LoonStore {
                 try Persistence.deleteAdsAllowedSites(of: id, in: database)
                 try Persistence.deleteSitePermissions(of: id, in: database)
                 try Persistence.deleteSearchEngine(of: id, in: database)
+                try Persistence.deleteSiteSuggestionsCleared(of: id, in: database)
             }
             try extra?(next)
         }
-        if next.hasOtherRows(than: state) { structureRevision += 1 }
+        if next.hasOtherRows(than: state) {
+            structureRevision += 1
+            placements.append((structureRevision, next.nodesPlacedOtherwise(than: state)))
+            if placements.count > Self.placementsKept { placements.removeFirst() }
+        }
+        lastCommitChanged = next.differs(fromBeforeChange: state)
+        clearedSelections = [:]
         let redrawn = next.spacesDrawnOtherwise(than: state, unloaded: effects.unloadedTabs)
         state = next
         for space in redrawn { spaceRevisions[space] = stateRevision }
@@ -256,6 +315,7 @@ public final class LoonStore {
             siteVisits[id] = nil
         }
         if !effects.deletedProfiles.isEmpty { historyRevision += 1 }
+        for id in effects.deletedProfiles { historyRemovalCounts[id, default: 0] += 1 }
         return effects
     }
 
@@ -449,6 +509,34 @@ public final class LoonStore {
         seenWelcome = true
     }
 
+    // MARK: Starter set
+
+    /// The welcome's first step ended: adds the starter set if this library is still due it and still `StarterSet.fits`,
+    /// with `workSettings` for the Work space, and records it; otherwise, or when `workSettings` is nil, records that it
+    /// was skipped. Either way it is offered only once. Nil when nothing was added.
+    @discardableResult
+    public func endStarterSetOffer(workSettings: SpaceSettings?) throws(CoreError) -> CommandEffects? {
+        guard !isClosed else { throw .closed }
+        guard starterSetDue else { return nil }
+        guard let workSettings, StarterSet.fits(state) else {
+            try Persistence.setMeta(Persistence.starterSetKey, to: Persistence.starterSetSkipped, in: database)
+            starterSetDue = false
+            return nil
+        }
+        let work = SpaceID(), folders = (home: NodeID(), work: NodeID()), favorites = StarterSet.favorites.map { _ in NodeID() }
+        var record: StarterSet.Record?
+        let commands = StarterSet.commands(for: state, workSettings: workSettings, work: work, folders: folders, favorites: favorites)
+        let effects = try perform(commands) { next throws(CoreError) in
+            guard let made = StarterSet.Record.of(work: work, items: [folders.home, folders.work] + favorites, in: next),
+                  let json = try? JSONEncoder().encode(made) else { throw .invalidState("starter set not recorded") }
+            try Persistence.setMeta(Persistence.starterSetKey, to: String(decoding: json, as: UTF8.self), in: self.database)
+            record = made
+        }
+        starterSetDue = false
+        starterSet = record
+        return effects
+    }
+
     // MARK: Home space icon
 
     /// Gives the loon icon (`Space.homeIcon`) to each profile's first space that is still named Home and has no icon,
@@ -511,12 +599,19 @@ public final class LoonStore {
         siteVisits[profile] = visits
     }
 
-    /// Forgets every site `profile` visited (History › Clear Site Suggestions). Other profiles keep theirs.
+    /// Forgets every site `profile` visited (History › Clear Site Suggestions) and stops suggesting the pages it
+    /// visited until now, which History keeps (`oftenPages(in:)`). Other profiles keep theirs.
     public func clearSiteVisits(in profile: ProfileID) throws(CoreError) {
         guard !isClosed else { throw .closed }
         guard keepsSiteMemory else { return }
-        try Persistence.deleteSiteVisits(of: profile, in: database)
+        let now = clock()
+        try Persistence.transaction(database) { () throws(CoreError) in
+            try Persistence.deleteSiteVisits(of: profile, in: database)
+            try Persistence.writeSiteSuggestionsCleared(now, of: profile, in: database)
+        }
         siteVisits[profile] = nil
+        historyRevision += 1
+        historyRemovalCounts[profile, default: 0] += 1
     }
 
     // MARK: History
@@ -583,6 +678,15 @@ public final class LoonStore {
         return try Persistence.historyVisits(database, in: profile, matching: query, limit: limit)
     }
 
+    /// The profile's often visited pages that typing may suggest (`OftenPages`), most visited first. Reads on the
+    /// calling thread; `HistoryReader.oftenPages(in:now:searchEngine:)` reads off it.
+    public func oftenPages(in profile: ProfileID) throws(CoreError) -> [OftenPage] {
+        guard !isClosed else { throw .closed }
+        guard keepsHistory else { return [] }
+        let pages = try Persistence.oftenPages(database, in: profile, now: clock())
+        return OftenPages.suggested(pages, searchEngine: searchEngine(for: profile))
+    }
+
     /// A reader with its own connection to this library, for searching history off the main thread. Nil when the
     /// library keeps no history or lives in memory, where no other connection can reach it. The caller closes it.
     public func makeHistoryReader() throws(CoreError) -> HistoryReader? {
@@ -599,6 +703,7 @@ public final class LoonStore {
         try database.run("DELETE FROM history_visits WHERE id = ? AND profile_id = ?", [.int(id), .text(profile.description)])
         guard database.changes > 0 else { return false }
         historyRevision += 1
+        historyRemovalCounts[profile, default: 0] += 1
         return true
     }
 
@@ -615,6 +720,7 @@ public final class LoonStore {
         }
         if range == .all { siteVisits[profile] = nil }
         historyRevision += 1
+        historyRemovalCounts[profile, default: 0] += 1
     }
 
     // MARK: Clearing browsing data
@@ -629,7 +735,8 @@ public final class LoonStore {
                                   calendar: Calendar = .autoupdatingCurrent) throws(CoreError) -> CommandEffects {
         guard !isClosed else { throw .closed }
         guard state.profiles[profile] != nil else { throw .notFound("profile \(profile)") }
-        let start = range.start(now: clock(), calendar: calendar)
+        let now = clock()
+        let start = range.start(now: now, calendar: calendar)
         func inRange(_ date: Date) -> Bool { start.map { date >= $0 } ?? true }
         let archived = items.contains(.archivedTabs)
             ? state.archive.values.filter { $0.profileID == profile && inRange($0.archivedAt) }.map(\.id) : []
@@ -637,13 +744,20 @@ public final class LoonStore {
         let clearsSites = items.contains(.siteSuggestions) && keepsSiteMemory
         let effects = try perform(archived.isEmpty ? [] : [.deleteArchived(archived)]) { _ throws(CoreError) in
             if clearsHistory { try Persistence.deleteHistoryVisits(of: profile, since: start, in: self.database) }
-            if clearsSites { try Persistence.deleteSiteVisits(of: profile, since: start, in: self.database) }
+            if clearsSites {
+                try Persistence.deleteSiteVisits(of: profile, since: start, in: self.database)
+                // Whatever the range, every page visited before now stops being suggested.
+                try Persistence.writeSiteSuggestionsCleared(now, of: profile, in: self.database)
+            }
         }
         if clearsSites {
             let kept = (siteVisits[profile] ?? [:]).filter { !inRange($0.value.lastVisit) }
             siteVisits[profile] = kept.isEmpty ? nil : kept
         }
-        if clearsHistory { historyRevision += 1 }
+        if clearsHistory || clearsSites {
+            historyRevision += 1
+            historyRemovalCounts[profile, default: 0] += 1
+        }
         return effects
     }
 
@@ -689,6 +803,20 @@ public final class LoonStore {
             try Persistence.deleteMeta(Self.arcMoveReminderKey, in: database)
         }
         arcMoveReminder = date
+    }
+
+    nonisolated static let feedbackAccountKey = "feedback_account"
+
+    /// Keeps the feedback account, or forgets it with nil.
+    public func setFeedbackAccount(_ account: FeedbackAccount?) throws(CoreError) {
+        guard !isClosed else { throw .closed }
+        if let account {
+            let json = String(decoding: (try? JSONEncoder().encode(account)) ?? Data(), as: UTF8.self)
+            try Persistence.setMeta(Self.feedbackAccountKey, to: json, in: database)
+        } else {
+            try Persistence.deleteMeta(Self.feedbackAccountKey, in: database)
+        }
+        feedbackAccount = account
     }
 
     /// Applies an Arc import's commands and merges its visited sites into each profile's site completion, as one
@@ -792,5 +920,17 @@ final class FileLock {
         guard descriptor >= 0 else { return }
         Darwin.close(descriptor)
         descriptor = -1
+    }
+}
+
+/// An address proven to Loon's feedback service and the key it gave, which sends reports as that address and deletes
+/// its account. Nothing else.
+public struct FeedbackAccount: Codable, Hashable, Sendable {
+    public var email: String
+    public var key: String
+
+    public init(email: String, key: String) {
+        self.email = email
+        self.key = key
     }
 }

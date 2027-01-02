@@ -17,13 +17,15 @@ and numbers only). Scenarios:
   launch_restore_split4   seed a four-page split view, then time launches that restore it
   memory_per_tab          physical footprint of the app and its WebKit helpers with 1, 5 and 9 pages
 
-Each library's WebKit website data store is deleted afterwards (--discard-profile), and the script checks
-that none is left under ~/Library/WebKit. Writes DIR/app.json (meta and every raw sample, no addresses or
-titles) after every scenario and every memory page count, so a crash keeps what was measured; --resume keeps
-the scenarios an earlier app.json of the same commit and binary completed. A run that times out or whose
-receipt is not ok is recorded under the scenario's "failed_runs" with what DIR/diagnostics holds for it (the
-flow log, and for a timeout a `sample` of the app and its processes) and the benchmark goes on; it exits
-non-zero when more than 20 percent of a scenario's runs failed. Uses only the Python standard library.
+Every library starts with the ad and tracker blocker's list compiled, as a normal launch finds it: one held
+launch compiles it first, and a measured launch that compiles it fails. Each library's WebKit website data
+store is deleted afterwards (--discard-profile), and the script checks that none is left under
+~/Library/WebKit. Writes DIR/app.json (meta and every raw sample, no addresses or titles) after every scenario
+and every memory page count, so a crash keeps what was measured; --resume keeps the scenarios an earlier
+app.json of the same commit and binary completed. A run that times out or whose receipt is not ok is recorded
+under the scenario's "failed_runs" with what DIR/diagnostics holds for it (the flow log, and for a timeout a
+`sample` of the app and its processes) and the benchmark goes on; it exits non-zero when more than 20 percent
+of a scenario's runs failed. Uses only the Python standard library.
 """
 
 import argparse
@@ -52,6 +54,8 @@ FRAME_MS = 16.7
 HANG_MS = 250.0
 LAUNCH_TIMEOUT_S = 120
 MAX_FAILED_FRACTION = 0.2
+RULES_STORE = "ContentRuleLists"
+RULES_TIMEOUT_S = 120
 SCENARIOS = ("launch_restore_single", "launch_restore_split4", "memory_per_tab")
 
 
@@ -393,6 +397,8 @@ def launch_metrics(t0, events, pages):
     loads = [e for e in events if e["name"] == "PageLoad" and e["kind"] == "end" and e.get("value") == 1]
     if main is None or library is None or window is None:
         raise BenchError("the flow log lacks Launch.main, LibraryOpen or WindowOpen")
+    if any(e["name"] == "ContentRulesCompile" for e in events):
+        raise BenchError("the launch compiled the ad blocker list, which a normal launch finds compiled")
     if len(loads) < pages:
         raise BenchError(f"the flow log has {len(loads)} finished page loads, expected {pages}")
     loaded_wall = max(e["wall_ns"] for e in loads)
@@ -493,13 +499,55 @@ class Libraries:
         self.pending = []
         self.profiles = set()
         self.count = 0
+        self.compiled_rules = None
 
     def make(self, label):
         self.count += 1
         path = os.path.join(self.work, f"library-{self.count:02d}-{label}")
         os.makedirs(path)
         self.pending.append(path)
+        if self.compiled_rules:
+            # A link, not a copy: WebKit only maps the file, and the list is about 40 MB.
+            store = os.path.join(path, RULES_STORE)
+            os.makedirs(store)
+            os.link(self.compiled_rules, os.path.join(store, os.path.basename(self.compiled_rules)))
         return path
+
+    def compile_rules(self, server):
+        """Compiles the app's ad and tracker blocker list once, in a held launch of a library of its own, for
+        make() to put in every later library. A normal launch finds the list compiled; only the first launch
+        after the bundled list changes compiles it, which takes seconds, and a measured launch exits before
+        that ends, so without this every launch would compile it again. Nothing to do for a build without
+        the list."""
+        if not glob.glob(os.path.join(self.app.path, "Contents", "Resources", "ContentRules", "*.json.xz")):
+            return
+        library = self.make("rules")
+        process, _, _, _ = self.app.start("rules", library, [server.url(1)], hold=True)
+        store = os.path.join(library, RULES_STORE)
+        found, size, deadline = None, -1, time.time() + RULES_TIMEOUT_S
+        try:
+            # WebKit writes the compiled file whole once the compile ends; its size holding for a second shows
+            # that it is done.
+            while time.time() < deadline:
+                if process.poll() is not None:
+                    raise BenchError(f"the launch compiling the ad blocker list exited ({process.returncode})")
+                names = [n for n in os.listdir(store) if n.startswith("ContentRuleList-")] if os.path.isdir(store) else []
+                current = os.path.getsize(os.path.join(store, names[0])) if names else -1
+                if names and current > 0 and current == size:
+                    found = os.path.join(store, names[0])
+                    break
+                size = current
+                time.sleep(1)
+        finally:
+            stop_family(process, [pid for pid in Memory().family(process.pid) if pid != process.pid])
+        if found is None:
+            raise BenchError(f"the ad blocker list was not compiled within {RULES_TIMEOUT_S} s")
+        kept = os.path.join(self.work, os.path.basename(found))
+        os.link(found, kept)
+        self.compiled_rules = kept
+        problem = self.discard(library)
+        if problem:
+            raise BenchError(f"rules library: {problem}")
 
     def note(self, receipt):
         if receipt and receipt.get("profileIdentifier"):
@@ -852,6 +900,12 @@ def main():
     failures = []
     try:
         write_atomically(app_json, report)
+        try:
+            if to_run:
+                libraries.compile_rules(server)
+        except (BenchError, subprocess.SubprocessError, OSError) as error:
+            failures.append(f"compiling the ad blocker list: {error}")
+            to_run = []
         for name in to_run:
             def save(scenario, name=name):
                 report["scenarios"][name] = scenario

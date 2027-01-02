@@ -422,7 +422,7 @@ final class ShelfDateFilterButton: NSPopUpButton {
     }
 
     /// A template symbol in one color; drawing it directly would use black whatever the appearance.
-    static func tinted(_ image: NSImage, _ color: NSColor) -> NSImage {
+    nonisolated static func tinted(_ image: NSImage, _ color: NSColor) -> NSImage {
         NSImage(size: image.size, flipped: false) { rect in
             image.draw(in: rect)
             color.set()
@@ -764,6 +764,9 @@ final class ShelfRowView: NSTableCellView {
     /// The site the file came from and its dot, before the status. Made for the first site a row shows: carrying
     /// them hidden in every row's line made opening the panel about 15 % slower.
     private var siteLabels: (label: NSTextField, separator: NSTextField)?
+    /// The site and size `configure` gave the row. Each shows only where it fits whole (`fitLine`).
+    private var wantedSite: String?
+    private var wantedSize: String?
     /// The status line: site, status, then size and kind.
     private let line = NSStackView()
     private let detailsSeparator = NSTextField(labelWithString: "·")
@@ -802,8 +805,8 @@ final class ShelfRowView: NSTableCellView {
         nameLabel.textColor = .labelColor
         nameLabel.lineBreakMode = .byTruncatingTail
         nameLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        // On a narrow sidebar the size gives way before the status it follows.
-        for (label, resistance) in [(statusLabel, NSLayoutConstraint.Priority.defaultLow), (detailsSeparator, .defaultLow),
+        // On a narrow sidebar the size gives way before the status it follows; a dot never does.
+        for (label, resistance) in [(statusLabel, NSLayoutConstraint.Priority.defaultLow), (detailsSeparator, .defaultHigh),
                                     (detailsLabel, NSLayoutConstraint.Priority(NSLayoutConstraint.Priority.defaultLow.rawValue - 1))] {
             label.font = .systemFont(ofSize: 12)
             label.textColor = .secondaryLabelColor
@@ -886,24 +889,49 @@ final class ShelfRowView: NSTableCellView {
 
     /// Sets only what changed: setting a label lays the row out again, even to the text it already shows.
     private func showSite(_ site: String?) {
-        guard let site else {
-            if let labels = siteLabels, !labels.label.isHidden { labels.label.isHidden = true; labels.separator.isHidden = true }
-            return
-        }
+        wantedSite = site
+        guard let site else { return }
         let labels = siteLabels ?? makeSiteLabels()
         if labels.label.stringValue != site { labels.label.stringValue = site }
-        if labels.label.isHidden { labels.label.isHidden = false; labels.separator.isHidden = false }
+    }
+
+    private func setShown(_ shown: Bool, _ views: [NSView]) {
+        for view in views where view.isHidden == shown { view.isHidden = !shown }
+    }
+
+    /// Where the whole line does not fit, the size gives way first and then the site, each whole with its dot, so the
+    /// age always shows whole: cut short, one row read "127.…" under a row that showed "127.0.0.1". Decided from the
+    /// texts `configure` set last, so a row drawn again shows what a new row shows.
+    private func fitLine() {
+        let site: [NSView] = wantedSite == nil ? [] : siteLabels.map { [$0.label, $0.separator] } ?? []
+        let size: [NSView] = wantedSize == nil ? [] : [detailsSeparator, detailsLabel]
+        if site.isEmpty { setShown(false, siteLabels.map { [$0.label, $0.separator] } ?? []) }
+        if size.isEmpty { setShown(false, [detailsSeparator, detailsLabel]) }
+        let buttons = textBeforeButtons.isActive ? ShelfRowButton.side + 6 : 0
+        let room = bounds.width - metrics.titleLeading - metrics.trailing - buttons
+        // A row not yet given its width is fitted when it is laid out.
+        guard room > 0 else { return }
+        func fits(_ parts: [NSView]) -> Bool {
+            parts.reduce(0) { $0 + $1.intrinsicContentSize.width } + line.spacing * CGFloat(parts.count - 1) <= room
+        }
+        let shown = [(site, size), (site, []), ([], size)].first { fits($0.0 + [statusLabel] + $0.1) } ?? ([], [])
+        setShown(!shown.0.isEmpty, siteLabels.map { [$0.label, $0.separator] } ?? [])
+        setShown(!shown.1.isEmpty, [detailsSeparator, detailsLabel])
+    }
+
+    override func layout() {
+        fitLine()
+        super.layout()
     }
 
     private func makeSiteLabels() -> (label: NSTextField, separator: NSTextField) {
         let labels = (label: NSTextField(labelWithString: ""), separator: NSTextField(labelWithString: "·"))
-        // In a narrow sidebar the site gives way first, so the age and a download's size stay whole.
         for label in [labels.label, labels.separator] {
             label.font = .systemFont(ofSize: 12)
             label.lineBreakMode = .byTruncatingTail
-            label.setContentCompressionResistancePriority(NSLayoutConstraint.Priority(NSLayoutConstraint.Priority.defaultLow.rawValue - 2),
-                                                          for: .horizontal)
         }
+        labels.label.setContentCompressionResistancePriority(NSLayoutConstraint.Priority(NSLayoutConstraint.Priority.defaultLow.rawValue - 2),
+                                                             for: .horizontal)
         line.insertArrangedSubview(labels.label, at: 0)
         line.insertArrangedSubview(labels.separator, at: 1)
         siteLabels = labels
@@ -933,6 +961,7 @@ final class ShelfRowView: NSTableCellView {
         // The text runs to the row's edge while no button shows: in a 180 pt sidebar the button's room is
         // what a download's size needs.
         textBeforeButtons.isActive = !(revealButton.isHidden && cancelButton.isHidden)
+        fitLine()
     }
 
     override func viewDidChangeEffectiveAppearance() {
@@ -956,8 +985,7 @@ final class ShelfRowView: NSTableCellView {
         statusLabel.stringValue = status
         let size = item.downloadSize()
         detailsLabel.stringValue = size ?? ""
-        detailsLabel.isHidden = size == nil
-        detailsSeparator.isHidden = size == nil
+        wantedSize = size
         revealButton.setAccessibilityLabel("Show \(item.name) in Finder")
         if case .download(let download) = item, download.state == .inProgress {
             progress.isHidden = false
@@ -966,6 +994,8 @@ final class ShelfRowView: NSTableCellView {
             progress.isHidden = true
         }
         updateButtons()
+        fitLine()
+        needsLayout = true
         setAccessibilityElement(true)
         setAccessibilityLabel([shown, item.kind, site, status, size].compactMap { $0 }.joined(separator: ", "))
         // The original file name stays readable here, whatever the row shows.
@@ -1158,10 +1188,14 @@ extension BrowserWindowController {
         return made
     }
 
-    /// A download of this window's profile changed: the Library, the recent files and the button follow.
+    /// A download of this window's profile changed: the Library, the recent files and the button follow, and one that
+    /// finished unseen hovers over the button.
     func downloadDidChange(_ item: DownloadCenter.Item) {
         guard item.profileID == profileID else { return }
-        if item.state == .finished, shelf?.isShowing(.download(item)) != true, recentFiles?.isOpen != true { unseenDownloads.insert(item.id) }
+        if item.state == .finished, shelf?.isShowing(.download(item)) != true, recentFiles?.isOpen != true,
+           unseenDownloads.insert(item.id).inserted {
+            hover(item)
+        }
         updateTray() // Adoption updates the affordance before laying out rows or requesting thumbnails.
         shelf?.refresh(item)
         recentFiles?.refresh(item)
@@ -1193,13 +1227,13 @@ extension BrowserWindowController {
         let bar = sidebar.spaceBar
         let button = bar.trayButton
         button.progressValue = running.isEmpty ? nil : running.map(\.progress).reduce(0, +) / Double(running.count)
-        // A screenshot seen meanwhile, in the recent files or the Library, needs its picture no longer.
-        hoveringScreenshots.removeAll { hover in
+        // A file seen meanwhile, in the recent files or the Library, needs its picture no longer.
+        hoveringFiles.removeAll { hover in
             guard !unseenDownloads.contains(hover.id) else { return false }
             hover.dismiss()
             return true
         }
-        button.hasUnseen = !unseenDownloads.subtracting(hoveringScreenshots.map(\.id)).isEmpty
+        button.hasUnseen = !unseenDownloads.subtracting(hoveringFiles.map(\.id)).isEmpty
         button.accent = sidebar.accent
     }
 

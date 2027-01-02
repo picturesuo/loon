@@ -198,7 +198,7 @@ final class HiddenEaselTests: ShortcutTestCase {
         let panel = try XCTUnwrap(bar.creationPanel)
         XCTAssertEqual(panel.groups.map { $0.map(\.title) }, [["New Space", "New Folder"], ["New Split", "New Tab"]])
         panel.close()
-        XCTAssertEqual(window.contextMenuItems(for: SidebarItem.Section.kept).map(\.title), ["New Folder", "New Web App…"])
+        XCTAssertEqual(window.contextMenuItems(for: SidebarItem.Section.kept).map(\.title), ["New Folder", "New Web App…", "", "Edit Space…"])
         let rowMenus = [library.trip, library.maps].flatMap { window.contextMenuItems(for: $0) }
         XCTAssertFalse(rowMenus.isEmpty)
         XCTAssertEqual(rowMenus.filter { $0.title.localizedCaseInsensitiveContains("easel") }.map(\.title), [])
@@ -278,12 +278,8 @@ final class HiddenEaselTests: ShortcutTestCase {
     /// A folder shows no row for an easel in it, so deleting the folder leaves the easel where the folder was.
     func testDeletingAFolderKeepsTheEaselInIt() throws {
         let library = try makeLibrary()
-        browser.confirmationHandler = { _ in true }
-
         window.deleteNode(library.trip)
-        XCTAssertEqual(browser.confirmationsAsked.map(\.message), [
-            "“Trip” holds 1 kept tab and 1 folder. They will be deleted and can’t be restored. Open temporary tabs go to the archive.",
-        ])
+        XCTAssertEqual(browser.confirmationsAsked.map(\.message), [])
         XCTAssertNil(state.nodes[library.trip], "the folder is gone")
         XCTAssertNil(state.nodes[library.ferry], "with the kept tab in it")
         XCTAssertEqual(sidebarRows(), [library.maps, library.bread, library.weather])

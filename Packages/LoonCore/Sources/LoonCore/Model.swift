@@ -55,7 +55,7 @@ public struct Profile: Identifiable, Hashable, Sendable {
 }
 
 /// An sRGB color with components in 0...1.
-public struct RGBAColor: Hashable, Sendable {
+public struct RGBAColor: Hashable, Sendable, Codable {
     public var red: Double
     public var green: Double
     public var blue: Double
@@ -158,6 +158,11 @@ public enum PreferenceSwitch: String, Hashable, Sendable, CaseIterable {
     /// Settings > Privacy > Search suggestions: the launcher asks the profile's search engine for searches to suggest
     /// while words are typed.
     case searchSuggestions = "search_suggestions"
+    /// Settings > Privacy > Passkeys > Offer Touch ID after sign-in.
+    case touchIDOffers = "touch_id_offers"
+    /// Settings > General > Keep playing videos in view: a video playing with sound goes to the small video window as its
+    /// page leaves view.
+    case playingVideosStayInView = "playing_videos_stay_in_view"
 
     public var defaultValue: Bool {
         switch self {
@@ -165,6 +170,8 @@ public enum PreferenceSwitch: String, Hashable, Sendable, CaseIterable {
         case .linksFromOtherAppsInLittleWindow: true
         // On, as Arc's bar lists its search engine's suggestions under what is typed.
         case .searchSuggestions: true
+        case .touchIDOffers: true
+        case .playingVideosStayInView: true
         }
     }
 }
@@ -188,7 +195,7 @@ public struct SidebarLayout: Hashable, Sendable {
 }
 
 /// Saved appearance and behavior of one space.
-public struct SpaceSettings: Hashable, Sendable {
+public struct SpaceSettings: Hashable, Sendable, Codable {
     public static let defaultArchiveAfter: TimeInterval = 12 * 60 * 60
     /// The strength Tinted Glass gives a space whose tint has none of its own (alpha 0), the look chosen for
     /// the sidebar look editor.
@@ -279,7 +286,8 @@ public enum Container: Hashable, Sendable {
         return true
     }
 
-    /// The one space that shows it; nil for kept items and favorites, which every space of their profile shows.
+    /// The one space that shows it; nil for kept items and favorites, which belong to the
+    /// profile (`BrowserState.onlySpace(of:)` knows the folders kept to one space).
     public var spaceID: SpaceID? {
         if case .temporary(let id) = self { return id }
         return nil

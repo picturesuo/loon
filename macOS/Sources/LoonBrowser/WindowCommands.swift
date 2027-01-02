@@ -26,13 +26,24 @@ extension BrowserWindowController {
         }
     }
 
+    /// The commands that move `ids` to `location`. A one-space folder that ends at the top level shows only in `sent`,
+    /// the space whose button or name it was sent to, or in this window's space, whose list took it. One sent to another
+    /// space of its own profile keeps its place, for when it shows in every space again.
+    private func moveCommands(_ ids: [NodeID], to location: Location, sent: SpaceID?, consent: CrossProfileConsent) -> [Command] {
+        var folders: [NodeID] = []
+        if case .kept = location.container, location.parent == nil { folders = ids.filter { state.folderSpaces[$0] != nil } }
+        let moved = sent == nil ? ids : ids.filter { !folders.contains($0) || state.nodes[$0]?.container != location.container }
+        return commandsLeavingEaselsBehind(ids, movingTo: location)
+            + (moved.isEmpty ? [] : [.move(moved, to: location, crossProfile: consent)])
+            + folders.map { .setFolderSpace($0, sent ?? spaceID) }
+    }
+
     /// Dry-runs a move against the current state: the cross-profile notice it would need, or
     /// why it is refused. Used for live drag feedback; nothing changes.
-    func validateMove(_ ids: [NodeID], to location: Location) -> Result<CrossProfileNotice?, CoreError> {
+    func validateMove(_ ids: [NodeID], to location: Location, sent: SpaceID? = nil) -> Result<CrossProfileNotice?, CoreError> {
         do {
             let notice = try state.crossProfileNotice(moving: ids, to: location)
-            _ = try state.applying(commandsLeavingEaselsBehind(ids, movingTo: location)
-                                       + [.move(ids, to: location, crossProfile: .confirmed)], now: Date())
+            _ = try state.applying(moveCommands(ids, to: location, sent: sent, consent: .confirmed), now: Date())
             return .success(notice)
         } catch {
             return .failure(error)
@@ -40,13 +51,13 @@ extension BrowserWindowController {
     }
 
     /// Moves nodes, asking first when they would change profile. A page moved within its
-    /// profile keeps its live web view; `takeSelection` shows the moved tab in this window.
+    /// profile keeps its live web view; `takeSelection` shows the moved tab in this window. `sent` is the space they
+    /// were sent to by its button or name.
     @discardableResult
-    func moveNodes(_ ids: [NodeID], to location: Location, takeSelection: Bool) -> Bool {
+    func moveNodes(_ ids: [NodeID], to location: Location, takeSelection: Bool, sent: SpaceID? = nil) -> Bool {
         let wasSelectedHere = ids.contains { $0 == selectedNodeID }
-        let left = commandsLeavingEaselsBehind(ids, movingTo: location)
         guard application.performWithConsent(in: self, { _, consent in
-            left + [.move(ids, to: location, crossProfile: consent)]
+            moveCommands(ids, to: location, sent: sent, consent: consent)
         }) != nil else { return false }
         // Rows moved together keep the page shown among them; a drag from another window shows the first.
         let shown = wasSelectedHere && !takeSelection ? selectedNodeID : ids.first(where: { state.nodes[$0]?.kind != .folder })
@@ -68,6 +79,8 @@ extension BrowserWindowController {
         let destination: String
         switch location.container {
         case .temporary(let space): destination = state.spaces[space]?.name ?? "another space"
+        case .kept where state.onlySpace(of: moved[0]) != nil:
+            destination = state.onlySpace(of: moved[0]).flatMap { state.spaces[$0]?.name } ?? "another space"
         case .kept(let profile): destination = "the kept tabs of “\(state.profiles[profile]?.name ?? "another profile")”"
         case .favorites(let profile): destination = "the Favorites of “\(state.profiles[profile]?.name ?? "another profile")”"
         }
@@ -81,6 +94,7 @@ extension BrowserWindowController {
         let id = NodeID()
         application.noteRequestedURL(url, for: id)
         guard application.perform([.openTab(id: id, url: url, title: "", at: location)], in: self) != nil else { return false }
+        noteChangeWithoutUndo()
         select(node: id)
         return true
     }
@@ -90,7 +104,9 @@ extension BrowserWindowController {
     }
 
     func rename(_ id: NodeID, to text: String) {
-        guard let node = state.nodes[id] else { return }
+        // A rename ended as it began, as a double click and a click away leave one, would pin the page's title, and
+        // count as a change ⌘Z cannot take back.
+        guard let node = state.nodes[id], text != node.displayTitle else { return }
         let command: Command = node.kind == .folder ? .renameFolder(id, title: text) : .setCustomTitle(id, text)
         if application.perform([command], in: self) == nil { sidebar.reload() }
     }
@@ -114,20 +130,26 @@ extension BrowserWindowController {
         return selectedNodeID
     }
 
+    /// Kept siblings as this window's rows show them: without another space's folders, and this space's own last.
+    func inRowOrder(_ siblings: [Node]) -> [Node] {
+        siblings.filter { state.folderSpaces[$0.id].map { $0 == spaceID } ?? true }
+            .sorted { SidebarViewController.rowPosition(of: $0, in: state) < SidebarViewController.rowPosition(of: $1, in: state) }
+    }
+
     /// The rows beside a node's own in order, with its index among them.
     private func siblings(of id: NodeID) -> (nodes: [Node], index: Int)? {
         guard let node = state.nodes[id] else { return nil }
-        let nodes = state.children(of: node.container, parent: node.parentID).filter { !hidesEasel($0) }
+        let nodes = inRowOrder(state.children(of: node.container, parent: node.parentID)).filter { !hidesEasel($0) }
         return nodes.firstIndex { $0.id == id }.map { (nodes, $0) }
     }
 
     // MARK: Keyboard twins of drag and drop
 
-    /// Moves the node one place up or down among its siblings.
+    /// Moves the node one place up or down among its siblings. One-space folders stay below the shared rows.
     func moveNode(_ id: NodeID, by offset: Int) {
         guard let node = state.nodes[id], let (nodes, index) = siblings(of: id) else { return }
         let target = index + offset
-        guard target >= 0, target < nodes.count else { return }
+        guard target >= 0, target < nodes.count, state.folderSpaces[nodes[target].id] == state.folderSpaces[id] else { return }
         // Indexes count the moved node, as an outline drop does. The place is the row's own, not its index among
         // the rows: an easel, which has no row, may sit between the two.
         moveNodes([id], to: Location(node.container, parent: node.parentID, index: nodes[target].position + (offset > 0 ? 1 : 0)),
@@ -149,10 +171,12 @@ extension BrowserWindowController {
         if follows { sidebar.focus(item: sidebar.item(.node(id))) }
     }
 
-    /// Moves the node out of its folder, just below that folder.
+    /// Moves the node out of its folder, just below that folder, or out of a one-space folder to the end of the shared
+    /// rows above it.
     func outdentNode(_ id: NodeID) {
         guard let node = state.nodes[id], let parentID = node.parentID, let parent = state.nodes[parentID] else { return }
-        moveNodes([id], to: Location(parent.container, parent: parent.parentID, index: parent.position + 1), takeSelection: false)
+        let index = state.folderSpaces[parentID] == nil ? parent.position + 1 : nil
+        moveNodes([id], to: Location(parent.container, parent: parent.parentID, index: index), takeSelection: false)
     }
 
     func toggleKeep(_ id: NodeID) {
@@ -174,7 +198,8 @@ extension BrowserWindowController {
         }
     }
 
-    /// Puts a node into a new folder at its place (kept items) or at the end of the kept items.
+    /// Puts a node into a new folder at its place (kept items) or at the end of the kept items. A new folder around a
+    /// one-space folder shows only there too.
     func groupInNewFolder(_ id: NodeID) {
         guard let node = state.nodes[id] else { return }
         let folder = NodeID()
@@ -182,17 +207,37 @@ extension BrowserWindowController {
             ? Location(node.container, parent: node.parentID, index: node.position)
             : Location(.kept(profileID))
         guard application.perform([.createFolder(id: folder, title: "New Folder", at: location),
-                                   .move([id], to: Location(location.container, parent: folder))], in: self) != nil else { return }
+                                   .move([id], to: Location(location.container, parent: folder)),
+                                   .setFolderSpace(folder, state.folderSpaces[id])], in: self) != nil else { return }
         reveal(folder)
         sidebar.beginRename(folder)
     }
 
+    /// Whether deleting a kept item asks first: only when it would lose a web app or an easel for good.
+    private func deletingAsks(_ id: NodeID) -> Bool {
+        state.subtree(of: id).contains { $0.kind == .webApp || ($0.kind == .easel && !hidesEasel($0)) }
+    }
+
+    /// Deletes a kept tab, a favorite or a folder. Its kept tabs go to the archive, each at its home page, and a notice
+    /// offers Undo (`KeptDeletion`).
     func deleteNode(_ id: NodeID) {
-        guard let node = state.nodes[id] else { return }
+        guard let node = state.nodes[id], let deletion = KeptDeletion(of: id, in: state) else { return }
+        let tabs = deletion.tabs, asks = deletingAsks(id)
         let left = commandsLeavingEaselsBehind([id])
-        application.performWithConsent(in: self, discarding: node.displayTitle) { discard, _ in
-            left + [.deleteNode(id, discardKeptItems: discard)]
-        }
+        // Read before the pages close: a home page's title may be in its page's history.
+        let resets = tabs.compactMap { homeReset(of: $0) }
+        guard application.performWithConsent(in: self, discarding: node.displayTitle, deleting: deletion, { discard, _ in
+            // Only once nothing is left to ask, so Cancel leaves a playing page playing.
+            if discard || !asks { application.prepareToClose(tabs) }
+            return left + deletion.commands(homeResets: resets, into: spaceID, discardKeptItems: discard)
+        }) != nil, !tabs.isEmpty else { return }
+        offerUndoOfLastClose()
+    }
+
+    /// Whether the × on a row deletes it (`deleteNode`): a kept tab whose page is closed has nothing left to close, unless
+    /// it is in the split view shown as one row, which the × takes it out of.
+    func closeButtonDeletes(_ node: Node) -> Bool {
+        node.kind == .tab && node.isKept && application.liveTabs[node.id] == nil && splitPosition(of: node.id) == nil
     }
 
     // MARK: Spaces and profiles
@@ -200,10 +245,7 @@ extension BrowserWindowController {
     func createSpace(in profile: ProfileID, name: String? = nil) -> SpaceID? {
         let spaces = state.spaces(in: profile)
         let id = SpaceID()
-        var settings = SpaceSettings()
-        let accent = Theme.accentPresets[spaces.count % Theme.accentPresets.count]
-        settings.accent = accent
-        settings.tint = RGBAColor(red: accent.red, green: accent.green, blue: accent.blue, alpha: 0)
+        let settings = Theme.newSpaceSettings(at: spaces.count)
         // The loon stays Home's: a new space starts with one of the other pictures.
         let symbols = Theme.spaceSymbols.filter { $0 != Space.homeIcon }
         let icon = symbols[(spaces.count + 1) % symbols.count]
@@ -247,7 +289,7 @@ extension BrowserWindowController {
         }
         let confirmation = Confirmation(
             kind: .deleteProfile, title: "Delete the “\(profile.name)” profile?",
-            message: "Its spaces, kept tabs, web apps and extensions will be removed from this Mac, along with site data (cookies and sign-ins), passkeys and the website storage its extensions kept. Some system records of its extensions, such as remembered permissions, may remain. A download that is already running may still finish saving to your download folder. This can’t be undone.",
+            message: "Its spaces, kept tabs, web apps and extensions will be removed from this Mac, along with site data (cookies and sign-ins), passkeys, saved passwords and the website storage its extensions kept. Some system records of its extensions, such as remembered permissions, may remain. A download that is already running may still finish saving to your download folder. This can’t be undone.",
             confirmTitle: "Delete Profile", isDestructive: true)
         guard application.confirm(confirmation, in: self) else { return }
         application.perform([.deleteProfile(id, discardKeptItems: true)], in: self)
@@ -278,24 +320,26 @@ extension BrowserWindowController {
         #selector(newWebApp(_:)), #selector(toggleDisplayModeAction(_:)), #selector(newFolder(_:)),
         #selector(groupAction(_:)), #selector(newSubfolderAction(_:)), #selector(ungroupAction(_:)),
         #selector(indentNodeAction(_:)), #selector(outdentNodeAction(_:)), #selector(deleteNodeAction(_:)),
-        #selector(moveToSpaceAction(_:)), #selector(moveToFolderAction(_:)),
+        #selector(moveToSpaceAction(_:)), #selector(moveToFolderAction(_:)), #selector(toggleOnlyInThisSpaceAction(_:)),
         #selector(moveChosenToSpaceAction(_:)), #selector(moveChosenToFolderAction(_:)), #selector(goHomeAction(_:)), #selector(setHomeAction(_:)),
-        #selector(newSpace(_:)), #selector(customizeSpace(_:)), #selector(customizeSpaceAction(_:)), #selector(showSidebarLook(_:)),
+        #selector(newSpace(_:)), #selector(customizeSpace(_:)), #selector(customizeSpaceAction(_:)),
         #selector(selectNextSpace(_:)), #selector(selectPreviousSpace(_:)), #selector(selectSpaceByNumber(_:)),
         #selector(selectProfileAction(_:)), #selector(newProfile(_:)), #selector(renameProfileAction(_:)),
         #selector(importFromArc(_:)), #selector(importArcFolder(_:)), #selector(importBookmarks(_:)), #selector(showLibrary(_:)),
         #selector(showHistory(_:)), #selector(clearBrowsingData(_:)),
     ]
 
-    /// `items` without what a private window does not offer, and without the separators that leaves doubled or at an end.
+    /// `items` without what a private window does not offer, and without separators doubled or at an end: a group
+    /// with nothing in it, such as a favorite's empty Move to Space group, leaves two in a row.
     func offeredHere(_ items: [NSMenuItem]) -> [NSMenuItem] {
-        guard application.isPrivate else { return items }
         var kept: [NSMenuItem] = []
         for item in items {
-            // Move to Space and Move to Folder are submenus of refused actions.
-            if let action = item.action, Self.refusedInPrivateWindow.contains(action) { continue }
-            if let submenu = item.submenu, submenu.items.contains(where: {
-                $0.action.map(Self.refusedInPrivateWindow.contains) ?? false }) { continue }
+            if application.isPrivate {
+                // Move to Space and Move to Folder are submenus of refused actions.
+                if let action = item.action, Self.refusedInPrivateWindow.contains(action) { continue }
+                if let submenu = item.submenu, submenu.items.contains(where: {
+                    $0.action.map(Self.refusedInPrivateWindow.contains) ?? false }) { continue }
+            }
             if item.isSeparatorItem, kept.last?.isSeparatorItem ?? true { continue }
             kept.append(item)
         }
@@ -387,6 +431,12 @@ extension BrowserWindowController {
         if let toSpace = moveToSpaceMenu(for: id) { items.append(toSpace) }
         if node.container == .kept(profileID) {
             if let toFolder = moveToFolderMenu(for: id) { items.append(toFolder) }
+            let own = state.folderSpaces[id] != nil
+            if node.kind == .folder, node.parentID == nil, own || state.spaces(in: profileID).count > 1 {
+                let only = item("Only in This Space", #selector(toggleOnlyInThisSpaceAction(_:)), id)
+                only.state = own ? .on : .off
+                items.append(only)
+            }
             items.append(item("New Folder with Item", #selector(groupAction(_:)), id))
         }
         items.append(.separator())
@@ -394,7 +444,7 @@ extension BrowserWindowController {
             items.append(item(node.isKept ? "Close (Keeps Row)" : "Close Tab", #selector(closeNodeAction(_:)), id))
         }
         if node.isKept || node.kind == .folder {
-            items.append(item("Delete…", #selector(deleteNodeAction(_:)), id))
+            items.append(item(deletingAsks(id) ? "Delete…" : "Delete", #selector(deleteNodeAction(_:)), id))
         }
         return items
     }
@@ -405,32 +455,37 @@ extension BrowserWindowController {
     }
 
     private func allContextMenuItems(for section: SidebarItem.Section?) -> [NSMenuItem] {
-        switch section {
-        case .favorites?: return []
-        case .kept?: return [item("New Folder", #selector(newFolder(_:))), item("New Web App…", #selector(newWebApp(_:)))]
-        case .temporary?: return [item("New Tab", #selector(newTab(_:))), item("Clear Tabs", #selector(clearTabs(_:)))]
-        case nil: return [item("New Tab", #selector(newTab(_:))), item("New Folder", #selector(newFolder(_:))),
-                          item("New Web App…", #selector(newWebApp(_:)))]
+        let own: [NSMenuItem] = switch section {
+        case .favorites?: []
+        case .kept?: [item("New Folder", #selector(newFolder(_:))), item("New Web App…", #selector(newWebApp(_:)))]
+        case .temporary?: [item("New Tab", #selector(newTab(_:))), item("Clear Tabs", #selector(clearTabs(_:)))]
+        case nil: [item("New Tab", #selector(newTab(_:))), item("New Folder", #selector(newFolder(_:))),
+                   item("New Web App…", #selector(newWebApp(_:)))]
         }
+        // A right-click on the sidebar is where people look for a way to edit the space, so every empty part offers it.
+        let edit = item("Edit Space…", #selector(customizeSpace(_:)))
+        return own.isEmpty ? [edit] : own + [.separator(), edit]
     }
 
     /// Every space of every profile; another profile's spaces need the cross-profile confirmation. A kept item or a
-    /// favorite is in every space of its own profile already, so it lists the other profiles' alone, nil with none.
+    /// favorite is in every space of its own profile already, so it lists the other profiles' alone, nil with none. A
+    /// one-space folder and what it holds list their profile's other spaces too.
     private func moveToSpaceMenu(for id: NodeID) -> NSMenuItem? {
-        // An easel's pictures live in its profile's folder, and every space of that profile shows it already.
-        guard state.nodes[id]?.kind != .easel else { return nil }
+        // An easel's pictures live in its profile's folder, and in that profile it shows wherever the folder it is in does.
+        guard let node = state.nodes[id], node.kind != .easel else { return nil }
         let menu = NSMenu()
-        let own = state.nodes[id]?.isKept == false ? nil : state.profileID(ofNode: id)
+        let only = node.isKept ? state.onlySpace(of: node) : nil
+        let own = node.isKept && only == nil ? state.profileID(ofNode: id) : nil
         for profile in state.orderedProfiles where profile.id != own {
             if state.profiles.count > 1 {
                 let header = NSMenuItem(title: profile.name, action: nil, keyEquivalent: "")
                 header.isEnabled = false
                 menu.addItem(header)
             }
-            for space in state.spaces(in: profile.id) {
+            for space in state.spaces(in: profile.id) where space.id != only {
                 let entry = item(space.name, #selector(moveToSpaceAction(_:)), MoveTarget(node: id, space: space.id))
                 entry.image = Theme.spaceIcon(space.icon, name: space.name, size: 12, color: NSColor(space.settings.accent))
-                entry.state = state.nodes[id]?.container.spaceID == space.id ? .on : .off
+                entry.state = node.container.spaceID == space.id ? .on : .off
                 entry.indentationLevel = state.profiles.count > 1 ? 1 : 0
                 menu.addItem(entry)
             }
@@ -450,7 +505,7 @@ extension BrowserWindowController {
         // Grouped in one pass: asking the store for each folder's children reads the whole library every time.
         let kept = Container.kept(profileID)
         let folders = Dictionary(grouping: state.nodes.values.filter { $0.kind == .folder && $0.container == kept }, by: \.parentID)
-            .mapValues { $0.sorted(by: BrowserState.isOrderedBefore) }
+            .mapValues(inRowOrder)
         func add(_ parent: NodeID?, depth: Int) {
             // The item's own folders are skipped with everything in them: it cannot move into itself.
             for node in folders[parent] ?? [] where node.id != id {
@@ -489,9 +544,8 @@ extension BrowserWindowController {
 
     func spaceMenu(for id: SpaceID) -> NSMenu {
         let menu = NSMenu()
-        menu.addItem(item("Customize…", #selector(customizeSpaceAction(_:)), id))
+        menu.addItem(item("Edit Space…", #selector(customizeSpaceAction(_:)), id))
         menu.addItem(item("Rename", #selector(renameSpaceAction(_:)), id))
-        menu.addItem(item("Edit Sidebar Look…", #selector(showSidebarLook(_:)), id))
         menu.addItem(.separator())
         menu.addItem(item("New Space", #selector(newSpace(_:))))
         menu.addItem(item("Move Left", #selector(moveSpaceLeftAction(_:)), id))
@@ -633,7 +687,13 @@ extension BrowserWindowController {
         guard let target = sender.representedObject as? MoveTarget, let id = target.space, let space = state.spaces[id],
               let node = state.nodes[target.node] else { return }
         let location = node.isKept ? Location(.kept(space.profileID)) : Location(.temporary(id), index: 0)
-        moveNodes([target.node], to: location, takeSelection: false)
+        moveNodes([target.node], to: location, takeSelection: false, sent: id)
+    }
+
+    /// Shows a top-level kept folder only in this window's space, or in every space again.
+    @objc func toggleOnlyInThisSpaceAction(_ sender: Any?) {
+        guard let id = targetNode(sender) else { return }
+        application.perform([.setFolderSpace(id, state.folderSpaces[id] == nil ? spaceID : nil)], in: self)
     }
 
     @objc func moveToFolderAction(_ sender: NSMenuItem) {
@@ -671,7 +731,7 @@ extension BrowserWindowController {
         presentCustomization(for: spaceID)
     }
 
-    /// The space button menu's Customize…: shows that space, as Rename does, so the panel opens above its own button
+    /// The space button menu's Edit Space…: shows that space, as Rename does, so the panel opens above its own button
     /// and the sidebar shows each change as it is made.
     @objc func customizeSpaceAction(_ sender: NSMenuItem) {
         guard let id = sender.representedObject as? SpaceID, state.spaces[id] != nil else { return }
@@ -721,7 +781,7 @@ struct MoveTarget {
 
 // MARK: - Menu bar commands (first responder chain)
 
-extension BrowserWindowController: NSMenuItemValidation {
+extension BrowserWindowController: MenuDeciding {
     /// New Tab (⌘T) opens the launcher: typing an address or a search there opens it in a new tab, and
     /// Return with nothing typed gives a blank tab with the address field ready.
     @objc func newTab(_ sender: Any?) {
@@ -821,7 +881,9 @@ extension BrowserWindowController: NSMenuItemValidation {
         select(node: order[(index + offset + order.count) % order.count])
     }
 
-    public func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+    public func validateMenuItem(_ menuItem: NSMenuItem) -> Bool { menuDecision(menuItem) ?? false }
+
+    func menuDecision(_ menuItem: NSMenuItem) -> Bool? {
         if application.isPrivate, let action = menuItem.action, Self.refusedInPrivateWindow.contains(action) { return false }
         if let chosen = validateChosenCommand(menuItem) { return chosen }
         if let split = validateSplitCommand(menuItem) { return split }
@@ -865,7 +927,7 @@ extension BrowserWindowController: NSMenuItemValidation {
             guard let node, node.kind.isPage else { return false }
             if case .favorites = node.container { menuItem.title = "Remove from Favorites" } else { menuItem.title = "Add to Favorites" }
             return true
-        case #selector(groupAction(_:)), #selector(renameAction(_:)): return node != nil
+        case #selector(groupAction(_:)), #selector(renameAction(_:)), #selector(closeNodeAction(_:)): return node != nil
         case #selector(addAsWebAppAction(_:)): return node?.kind == .tab && (application.liveTabs[node!.id]?.url ?? node?.url).map(AddressInput.isWebAddress) == true
         case #selector(zoomInPage(_:)): return application.canZoom(tab, steps: 1)
         case #selector(zoomOutPage(_:)): return application.canZoom(tab, steps: -1)
@@ -892,7 +954,22 @@ extension BrowserWindowController: NSMenuItemValidation {
             case #selector(moveProfileDownAction(_:)): return profile.position < state.profiles.count - 1
             default: return state.profiles.count > 1
             }
-        default: return true
+        // Always available in a browser window, except where `refusedInPrivateWindow` says otherwise above.
+        case #selector(newTab(_:)), #selector(newPrivateWindow(_:)), #selector(newFolder(_:)), #selector(newWebApp(_:)),
+             #selector(newSpace(_:)), #selector(newProfile(_:)), #selector(newSubfolderAction(_:)), #selector(openLocation(_:)),
+             #selector(showCommandBar(_:)), #selector(importArcFolder(_:)), #selector(importFromArc(_:)),
+             #selector(importBookmarks(_:)), #selector(showDownloads(_:)), #selector(toggleLibrary(_:)),
+             #selector(showHistory(_:)), #selector(showLibrary(_:)), #selector(clearBrowsingData(_:)),
+             #selector(focusSidebar(_:)), #selector(customizeSpace(_:)), #selector(customizeSpaceAction(_:)),
+             #selector(showSettings(_:)), #selector(showExtensions(_:)), #selector(showAbout(_:)),
+             #selector(deleteNodeAction(_:)), #selector(goHomeAction(_:)), #selector(setHomeAction(_:)),
+             #selector(moveChosenToFolderAction(_:)), #selector(moveChosenToSpaceAction(_:)), #selector(moveToFolderAction(_:)),
+             #selector(moveToSpaceAction(_:)), #selector(openNodeAction(_:)), #selector(renameProfileAction(_:)),
+             #selector(renameSpaceAction(_:)), #selector(selectProfileAction(_:)), #selector(toggleDisplayModeAction(_:)),
+             #selector(toggleFolderAction(_:)), #selector(toggleMuteAction(_:)), #selector(toggleOnlyInThisSpaceAction(_:)),
+             #selector(ungroupAction(_:)):
+            return true
+        default: return nil
         }
     }
 }

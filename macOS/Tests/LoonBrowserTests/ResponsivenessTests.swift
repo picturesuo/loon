@@ -5,6 +5,7 @@
 
 import AppKit
 import LoonCore
+import LoonCoreTestSupport
 import Darwin
 import WebKit
 import XCTest
@@ -120,6 +121,11 @@ final class ResponsivenessTests: ShellTestCase {
     }
 
     /// The rows a window should show, worked out from the store alone.
+    /// Siblings in the order their rows show: a one-space folder after every shared row.
+    func rowOrder(_ nodes: [Node], in state: BrowserState) -> [Node] {
+        nodes.filter { state.folderSpaces[$0.id] == nil } + nodes.filter { state.folderSpaces[$0.id] != nil }
+    }
+
     func expectedRows(in controller: BrowserWindowController) -> [Row] {
         let state = browser.state
         var rows: [Row] = []
@@ -130,7 +136,9 @@ final class ResponsivenessTests: ShellTestCase {
         for (section, container) in sections {
             rows.append(Row(id: "section \(section.rawValue)", depth: -1))
             func walk(_ parent: NodeID?, depth: Int) {
-                for node in state.children(of: container, parent: parent) {
+                for node in rowOrder(state.children(of: container, parent: parent), in: state) {
+                    // A one-space folder shows, with everything in it, only in its space.
+                    if let only = state.folderSpaces[node.id], only != controller.spaceID { continue }
                     rows.append(Row(id: node.id.description, depth: depth, selected: node.id == controller.selectedNodeID))
                     if node.kind == .folder, node.isExpanded { walk(node.id, depth: depth + 1) }
                 }
@@ -161,7 +169,8 @@ final class ResponsivenessTests: ShellTestCase {
         let state = browser.state
         var result = state.children(of: .favorites(controller.profileID)).map(\.id)
         func walk(_ parent: NodeID?) {
-            for node in state.children(of: .kept(controller.profileID), parent: parent) {
+            for node in rowOrder(state.children(of: .kept(controller.profileID), parent: parent), in: state) {
+                if let only = state.folderSpaces[node.id], only != controller.spaceID { continue }
                 if node.kind != .folder { result.append(node.id) } else if node.isExpanded { walk(node.id) }
             }
         }
@@ -237,6 +246,7 @@ final class ResponsivenessTests: ShellTestCase {
             case .node(let id): "\(id) \(entry.location)"
             case .action: "action"
             case .command(let command): "command \(command)"
+            case .page(let url): "page \(url)"
             }
         }
     }
@@ -321,6 +331,181 @@ final class ResponsivenessTests: ShellTestCase {
         XCTAssertEqual(tree(), before, "the library reads back the same after a relaunch")
         window.show(space: alpha)
         assertRowsFollowTheStore("a relaunch", in: [window])
+    }
+
+    /// Intent: "Make a 10,000-item library as quick as a small one" (fix 4 of the owner's smoothness review). The spaces
+    /// of a profile share its kept rows, so a switch between them keeps those rows, makes only the space's own, and
+    /// paints every row in the new space's color; a switch to another profile's space makes its rows anew.
+    func testASwitchBetweenSpacesOfOneProfileKeepsTheirKeptRowsInTheNewColor() throws {
+        let library = try makeLibrary(Shape(name: "colors", folders: 3, tabsPerFolder: 2, temporaryTabs: 3, unrelated: 40))
+        let alpha = library.alpha, beta = library.beta
+        let colors = [alpha: RGBAColor(red: 0.89, green: 0.45, blue: 0.2), beta: RGBAColor(red: 0.17, green: 0.62, blue: 0.56)]
+        for (space, accent) in colors {
+            var settings = try XCTUnwrap(browser.state.spaces[space]).settings
+            settings.accent = accent
+            try browser.tryPerform([.updateSpaceSettings(space, settings)])
+        }
+        // Beta's first folder shows only in Beta.
+        try browser.tryPerform([.setFolderSpace(library.folders[beta]![0], beta)])
+        window.show(space: alpha)
+        let outline = window.sidebar.outlineView
+        func assertPainted(_ space: SpaceID, _ step: String) {
+            var painted = 0
+            outline.enumerateAvailableRowViews { view, _ in
+                guard let view = view as? TabRowView else { return }
+                XCTAssertEqual(view.accent, NSColor(colors[space]!), "\(step): a row in the space's color")
+                painted += 1
+            }
+            XCTAssertGreaterThan(painted, 0, step)
+        }
+        let reloads = outline.reloadDataCount
+        for (space, step) in [(beta, "switching to Beta"), (alpha, "switching back to Alpha")] {
+            window.show(space: space)
+            XCTAssertEqual(outline.reloadDataCount, reloads, "\(step) keeps the kept rows")
+            assertRowsFollowTheStore(step, in: [window])
+            assertPainted(space, step)
+        }
+        window.show(space: try XCTUnwrap(browser.state.spaces.values.first { $0.profileID == library.other }).id)
+        XCTAssertGreaterThan(outline.reloadDataCount, reloads, "another profile's rows are made anew")
+        assertRowsFollowTheStore("switching to another profile", in: [window])
+    }
+
+    /// Intent: "Make a 10,000-item library as quick as a small one" (fix 4 of the owner's smoothness review), where a
+    /// launcher letter made every row's cell again. Rule: a letter typed or deleted configures the cells already made,
+    /// making new ones only for rows the list did not have, and the list then draws what a full reload draws.
+    func testALetterInTheLauncherKeepsItsRowsCells() throws {
+        _ = try makeLibrary(Shape(name: "letters", folders: 3, tabsPerFolder: 4, temporaryTabs: 6, unrelated: 0))
+        try openCommandBar()
+        let bar = try XCTUnwrap(window.commandBar), table = bar.overlay.table
+        func drawn() -> [String] {
+            (0..<table.numberOfRows).map { row in
+                let cell = table.view(atColumn: 0, row: row, makeIfNecessary: true) as? CommandBarCell
+                return [cell?.titleLabel.stringValue, cell?.suffixLabel.stringValue, cell?.cueLabel.stringValue,
+                        cell?.isSelectedRow.description].map { $0 ?? "-" }.joined(separator: " | ")
+            }
+        }
+        try press("t", keyCode: 17)
+        _ = drawn()
+        var steps = 0
+        for (character, code) in [("a", 0), ("b", 11), ("\u{7f}", 51), ("\u{7f}", 51), ("\u{7f}", 51), ("2", 19)] as [(String, UInt16)] {
+            let made = CommandBarCell.made, rows = table.numberOfRows
+            try press(character, keyCode: code)
+            let text = bar.overlay.field.stringValue
+            XCTAssertLessThanOrEqual(CommandBarCell.made - made, max(0, table.numberOfRows - rows), "after “\(text)”: cells made only for added rows")
+            let shown = drawn()
+            if rows > 0, table.numberOfRows > 0 { steps += 1 }
+            bar.reloadAllRows()
+            XCTAssertEqual(shown, drawn(), "after “\(text)”: what a full reload draws")
+        }
+        XCTAssertGreaterThan(steps, 3, "letters typed over a list")
+    }
+
+    /// Intent: as above. A rebuild makes again only the groups of rows the commits since the last one placed otherwise.
+    /// Rule: whatever the commits, space switches, one-space folders, hidden kept items and split changes, the rows a
+    /// rebuild makes from what changed are the rows made anew from the whole library, and, with no split or hidden kept
+    /// items, the outline shows the store's rows. Checked on seeded random library commands mixed with those steps,
+    /// after every step.
+    func testRowsMadeFromWhatChangedAreTheRowsMadeAnew() throws {
+        let library = try makeLibrary(Shape(name: "changes", folders: 4, tabsPerFolder: 3, temporaryTabs: 6, unrelated: 20))
+        SidebarViewController.checksStructure = true
+        defer { SidebarViewController.checksStructure = false }
+        let sidebar = window.sidebar
+        let spaces = [library.alpha, library.beta]
+        window.show(space: library.alpha)
+        var rng = SeededGenerator(seed: 1079)
+        let updates = sidebar.structureUpdates
+        for step in 0..<500 {
+            let state = browser.state
+            let tabs = state.children(of: .temporary(window.spaceID)).filter { $0.kind.isPage }.map(\.id)
+            var what: String
+            switch Int.random(in: 0..<20, using: &rng) {
+            case 0, 1:
+                let space = spaces[Int.random(in: 0..<2, using: &rng)]
+                what = "show \(space)"
+                window.show(space: space)
+            case 2:
+                let folders = state.children(of: .kept(window.profileID)).filter { $0.kind == .folder }
+                guard let folder = folders.randomElement(using: &rng) else { continue }
+                let space = [nil, library.alpha, library.beta][Int.random(in: 0..<3, using: &rng)]
+                what = "keep \(folder.id) to \(String(describing: space))"
+                _ = try? browser.tryPerform([.setFolderSpace(folder.id, space)])
+            case 3:
+                what = "hide kept items"
+                _ = try? browser.tryPerform([.setHidesKeptItems(!state.sidebar.hidesKeptItems)])
+            case 4, 5:
+                guard let page = tabs.randomElement(using: &rng) else { continue }
+                what = "split with \(page)"
+                if window.selectedNodeID.map({ tabs.contains($0) }) != true, let first = tabs.first { window.select(node: first) }
+                window.openSplitView(with: page)
+            case 6:
+                guard let split = state.splitViews[window.spaceID] else { continue }
+                if Bool.random(using: &rng), let page = split.members.randomElement(using: &rng) {
+                    what = "take \(page) out of the split"
+                    window.removeFromSplitView(page)
+                } else {
+                    what = "close the split"
+                    window.closeSplitView()
+                }
+            default:
+                let command = randomCommand(in: state, using: &rng)
+                switch command {
+                case .deleteProfile, .deleteSpace, .selectProfile, .selectSpace: continue
+                default: break
+                }
+                what = "\(command)"
+                _ = try? browser.tryPerform([command])
+            }
+            XCTAssertEqual(sidebar.structureMismatches, [], "step \(step): \(what)")
+            guard sidebar.structureMismatches.isEmpty else { break }
+            // `expectedRows` lists a split's pages and hidden kept items one row each, as the outline does not.
+            if sidebar.splitRow == nil, !browser.state.sidebar.hidesKeptItems {
+                assertRowsFollowTheStore("step \(step): \(what)", in: [window])
+            }
+        }
+        XCTAssertGreaterThan(sidebar.structureUpdates - updates, 100, "rebuilds that made only what changed")
+    }
+
+    /// Intent: as above, and the finding that adding a third or fourth pane remade every row. A split's pages are one row,
+    /// so adding or taking out a page remakes that row only, and closing the split gives each page its own row again.
+    func testASplitChangeRemakesOnlyTheSplitsRow() throws {
+        // More rows than the sidebar shows: a list made shorter than its view is made anew, which lets its rows go.
+        let library = try makeLibrary(Shape(name: "split", folders: 12, tabsPerFolder: 3, temporaryTabs: 5, unrelated: 0))
+        let pages = Array(try XCTUnwrap(library.openTabs[library.alpha]).prefix(4))
+        // Room for four pages: a split too narrow to show them puts a notice over the list, which then shows less.
+        window.window?.setContentSize(NSSize(width: 1400, height: 900))
+        window.show(space: library.alpha)
+        window.select(node: pages[0])
+        let sidebar = window.sidebar, outline = sidebar.outlineView
+        let reloads = outline.reloadDataCount
+        func assertSplitRow(_ members: [NodeID], _ step: String) throws {
+            XCTAssertEqual(outline.reloadDataCount, reloads, "\(step) keeps the other rows")
+            let row = sidebar.row(of: members[0])
+            let cell = try XCTUnwrap(outline.view(atColumn: 0, row: row, makeIfNecessary: true) as? SplitRowCellView, step)
+            for id in members {
+                XCTAssertEqual(sidebar.row(of: id), row, "\(step): each page is on the split's row")
+                XCTAssertEqual(cell.half(for: id)?.nodeID, id, "\(step): the row shows each page")
+            }
+            let favorites = browser.state.children(of: .favorites(window.profileID)).count
+            XCTAssertEqual(outline.numberOfRows, expectedRows(in: window).count - 1 - favorites - (members.count - 1),
+                           "\(step): one row for the split's pages")
+        }
+        window.openSplitView(with: pages[1])
+        try assertSplitRow(try XCTUnwrap(sidebar.splitRow?.members), "opening a split")
+        for (page, step) in [(pages[2], "adding a third page"), (pages[3], "adding a fourth page")] {
+            window.openSplitView(with: page)
+            try assertSplitRow(try XCTUnwrap(sidebar.splitRow?.members), step)
+        }
+        XCTAssertEqual(Set(try XCTUnwrap(sidebar.splitRow?.members)), Set(pages))
+        window.removeFromSplitView(pages[3])
+        try assertSplitRow(try XCTUnwrap(sidebar.splitRow?.members), "taking a page out")
+        window.closeSplitView()
+        XCTAssertEqual(outline.reloadDataCount, reloads, "closing the split keeps the other rows")
+        XCTAssertNil(sidebar.splitRow)
+        for id in pages {
+            let cell = outline.view(atColumn: 0, row: sidebar.row(of: id), makeIfNecessary: true) as? NodeCellView
+            XCTAssertEqual(cell?.nodeID, id, "closing the split gives each page its own row")
+        }
+        assertRowsFollowTheStore("closing the split", in: [window])
     }
 
     func testCommandBarAndSuggestionsKeepTheTypedQueryAndFollowTheStore() throws {
@@ -875,6 +1060,24 @@ final class ResponsivenessTests: ShellTestCase {
         let accent = try counting { try browser.tryPerform([.updateSpaceSettings(space, settings)]) }
         XCTAssertEqual(accent["SidebarChrome", default: 0], 1, "a new accent: \(accent)")
         XCTAssertEqual(window.sidebar.accent, NSColor(settings.accent), "the sidebar takes the new accent")
+    }
+
+    // Goal: a new window opens without a freeze. With 5,010 items its sidebar was made twice and its divider laid out
+    // on each resize of the window's own setup. Opening one on a space whose page another window shows draws it once,
+    // with the store's rows and nothing selected.
+    func testANewWindowIsDrawnOnce() throws {
+        let library = try makeLibrary(Shape(name: "small", folders: 2, tabsPerFolder: 3, temporaryTabs: 5, unrelated: 0))
+        window.show(space: library.alpha)
+        window.select(node: try XCTUnwrap(library.openTabs[library.alpha]?.first))
+        var opened: BrowserWindowController?
+        let counts = counting { opened = browser.openWindow(space: library.alpha) }
+        let second = try XCTUnwrap(opened)
+        XCTAssertEqual(counts["WindowSync", default: 0], 1, "the new window draws once: \(counts)")
+        XCTAssertEqual(counts["SidebarReload", default: 0], 1, "and makes its rows once: \(counts)")
+        XCTAssertEqual(counts["SidebarWidth", default: 0], 1, "and places its divider once: \(counts)")
+        XCTAssertNil(second.selectedNodeID, "the page stays with the window that shows it")
+        assertRowsFollowTheStore("opening a window", in: [window, second])
+        second.close()
     }
 
 }

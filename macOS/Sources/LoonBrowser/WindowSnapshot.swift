@@ -103,11 +103,12 @@ public enum WindowSnapshot {
                 page.image.draw(in: flip(page.rect))
                 NSGraphicsContext.restoreGraphicsState()
             }
-            // Shell overlays sit above the page, so draw them after it: each side's prompt, find bar, focus
-            // outline and Boost panel, then the launcher or the downloads panel over the whole window.
+            // Shell overlays sit above the page, so draw them after it: each side's prompt, no-answer bar, find bar, focus outline,
+            // Boost panel and saved-password list, then the launcher or the downloads panel over the whole window.
             let paneOverlays: [NSView] = controller.pageArea.panes.flatMap { pane in
-                [pane.boostEditor?.zap, pane.progressBar, pane.focusRing, pane.promptBar, pane.findBar,
-                 pane.boostEditor?.viewIfLoaded].compactMap { $0 }
+                [pane.boostEditor?.zap, pane.progressBar, pane.focusRing, pane.promptBar, pane.noAnswerBar, pane.findBar,
+                 pane.boostEditor?.viewIfLoaded,
+                 pane.shownTab?.pageView?.superview?.subviews.first { $0 is PasswordList }].compactMap { $0 }
             }
             for overlay in paneOverlays where !overlay.isHidden && overlay.window === window {
                 guard let rep = overlay.bitmapImageRepForCachingDisplay(in: overlay.bounds) else { continue }
@@ -158,7 +159,7 @@ public enum WindowSnapshot {
                         pageRect.fill()
                     }
                 }
-                for part in [overlay.bar, overlay.problemView] where !part.isHidden {
+                for part in [overlay.bar, overlay.problemView, overlay.noAnswerBar] where !part.isHidden {
                     guard let rep = part.bitmapImageRepForCachingDisplay(in: part.bounds) else { continue }
                     rep.size = part.bounds.size
                     part.cacheDisplay(in: part.bounds, to: rep)

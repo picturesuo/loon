@@ -42,8 +42,13 @@ public struct SiteCompletion: Hashable, Sendable {
     /// The added part, shown selected after the typed text; empty when the whole address was typed.
     public var suffix: String
     public var site: SiteVisit
+    /// The site's often visited page the completion opens instead of its home page (`OftenPages.completion`); its
+    /// address after the site ends `text`.
+    public var page: OftenPage?
 
     public var homeURL: URL { site.homeURL }
+    /// What the completion opens: its often page, else the site's home page.
+    public var url: URL { page?.url ?? homeURL }
 }
 
 public enum SiteMemory {

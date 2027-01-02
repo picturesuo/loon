@@ -125,15 +125,16 @@ final class SpaceStripTests: ShortcutTestCase {
 
     /// The approved plan's "spaces should be always seeable": at 180, 260 and 320 pt, 1, 4, 9 and 14 spaces all show
     /// in the strip, which never scrolls; slots narrow from 34 pt to 16 pt, then every space but the current one is a
-    /// dot in a slot down to 9 pt, then the dots wrap to a second row. Each case's rows and dots are typed below from
-    /// the strip's width at that sidebar width.
+    /// dot in a slot down to 6 pt, and only past that do the dots wrap to a second row. The sidebar looks review asked
+    /// that many spaces at a narrow width stay in one row of dots, as Arc's do. Each case's rows and dots are typed
+    /// below from the strip's width at that sidebar width.
     func testEverySpaceStaysInViewAtEveryWidthInLightAndDark() async throws {
         try makeSpaces()
         // [sidebar width: [spaces: (rows, dots)]]. The bar is 16 pt narrower than the sidebar, and the strip the
         // bar less 66 pt for the two 32 pt buttons and their 1 pt gaps: 98, 178 and 238 pt. Icons fit while 16 pt each
-        // does, dots while 9 pt each plus the current space's 16 pt does.
+        // does, dots while 6 pt each plus the current space's 16 pt does: thirteen dots and an icon take 94 of 98 pt.
         let expected: [Double: [Int: (rows: Int, dots: Bool)]] = [
-            180: [1: (1, false), 4: (1, false), 9: (1, true), 14: (2, true)],
+            180: [1: (1, false), 4: (1, false), 9: (1, true), 14: (1, true)],
             260: [1: (1, false), 4: (1, false), 9: (1, false), 14: (1, true)],
             320: [1: (1, false), 4: (1, false), 9: (1, false), 14: (1, false)],
         ]
@@ -163,7 +164,7 @@ final class SpaceStripTests: ShortcutTestCase {
                     } else {
                         XCTAssertEqual(chip.isDot, want.dots, "dots: \(context)")
                         XCTAssertEqual(chip.image == nil, want.dots, "a dot shows no icon: \(context)")
-                        XCTAssertGreaterThanOrEqual(chip.frame.width, want.dots ? 9 : 16, context)
+                        XCTAssertGreaterThanOrEqual(chip.frame.width, want.dots ? 6 : 16, context)
                     }
                     XCTAssertLessThanOrEqual(chip.frame.width, 34, context)
                 }
@@ -181,13 +182,20 @@ final class SpaceStripTests: ShortcutTestCase {
             }
         }
         window.window?.appearance = nil
-        // The plan's "about ten fit at 180 pt": ten spaces take one row of 9 pt dots and the current icon; eleven wrap.
+        // Eleven spaces at 180 pt wrapped to two rows of dots before the review; fourteen now fit one row of 6 pt dots and
+        // the current icon, and a fifteenth wraps.
         setSidebarWidth(180)
-        browser.perform(state.spaces(in: window.profileID)[10...].map { .deleteSpace($0.id) }, in: window)
-        XCTAssertEqual(Set(bar.chips.map { frame($0).minY.rounded() }).count, 1, "ten spaces fit one row at 180 pt")
-        try browser.tryPerform([.createSpace(id: SpaceID(), profileID: window.profileID, name: "Eleventh")])
+        browser.perform(state.spaces(in: window.profileID)[11...].map { .deleteSpace($0.id) }, in: window)
         window.window?.contentView?.layoutSubtreeIfNeeded()
-        XCTAssertEqual(Set(bar.chips.map { frame($0).minY.rounded() }).count, 2, "eleven wrap")
+        XCTAssertEqual(Set(bar.chips.map { frame($0).minY.rounded() }).count, 1, "eleven spaces fit one row at 180 pt")
+        for name in ["Twelfth", "Thirteenth", "Fourteenth"] {
+            try browser.tryPerform([.createSpace(id: SpaceID(), profileID: window.profileID, name: name)])
+        }
+        window.window?.contentView?.layoutSubtreeIfNeeded()
+        XCTAssertEqual(Set(bar.chips.map { frame($0).minY.rounded() }).count, 1, "fourteen spaces fit one row at 180 pt")
+        try browser.tryPerform([.createSpace(id: SpaceID(), profileID: window.profileID, name: "Fifteenth")])
+        window.window?.contentView?.layoutSubtreeIfNeeded()
+        XCTAssertEqual(Set(bar.chips.map { frame($0).minY.rounded() }).count, 2, "fifteen wrap")
     }
 
     /// A dot is still its space's button: its name as tooltip and VoiceOver label, its space menu, a drop target that
@@ -230,7 +238,7 @@ final class SpaceStripTests: ShortcutTestCase {
     }
 
     /// The +, the File Library button and each space button get Arc's 34 by 32 pt rounded fill under the pointer, darker
-    /// while pressed, centred on the button even over a 9 pt dot; it goes when the pointer leaves the bar.
+    /// while pressed, centred on the button even over a narrow dot; it goes when the pointer leaves the bar.
     func testThePointerGivesEachButtonARoundedFill() async throws {
         try makeSpaces()
         for index in 0..<11 {
@@ -473,23 +481,17 @@ final class SpaceStripTests: ShortcutTestCase {
 
     // MARK: Heading
 
-    /// Each click on the heading hides or shows the kept tabs at once and never opens the sidebar look editor, which
-    /// an open one puts away (asked for as "when I press the space I don't want that thing to come up every time. If I
-    /// press it again, it should go down").
-    func testEachClickOnTheHeadingHidesOrShowsTheKeptTabsAndNeverOpensTheLook() throws {
+    /// Each click on the heading hides or shows the kept tabs at once and never opens Edit Space (asked for as "when I
+    /// press the space I don't want that thing to come up every time. If I press it again, it should go down").
+    func testEachClickOnTheHeadingHidesOrShowsTheKeptTabsAndNeverOpensEditSpace() throws {
         try makeSpaces()
         window.window?.contentView?.layoutSubtreeIfNeeded()
-        window.showSidebarLook(nil)
-        let look = try XCTUnwrap(window.sidebarLook)
-        var closed = 0
-        look.dismiss = { closed += 1 }
         let shown = ["Reading", "Page a", "Page b", "New Tab"], folded = ["New Tab"]
         for (index, rows) in [folded, shown, folded].enumerated() {
             try press(heading, clickCount: 1)
             XCTAssertEqual(rowTitles(), rows, "after click \(index + 1)")
-            XCTAssertNil(window.sidebarLook, "after click \(index + 1)")
+            XCTAssertNil(window.customization, "after click \(index + 1)")
         }
-        XCTAssertEqual(closed, 1, "the first click closes the open look editor's popover")
 
         XCTAssertTrue(heading.accessibilityPerformPress())
         XCTAssertEqual(rowTitles(), shown, "VoiceOver's press does the same")
@@ -500,7 +502,102 @@ final class SpaceStripTests: ShortcutTestCase {
         window.window?.contentView?.layoutSubtreeIfNeeded()
         try press(heading, clickCount: 1)
         XCTAssertEqual(state.sidebar.hidesKeptItems, false)
-        XCTAssertNil(window.sidebarLook)
+        XCTAssertNil(window.customization)
+    }
+
+    /// What a right-click on `view` opens: the menu of the view the window's hit test finds there, which AppKit asks for
+    /// it before putting it on screen.
+    func rightClickMenu(on view: NSView) throws -> NSMenu? {
+        let nsWindow = try XCTUnwrap(window.window)
+        let point = view.convert(NSPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil)
+        let content = try XCTUnwrap(nsWindow.contentView)
+        let hit = try XCTUnwrap(content.hitTest(content.superview?.convert(point, from: nil) ?? point))
+        let event = try XCTUnwrap(NSEvent.mouseEvent(with: .rightMouseDown, location: point, modifierFlags: [],
+                                                     timestamp: ProcessInfo.processInfo.systemUptime,
+                                                     windowNumber: nsWindow.windowNumber, context: nil, eventNumber: 0,
+                                                     clickCount: 1, pressure: 1))
+        return hit.menu(for: event)
+    }
+
+    /// The ask was a way to edit a space from a right-click on the sidebar: a right-click on the space's name or icon
+    /// opens the menu its space button has, with Edit Space… first, which opens the panel for the space shown. The
+    /// right-click neither hides the kept tabs nor renames, and a rename in progress keeps the field's own menu.
+    func testARightClickOnTheHeadingOffersEditSpaceFirstForTheShownSpace() throws {
+        let (_, research, _) = try makeSpaces()
+        window.show(space: research)
+        window.window?.contentView?.layoutSubtreeIfNeeded()
+        for part in [heading.nameField, heading.iconView] as [NSView] {
+            let menu = try XCTUnwrap(try rightClickMenu(on: part), "a right-click on the \(part === heading.iconView ? "icon" : "name")")
+            XCTAssertEqual(menu.items.map(\.title), window.spaceMenu(for: research).items.map(\.title), "the space button's menu")
+            XCTAssertEqual(menu.items.first?.title, "Edit Space…")
+        }
+        XCTAssertEqual(state.sidebar.hidesKeptItems, false, "a right-click hides nothing")
+        XCTAssertFalse(heading.isRenaming, "and renames nothing")
+
+        try choose("Edit Space…", in: try XCTUnwrap(try rightClickMenu(on: heading.nameField)))
+        XCTAssertEqual(window.customization?.spaceID, research, "Edit Space… edits the space shown")
+        XCTAssertEqual(window.spaceID, research)
+
+        heading.beginRename()
+        XCTAssertNil(try rightClickMenu(on: heading.iconView), "no space menu while the name is typed")
+        heading.endRename()
+    }
+
+    /// A right-click on any empty part of the sidebar keeps that part's own items and ends with a line and Edit Space…,
+    /// which opens the panel for the space shown.
+    func testTheEmptySidebarsMenuEndsWithEditSpace() throws {
+        let (_, research, _) = try makeSpaces()
+        window.show(space: research)
+        window.window?.contentView?.layoutSubtreeIfNeeded()
+        let below = NSMenu()
+        window.sidebar.menuNeedsUpdate(below)
+        XCTAssertEqual(below.items.map(\.title), ["New Tab", "New Folder", "New Web App…", "", "Edit Space…"], "below the rows")
+        XCTAssertTrue(below.items[3].isSeparatorItem)
+        for section in [SidebarItem.Section.kept, .temporary, .favorites] {
+            XCTAssertEqual(window.contextMenuItems(for: section).last?.title, "Edit Space…", "the \(section) section's place")
+        }
+        XCTAssertEqual(window.contextMenuItems(for: .favorites).map(\.title), ["Edit Space…"], "with no line before it alone")
+        try choose("Edit Space…", in: below)
+        XCTAssertEqual(window.customization?.spaceID, research)
+    }
+
+    /// The always-visible way in: a 20 pt sliders button at the heading's right edge shows with the pointer away, takes
+    /// its own clicks and opens Edit Space for the space shown, a long name is cut short before it, and a click on the
+    /// name still only hides the kept tabs.
+    func testTheEditButtonShowsAtRestAndOpensThePanelWhileAClickOnTheNameOnlyHides() async throws {
+        let (_, research, _) = try makeSpaces()
+        window.show(space: research)
+        setSidebarWidth(180)
+        heading.layoutSubtreeIfNeeded()
+        let button = heading.editButton
+        // Auto Layout places the alignment box; the symbol's picture reaches past it.
+        let box = button.alignmentRect(forFrame: button.frame)
+        XCTAssertFalse(button.isHidden, "shown with the pointer away")
+        XCTAssertEqual(box.size, NSSize(width: 20, height: 20))
+        XCTAssertEqual(box.maxX, heading.bounds.maxX - Theme.rowIconX, accuracy: 0.5, "at the heading's right edge")
+        XCTAssertEqual(button.accessibilityLabel(), "Edit Space")
+
+        try press(heading.nameField, clickCount: 1)
+        XCTAssertEqual(state.sidebar.hidesKeptItems, true, "a click on the name hides the kept tabs")
+        XCTAssertNil(window.customization, "and opens nothing")
+
+        let nsWindow = try XCTUnwrap(window.window)
+        let content = try XCTUnwrap(nsWindow.contentView)
+        let middle = button.convert(NSPoint(x: button.bounds.midX, y: button.bounds.midY), to: content.superview)
+        XCTAssertTrue(content.hitTest(middle) === button, "the button takes its own clicks")
+        button.performClick(nil)
+        XCTAssertEqual(window.customization?.spaceID, research, "the button edits the space shown")
+        XCTAssertEqual(state.sidebar.hidesKeptItems, true, "and hides or shows nothing")
+
+        try browser.tryPerform([.renameSpace(research, name: "Research for the long trip in the spring")])
+        heading.layoutSubtreeIfNeeded()
+        let start = button.alignmentRect(forFrame: button.frame).minX
+        XCTAssertLessThanOrEqual(heading.nameField.alignmentRect(forFrame: heading.nameField.frame).maxX, start, "a long name ends before the button")
+        XCTAssertLessThanOrEqual(heading.caretButton.alignmentRect(forFrame: heading.caretButton.frame).maxX, start + 0.5, "and so does the caret")
+
+        try await saveScreenshot("heading-edit-L", appearance: .aqua)
+        try await saveScreenshot("heading-edit-D", appearance: .darkAqua)
+        window.window?.appearance = nil
     }
 
     /// A double-click on the heading renames in place and leaves the kept tabs shown or hidden as they were, Return
@@ -515,7 +612,7 @@ final class SpaceStripTests: ShortcutTestCase {
             try press(heading, clickCount: 2)
             XCTAssertTrue(heading.isRenaming, "a double-click starts the rename")
             XCTAssertEqual(state.sidebar.hidesKeptItems, hides, "and leaves the kept tabs as they were")
-            XCTAssertNil(window.sidebarLook)
+            XCTAssertNil(window.customization)
             if hides { heading.endRename() }
         }
         let editor = try XCTUnwrap(window.window?.firstResponder as? NSTextView)
@@ -540,15 +637,13 @@ final class SpaceStripTests: ShortcutTestCase {
         XCTAssertEqual(window.sidebar.spaceHeading.nameField.stringValue, "Errands", "the name survives a relaunch")
     }
 
-    /// A space button's menu keeps New Space and adds Rename and Edit Sidebar Look…; Rename names that space even
-    /// when another one is shown.
-    func testASpaceButtonsMenuRenamesThatSpaceAndOpensTheLook() async throws {
+    /// A space button's menu keeps New Space and adds Rename; Rename names that space even when another one is shown.
+    /// The sidebar look is in Edit Space, so the menu has no Edit Sidebar Look… of its own.
+    func testASpaceButtonsMenuRenamesThatSpaceAndOpensEditSpace() async throws {
         let (home, research, _) = try makeSpaces()
         let menu = window.spaceMenu(for: research)
         let titles = menu.items.filter { !$0.isSeparatorItem }.map(\.title)
-        for title in ["Customize…", "Rename", "Edit Sidebar Look…", "New Space", "Move Left", "Move Right", "Delete Space"] {
-            XCTAssertTrue(titles.contains(title), "\(title) is in \(titles)")
-        }
+        XCTAssertEqual(titles, ["Edit Space…", "Rename", "New Space", "Move Left", "Move Right", "Delete Space"])
         try choose("Rename", in: menu)
         XCTAssertEqual(window.spaceID, research, "Rename shows the space it names")
         XCTAssertTrue(heading.isRenaming)
@@ -559,13 +654,10 @@ final class SpaceStripTests: ShortcutTestCase {
         XCTAssertEqual(state.spaces[research]?.name, "Reading list")
         XCTAssertEqual(state.spaces[home]?.name, "Tasks", "the other space keeps its name")
 
-        let lookMenu = window.spaceMenu(for: research)
-        XCTAssertEqual(lookMenu.items.filter { $0.title == "Edit Sidebar Look…" }.count, 1, "one Edit Sidebar Look…")
-        try choose("Edit Sidebar Look…", in: lookMenu)
-        XCTAssertNotNil(window.sidebarLook, "Edit Sidebar Look… opens the look editor")
-        XCTAssertNil(window.customization, "and not Customize Space")
-        window.sidebarLook?.dismiss?()
-        window.sidebarLook = nil
+        try choose("Edit Space…", in: window.spaceMenu(for: research))
+        XCTAssertEqual(window.customization?.spaceID, research, "Edit Space… edits that space")
+        XCTAssertNotNil(window.customization?.glassControl.superview, "with the sidebar look in the same panel")
+        window.customization = nil
 
         let spaces = state.spaces(in: window.profileID).count
         try choose("New Space", in: window.spaceMenu(for: research))
@@ -574,9 +666,9 @@ final class SpaceStripTests: ShortcutTestCase {
     }
 
     /// A space button's menu offers only what can act: Move Left on the first space, Move Right on the last and Delete
-    /// Space on a profile's only space are dimmed, so none of them ends in a refusal notice. Customize… on a space the
+    /// Space on a profile's only space are dimmed, so none of them ends in a refusal notice. Edit Space… on a space the
     /// window is not showing shows it first, as Rename does, so the panel edits the space whose button is lit.
-    func testASpaceButtonsMenuOffersOnlyWhatCanActAndCustomizeShowsItsSpace() async throws {
+    func testASpaceButtonsMenuOffersOnlyWhatCanActAndEditSpaceShowsItsSpace() async throws {
         func enabled(_ title: String, for id: SpaceID) throws -> Bool {
             let menu = window.spaceMenu(for: id)
             menu.update()
@@ -586,7 +678,7 @@ final class SpaceStripTests: ShortcutTestCase {
         XCTAssertFalse(try enabled("Delete Space", for: home), "a profile's only space can't be deleted")
         XCTAssertFalse(try enabled("Move Left", for: home))
         XCTAssertFalse(try enabled("Move Right", for: home))
-        XCTAssertTrue(try enabled("Customize…", for: home))
+        XCTAssertTrue(try enabled("Edit Space…", for: home))
 
         let (first, research, garden) = try makeSpaces()
         XCTAssertEqual(first, home)
@@ -600,8 +692,8 @@ final class SpaceStripTests: ShortcutTestCase {
         XCTAssertEqual(state.spaces(in: window.profileID).map(\.id), [research, home, garden])
 
         XCTAssertEqual(window.spaceID, home)
-        try choose("Customize…", in: window.spaceMenu(for: garden))
-        XCTAssertEqual(window.spaceID, garden, "Customize… shows the space it edits")
+        try choose("Edit Space…", in: window.spaceMenu(for: garden))
+        XCTAssertEqual(window.spaceID, garden, "Edit Space… shows the space it edits")
         XCTAssertEqual(window.customization?.spaceID, garden)
         XCTAssertEqual(bar.chips.first(where: \.isSelectedSpace)?.spaceID, garden, "the panel's button is that space's")
         XCTAssertNil(browser.lastNotice, "nothing was refused")
@@ -630,7 +722,7 @@ final class SpaceStripTests: ShortcutTestCase {
         XCTAssertEqual(state.spaces[garden]?.name, "Garden")
         XCTAssertEqual(window.spaceID, garden)
         XCTAssertTrue(heading.isRenaming, "the other button's Rename starts its own")
-        XCTAssertEqual(heading.renamingSpaceID, garden)
+        XCTAssertEqual(heading.rename?.spaceID, garden)
 
         // Showing a space also moves the keyboard, which ends a rename by itself; the sidebar's notice that another
         // space is about to show must end it too, for a switch that leaves the keyboard where it is.
@@ -722,7 +814,7 @@ final class SpaceStripTests: ShortcutTestCase {
         XCTAssertEqual(heading.nameField.stringValue, window.space.name)
         heading.beginRename()
         XCTAssertTrue(heading.isRenaming, "the next Rename starts")
-        XCTAssertEqual(heading.renamingSpaceID, window.spaceID)
+        XCTAssertEqual(heading.rename?.spaceID, window.spaceID)
         XCTAssertNotNil(state.spaces[home])
     }
 
@@ -917,7 +1009,7 @@ extension SpaceStripTests {
         XCTAssertEqual(state.sidebar.hidesKeptItems, true)
         XCTAssertEqual(rowTitles(), ["New Tab", "Flights"], "the kept items go; New Tab and the tabs stay")
         XCTAssertEqual(rowTitles(in: second), ["New Tab", "Flights"], "another window on the space hides them too")
-        XCTAssertNil(window.sidebarLook, "the caret does not open the look editor")
+        XCTAssertNil(window.customization, "the caret does not open Edit Space")
         try hover(false)
         XCTAssertFalse(heading.caretButton.isHidden, "the caret stays while the kept items are hidden")
         XCTAssertEqual(heading.caretButton.accessibilityLabel(), "Show Kept Tabs")

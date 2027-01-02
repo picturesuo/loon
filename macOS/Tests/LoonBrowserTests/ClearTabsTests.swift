@@ -284,8 +284,8 @@ final class ClearTabsTests: ShellTestCase {
         XCTAssertEqual(menuItem.keyEquivalentModifierMask.intersection(.deviceIndependentFlagsMask), [.command, .shift])
         XCTAssertFalse(window.validateMenuItem(menuItem), "Tabs › Clear Tabs is disabled")
         // The Tabs line's own menu offers the same Clear Tabs, with its Undo, and no Close All Tabs without one.
-        XCTAssertEqual(window.contextMenuItems(for: .temporary).map(\.title), ["New Tab", "Clear Tabs"])
-        let lineItem = try XCTUnwrap(window.contextMenuItems(for: .temporary).last)
+        XCTAssertEqual(window.contextMenuItems(for: .temporary).map(\.title), ["New Tab", "Clear Tabs", "", "Edit Space…"])
+        let lineItem = try XCTUnwrap(window.contextMenuItems(for: .temporary).first { $0.title == "Clear Tabs" })
         XCTAssertFalse(window.validateMenuItem(lineItem), "the Tabs line's Clear Tabs is disabled")
         XCTAssertFalse(window.launcherCommands.contains(.clearTabs), "the launcher does not offer it")
         XCTAssertEqual(commits { XCTAssertEqual(window.clearTabs(), 0) }, 0, "nothing is committed")

@@ -181,6 +181,85 @@ final class ChromiumExtensionTests: ShellTestCase {
         coordinator.dismissPopup()
     }
 
+    func storedCommands(_ id: ExtensionID) async throws -> [[String: Any]] {
+        let page = try await extensionPage(id)
+        let stored = try await page.evaluate("return JSON.stringify((await chrome.storage.local.get('commands')).commands || []);")
+        return json(stored) as? [[String: Any]] ?? []
+    }
+
+    /// An extension's keyboard shortcut runs its command for the selected tab, as Bitwarden's fill shortcut needs, but
+    /// one that is Loon's own never does: ⇧⌘L is Show Library. Chromium runs shortcuts only in its own windows.
+    func testAnExtensionShortcutRunsItsCommandButNeverOneOfLoonsOwn() async throws {
+        let tab = try await openTab("/page/one", title: "Page one")
+        let id = try await install(fixture("commands"), allow: ["storage", "tabs", "http://127.0.0.1/*"])
+        let chromiumID = try XCTUnwrap(store.chromiumID(id))
+        // A command sent before the worker listens is lost, as in Chrome.
+        try await wait("the worker listens") { self.coordinator?.listens(chromiumID, to: "commands.onCommand") == true }
+        try pressExtensionShortcut(37, [.maskCommand, .maskShift], in: window)
+        try pressExtensionShortcut(32, [.maskCommand, .maskShift], in: window)
+        try await waitAsync("the free shortcut's command ran") {
+            (try? await self.storedCommands(id))?.contains { $0["name"] as? String == "mark-page" } == true
+        }
+        let commands = try await storedCommands(id)
+        XCTAssertEqual(commands.map { $0["name"] as? String }, ["mark-page"], "only the free shortcut ran, once: ⇧⌘L, pressed first, did not")
+        XCTAssertEqual(commands.first?["url"] as? String, tab.url?.absoluteString, "it ran for the selected tab")
+    }
+
+    /// Bitwarden asks for an optional permission from its popup (to become the default password manager), which
+    /// Chromium's own question cannot show in Loon. Loon asks instead: only for a page the person has in front of them,
+    /// with the question naming the extension and what it asks for, and only a yes grants it, after which the
+    /// extension runs with it and its popup opens again.
+    func testAnOptionalPermissionIsAskedForFromThePopupAndGrantedOnlyByAYes() async throws {
+        let tab = try await openTab("/page/one", title: "Page one")
+        let id = try await install(fixture("commands"), allow: ["storage", "tabs", "http://127.0.0.1/*"])
+        var asked: [ExtensionPermissionRequest] = []
+        var answer = ExtensionPermissionResponse.denyAll
+        browser.extensionPromptHandler = { request in
+            asked.append(request)
+            return answer
+        }
+        defer { browser.extensionPromptHandler = nil }
+        let request = "chrome.permissions.request({ permissions: ['privacy'] })"
+
+        // A page of the extension's that is not in front of the person cannot ask.
+        let unseen = try await extensionPage(id)
+        let refused = try await unseen.evaluate("""
+            try { await \(request); return "asked"; } catch (error) { return error.message; }
+            """) as? String
+        XCTAssertEqual(refused, "This function must be called during a user gesture")
+        XCTAssertTrue(asked.isEmpty, "nothing was asked")
+
+        let coordinator = try XCTUnwrap(coordinator)
+        coordinator.performAction(for: id, in: tab)
+        try await wait("popup") { coordinator.presentedPopup?.id == id }
+        let popup = try XCTUnwrap(coordinator.presentedPopup?.page)
+        try await popup.waitUntilLoaded()
+        try await waitAsync("popup ready") { ((try? await popup.evaluate("return document.title;")) as? String) == "ready" }
+        // A no grants nothing and is not kept: the same request asks again.
+        _ = try await popup.evaluate("\(request).then(granted => { document.title = 'answered ' + granted; }); return null;")
+        try await waitAsync("the no") { ((try? await popup.evaluate("return document.title;")) as? String) == "answered false" }
+        XCTAssertEqual(asked.map(\.permissions), [["privacy"]])
+        XCTAssertEqual(asked.first?.extensionName, "Loon Fixture Commands")
+        XCTAssertNotEqual(try store.capabilityReportNow(for: id).permissions.first { $0.name == "privacy" }?.status, .granted)
+
+        answer = ExtensionPermissionResponse(allowedPermissions: ["privacy"])
+        _ = try await popup.evaluate("\(request); return null;")
+        try await wait("granted") {
+            (try? self.store.capabilityReportNow(for: id).permissions.first { $0.name == "privacy" }?.status) == .granted
+        }
+        XCTAssertEqual(asked.count, 2)
+        try await wait("the popup opens again") { coordinator.presentedPopup?.id == id && coordinator.presentedPopup?.page !== popup }
+        let reopened = try XCTUnwrap(coordinator.presentedPopup?.page)
+        try await reopened.waitUntilLoaded()
+        try await waitAsync("the extension runs with the permission") {
+            ((try? await reopened.evaluate("return typeof chrome.privacy;")) as? String) == "object"
+        }
+        let again = try await reopened.evaluate("return await \(request);") as? Bool
+        XCTAssertEqual(again, true, "a permission already granted is not asked for again")
+        XCTAssertEqual(asked.count, 2)
+        coordinator.dismissPopup()
+    }
+
     func testADeclarativeNetRequestRuleBlocksARequest() async throws {
         let tab = try await openTab("/dnr?before", title: "DNR page")
         try await waitAsync("script settled") { (try? await self.script("return window.__dnr", in: tab) as? String) != "pending" }

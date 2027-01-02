@@ -7,7 +7,10 @@
 // Email Routing points here (docs/release.md says when), each email goes on to the owner untouched, then an AI writes a
 // short public summary, and only a summary that passes the checks in mail.js joins the board, once a day. GET /board.json is the
 // public list, POST /vote takes votes, and the owner's daily email links to /show and /leave.
-// Nothing here may log or store the sender's name or address, the email's text, or a summary with six of its words in a row.
+// Nothing here may log or store an emailed request's sender, its text, or a summary with six of its words in a row.
+// It also holds Loon's feedback accounts: POST /account/code, /account/confirm, /report and /account/delete, which Loon's
+// Help > Send Feedback… and Report a Bug… window calls. An account keeps its address and a one-way code of its key until
+// it is deleted; a report goes on to the owner and nothing of it is kept.
 
 import { fit, read, strip, tells, wantsPrivacy } from './mail.js';
 
@@ -16,7 +19,20 @@ const BOARD = 'https://board.loonbrowser.com';
 const MODEL = '@cf/openai/gpt-oss-120b';
 const VOTES_PER_ITEM = 3;
 const VOTES_PER_DAY = 40;
-const MIDNIGHT = '0 0 * * *';
+const DAILY = '0 15 * * *';
+const CODE_MINUTES = 15;
+const CODE_TRIES = 5;
+// A day's limits. 50 codes is half of Resend's free 100 emails a day.
+const CODES_PER_ADDRESS = 3;
+const CODES_PER_NETWORK = 10;
+const CODES_PER_DAY = 50;
+const REPORTS_PER_ACCOUNT = 10;
+const REPORT_TEXT = 5000;
+const REPORT_LINES = 5;
+const PICTURE = 1024 * 1024;
+// A report's JSON with the largest picture in base64 and the longest text and lines.
+const REPORT_BODY = 1536 * 1024;
+const ACCOUNT = { '/account/code': askCode, '/account/confirm': confirm, '/report': report, '/account/delete': forget };
 
 export default {
   async email(message, env) {
@@ -30,11 +46,21 @@ export default {
   },
 
   async scheduled({ cron }, env) {
-    await (cron === MIDNIGHT ? newDay(env) : daily(env));
+    // The other trigger runs every minute, so a new day starts within a minute of midnight and a code is deleted
+    // within a minute of running out.
+    await (cron === DAILY ? daily(env) : newDay(env));
   },
 
   async fetch(request, env) {
     const { pathname } = new URL(request.url);
+    if (Object.hasOwn(ACCOUNT, pathname)) {
+      try {
+        const body = await asked(request);
+        return body ? await ACCOUNT[pathname](body, env, request) : said(400, { error: 'request' });
+      } catch {
+        return said(503, { error: 'unavailable' });
+      }
+    }
     try {
       if (pathname === '/board.json') return await list(env);
       if (pathname === '/vote') return await vote(request, env);
@@ -234,16 +260,168 @@ async function onBoard(id, { DB: db }) {
   return (await listed()).open.some((item) => item.id === id);
 }
 
-// The key for today's network codes. A new day gets a new key and deletes the codes of the day before.
+// The key for today's network and address codes. A new day gets a new key and deletes the codes of the day before.
+// Each run also deletes the emailed codes that have run out.
 async function newDay({ DB: db }) {
   const past = "(SELECT day FROM today) <> date('now')";
-  const [, , { results }] = await db.batch([
+  const [, , , , { results }] = await db.batch([
     db.prepare(`DELETE FROM limits WHERE ${past}`),
+    db.prepare(`DELETE FROM asks WHERE ${past}`),
+    db.prepare('DELETE FROM codes WHERE expires <= ?1').bind(Date.now()),
     db.prepare(`UPDATE today SET key = ?1, day = date('now') WHERE ${past}`).bind(random(32)),
     db.prepare('SELECT key FROM today')
   ]);
   return results[0].key;
 }
+
+// Feedback accounts
+
+// The request's JSON object, or null. Only Loon calls these, never a page: asking for JSON keeps a page's plain form
+// from reaching them, and no CORS header lets a page read an answer.
+async function asked(request) {
+  if (request.method !== 'POST' || !/^application\/json\b/i.test(request.headers.get('Content-Type') ?? '')) return null;
+  if (Number(request.headers.get('Content-Length') ?? 0) > REPORT_BODY) return null;
+  const text = await request.text();
+  if (text.length > REPORT_BODY) return null;
+  try {
+    const body = JSON.parse(text);
+    return body && typeof body === 'object' && !Array.isArray(body) ? body : null;
+  } catch {
+    return null;
+  }
+}
+
+// The address in one spelling, whatever capitals and spaces it was typed with.
+const address = (words) => typeof words === 'string' && words.trim().length <= 254
+  && /^[^\s@<>",;:()[\]\\]+@[^\s@<>",;:()[\]\\.]+(?:\.[^\s@<>",;:()[\]\\.]+)+$/.test(words.trim()) ? words.trim().toLowerCase() : null;
+
+// The mailbox an address reaches, for the day's limit on codes: without its +tag, so other spellings of one stranger's
+// address cannot get more codes sent to them.
+const mailbox = (email) => email.replace(/\+[^@]*@/, '@');
+
+const untilTomorrow = () => said(429, { until: new Date(new Date().setUTCHours(24, 0, 0, 0)).toISOString() });
+
+// Emails a new 6-digit code to the address, in place of any code it had.
+async function askCode(body, env, request) {
+  const email = address(body.email);
+  if (!email) return said(400, { error: 'email' });
+  const { DB: db } = env;
+  const key = await newDay(env);
+  const [net, who] = await Promise.all([code(`${key} ${network(request.headers.get('CF-Connecting-IP') ?? '')}`), code(`${key} ${mailbox(email)}`)]);
+  // One statement, so codes asked for together cannot pass a limit.
+  const counted = await db.prepare(`INSERT INTO asks SELECT 'code', ?1, ?2
+    WHERE (SELECT COUNT(*) FROM asks WHERE kind = 'code' AND who = ?2) < ?3
+    AND (SELECT COUNT(*) FROM asks WHERE kind = 'code' AND net = ?1) < ?4
+    AND (SELECT COUNT(*) FROM asks WHERE kind = 'code') < ?5 RETURNING 1`)
+    .bind(net, who, CODES_PER_ADDRESS, CODES_PER_NETWORK, CODES_PER_DAY).first();
+  if (!counted) return untilTomorrow();
+  const digits = sixDigits();
+  await db.prepare(`INSERT INTO codes VALUES (?1, ?2, ?3, 0)
+    ON CONFLICT (email) DO UPDATE SET code_hash = excluded.code_hash, expires = excluded.expires, tries = 0`)
+    .bind(email, await code(`${email} ${digits}`), Date.now() + CODE_MINUTES * 60 * 1000).run();
+  const sent = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${env.RESEND_KEY}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      from: 'Loon <support@loonbrowser.com>',
+      to: [email],
+      subject: `${digits} is your Loon code`,
+      text: `Your Loon code is ${digits}. Type it in Loon’s feedback window within ${CODE_MINUTES} minutes.\n\n`
+        + 'If you didn’t ask for it, ignore this email. Nothing happens without the code.\n'
+    })
+  });
+  if (!sent.ok) {
+    await db.prepare('DELETE FROM codes WHERE email = ?1').bind(email).run();
+    return said(503, { error: 'unavailable' });
+  }
+  return said(200, {});
+}
+
+// A uniform number from 000000 to 999999: 2^32 is cut to a whole number of millions first.
+function sixDigits() {
+  const top = 2 ** 32 - (2 ** 32 % 1e6);
+  for (;;) {
+    const [value] = crypto.getRandomValues(new Uint32Array(1));
+    if (value < top) return String(value % 1e6).padStart(6, '0');
+  }
+}
+
+// The address's code, typed in Loon, makes its account and answers its new key. Every try counts, the right one too,
+// so tries made at once cannot pass the limit. A second Mac's proof replaces the first one's key.
+async function confirm(body, { DB: db }) {
+  const email = address(body.email);
+  const typed = typeof body.code === 'string' && /^\d{6}$/.test(body.code) ? body.code : null;
+  if (!email || !typed) return said(400, { error: 'code' });
+  await db.prepare('DELETE FROM codes WHERE expires <= ?1').bind(Date.now()).run();
+  const tried = await db.prepare('UPDATE codes SET tries = tries + 1 WHERE email = ?1 AND tries < ?2 RETURNING code_hash, tries')
+    .bind(email, CODE_TRIES).first();
+  if (!tried) {
+    await db.prepare('DELETE FROM codes WHERE email = ?1').bind(email).run();
+    return said(410, { error: 'expired' });
+  }
+  const hash = await code(`${email} ${typed}`);
+  if (tried.code_hash !== hash) return said(400, { error: 'code', left: CODE_TRIES - tried.tries });
+  const key = random(32);
+  // One transaction: only the request that deletes the code makes the account.
+  const [, used] = await db.batch([
+    db.prepare(`INSERT INTO accounts SELECT ?1, ?3, date('now') FROM codes WHERE email = ?1 AND code_hash = ?2
+      ON CONFLICT (email) DO UPDATE SET key_hash = excluded.key_hash`).bind(email, hash, await code(key)),
+    db.prepare('DELETE FROM codes WHERE email = ?1 AND code_hash = ?2 RETURNING 1').bind(email, hash)
+  ]);
+  return used.results.length ? said(200, { key }) : said(410, { error: 'expired' });
+}
+
+const owns = async (db, email, key) => !!(email && typeof key === 'string' && /^[0-9a-f]{64}$/.test(key)
+  && await db.prepare('SELECT 1 FROM accounts WHERE email = ?1 AND key_hash = ?2').bind(email, await code(key)).first());
+
+const REPORT_KINDS = { bug: 'Bug', idea: 'Idea', other: 'Note' };
+
+// Emails the report to the owner, Reply-To its sender. Its words, its kind and the lines Loon sends, which are the ones
+// the person left ticked, are all it holds.
+async function report(body, env) {
+  const email = address(body.email);
+  if (!await owns(env.DB, email, body.key)) return said(401, { error: 'account' });
+  const { kind, text, lines = [], picture = null } = body;
+  const words = typeof text === 'string' ? text.trim() : '';
+  const each = Array.isArray(lines) && lines.length <= REPORT_LINES
+    && lines.every((line) => typeof line === 'string' && line && line.length <= REPORT_TEXT && !/[\r\n]/.test(line));
+  if (!Object.hasOwn(REPORT_KINDS, kind) || !words || words.length > REPORT_TEXT || !each) return said(400, { error: 'report' });
+  let bytes = null;
+  try {
+    if (picture !== null) bytes = Uint8Array.fromBase64(picture);
+  } catch {
+    return said(400, { error: 'picture' });
+  }
+  if (bytes && !(bytes.length <= PICTURE && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff)) return said(400, { error: 'picture' });
+  const who = await code(`${await newDay(env)} ${email}`);
+  const counted = await env.DB.prepare(`INSERT INTO asks SELECT 'report', '', ?1
+    WHERE (SELECT COUNT(*) FROM asks WHERE kind = 'report' AND who = ?1) < ?2 RETURNING 1`).bind(who, REPORTS_PER_ACCOUNT).first();
+  if (!counted) return untilTomorrow();
+  const first = words.split('\n')[0].replace(/\p{Cc}/gu, ' ').trim();
+  await env.MAIL.send({
+    from: { email: 'feedback@loonbrowser.com', name: 'Loon feedback' },
+    to: env.OWNER,
+    replyTo: email,
+    subject: `${REPORT_KINDS[kind]}: ${first.length > 60 ? `${first.slice(0, 59)}…` : first}`,
+    text: lines.length ? `${words}\n\n${lines.join('\n')}\n` : `${words}\n`,
+    // Cloudflare documents a string attachment as base64, but live it reached Gmail as text, so the bytes go instead.
+    ...bytes && { attachments: [{ content: bytes, filename: 'window.jpg', type: 'image/jpeg', disposition: 'attachment' }] }
+  });
+  return said(200, {});
+}
+
+// Deletes the account and any code waiting for its address.
+async function forget(body, { DB: db }) {
+  const email = address(body.email);
+  if (!await owns(db, email, body.key)) return said(401, { error: 'account' });
+  await db.batch([
+    db.prepare('DELETE FROM accounts WHERE email = ?1').bind(email),
+    db.prepare('DELETE FROM codes WHERE email = ?1').bind(email)
+  ]);
+  return said(200, {});
+}
+
+const said = (status, body) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
 
 // An IPv6 network hands one home 2^64 addresses, so its first four groups stand for it.
 function network(address) {

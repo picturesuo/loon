@@ -240,6 +240,22 @@ final class PrivateWindowTests: ShellTestCase {
 
     // MARK: Sidebar and menus
 
+    /// A private window has no space to edit: its heading has no menu and no Edit Space button, and the empty sidebar's
+    /// menu offers no Edit Space….
+    func testAPrivateWindowsHeadingHasNoMenuOrEditSpace() throws {
+        let privateWindow = try openPrivateWindow()
+        let heading = privateWindow.sidebar.spaceHeading
+        privateWindow.window?.contentView?.layoutSubtreeIfNeeded()
+        let point = heading.convert(NSPoint(x: heading.nameField.frame.midX, y: heading.bounds.midY), to: nil)
+        let event = try XCTUnwrap(NSEvent.mouseEvent(with: .rightMouseDown, location: point, modifierFlags: [],
+                                                     timestamp: ProcessInfo.processInfo.systemUptime,
+                                                     windowNumber: privateWindow.window?.windowNumber ?? 0, context: nil,
+                                                     eventNumber: 0, clickCount: 1, pressure: 1))
+        XCTAssertNil(heading.menu(for: event), "no menu on the Private heading")
+        XCTAssertTrue(heading.editButton.isHidden, "no Edit Space button")
+        XCTAssertFalse(privateWindow.contextMenuItems(for: nil).contains { $0.title == "Edit Space…" })
+    }
+
     /// The brief: the sidebar has no spaces, favorites or kept items, only a "Private" heading on a dark fill and its own
     /// tabs, and keep, favorite, Move to Space and Open as Web App are not offered.
     func testThePrivateSidebarShowsItsTabsUnderAPrivateHeadingAndOffersNothingThatKeeps() async throws {

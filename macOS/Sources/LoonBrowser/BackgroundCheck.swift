@@ -37,7 +37,7 @@ final class BackgroundCheck: NSObject, NSApplicationDelegate {
             await run()
             if options.holdAfterCheck {
                 // Stay up, still hidden, until the caller kills the process (crash-durability checks).
-                FileHandle.standardError.write(Data("Loon: holding after background check\n".utf8))
+                try? FileHandle.standardError.write(contentsOf: Data("Loon: holding after background check\n".utf8))
                 listenForHeldCommands()
                 return
             }
@@ -102,7 +102,7 @@ final class BackgroundCheck: NSObject, NSApplicationDelegate {
             for (index, tab) in tabs.enumerated() where texts[index] == nil {
                 let text = try? await tab.webView?.callAsyncJavaScript(
                     "const e = document.querySelector(selector); return e ? e.textContent.trim() : ''",
-                    arguments: ["selector": selector], contentWorld: .page) as? String
+                    arguments: ["selector": selector], contentWorld: .defaultClient) as? String
                 if let text, !text.isEmpty { texts[index] = text }
             }
             if !texts.contains(nil) { break }
@@ -135,7 +135,7 @@ final class BackgroundCheck: NSObject, NSApplicationDelegate {
         window.content.findNext()
         try? await Task.sleep(for: .milliseconds(800))
         let selected = try? await window.selectedTab?.webView?.callAsyncJavaScript(
-            "return getSelection().toString()", contentWorld: .page) as? String
+            "return getSelection().toString()", contentWorld: .defaultClient) as? String
         return ["open": window.content.isFindOpen, "query": query, "noMatches": window.content.findBar.statusLabel.stringValue == "No matches",
                 "selection": selected ?? NSNull()]
     }
@@ -174,7 +174,7 @@ final class BackgroundCheck: NSObject, NSApplicationDelegate {
             // before the screenshot and cover the page.
             appIcon.start()
             await appIcon.settle()
-            let window = browser.openWindow(urls: options.startURLs, stagedRestore: true)
+            let window = browser.openWindow(urls: Array(options.startURLs.prefix(1)), stagedRestore: true)
             self.window = window
             var shown: [BrowserTab] = []
             if options.startURLs.isEmpty {
@@ -182,15 +182,12 @@ final class BackgroundCheck: NSObject, NSApplicationDelegate {
                 shown = window.pageArea.panes.compactMap(\.shownTab)
                 if shown.isEmpty, let tab = window.selectedTab { shown = [tab] }
             } else {
-                let opened = browser.state.children(of: .temporary(window.spaceID)).prefix(options.startURLs.count).map(\.id)
-                self.opened = opened
                 // One at a time, in order, so a page can rely on what an earlier one stored.
-                for id in opened {
-                    window.select(node: id)
-                    if let tab = window.selectedTab {
-                        shown.append(tab)
-                        await waitUntilSettled(tab, timeout: 20)
-                    }
+                for (index, url) in options.startURLs.enumerated() {
+                    guard let tab = index == 0 ? window.selectedTab : window.newTab(url: url, index: index) else { continue }
+                    opened.append(tab.nodeID)
+                    shown.append(tab)
+                    await waitUntilSettled(tab, timeout: 20)
                 }
                 if let first = opened.first { window.select(node: first) }
                 if options.splitView, opened.count >= 2 {
@@ -335,7 +332,7 @@ final class BackgroundCheck: NSObject, NSApplicationDelegate {
                                                     withIntermediateDirectories: true)
             try data.write(to: options.backgroundCheckReceipt!, options: .atomic)
         } catch {
-            FileHandle.standardError.write(Data("Loon: could not write receipt: \(error)\n".utf8))
+            try? FileHandle.standardError.write(contentsOf: Data("Loon: could not write receipt: \(error)\n".utf8))
             exitCode = 1
         }
     }
@@ -406,7 +403,7 @@ final class BackgroundCheck: NSObject, NSApplicationDelegate {
         // Data attributes pages and content scripts put on the root element.
         if let webView = tab.webView,
            let markers = try? await webView.callAsyncJavaScript("return JSON.stringify(document.documentElement.dataset)",
-                                                                contentWorld: .page) as? String {
+                                                                contentWorld: .defaultClient) as? String {
             entry["pageMarkers"] = (try? JSONSerialization.jsonObject(with: Data(markers.utf8))) ?? markers
         }
         return entry

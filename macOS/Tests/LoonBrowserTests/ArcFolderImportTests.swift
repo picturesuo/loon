@@ -196,6 +196,121 @@ final class ArcFolderImportTests: ShellTestCase {
         XCTAssertNil(window.sidebar.noticeView.text, "the sidebar does not ask again")
     }
 
+    // MARK: The starter set
+
+    static let starterFavorites = ["Gmail", "Google Calendar", "Google Drive", "YouTube", "Spotify", "Wikipedia"]
+
+    /// Approved plan for a fresh Loon: going Back from Start Fresh and bringing Arc over takes the starter set away in the
+    /// same change, and that import's Undo brings it back.
+    func testBackAndBringingArcOverTakesTheStarterSetAwayAndUndoPutsItBack() async throws {
+        try writeArcFolder()
+        try relaunch()
+        window.sidebar.noticeView.hide()
+        let home = window.profileID
+        let welcome = browser.showWelcome(in: window, appIcon: AppIconController(defaults: nil, iconsDirectory: nil))
+        defer { welcome.close() }
+        welcome.freshTile.performClick(nil)
+        XCTAssertEqual(titles(.favorites(home)), Self.starterFavorites)
+        let started = browser.state
+        welcome.backButton.performClick(nil)
+        XCTAssertEqual(welcome.step, .bringOver)
+        resetOutcome()
+
+        await welcome.bringArcOver(in: window)
+        XCTAssertTrue(welcome.showsResult)
+        profileIDs.formUnion(browser.state.profiles.keys.map(\.rawValue))
+        XCTAssertEqual(titles(.favorites(home)), ["Music"], "only Arc's favorites")
+        XCTAssertEqual(titles(.kept(home)), ["Projects", "  Docs", "News"], "only Arc's pins")
+        XCTAssertEqual(browser.state.spaces(in: home).map(\.name), ["Home", "Home", "Reading"], "Work went with the set")
+
+        welcome.undoButton.performClick(nil)
+        try await wait("Undo") { !self.welcome(welcome, showsResult: true) }
+        XCTAssertEqual(browser.state.spaces, started.spaces)
+        XCTAssertEqual(titles(.favorites(home)), Self.starterFavorites)
+        XCTAssertEqual(browser.state.children(of: .favorites(home)).map(\.id), started.children(of: .favorites(home)).map(\.id))
+        XCTAssertEqual(titles(.kept(home)), ["Read later", "Projects"])
+        XCTAssertEqual(browser.state.folderSpaces, started.folderSpaces)
+    }
+
+    /// Approved plan: choosing Arc adds no starter set, whether Continue comes after the import or while it runs, or the
+    /// welcome closes while it runs.
+    func testBringingArcOverFirstAddsNoStarterSet() async throws {
+        try writeArcFolder()
+        try relaunch()
+        window.sidebar.noticeView.hide()
+        let home = window.profileID
+        let welcome = browser.showWelcome(in: window, appIcon: AppIconController(defaults: nil, iconsDirectory: nil))
+        defer { welcome.close() }
+        await welcome.bringArcOver(in: window)
+        profileIDs.formUnion(browser.state.profiles.keys.map(\.rawValue))
+        welcome.continueButton.performClick(nil)
+        XCTAssertEqual(welcome.step, .makeItYours)
+        XCTAssertFalse(browser.store.starterSetDue)
+        XCTAssertEqual(titles(.favorites(home)), ["Music"])
+    }
+
+    func testContinueOrClosingWhileArcComesOverAddsNoStarterSet() async throws {
+        try writeArcFolder()
+        try relaunch()
+        window.sidebar.noticeView.hide()
+        let home = window.profileID
+        let welcome = browser.showWelcome(in: window, appIcon: AppIconController(defaults: nil, iconsDirectory: nil))
+        let arc = Task { await welcome.bringArcOver(in: window) }
+        for _ in 0..<100 where !welcome.continueButton.isHidden { await Task.yield() }
+        XCTAssertTrue(welcome.continueButton.isHidden, "Continue waits while Arc comes over")
+        let content = try XCTUnwrap(welcome.window?.contentView)
+        for (suffix, appearance) in [("", NSAppearance.Name.aqua), ("-dark", .darkAqua)] {
+            welcome.window?.appearance = NSAppearance(named: appearance)
+            try saveViewScreenshot("welcome-1-arc-coming-over\(suffix)", view: content)
+        }
+        welcome.goOn()
+        XCTAssertEqual(welcome.step, .bringOver)
+        welcome.close()
+        XCTAssertEqual(browser.state.children(of: .favorites(home)), [], "closing meanwhile adds no set")
+        await arc.value
+        profileIDs.formUnion(browser.state.profiles.keys.map(\.rawValue))
+        XCTAssertFalse(browser.store.starterSetDue)
+        XCTAssertEqual(titles(.favorites(home)), ["Music"])
+        XCTAssertEqual(browser.state.spaces(in: home).map(\.name), ["Home", "Home", "Reading"])
+    }
+
+    /// A later import takes away only starter items still as Loon added them; what the person renamed, filled or
+    /// keeps a folder in stays, and the import adds after it. Undo puts the rest back where they were.
+    func testALaterImportTakesAwayOnlyUntouchedStarterItems() async throws {
+        try writeArcFolder()
+        try relaunch()
+        window.sidebar.noticeView.hide()
+        let home = window.profileID
+        let welcome = browser.showWelcome(in: window, appIcon: AppIconController(defaults: nil, iconsDirectory: nil))
+        welcome.freshTile.performClick(nil)
+        welcome.close()
+        let state = browser.state
+        let favorites = state.children(of: .favorites(home)), folders = state.children(of: .kept(home))
+        let youtube = try XCTUnwrap(favorites.first { $0.title == "YouTube" }), readLater = try XCTUnwrap(folders.first)
+        let projects = try XCTUnwrap(folders.last)
+        // Renaming rather than opening, so no page of the real site loads in this test.
+        try browser.tryPerform([.setCustomTitle(youtube.id, "Videos"), .renameFolder(readLater.id, title: "Mine"),
+                                .openTab(url: server.url("/page/plan"), title: "Plan", at: Location(.kept(home), parent: projects.id))])
+        let touched = browser.state
+        resetOutcome()
+
+        try performMenu("File", "Import from Arc")
+        guard case .imported = try await waitForOutcome() else { return XCTFail("imported") }
+        profileIDs.formUnion(browser.state.profiles.keys.map(\.rawValue))
+        XCTAssertEqual(titles(.favorites(home)), ["Videos", "Music"], "Arc's favorites after the one kept")
+        XCTAssertEqual(titles(.kept(home)), ["Mine", "Projects", "  Plan", "Projects", "  Docs", "News"])
+        XCTAssertEqual(browser.state.spaces(in: home).map(\.name), ["Home", "Work", "Home", "Reading"],
+                       "Work stays while a folder kept to it does")
+
+        XCTAssertTrue(window.sidebar.noticeView.choose("Undo"))
+        try await wait("Undo") { self.window.sidebar.noticeView.text?.hasPrefix("Removed what Loon brought over from Arc.") == true }
+        XCTAssertEqual(browser.state.spaces, touched.spaces)
+        XCTAssertEqual(titles(.favorites(home)), ["Gmail", "Google Calendar", "Google Drive", "Videos", "Spotify", "Wikipedia"])
+        XCTAssertEqual(browser.state.children(of: .favorites(home)).map(\.id), touched.children(of: .favorites(home)).map(\.id))
+        XCTAssertEqual(titles(.kept(home)), ["Mine", "Projects", "  Plan"])
+        XCTAssertEqual(browser.state.folderSpaces, touched.folderSpaces)
+    }
+
     // MARK: File > Import from Arc
 
     func testFileMenuBringsProfilesSpacesAndItemsOverWithASummaryAndUndo() async throws {
@@ -561,6 +676,13 @@ final class ArcFolderImportTests: ShellTestCase {
         XCTAssertEqual(try policy(.strict), .sameSiteStrict)
     }
 
+    /// Intent, from the careful review: an import that brought only never-save sites says so, not that Arc had nothing.
+    func testAnImportOfOnlyNeverSaveSitesSaysTheyJoinedNeverSaved() {
+        XCTAssertEqual(ArcImportController.passwordSummary(.imported(added: [:], alreadyInLoon: 0, leftOut: 0, never: 2,
+                                                                     noProfile: 0, unopened: 0)),
+                       "Arc’s never-save sites joined Never Saved.")
+    }
+
     /// A repeat import that brings no new sign-ins does not repeat the Google advice the first one gave.
     func testARepeatImportSaysOnlyThatTheSignInsWereAlreadyThere() {
         XCTAssertEqual(ArcImportController.signInSummary(.imported(added: [:], alreadyInLoon: 3, leftOut: 0, leftInArc: 2)),
@@ -603,6 +725,288 @@ final class ArcFolderImportTests: ShellTestCase {
         XCTAssertEqual(ArcImportController.lastSignInOutcome, .noCookies)
         let text = try XCTUnwrap(window.sidebar.noticeView.text)
         XCTAssertTrue(text.hasSuffix(" 1 Arc profile’s sign-ins stay in Arc: Loon can’t bring sign-ins into Chromium profiles yet."), text)
+    }
+
+    // MARK: Passwords
+
+    typealias LoginRow = ArcLoginDataFixture.Row
+
+    /// Each Arc profile's invented Login Data: in Default a new login, three Loon must leave out (http, an IP
+    /// address and an Android app), one on this Mac's localhost, an older one of the first address and user, the
+    /// same user on another address of the site, a look-alike name Chromium keeps in its xn-- form, one Loon already
+    /// has for the same site and user name, and a never-save row; in Profile 1 one login.
+    @discardableResult
+    func writeLogins() throws -> URL {
+        let folder = try XCTUnwrap(arcDirectory)
+        let home = folder.appending(path: "User Data/Default/Login Data")
+        try ArcLoginDataFixture(rows: [
+            LoginRow(address: "https://accounts.example.test/signin", user: "sam@example.test", password: "arc-sam-new",
+                     created: 13_000_000_000_000_009),
+            LoginRow(address: "http://plain.example.test/login", user: "sam@example.test", password: "plain-text-site"),
+            LoginRow(address: "https://10.0.0.1/login", user: "admin", password: "router"),
+            LoginRow(address: "http://localhost:8080/login", user: "dev", password: "dev-pass"),
+            LoginRow(address: "https://accounts.example.test/login", user: "sam@example.test", password: "arc-sam-old",
+                     created: 13_000_000_000_000_001),
+            LoginRow(address: "https://www.accounts.example.test/", user: "sam@example.test", password: "arc-sam-www"),
+            LoginRow(address: "android://hash@com.example.app/", user: "sam@example.test", password: "android-app"),
+            // "еxample.test" with a Cyrillic е, as Chromium saves it.
+            LoginRow(address: "https://xn--xample-2of.test/login", user: "sam@example.test", password: "look-alike"),
+            LoginRow(address: "https://example.test/", user: "kept@example.test", password: "arc-kept"),
+            .never("https://news.test/login"),
+        ]).write(to: home)
+        try ArcLoginDataFixture(rows: [LoginRow(address: "https://work.test/", user: "w", password: "w-pass")])
+            .write(to: folder.appending(path: "User Data/Profile 1/Login Data"))
+        return home
+    }
+
+    func passwords(in profile: ProfileID) throws -> PasswordStore.Contents {
+        try XCTUnwrap(browser.passwordStore(for: profile)).contents()
+    }
+
+    /// A profile's logins as "origin user password", sorted.
+    func logins(in profile: ProfileID) throws -> [String] {
+        try passwords(in: profile).logins.map { "\($0.origin) \($0.user) \($0.password)" }.sorted()
+    }
+
+    /// A password and a Never Saved site the profile had before any import.
+    func saveOwnPasswords(in profile: ProfileID) throws {
+        let store = try XCTUnwrap(browser.passwordStore(for: profile))
+        try store.save(user: "kept@example.test", password: "loon-own", for: XCTUnwrap(PasswordOrigin(text: "https://www.example.test")))
+        try store.setNever("old.test")
+    }
+
+    /// Runs `body` with `profile`'s password folder read-only, so writing its passwords fails as on a full disk.
+    func withPasswordsUnwritable(in profile: ProfileID, _ body: () async throws -> Void) async throws {
+        let folder = try XCTUnwrap(browser.passwordStore(for: profile)).folder.path(percentEncoded: false)
+        let permissions = try XCTUnwrap(FileManager.default.attributesOfItem(atPath: folder)[.posixPermissions])
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: permissions], ofItemAtPath: folder) }
+        try await body()
+    }
+
+    func loginCopies() -> [String] {
+        ((try? FileManager.default.contentsOfDirectory(atPath: FileManager.default.temporaryDirectory.path(percentEncoded: false))) ?? [])
+            .filter { $0.hasPrefix("arc-logins-") }
+    }
+
+    /// Intent, from the approved plan's arc-passwords part: the Arc import brings passwords beside sign-ins with one
+    /// read of Arc's key, each into the Loon profile its Arc profile's sidebar went to; https and localhost only; a
+    /// password Loon already has for the same site and user is kept; never-save rows join the Never list; the summary
+    /// counts by site; Undo removes exactly those; Arc's files are unchanged.
+    func testPasswordsComeOverWithTheSignInsOnOneKeychainRequestAndUndoRemovesExactlyThem() async throws {
+        try writeArcFolder()
+        try writeCookies()
+        let loginData = try writeLogins()
+        let arcBytes = try Data(contentsOf: loginData)
+        let keychain = KeychainStandIn()
+        browser.arcSafeStorage = keychain.source(.password(ArcCookiesFixture.password))
+        let home = window.profileID
+        try saveOwnPasswords(in: home)
+        let before = try passwords(in: home)
+        resetOutcome()
+
+        try performMenu("File", "Import from Arc")
+        guard case .imported = try await waitForOutcome() else { return XCTFail("imported") }
+        XCTAssertEqual(keychain.requests, 1, "macOS is asked once, for sign-ins and passwords both")
+        XCTAssertEqual(ArcImportController.lastPasswordOutcome,
+                       .imported(added: ["example.test": 2, "localhost": 1, "work.test": 1, "xn--xample-2of.test": 1],
+                                 alreadyInLoon: 1, leftOut: 3, never: 1, noProfile: 0, unopened: 0))
+        XCTAssertEqual(try logins(in: home), [
+            "http://localhost:8080 dev dev-pass",
+            "https://accounts.example.test sam@example.test arc-sam-new",
+            "https://www.accounts.example.test sam@example.test arc-sam-www",
+            "https://www.example.test kept@example.test loon-own",
+            "https://xn--xample-2of.test sam@example.test look-alike",
+        ], "only https and localhost come over, the newest of one address and user, a look-alike as its own site, and Loon's own stays")
+        XCTAssertEqual(try passwords(in: home).never, ["old.test", "news.test"])
+        let work = try XCTUnwrap(browser.state.orderedProfiles.last).id
+        profileIDs.insert(work.rawValue)
+        XCTAssertEqual(try logins(in: work), ["https://work.test w w-pass"])
+        XCTAssertEqual(window.sidebar.noticeView.text,
+                       "Brought over 1 profile, 3 spaces, 2 favorites, 4 tabs and 1 folder, and 1 archived tab from Arc. "
+                       + "Skipped 1 easel. Sign-ins for 3 sites came over. Google sign-ins stayed in Arc; sign in to Google in Loon. "
+                       + "Passwords for 4 sites came over. "
+                       + "3 passwords stayed in Arc: Loon brings only the ones it can read and fill in on a secure website.")
+        XCTAssertEqual(ArcImportController.lastSummaryCard?.card.message, "Sign-ins for 3 sites and passwords for 4 sites came too.")
+        try await saveImportCardPictures()
+        XCTAssertEqual(try Data(contentsOf: loginData), arcBytes, "Arc's file is unchanged")
+        XCTAssertEqual(loginCopies(), [], "the copies of Arc's password files are deleted")
+
+        XCTAssertTrue(window.sidebar.noticeView.choose("Undo"))
+        try await wait("Undo") { self.window.sidebar.noticeView.text?.hasPrefix("Removed what Loon brought over from Arc.") == true }
+        XCTAssertEqual(try passwords(in: home), before, "Undo removes exactly what came and keeps Loon's own")
+    }
+
+    /// Passwords go into a Chromium profile too, though its sign-ins stay in Arc; with only a password file, macOS is
+    /// asked once.
+    func testAChromiumProfileGetsItsArcPasswords() async throws {
+        try writeArcFolder()
+        try writeLogins()
+        let keychain = KeychainStandIn()
+        browser.arcSafeStorage = keychain.source(.password(ArcCookiesFixture.password))
+        let chromium = try XCTUnwrap(window.createProfile(engine: .chromium))
+        profileIDs.insert(chromium.rawValue)
+        resetOutcome()
+        try performMenu("File", "Import from Arc")
+        guard case .imported = try await waitForOutcome() else { return XCTFail("imported") }
+        profileIDs.formUnion(browser.state.profiles.keys.map(\.rawValue))
+        XCTAssertEqual(keychain.requests, 1)
+        XCTAssertEqual(ArcImportController.lastSignInOutcome, .noCookies)
+        XCTAssertEqual(try logins(in: chromium), [
+            "http://localhost:8080 dev dev-pass",
+            "https://accounts.example.test sam@example.test arc-sam-new",
+            "https://example.test kept@example.test arc-kept",
+            "https://www.accounts.example.test sam@example.test arc-sam-www",
+            "https://xn--xample-2of.test sam@example.test look-alike",
+        ])
+
+        // Intent, from the careful review: an Undo that cannot write the passwords says so.
+        let notice = window.sidebar.noticeView
+        try await withPasswordsUnwritable(in: chromium) {
+            XCTAssertTrue(notice.choose("Undo"))
+            try await wait("Undo") { notice.text?.hasPrefix("Removed what Loon brought over from Arc.") == true }
+        }
+        XCTAssertEqual(notice.text, "Removed what Loon brought over from Arc. Visited sites stay; History > Clear Browsing Data… "
+                       + "clears them with Site suggestions ticked. Loon couldn’t remove the passwords it brought; delete them in "
+                       + "Settings > Passwords.")
+        XCTAssertEqual(try logins(in: chromium).count, 5, "the passwords stay, as the note says")
+    }
+
+    /// Deny keeps sign-ins and passwords in Arc, said once.
+    func testDenyKeepsSignInsAndPasswordsInArcInOneSentence() async throws {
+        try writeArcFolder()
+        try writeCookies()
+        try writeLogins()
+        browser.arcSafeStorage = KeychainStandIn().source(.denied)
+        resetOutcome()
+        try performMenu("File", "Import from Arc")
+        guard case .imported = try await waitForOutcome() else { return XCTFail("imported") }
+        profileIDs.formUnion(browser.state.profiles.keys.map(\.rawValue))
+        XCTAssertEqual(ArcImportController.lastPasswordOutcome, .denied)
+        let text = try XCTUnwrap(window.sidebar.noticeView.text)
+        XCTAssertTrue(text.hasSuffix(" Sign-ins and passwords stayed in Arc, because macOS didn’t give Loon Arc’s key."), text)
+        XCTAssertEqual(try passwords(in: window.profileID), PasswordStore.Contents())
+    }
+
+    /// Intent, from the careful review: a damaged password file, or passwords another key encrypted, add nothing,
+    /// leave no copy of Arc's file behind, and the summary says what stayed in Arc and why.
+    func testADamagedOrUndecryptablePasswordFileAddsNothingAndSaysSo() async throws {
+        try writeArcFolder()
+        let folder = try XCTUnwrap(arcDirectory)
+        try ArcLoginDataFixture(rows: [
+            LoginRow(address: "https://accounts.example.test/signin", user: "sam@example.test", password: "arc-sam"),
+            LoginRow(address: "http://localhost:8080/login", user: "dev", password: "dev-pass"),
+        ]).write(to: folder.appending(path: "User Data/Default/Login Data"))
+        let damaged = folder.appending(path: "User Data/Profile 1/Login Data")
+        try FileManager.default.createDirectory(at: damaged.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("not a database".utf8).write(to: damaged)
+        browser.arcSafeStorage = KeychainStandIn().source(.password(Data("not Arc's key".utf8)))
+        resetOutcome()
+
+        try performMenu("File", "Import from Arc")
+        guard case .imported = try await waitForOutcome() else { return XCTFail("imported") }
+        profileIDs.formUnion(browser.state.profiles.keys.map(\.rawValue))
+        XCTAssertEqual(ArcImportController.lastPasswordOutcome,
+                       .imported(added: [:], alreadyInLoon: 0, leftOut: 2, never: 0, noProfile: 0, unopened: 0, unreadableFiles: 1))
+        let text = try XCTUnwrap(window.sidebar.noticeView.text)
+        XCTAssertTrue(text.hasSuffix(" 2 passwords stayed in Arc: Loon brings only the ones it can read and fill in on a secure website. "
+                                     + "Loon couldn’t read 1 Arc profile’s passwords, so they stayed in Arc."), text)
+        for profile in browser.state.profiles.keys {
+            XCTAssertEqual(try passwords(in: profile), PasswordStore.Contents())
+        }
+        XCTAssertEqual(loginCopies(), [], "no copy of Arc's file is left behind")
+    }
+
+    /// Intent, from the approved plan: "Bring from Arc…" in Settings > Passwords brings Arc's passwords, with one
+    /// Keychain request, into the profiles Arc's sidebar went to, and Undo takes back exactly those.
+    func testBringFromArcInSettingsBringsOnlyThePasswordsWhereTheSidebarWent() async throws {
+        try writeArcFolder()
+        try writeCookies()
+        let loginData = try writeLogins()
+        let arcBytes = try Data(contentsOf: loginData)
+        let keychain = KeychainStandIn()
+        // The sidebar came over earlier, with macOS's box answered Deny.
+        browser.arcSafeStorage = keychain.source(.denied)
+        resetOutcome()
+        try performMenu("File", "Import from Arc")
+        guard case .imported = try await waitForOutcome() else { return XCTFail("imported") }
+        let home = window.profileID
+        let work = try XCTUnwrap(browser.state.orderedProfiles.first { $0.name == "Work" }).id
+        profileIDs.formUnion(browser.state.profiles.keys.map(\.rawValue))
+        try saveOwnPasswords(in: home)
+        let before = try passwords(in: home)
+        let cookiesBefore = try await cookies(in: home)
+
+        browser.arcSafeStorage = keychain.source(.password(ArcCookiesFixture.password))
+        let settings = SettingsWindowController.show(for: browser, pane: .passwords, profile: work)
+        let pane = settings.passwords
+        try await savePasswordsPicture("arc-offer", of: pane)
+        let bring = try XCTUnwrap(find("settings.passwords.arc", in: pane.view) as? NSControl)
+        XCTAssertTrue(bring.sendAction(bring.action, to: bring.target))
+        try await wait("the passwords") { pane.arcResult != nil }
+        XCTAssertEqual(keychain.requests, 2, "one request for Bring from Arc…")
+        XCTAssertEqual(pane.arcResult?.text, "Passwords for 4 sites came over. "
+                       + "3 passwords stayed in Arc: Loon brings only the ones it can read and fill in on a secure website.")
+        XCTAssertEqual(try logins(in: home), [
+            "http://localhost:8080 dev dev-pass",
+            "https://accounts.example.test sam@example.test arc-sam-new",
+            "https://www.accounts.example.test sam@example.test arc-sam-www",
+            "https://www.example.test kept@example.test loon-own",
+            "https://xn--xample-2of.test sam@example.test look-alike",
+        ], "Arc's Default profile went to the profile its sidebar went to, not the one Settings shows")
+        XCTAssertEqual(try logins(in: work), ["https://work.test w w-pass"])
+        XCTAssertEqual(pane.found.map(\.user), ["w"], "the list shows what came")
+        let cookiesAfter = try await cookies(in: home)
+        XCTAssertEqual(cookiesAfter, cookiesBefore, "only the passwords come")
+        XCTAssertEqual(try Data(contentsOf: loginData), arcBytes)
+        try await savePasswordsPicture("arc-brought", of: pane)
+
+        // Intent, from the careful review: an Undo that cannot write the passwords says so and stays offered.
+        try await withPasswordsUnwritable(in: home) {
+            let undo = try XCTUnwrap(find("settings.passwords.arc.undo", in: pane.view) as? NSControl)
+            XCTAssertTrue(undo.sendAction(undo.action, to: undo.target))
+        }
+        XCTAssertEqual(pane.arcResult?.text, "Loon couldn’t remove the passwords it brought from Arc.")
+        XCTAssertEqual(try logins(in: home).count, 5, "home's passwords stay, as the note says")
+
+        let undo = try XCTUnwrap(find("settings.passwords.arc.undo", in: pane.view) as? NSControl, "Undo stays offered")
+        XCTAssertTrue(undo.sendAction(undo.action, to: undo.target))
+        XCTAssertEqual(try passwords(in: home), before)
+        XCTAssertEqual(try logins(in: work), [])
+        XCTAssertEqual(pane.arcResult?.text, "Removed the passwords Loon brought over from Arc.")
+        XCTAssertNil(find("settings.passwords.arc.undo", in: pane.view))
+        settings.close()
+    }
+
+    /// The import's card in the narrowest sidebar, light and dark, folded and with its details open.
+    func saveImportCardPictures() async throws {
+        try browser.tryPerform([.setSidebarWidth(180)])
+        let notice = window.sidebar.noticeView
+        for (appearance, suffix) in [(NSAppearance.Name.aqua, "light"), (.darkAqua, "dark")] {
+            window.window?.appearance = NSAppearance(named: appearance)
+            for open in [false, true] {
+                if notice.detailsShown != open { notice.toggleDetails() }
+                window.sidebar.view.layoutSubtreeIfNeeded()
+                try saveViewScreenshot("arc-import-card-passwords-\(open ? "open" : "folded")-\(suffix)", view: window.sidebar.view)
+            }
+            notice.toggleDetails()
+        }
+        window.window?.appearance = nil
+    }
+
+    func find(_ identifier: String, in view: NSView) -> NSView? {
+        if view.identifier?.rawValue == identifier { return view }
+        return view.subviews.lazy.compactMap { self.find(identifier, in: $0) }.first
+    }
+
+    func savePasswordsPicture(_ name: String, of pane: PasswordSettingsPane) async throws {
+        let window = try XCTUnwrap(pane.view.window)
+        for (appearance, suffix) in [(NSAppearance.Name.aqua, "light"), (.darkAqua, "dark")] {
+            window.appearance = NSAppearance(named: appearance)
+            window.contentView?.layoutSubtreeIfNeeded()
+            try saveViewScreenshot("settings-passwords-\(name)-\(suffix)", view: try XCTUnwrap(window.contentView))
+        }
+        window.appearance = nil
     }
 
     // MARK: Never the person's own Arc folder

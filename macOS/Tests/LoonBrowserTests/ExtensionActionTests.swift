@@ -38,7 +38,7 @@ final class ExtensionActionTests: ShellTestCase {
         try await wait("popup") { coordinator.presentedPopups.count == 1 }
         coordinator.dismissPopup()
         XCTAssertTrue(coordinator.presentedPopups.isEmpty, "dismiss closes the popup")
-        try await settle(settings)
+        try await settleExtensionsSettings(settings)
     }
 
     func testASecondExtensionsPopupClosesTheFirst() async throws {
@@ -60,7 +60,7 @@ final class ExtensionActionTests: ShellTestCase {
         try await wait("the second popup") { coordinator.presentedPopups.first?.extensionID == second }
         XCTAssertEqual(coordinator.presentedPopups.count, 1, "the second popup closed the first")
         coordinator.dismissPopup()
-        try await settle(settings)
+        try await settleExtensionsSettings(settings)
     }
 
     /// Deleting a profile closes its open popup, which stayed on screen with no profile behind it.
@@ -79,14 +79,14 @@ final class ExtensionActionTests: ShellTestCase {
         XCTAssertNil(browser.state.profiles[profile])
         XCTAssertTrue(coordinator.presentedPopups.isEmpty, "the deletion closes the popup")
         await browser.waitForProfileRemovals()
-        try await settle(settings)
+        try await settleExtensionsSettings(settings)
     }
 
     func testDisablingRemovesTheButton() async throws {
         let (id, settings) = try await installMessenger()
         await settings.setEnabled(false, for: id)
         try await wait("the button goes") { self.window.content.extensionActions.button(for: id) == nil }
-        try await settle(settings)
+        try await settleExtensionsSettings(settings)
     }
 
     // MARK: Following the launch restore
@@ -102,7 +102,7 @@ final class ExtensionActionTests: ShellTestCase {
         await coordinator.followRestore(of: [id])
         XCTAssertEqual(host.installedExtension(id)?.isEnabled, false, "the extension stays disabled")
         XCTAssertEqual(host.installedExtension(id)?.isLoaded, false, "and unloaded")
-        try await settle(settings)
+        try await settleExtensionsSettings(settings)
     }
 
     /// A deleted profile releases its coordinator and unloads its extensions. The step that follows the
@@ -155,7 +155,7 @@ final class ExtensionActionTests: ShellTestCase {
             try saveViewScreenshot(name, view: view)
         }
         coordinator.dismissPopup()
-        try await settle(settings)
+        try await settleExtensionsSettings(settings)
     }
 
     // MARK: D09 The toolbar after launch
@@ -204,7 +204,7 @@ final class ExtensionActionTests: ShellTestCase {
         coordinator.popoverDidClose(Notification(name: NSPopover.didCloseNotification, object: NSPopover()))
         XCTAssertEqual(coordinator.presentedPopups.count, 1, "D14: the presented popup stays open")
         coordinator.dismissPopup()
-        try await settle(settings)
+        try await settleExtensionsSettings(settings)
     }
 
     // Goal: the extension toolbar rebuilds once per tab switch, and still shows the tab's own badge.
@@ -221,7 +221,7 @@ final class ExtensionActionTests: ShellTestCase {
             XCTAssertEqual(rebuilds, 1, "one rebuild switching to \(tab.title)")
         }
         XCTAssertEqual(window.content.extensionActions.button(for: id)?.badgeText, "1", "the badged page's badge is back")
-        try await settle(settings)
+        try await settleExtensionsSettings(settings)
     }
 
     // MARK: Helpers
@@ -235,13 +235,6 @@ final class ExtensionActionTests: ShellTestCase {
             try? await Task.sleep(for: .milliseconds(20))
         }
         return true
-    }
-
-    /// Closes an Extensions settings window and lets its last refresh finish (see KnownDefectTests).
-    private func settle(_ settings: ExtensionsSettingsController) async throws {
-        SettingsWindowController.forget(browser)
-        try await Task.sleep(for: .milliseconds(300))
-        await settings.refreshTask?.value
     }
 
     private func fixture(_ name: String) -> URL {

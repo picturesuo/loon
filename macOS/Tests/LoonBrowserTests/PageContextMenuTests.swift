@@ -10,10 +10,11 @@ import WebKit
 import XCTest
 @testable import LoonBrowser
 
-/// The link menu item brief: right-clicking a link in a page offers Open Link in New Tab, in a Background Tab, in
-/// Split View and in Peek, as a tab browser should, in place of WebKit's Open Link in New Window; Open Link in New Tab
-/// is the menu's first item, not Open Link (the link menu order request); the link comes from Loon's own script world;
-/// and extensions' right-click items appear and work.
+/// The link menu item brief: right-clicking a link in a page offers Open Link in New Tab, in Split View and in Peek, as
+/// a tab browser should, in place of WebKit's Open Link in New Window; Open Link in New Tab is the menu's first item,
+/// not Open Link (the link menu order request), and opens behind the page, which stays on screen (requested: opening a
+/// link in a new tab keeps the person where they are); the link comes from Loon's own script world; and extensions'
+/// right-click items appear and work.
 ///
 /// A real right-click goes to the page, and WebKit builds its real menu. The menu is caught before it would pop up
 /// (WebKit asks the web view's UI delegate for the final menu first), so no menu is ever on screen, then given to the
@@ -50,7 +51,7 @@ final class PageContextMenuTests: ShellTestCase {
 
     // MARK: The places
 
-    func testARightClickedLinkOffersTabsSplitViewAndPeekInPlaceOfANewWindow() async throws {
+    func testARightClickedLinkOffersANewTabSplitViewAndPeekInPlaceOfANewWindow() async throws {
         let tab = try await openTab("/context-menu", title: "Context Menu")
         let (menu, event) = try await rightClickMenu(on: "link", in: tab)
         let before = transcript(menu)
@@ -62,12 +63,12 @@ final class PageContextMenuTests: ShellTestCase {
         XCTAssertFalse(titles.contains("Open Link in New Window"), after.joined(separator: "\n"))
         XCTAssertFalse(menu.items.contains { $0.identifier == PageContextMenu.openLinkInNewWindow })
         // The places open the menu, Open Link right below them; the rest of WebKit's menu is as it was.
-        XCTAssertEqual(Array(titles.prefix(5)), ["Open Link in New Tab", "Open Link in Background Tab",
-                                                 "Open Link in Split View", "Open Link in Peek", "Open Link"])
-        XCTAssertEqual(Array(after.dropFirst(4)), withoutEmptyLines(before.filter { $0 != "Open Link in New Window" }))
+        XCTAssertEqual(Array(titles.prefix(4)), ["Open Link in New Tab", "Open Link in Split View", "Open Link in Peek",
+                                                 "Open Link"])
+        XCTAssertEqual(Array(after.dropFirst(3)), withoutEmptyLines(before.filter { $0 != "Open Link in New Window" }))
     }
 
-    /// The link menu order request: a picture that is a link opens with the tabs too, its picture items below.
+    /// The link menu order request: a picture that is a link has the new tab first too, its picture items below.
     func testNewTabComesFirstOnALinkedPicture() async throws {
         let tab = try await openTab("/context-menu", title: "Context Menu")
         try await addMenuTargets(to: tab)
@@ -81,7 +82,7 @@ final class PageContextMenuTests: ShellTestCase {
         let menu = try await openedMenu(on: "picture", in: tab)
         try saveMenu(menu, name: "linked-picture-menu")
         let titles = menu.items.map(\.title)
-        XCTAssertEqual(titles.prefix(2), ["Open Link in New Tab", "Open Link in Background Tab"])
+        XCTAssertEqual(titles.first, "Open Link in New Tab")
         XCTAssertTrue(titles.contains("Open Image in New Tab"), "the picture's own items stay: \(titles)")
     }
 
@@ -89,26 +90,19 @@ final class PageContextMenuTests: ShellTestCase {
         let source = try await openTab("/context-menu", title: "Context Menu")
         let linked = server.url("/page/linked")
 
-        // Background Tab: a new tab in this space and profile, the page staying in front.
-        var opened = try await choose("Open Link in Background Tab", on: "link", in: source)
+        // New Tab: a new tab in this space and profile, loaded behind the page.
+        var opened = try await choose("Open Link in New Tab", on: "link", in: source)
         XCTAssertTrue(window.selectedTab === source)
         assertOpened(opened, linked, beside: source)
-
-        // New Tab: a new tab in this space and profile, in front.
-        opened = try await choose("Open Link in New Tab", on: "link", in: source)
-        XCTAssertEqual(window.selectedTab?.nodeID, opened)
-        assertOpened(opened, linked, beside: source)
-        try await waitForLoad(try XCTUnwrap(window.selectedTab), title: "Page linked")
+        try await waitForLoad(try XCTUnwrap(browser.liveTabs[opened]), title: "Page linked")
 
         // Split View: the link beside the page.
-        clickRow(of: source)
-        XCTAssertTrue(window.selectedTab === source)
         opened = try await choose("Open Link in Split View", on: "link", in: source)
         try await wait("a split") { self.window.shownSplit?.members.count == 2 }
         XCTAssertEqual(window.shownSplit?.members, [source.nodeID, opened])
         assertOpened(opened, linked, beside: source)
 
-        // Peek: the link over the page, and the Peek's own page offers only tabs.
+        // Peek: the link over the page, and the Peek's own page offers only a new tab, which opens behind the Peek.
         let menu = try await openedMenu(on: "link", in: source)
         menu.performActionForItem(at: try XCTUnwrap(menu.items.firstIndex { $0.title == "Open Link in Peek" }))
         try await wait("a Peek of the link") {
@@ -117,8 +111,62 @@ final class PageContextMenuTests: ShellTestCase {
         let peek = try XCTUnwrap(window.linkPeek?.tab)
         XCTAssertEqual(peek.url, linked)
         XCTAssertEqual(peek.context.profile.id, source.context.profile.id)
-        XCTAssertEqual(try pageView(peek).linkMenuPlaces?(), [.newTab, .backgroundTab])
+        let shown = window.selectedTab
+        opened = try await choose("Open Link in New Tab", on: "link", in: peek, setUp: Self.addLink)
+        assertOpened(opened, server.url("/page/further"), beside: source)
+        XCTAssertTrue(window.linkPeek?.tab === peek, "the Peek stays open")
+        XCTAssertTrue(window.selectedTab === shown)
+        XCTAssertEqual(try pageView(peek).linkMenuPlaces?(), [.newTab])
         window.linkPeek?.close(remembering: false)
+    }
+
+    /// Requested: a link opened in a new tab leaves the person on the page they are on. The page neither moves nor loses
+    /// what was typed in it, and the new tab's row is in sight in the sidebar.
+    func testOpenLinkInNewTabKeepsThePagesPlaceAndTypingAndShowsItsRow() async throws {
+        let source = try await openTab("/context-menu", title: "Context Menu")
+        try await js("""
+            document.body.insertAdjacentHTML('afterbegin', '<div style="height:3000px"></div>');
+            document.body.insertAdjacentHTML('beforeend', '<input id="note"><div style="height:3000px"></div>');
+            const note = document.getElementById('note');
+            note.focus({ preventScroll: true });
+            document.execCommand('insertText', false, 'half a sentence');
+            window.scrollTo(0, 2900);
+            """, in: source)
+        let place = "return [window.scrollY, document.getElementById('note').value].join()"
+        let before = try await js(place, in: source) as? String
+        XCTAssertEqual(before, "2900,half a sentence")
+
+        let opened = try await choose("Open Link in New Tab", on: "link", in: source)
+        XCTAssertTrue(window.sidebar.rowStates().contains { $0.id == opened && !$0.isSelected }, "its row shows, not picked")
+        XCTAssertTrue(window.sidebar.rowStates().contains { $0.id == source.nodeID && $0.isSelected })
+        try await waitForLoad(try XCTUnwrap(browser.liveTabs[opened]), title: "Page linked")
+        XCTAssertTrue(window.selectedTab === source)
+        XCTAssertTrue(source.webView?.superview === window.content.webContainer, "the page never left the screen")
+        let after = try await js(place, in: source) as? String
+        XCTAssertEqual(after, before)
+        XCTAssertEqual(source.committedNavigationCount, 1)
+    }
+
+    /// Requested: the item is the same in a web app's window and a little window. The tab opens in the browser window,
+    /// behind the page shown there, and the window with the link keeps its page.
+    func testOpenLinkInNewTabFromAWebAppOrLittleWindowOpensBehindTheBrowserWindowsPage() async throws {
+        let shown = try await openTab("/page/shown", title: "Page shown")
+        let app = NodeID()
+        try browser.tryPerform([.addWebApp(id: app, url: server.url("/context-menu"), title: "App", displayMode: .window,
+                                           at: Location(.kept(window.profileID)))])
+        let appWindow = try XCTUnwrap(browser.openAppWindow(app))
+        let little = try XCTUnwrap(browser.openLittleWindow(url: server.url("/context-menu")))
+        defer { little.close(); appWindow.close() }
+        for tab in [appWindow.tab, little.tab] {
+            let tab = try XCTUnwrap(tab)
+            try await waitForLoad(tab, title: "Context Menu")
+            XCTAssertEqual(try pageView(tab).linkMenuPlaces?(), [.newTab])
+            let opened = try await choose("Open Link in New Tab", on: "link", in: tab)
+            assertOpened(opened, server.url("/page/linked"), beside: tab)
+            XCTAssertTrue(window.selectedTab === shown)
+            XCTAssertEqual(tab.url, server.url("/context-menu"))
+            try await waitForLoad(try XCTUnwrap(browser.liveTabs[opened]), title: "Page linked")
+        }
     }
 
     /// The brief: the link comes from a listener in Loon's own script world, not the page's, so the page cannot make
@@ -127,7 +175,7 @@ final class PageContextMenuTests: ShellTestCase {
         let tab = try await openTab("/context-menu-spoof", title: "Context Menu Spoof")
         let spoofed = try await js("return document.getElementById('link').href", in: tab) as? String
         XCTAssertEqual(spoofed, server.url("/page/elsewhere").absoluteString, "the page's world sees the rewritten href")
-        let opened = try await choose("Open Link in Background Tab", on: "link", in: tab)
+        let opened = try await choose("Open Link in New Tab", on: "link", in: tab)
         XCTAssertEqual(browser.state.nodes[opened]?.url, server.url("/page/linked"))
     }
 
@@ -220,7 +268,7 @@ final class PageContextMenuTests: ShellTestCase {
             XCTAssertNotEqual(after.last, "---", "\(target): \(after)")
             XCTAssertFalse(zip(after, after.dropFirst()).contains { $0 == "---" && $1 == "---" }, "\(target): \(after)")
             XCTAssertEqual(after.filter { $0 != "---" }.count,
-                           before.filter { $0 != "---" }.count + (target == "link" ? 3 : 0), "only lines go: \(after)")
+                           before.filter { $0 != "---" }.count + (target == "link" ? 2 : 0), "only lines go: \(after)")
             if target == "picture" {
                 XCTAssertTrue(before.contains("Open Image in New Window"), before.joined(separator: "\n"))
                 XCTAssertTrue(after.contains("Open Image in New Tab"), after.joined(separator: "\n"))
@@ -244,6 +292,41 @@ final class PageContextMenuTests: ShellTestCase {
             """, in: tab)
     }
 
+    // MARK: Typing corrections
+
+    /// The brief: macOS changed "suoben" to "Suoben" in a sign-in page's Username box, in every window, space and private
+    /// window. A page's field starts with WebKit's automatic spelling correction (which also capitalizes the field's
+    /// first word), smart quotes and smart dashes off, and its menu still offers each, so a person can turn one back on;
+    /// Check Document Now stays. macOS gives a test process no corrections at all, so this reads the switch WebKit's
+    /// typing reads, as its menu shows it, instead of typing.
+    func testAFieldsMenuShowsCorrectionsOffAndStillOffersThem() async throws {
+        try performMenu("File", "New Private Window")
+        let privateWindow = try XCTUnwrap(browser.privateBrowsers.last?.windows.first)
+        defer { privateWindow.window?.performClose(nil) }
+        for (name, target) in [("window", window!), ("private window", privateWindow)] {
+            let tab = try await openTab("/form", title: "Form", in: target)
+            try await click(elementID: "field", in: tab)
+            let (menu, _) = try await rightClickMenu(on: "field", in: tab)
+            func item(_ title: String) -> NSMenuItem? {
+                func find(_ items: [NSMenuItem]) -> NSMenuItem? {
+                    for item in items {
+                        if item.title == title { return item }
+                        if let found = item.submenu.flatMap({ find($0.items) }) { return found }
+                    }
+                    return nil
+                }
+                return find(menu.items)
+            }
+            // WebKit ticks these items from the switches its typing reads.
+            for title in ["Correct Spelling Automatically", "Smart Quotes", "Smart Dashes"] {
+                let offered = try XCTUnwrap(item(title), "\(name): \(title) in \(transcript(menu))")
+                XCTAssertTrue(offered.isEnabled, "\(name): \(title) can be chosen")
+                XCTAssertEqual(offered.state, .off, "\(name): \(title)")
+            }
+            XCTAssertNotNil(item("Check Document Now"), "\(name): \(transcript(menu))")
+        }
+    }
+
     // MARK: Extensions' items
 
     /// Extensions' link items: WebKit adds them to the page's own menu, below a separator, and Loon leaves them there.
@@ -262,7 +345,7 @@ final class PageContextMenuTests: ShellTestCase {
         let clicked = try await waitForClick(id)
         XCTAssertEqual(clicked["menuItemId"] as? String, "fixture-link")
         XCTAssertEqual(clicked["linkUrl"] as? String, server.url("/page/linked").absoluteString)
-        try await settle(settings)
+        try await settleExtensionsSettings(settings)
     }
 
     /// Extensions' tab items (`contexts: ["tab"]`): the tab's row menu shows them below a separator, and choosing one
@@ -280,7 +363,7 @@ final class PageContextMenuTests: ShellTestCase {
         let clicked = try await waitForClick(id)
         XCTAssertEqual(clicked["menuItemId"] as? String, "fixture-tab")
         XCTAssertEqual(clicked["tabUrl"] as? String, server.url("/context-menu").absoluteString)
-        try await settle(settings)
+        try await settleExtensionsSettings(settings)
     }
 
     /// The private-windows brief: an extension not opted into private windows adds nothing to a private tab's menu.
@@ -296,7 +379,7 @@ final class PageContextMenuTests: ShellTestCase {
             privateWindow.contextMenuItems(for: tab.nodeID).contains { $0.title == "Note Tab with Fixture" }
         }
         privateWindow.window?.close()
-        try await settle(settings)
+        try await settleExtensionsSettings(settings)
     }
 
     // MARK: Helpers
@@ -373,8 +456,12 @@ final class PageContextMenuTests: ShellTestCase {
         return menu
     }
 
+    /// A link to right-click, for a page without one.
+    private static let addLink = "document.body.insertAdjacentHTML('beforeend', '<a id=\"link\" href=\"/page/further\">Further</a>')"
+
     /// Right-clicks the link, chooses `title` from the menu as Loon offers it, and returns the tab it opened.
-    private func choose(_ title: String, on elementID: String, in tab: BrowserTab) async throws -> NodeID {
+    private func choose(_ title: String, on elementID: String, in tab: BrowserTab, setUp: String = "") async throws -> NodeID {
+        if !setUp.isEmpty { try await js(setUp, in: tab) }
         let before = Set(temporaryNodes.map(\.id))
         let menu = try await openedMenu(on: elementID, in: tab)
         let index = try XCTUnwrap(menu.items.firstIndex { $0.title == title }, transcript(menu).joined(separator: "\n"))
@@ -454,13 +541,6 @@ final class PageContextMenuTests: ShellTestCase {
             return clicked != nil
         }
         return try XCTUnwrap(clicked)
-    }
-
-    /// Closes an Extensions settings window and lets its last refresh finish (see KnownDefectTests).
-    private func settle(_ settings: ExtensionsSettingsController) async throws {
-        SettingsWindowController.forget(browser)
-        try await Task.sleep(for: .milliseconds(300))
-        await settings.refreshTask?.value
     }
 
     private func storage(_ id: ExtensionID) async throws -> [String: Any] {

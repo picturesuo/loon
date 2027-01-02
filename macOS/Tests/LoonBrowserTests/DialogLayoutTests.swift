@@ -23,6 +23,8 @@ final class DialogLayoutTests: ShellTestCase {
             ("confirm", make(.confirm, "Delete the draft “Weekly plan”? This can’t be undone.")),
             ("prompt", make(.textInput(defaultText: "Notes"), "Name the new list")),
             ("external app", make(.externalApp(scheme: "zoommtg"), "")),
+            ("no passkey, with a USB key", make(.passkeyNotice(.none(takesKeys: true)), "")),
+            ("Touch ID offer", make(.passkeyOffer, "")),
         ]
     }
 
@@ -110,10 +112,13 @@ final class DialogLayoutTests: ShellTestCase {
                     XCTAssertEqual(trailing, bar.bounds.maxX - 16, accuracy: 1, "\(context): actions at the trailing edge")
                     if buttons.count == 2 { XCTAssertLessThan(edges[0].maxX, edges[1].minX, "\(context): \(bar.secondaryButton.title) comes first") }
 
-                    // Keys are unchanged: Return refuses a permission and accepts the others.
+                    // Keys are unchanged: Return refuses a permission, leaves the Touch ID offer alone and accepts the others.
                     if case .permission = prompt.kind {
                         XCTAssertEqual(bar.secondaryButton.keyEquivalent, "\r", "\(context): Return refuses")
                         XCTAssertEqual(bar.primaryButton.keyEquivalent, "", context)
+                    } else if case .passkeyOffer = prompt.kind {
+                        XCTAssertEqual([bar.secondaryButton.keyEquivalent, bar.primaryButton.keyEquivalent], ["\u{1b}", ""],
+                                       "\(context): Return presses neither")
                     } else {
                         XCTAssertEqual(bar.primaryButton.keyEquivalent, "\r", context)
                     }

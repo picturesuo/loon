@@ -1432,6 +1432,31 @@ final class FavoriteIconTests: ShellTestCase {
         for cookie in cookies { await store.deleteCookie(cookie) }
     }
 
+    // Requested: launch without its long main-thread freeze. The launch pass runs just after the first window opens,
+    // before its page is made, and read and decoded the saved icon of every kept row's site only to learn that it was
+    // there: 341 ms for 1,000 sites. Whether the file is there is all it needs.
+    func testTheLaunchPassReadsNoSavedIconToFindTheSitesThatHaveNone() throws {
+        let art = try XCTUnwrap(FavoriteIcons.thumbnail(try favoriteIconArtwork()))
+        let profile = window.profileID
+        let sites = try ["https://alder.invalid/", "https://birch.invalid/"].map { try XCTUnwrap(URL(string: $0)) }
+        try browser.tryPerform(sites.map { .openTab(url: $0.appending(path: "grove"), title: "Grove", at: Location(.kept(profile))) })
+        for site in sites {
+            window.context.favoriteIcons.store(art, origin: try XCTUnwrap(FavoriteIcons.origin(site)), persistent: true)
+        }
+        profileIDs.formUnion(browser.state.profiles.keys.map(\.rawValue))
+        browser.shutDown()
+        // Let go of the window while the browser it holds unowned is still there.
+        window = nil
+        try openBrowser()
+        // No window: no row asks for its icon, so every read is the pass's own.
+        let context = browser.requireContext(for: profile)
+
+        XCTAssertNil(browser.fetchMissingIcons(in: context), "both sites have an icon saved, so none is asked")
+        XCTAssertEqual(context.favoriteIcons.filesRead, 0, "the pass read no saved icon")
+        XCTAssertNotNil(context.favoriteIcons.image(for: sites[0]), "the icon an earlier launch saved")
+        XCTAssertEqual(context.favoriteIcons.filesRead, 1)
+    }
+
     // Every row should carry an icon whatever its site, as Arc's do: rows an Arc import adds fetch theirs now
     // rather than at the next launch, and a site this launch already asked is not asked again.
     func testRowsAnArcImportAddsFetchTheirIconsAtOnceWithoutAskingASiteTwice() async throws {

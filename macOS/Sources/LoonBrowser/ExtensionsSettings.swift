@@ -28,7 +28,7 @@ final class ExtensionsSettingsController: NSViewController {
         SettingsWindowController.show(for: application, pane: .extensions, profile: profile).extensions
     }
 
-    unowned let application: BrowserApplication
+    unowned let application: BrowserApplication // lint-allow: no-unowned owner reference, to become weak
     private(set) var profileID: ProfileID
     /// The extension whose page is shown; nil shows the list.
     private(set) var selectedID: ExtensionID?
@@ -721,6 +721,7 @@ final class ExtensionsSettingsController: NSViewController {
         case "alarms": "Run on a schedule"
         case "cookies": "Read and change cookies"
         case "webNavigation": "See which pages you visit"
+        case "privacy": "Change your privacy settings"
         default: name
         }
     }

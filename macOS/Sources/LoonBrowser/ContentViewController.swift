@@ -59,6 +59,7 @@ final class ContentViewController: NSViewController {
     let startView = StartView()
     let problemView = ProblemView()
     let promptBar = PromptBar()
+    let noAnswerBar = NoAnswerBar()
     let findBar = FindBar()
     let finder = PageFinder()
     /// The window's extension toolbar. It lives in the sidebar, under the address field.
@@ -66,6 +67,9 @@ final class ContentViewController: NSViewController {
     private weak var hostedPage: (any PageView)?
     /// Keeps the find bar under a page prompt while one is showing, so the two never overlap.
     private var findBelowPrompt: NSLayoutConstraint!
+    /// Keep the prompt and the find bar under the no-answer bar while it shows.
+    private var promptBelowNoAnswer: NSLayoutConstraint!
+    private var findBelowNoAnswer: NSLayoutConstraint!
     /// The navigation the last search ran on; a new document (reload, redirect, link) makes its answer stale.
     private var foundNavigation: Int?
     /// Called by the start view's button for an unloaded kept tab.
@@ -124,6 +128,8 @@ final class ContentViewController: NSViewController {
         }
         promptBar.translatesAutoresizingMaskIntoConstraints = false
         promptBar.isHidden = true
+        noAnswerBar.translatesAutoresizingMaskIntoConstraints = false
+        noAnswerBar.isHidden = true
         findBar.translatesAutoresizingMaskIntoConstraints = false
         findBar.isHidden = true
 
@@ -133,10 +139,13 @@ final class ContentViewController: NSViewController {
         root.addSubview(progressBar)
         root.addSubview(focusRing)
         root.addSubview(promptBar)
+        root.addSubview(noAnswerBar)
         root.addSubview(findBar)
 
         bodyTop = webContainer.topAnchor.constraint(equalTo: root.topAnchor)
         findBelowPrompt = findBar.topAnchor.constraint(greaterThanOrEqualTo: promptBar.bottomAnchor, constant: 8)
+        promptBelowNoAnswer = promptBar.topAnchor.constraint(greaterThanOrEqualTo: noAnswerBar.bottomAnchor, constant: 8)
+        findBelowNoAnswer = findBar.topAnchor.constraint(greaterThanOrEqualTo: noAnswerBar.bottomAnchor, constant: 8)
         NSLayoutConstraint.activate([
             // Only a preference: below the text's own compression resistance, so with a prompt showing the find
             // bar moves down instead of squashing the prompt's text to nothing.
@@ -161,11 +170,16 @@ final class ContentViewController: NSViewController {
             webContainer.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             webContainer.bottomAnchor.constraint(equalTo: root.bottomAnchor),
 
-            promptBar.topAnchor.constraint(equalTo: webContainer.topAnchor, constant: 10),
+            // A preference, so a no-answer bar above can push it down.
+            promptBar.topAnchor.constraint(equalTo: webContainer.topAnchor, constant: 10).withPriority(.defaultHigh),
             promptBar.centerXAnchor.constraint(equalTo: webContainer.centerXAnchor),
             promptBar.widthAnchor.constraint(lessThanOrEqualTo: webContainer.widthAnchor, constant: -24),
             // Narrower only where the page is: one side of a split view can be 320 pt wide.
             promptBar.widthAnchor.constraint(equalToConstant: PromptBar.width).withPriority(.init(999)),
+
+            noAnswerBar.topAnchor.constraint(equalTo: webContainer.topAnchor, constant: 10),
+            noAnswerBar.centerXAnchor.constraint(equalTo: webContainer.centerXAnchor),
+            noAnswerBar.widthAnchor.constraint(lessThanOrEqualTo: webContainer.widthAnchor, constant: -24),
         ])
         for overlay in [startView, problemView] as [NSView] {
             NSLayoutConstraint.activate([
@@ -182,6 +196,7 @@ final class ContentViewController: NSViewController {
         promptBar.onAnswer = { [weak self] prompt, response in
             self?.shownTab?.answer(prompt, with: response)
         }
+        noAnswerBar.onStop = { [weak self] in self?.shownTab?.stopLoading() }
         findBar.onQueryChange = { [weak self] _ in self?.findQueryChanged() }
         findBar.onNext = { [weak self] in self?.findNext() }
         findBar.onPrevious = { [weak self] in self?.findPrevious() }
@@ -236,6 +251,14 @@ final class ContentViewController: NSViewController {
     @objc func paneBack() { navigatePane { $0.goBack() } }
     @objc func paneForward() { navigatePane { $0.goForward() } }
     @objc func paneReload() { navigatePane { $0.reload() } }
+    /// A click on the site in the header: the launcher, aimed at this pane, with the page's address in it to change.
+    @objc func paneSearch() {
+        guard let browser = presenter as? BrowserWindowController else { return }
+        if isWaitingForPage { return browser.reopenPendingLauncher() }
+        guard position != nil, let tab = shownTab else { return }
+        browser.focus(self)
+        browser.showLauncher(editing: tab.addressDisplay.link)
+    }
     @objc func removePane() {
         if isWaitingForPage {
             let browser = presenter as? BrowserWindowController
@@ -270,7 +293,9 @@ final class ContentViewController: NSViewController {
         let webView = tab.flatMap { $0.isBlank ? nil : createsPage ? $0.ensurePage() : $0.pageView }
         // A full screen page stays in WebKit's window, which puts it back here itself; taking it would leave that window empty.
         let staysInFullScreen = webView?.isFullScreen(outside: view.window) == true
-        if hostedPage !== webView || (webView?.superview !== webContainer && !staysInFullScreen) {
+        // So does one in the small video window while this window is on another desktop.
+        let staysOut = staysInFullScreen || tab.map { $0.context.smallVideo?.keeps($0, from: view.window) == true } == true
+        if hostedPage !== webView || (webView?.superview !== webContainer && !staysOut) {
             // Another page is shown here, so the full screen one must not keep covering it.
             if let hostedPage, hostedPage !== webView, hostedPage.isFullScreen(outside: view.window) { hostedPage.leaveFullScreen() }
             // In a split view the other side may already have taken this area's last page; leave it there.
@@ -294,7 +319,7 @@ final class ContentViewController: NSViewController {
                 }
             }
             if let webView {
-                if !staysInFullScreen {
+                if !staysOut {
                     webView.translatesAutoresizingMaskIntoConstraints = false
                     webContainer.addSubview(webView)
                     NSLayoutConstraint.activate([
@@ -387,7 +412,7 @@ final class ContentViewController: NSViewController {
         let promptHadKeyboard = promptBar.hasKeyboard
         if let prompt = tab?.prompts.first {
             let isNew = promptBar.prompt !== prompt
-            promptBar.configure(with: prompt, icon: tab?.context.favoriteIcons.artwork(for: prompt.origin?.url))
+            promptBar.configure(with: prompt, icon: tab?.context.favoriteIcons.artwork(for: prompt.origin?.url)) // lint-allow: site-icon-plate configure(with:icon:) plates it
             Motion.set(promptBar, hidden: false)
             // A page waiting on its own dialog would get a key only after the answer, so a dialog that
             // appears over the focused page (or follows one that had the keyboard) takes the keyboard.
@@ -398,6 +423,9 @@ final class ContentViewController: NSViewController {
             if promptHadKeyboard { focusPage() }
         }
         findBelowPrompt.isActive = !promptBar.isHidden
+        let waits = noAnswerBar.show(waitOf: hasProblem ? nil : tab)
+        promptBelowNoAnswer.isActive = waits
+        findBelowNoAnswer.isActive = waits
     }
 
     // MARK: Keyboard

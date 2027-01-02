@@ -50,14 +50,18 @@ final class SpaceBar: NSView {
         buttonFill.isHidden = true
         trayButton.target = self
         trayButton.action = #selector(toggleLibrary)
-        trayButton.pressed = { [weak self, unowned trayButton] down in self?.press(trayButton, down) }
+        trayButton.pressed = { [weak self, weak trayButton] down in
+            if let trayButton { self?.press(trayButton, down) }
+        }
         trayButton.onHover = { [weak self] entered in
             guard let browser = self?.browser else { return }
             if entered { browser.recentFilesList.pointerEnteredButton() } else { browser.recentFiles?.pointerExitedButton() }
         }
         createButton.target = self
         createButton.action = #selector(showCreationMenu)
-        createButton.pressed = { [weak self, unowned createButton] down in self?.press(createButton, down) }
+        createButton.pressed = { [weak self, weak createButton] down in
+            if let createButton { self?.press(createButton, down) }
+        }
         // The fill goes first so it is drawn behind everything else.
         for view in [buttonFill, chipStrip, trayButton, createButton] { addSubview(view) }
         height = heightAnchor.constraint(equalToConstant: Self.oneRowHeight)
@@ -380,7 +384,7 @@ final class SpaceChip: NSButton {
     /// When the icon began to hop because its space was opened, on `CACurrentMediaTime`'s clock, while it hops.
     private(set) var hopStart: CFTimeInterval?
     private lazy var hopClock = MotionClock { [weak self] in self?.showHopFrame() }
-    /// A dot's diameter.
+    /// A dot's diameter in a slot of 8 pt or more; a narrower slot draws it smaller, keeping 2 pt between dots.
     static let dotDiameter: CGFloat = 6
     /// How strongly a space other than the current one is drawn. Arc's other spaces, measured in its bar, are a mid
     /// gray about as dark as this over the sidebar.
@@ -401,7 +405,7 @@ final class SpaceChip: NSButton {
 
     /// `image` in gray: its own lightness and transparency without its colors, as Arc shows the spaces other than the
     /// current one, so a colorful emoji stays as quiet as a symbol.
-    static func monochrome(_ image: NSImage) -> NSImage {
+    nonisolated static func monochrome(_ image: NSImage) -> NSImage {
         NSImage(size: image.size, flipped: false) { rect in
             // The icon's lightness over a gray's hue and saturation, then the icon's own transparency. A saturation
             // blend of gray over the icon instead leaves a Display P3 window's wide-gamut emoji colors (the books'
@@ -530,7 +534,7 @@ final class SpaceChip: NSButton {
         }
         if isDot {
             quiet.setFill()
-            let d = Self.dotDiameter
+            let d = min(Self.dotDiameter, bounds.width - 2)
             NSBezierPath(ovalIn: NSRect(x: bounds.midX - d / 2, y: bounds.midY - d / 2, width: d, height: d)).fill()
         } else if let icon = isSelectedSpace ? icon : quietIcon ?? icon {
             let size = icon.size
@@ -594,12 +598,12 @@ final class SpaceChip: NSButton {
         return allTemporary ? Location(.temporary(spaceID), index: 0) : Location(.kept(space.profileID))
     }
 
-    /// Every space of a profile shows the same kept items and favorites, so one of them dropped on a space has nowhere
-    /// to go.
-    private func isHereAlready(_ ids: [NodeID], at location: Location) -> Bool {
-        guard case .kept = location.container, let state = bar?.browser?.state else { return false }
-        let profile = state.profileID(of: location.container)
-        return ids.contains { state.nodes[$0]?.isKept == true && state.profileID(ofNode: $0) == profile }
+    /// Why a kept item or favorite dropped on this space has nowhere to go, nil when none of `ids` shows here yet.
+    private func hereAlready(_ ids: [NodeID], at location: Location) -> String? {
+        guard case .kept = location.container, let state = bar?.browser?.state, let space = state.spaces[spaceID] else { return nil }
+        let here = ids.compactMap { state.nodes[$0] }.filter { $0.isKept && state.isVisible($0, in: space) }
+        guard !here.isEmpty else { return nil }
+        return here.contains { state.onlySpace(of: $0) != nil } ? "Already in this space." : "Already in every space."
     }
 
     override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
@@ -628,11 +632,11 @@ final class SpaceChip: NSButton {
     func validate(_ sender: any NSDraggingInfo) -> NSDragOperation {
         let ids = SidebarViewController.draggedNodeIDs(sender.draggingPasteboard)
         guard let browser = bar?.browser, let location = dropLocation(for: ids) else { return [] }
-        guard !isHereAlready(ids, at: location) else {
-            bar?.sidebar?.showDropHint("Already in every space.", style: .refusal)
+        if let reason = hereAlready(ids, at: location) {
+            bar?.sidebar?.showDropHint(reason, style: .refusal)
             return []
         }
-        switch browser.validateMove(ids, to: location) {
+        switch browser.validateMove(ids, to: location, sent: spaceID) {
         case .success: return .move
         case .failure(let error):
             bar?.sidebar?.showDropHint(BrowserApplication.describe(error), style: .refusal)
@@ -644,8 +648,8 @@ final class SpaceChip: NSButton {
         dropHighlight = false
         springTimer?.invalidate()
         let ids = SidebarViewController.draggedNodeIDs(sender.draggingPasteboard)
-        guard let browser = bar?.browser, let location = dropLocation(for: ids), !isHereAlready(ids, at: location) else { return false }
-        return browser.moveNodes(ids, to: location, takeSelection: false)
+        guard let browser = bar?.browser, let location = dropLocation(for: ids), hereAlready(ids, at: location) == nil else { return false }
+        return browser.moveNodes(ids, to: location, takeSelection: false, sent: spaceID)
     }
 }
 
@@ -670,9 +674,10 @@ final class BarButtonFill: NSView {
 
 /// Where each space's slot goes in the strip at one width. Every space keeps a slot and the strip never scrolls:
 /// 1. All slots are icons as wide as fits, from 34 pt (Arc's spacing) down to 16 pt.
-/// 2. Past that, every space but the current one is a dot in a slot as wide as fits, from 16 pt down to 9 pt; the
-///    current space keeps its icon in a 16 pt slot. About ten spaces fit at a 180 pt sidebar.
-/// 3. Past that, the slots wrap to as few rows as hold them at 9 pt, as evenly as they can, in order.
+/// 2. Past that, every space but the current one is a dot in a slot as wide as fits, from 16 pt down to 6 pt; the
+///    current space keeps its icon in a 16 pt slot. Fourteen spaces fit one row at a 180 pt sidebar, as Arc keeps
+///    its dots in one row.
+/// 3. Past that, the slots wrap to as few rows as hold them at 6 pt, as evenly as they can, in order.
 struct SpaceStripLayout: Equatable {
     struct Slot: Equatable {
         var frame: NSRect
@@ -685,7 +690,7 @@ struct SpaceStripLayout: Equatable {
     var size: NSSize
 
     static let empty = SpaceStripLayout(slots: [], rows: 0, size: .zero)
-    static let widestSlot: CGFloat = 34, narrowestIconSlot: CGFloat = 16, narrowestDotSlot: CGFloat = 9
+    static let widestSlot: CGFloat = 34, narrowestIconSlot: CGFloat = 16, narrowestDotSlot: CGFloat = 6
     static let rowHeight = BarButtonFill.size.height, rowGap: CGFloat = 2
 
     static func make(count: Int, current: Int?, width: CGFloat) -> SpaceStripLayout {

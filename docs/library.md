@@ -78,7 +78,7 @@ before it was deleted until newer copies replace them (see Copies of the library
 ## Closing tabs
 
 Closing a kept tab unloads it and keeps its row (back on its home page; see Kept in
-[macos.md](macos.md)), and closing a temporary tab archives it.
+[macos.md](macos.md)). Closing a temporary tab archives it, and so does deleting a kept one.
 
 ## Hidden checks
 
@@ -139,8 +139,8 @@ before that cannot be written opens without history: nothing is recorded or list
 The window searches on a connection of its own, off the main thread, and keeps only the rows on show in
 memory.
 
-Not yet: history in the launcher and the address field's suggestions, and Arc's own history in the Arc
-import.
+The address field and the launcher suggest the pages of History visited at least three times (see Often visited
+pages in [the macOS shell](macos.md)). Not yet: Arc's own history in the Arc import.
 
 `HistoryWindowTests` drive the real menu item, search field, list and Clear History… choice hidden:
 ⌘Y and its rows, recording from tabs and web app windows, search, Return, double-click, Delete and its
@@ -162,7 +162,8 @@ it are five ticks:
 - **Cached files**: the copies of pages and pictures the profile kept in the range to load faster.
 - **Archived tabs**: the tabs archived in the range, with their saved back and forward history.
 - **Site suggestions**: the sites the address field completes whose last visit falls in the range, with their
-  saved icons unless a tab, favorite or app is on the site.
+  saved icons unless a tab, favorite or app is on the site. Whatever the range, every often visited page from before
+  the clear stops being suggested; History keeps it.
 
 History, Cookies and site data, and Cached files start ticked. Archived tabs and Site suggestions, which are
 Loon's own organization rather than traces sites leave, start unticked. Passkeys stay, and the sheet says so. **Clear** is offered only while

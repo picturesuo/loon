@@ -20,6 +20,8 @@ import Testing
         #expect(store.isOn(.linksFromOtherAppsInLittleWindow))
         // Search suggestions start on, as the owner asked for the launcher to list them as Arc's bar does.
         #expect(store.isOn(.searchSuggestions))
+        // Keep playing videos in view starts on, by the approved plan for the small video window.
+        #expect(store.isOn(.playingVideosStayInView))
         store.close()
     }
 

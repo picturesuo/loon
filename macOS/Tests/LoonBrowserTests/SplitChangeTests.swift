@@ -282,4 +282,44 @@ final class SplitChangeTests: ShellTestCase {
         XCTAssertEqual(again["ShowPages", default: 0], 0, "\(again)")
         assertMatchesAFullRedraw("after selecting the shown page")
     }
+
+    /// LOON-1080: closing the focused pane froze the window for 40 to 50 ms, measured alone, because it redrew the
+    /// whole window and then showed the pages again for the page taking the keyboard.
+    func testRemovingTheFocusedPaneShowsThePagesOnceWithoutRedrawingTheWindow() async throws {
+        let ids = try await makePages()
+        window.select(node: ids[0])
+        window.openSplitView(with: ids[1])
+        window.openSplitView(with: ids[2])
+        layout(window)
+        let remove = counting { window.removeFromSplitView(ids[2]) }
+        XCTAssertEqual(remove["StoreCommit", default: 0], 1, "\(remove)")
+        XCTAssertEqual(remove["ShowPages", default: 0], 1, "\(remove)")
+        XCTAssertEqual(remove["WindowSync", default: 0], 0, "\(remove)")
+        XCTAssertLessThanOrEqual(remove["SidebarReload", default: 0], 1, "\(remove)")
+        XCTAssertEqual(window.selectedNodeID, ids[1], "the next page takes the keyboard")
+        assertMatchesAFullRedraw("removing the focused pane")
+    }
+
+    /// An untouched blank page in a split stays when the focused pane leaves it, whether it takes the keyboard or
+    /// stays beside it: the person is still in the split. The page leaving is still on screen as the next is selected.
+    func testABlankPageStaysInTheSplitWhenTheFocusedPaneLeaves() async throws {
+        let ids = try await makePages()
+        window.select(node: ids[0])
+        let blank = try XCTUnwrap(window.newTab(activate: false)).nodeID
+        window.openSplitView(with: blank)
+        window.openSplitView(with: ids[1])
+        window.openSplitView(with: ids[2])
+        window.select(node: ids[1])
+        XCTAssertEqual(state.splitViews[window.spaceID]?.members, [ids[0], blank, ids[1], ids[2]])
+        window.removeFromSplitView(ids[1])
+        XCTAssertNotNil(state.nodes[blank], "a blank page beside the next one stays")
+        XCTAssertEqual(state.splitViews[window.spaceID]?.members, [ids[0], blank, ids[2]])
+        XCTAssertEqual(window.selectedNodeID, ids[2])
+        assertMatchesAFullRedraw("removing the focused pane beside a blank one")
+        window.removeFromSplitView(ids[2])
+        XCTAssertNotNil(state.nodes[blank], "a blank page taking the keyboard stays")
+        XCTAssertEqual(state.splitViews[window.spaceID]?.members, [ids[0], blank])
+        XCTAssertEqual(window.selectedNodeID, blank)
+        assertMatchesAFullRedraw("removing the focused pane before a blank one")
+    }
 }

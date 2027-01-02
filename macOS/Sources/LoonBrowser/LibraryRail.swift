@@ -70,8 +70,8 @@ final class LibraryRail: NSView {
         for button in buttons {
             button.target = self
             button.action = #selector(chosen(_:))
-            button.onMove = { [weak self, unowned button] offset in self?.moveKeyboard(from: button, by: offset) }
-            button.onChoose = { [weak self, unowned button] in self?.onChoose?(button.section) }
+            button.onMove = { [weak self, weak button] offset in if let button { self?.moveKeyboard(from: button, by: offset) } }
+            button.onChoose = { [weak self, weak button] in if let button { self?.onChoose?(button.section) } }
             button.onDismiss = { [weak self] in self?.onDismiss?() }
             addSubview(button)
         }

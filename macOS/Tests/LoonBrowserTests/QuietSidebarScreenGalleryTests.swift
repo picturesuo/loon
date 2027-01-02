@@ -93,12 +93,13 @@ final class QuietSidebarScreenGalleryTests: ShellTestCase {
         // A Mac set to reduce transparency or increase contrast, as CI runners are, paints the solid
         // composited fill instead of the glass tint these checks read.
         window.sidebar.accessibilityDisplayOptions = { (false, false) }
-        window.presentSidebarLook()
-        let editor = try XCTUnwrap(window.sidebarLook)
-        editor.tintedButton.performClick(nil)
+        window.customizeSpace(nil)
+        let editor = try XCTUnwrap(window.customization)
+        editor.glassControl.selectedSegment = 1
+        editor.glassChosen()
         XCTAssertEqual(RGBAColor(window.sidebar.background.tint).alpha, 0.18, accuracy: 0.001, "the accepted strength")
         try await snapshot("multiple-spaces-tinted")
-        let violet = try XCTUnwrap(zip(editor.hueButtons, SidebarLookController.hues).first { $0.1 == 330 }?.0)
+        let violet = try XCTUnwrap(zip(editor.accentButtons, SidebarLookController.hues).first { $0.1 == 330 }?.0)
         violet.performClick(nil)
         editor.strengthSlider.doubleValue = 40
         editor.strengthChanged()

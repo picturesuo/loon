@@ -175,6 +175,19 @@ final class CommandBarTests: ShellTestCase {
         try await waitForLoad(tab, title: "Page two")
     }
 
+    /// The brief: macOS changed "suoben" to "Suoben" as it was typed; the address field and the launcher's field keep what
+    /// is typed as typed too. macOS gives a test process no corrections at all, so this reads the switch AppKit's typing
+    /// reads in each field's editor instead of typing.
+    func testTheAddressFieldAndLauncherDoNotCorrectTyping() throws {
+        let address = window.sidebar.addressField.textField
+        XCTAssertTrue(window.window?.makeFirstResponder(address) == true)
+        let addressEditor = try XCTUnwrap(address.currentEditor() as? NSTextView)
+        XCTAssertFalse(addressEditor.isAutomaticSpellingCorrectionEnabled, "address field")
+        try open()
+        let launcherEditor = try XCTUnwrap(bar.overlay.field.currentEditor() as? NSTextView)
+        XCTAssertFalse(launcherEditor.isAutomaticSpellingCorrectionEnabled, "launcher")
+    }
+
     // MARK: Search
 
     func testSearchListsTheCurrentProfileOnlyWithKindAndContext() throws {
@@ -185,7 +198,7 @@ final class CommandBarTests: ShellTestCase {
                        "open and kept tabs of every space and nothing else: spaces and actions are found by typing")
         XCTAssertEqual(bar.rows.prefix(4).map(\.detail), ["Work", "Kept tab", "Home", "Work"])
         XCTAssertEqual(commandTitles, ["New Window", "New Private Window", "New Little Window", "New Space", "New Folder",
-                                       "Close Tab", "Clear Tabs", "Open in Split View", "File Library", "Downloads", "Customize Space",
+                                       "Close Tab", "Clear Tabs", "Open in Split View", "File Library", "Downloads", "Edit Space",
                                        "Settings", "General Settings",
                                        "Appearance Settings", "Privacy Settings", "Boosts Settings", "Extensions", "Library",
                                        "Toggle Sidebar", "Focus Sidebar", "About Loon"],
@@ -256,7 +269,7 @@ final class CommandBarTests: ShellTestCase {
         XCTAssertEqual(listed, ["Settings", "Search the web for “settings”", "General Settings", "Appearance Settings",
                                 "Privacy Settings"], "the top hit, the search row and three more matches")
         XCTAssertEqual(titles, ["Settings", "General Settings", "Appearance Settings", "Privacy Settings"],
-                       "titles before keywords: Customize Space and Extensions, found by keyword, do not fit")
+                       "titles before keywords: Edit Space and Extensions, found by keyword, do not fit")
         bar.setQuery("⌘,")
         XCTAssertEqual(titles, [])
     }
@@ -743,7 +756,7 @@ final class CommandBarTests: ShellTestCase {
         XCTAssertEqual(selectedTitle(), "Papers")
         try returnKey()
         XCTAssertFalse(bar.isOpen)
-        XCTAssertEqual(window.spaceID, library.work, "a folder shows in every space, so the space stays")
+        XCTAssertEqual(window.spaceID, library.work, "this folder shows in every space, so the space stays")
         XCTAssertTrue(state.nodes[library.research]?.isExpanded == true)
         XCTAssertTrue(state.nodes[library.papers]?.isExpanded == true, "the folder and the ones around it are open")
         let row = window.sidebar.row(of: library.papers)
@@ -828,7 +841,7 @@ final class CommandBarTests: ShellTestCase {
         try type("fixture")
         XCTAssertEqual(selectedTitle(), "Fixture App")
         try returnKey()
-        XCTAssertEqual(window.spaceID, library.work, "a kept app shows in every space, so the space stays")
+        XCTAssertEqual(window.spaceID, library.work, "this app shows in every space, so the space stays")
         XCTAssertEqual(window.selectedNodeID, library.appWindow)
         XCTAssertNil(browser.appWindows[library.appWindow])
         let shown = try XCTUnwrap(window.selectedTab)
@@ -1017,7 +1030,7 @@ final class LauncherTests: ShellTestCase {
         XCTAssertEqual(window.shelf?.isOpen, true, "the sidebar Library opened")
         XCTAssertEqual(window.shelf?.section, .archived)
         window.shelf?.close(restoringFocus: false)
-        try run("customize", expecting: "Customize Space")
+        try run("customize", expecting: "Edit Space")
         XCTAssertNotNil(window.customization)
         try run("about", expecting: "About Loon")
         XCTAssertEqual(browser.aboutPanelRequests, 1, "the standard About panel was asked for")

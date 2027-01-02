@@ -119,6 +119,22 @@ public final class HistoryReader: @unchecked Sendable {
         }
     }
 
+    /// The profile's often visited pages that typing may suggest, as of `now` (`OftenPages`), most visited first.
+    /// `searchEngine` is the profile's, whose results pages are never suggested when it is a custom address.
+    public func oftenPages(in profile: ProfileID, now: Date = Date(), searchEngine: SearchEngine?) async throws -> [OftenPage] {
+        try await withCheckedThrowingContinuation { continuation in
+            queue.async { [self] in
+                do throws(CoreError) {
+                    guard !isClosed else { throw .closed }
+                    let pages = try Persistence.oftenPages(database, in: profile, now: now)
+                    continuation.resume(returning: OftenPages.suggested(pages, searchEngine: searchEngine))
+                } catch {
+                    continuation.resume(throwing: error)
+                }
+            }
+        }
+    }
+
     /// Releases the connection once searches already asked for have finished. Later searches throw `closed`.
     public func close() {
         queue.async { [self] in

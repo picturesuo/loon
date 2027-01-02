@@ -251,6 +251,65 @@ final class PaneControlsTests: ShellTestCase {
         XCTAssertFalse(bar.isOpen, "no fifth pane")
     }
 
+    /// Asked for: in a split, the site named in a pane's header (such as robinhood.com) could not be pressed "to search
+    /// something different". A click there opens the launcher for that pane with the page's address selected; what is
+    /// entered loads in that pane, the other stays as it is, and Escape or a click away changes nothing.
+    func testClickingAPanesSiteSearchesSomethingElseInThatPaneOnly() async throws {
+        window.window?.setContentSize(NSSize(width: 1280, height: 820))
+        let left = try await openTab("/split-docs", title: "Project Notes")
+        let right = try await openTab("/split-chat", title: "Team Chat")
+        window.select(left)
+        window.openSplitView(with: right.nodeID)
+        window.focusSplitPane(.left)
+        let header = try XCTUnwrap(window.pageArea.trailing?.paneHeader)
+        let leftToken = try await js("return window.__token", in: left) as? String
+        let nsWindow = try XCTUnwrap(window.window)
+
+        func clickSite() throws {
+            let root = try XCTUnwrap(nsWindow.contentView)
+            root.layoutSubtreeIfNeeded()
+            let center = header.site.convert(NSPoint(x: header.site.bounds.midX, y: header.site.bounds.midY), to: nil)
+            let hit = try XCTUnwrap(root.hitTest(try XCTUnwrap(root.superview).convert(center, from: nil)))
+            let control = try XCTUnwrap(sequence(first: hit, next: \.superview).first { ($0 as? NSControl)?.action != nil } as? NSControl,
+                                        "the site name is pressable")
+            window.noteMouseDown(try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseDown, location: center, modifierFlags: [],
+                timestamp: 0, windowNumber: nsWindow.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
+            control.performClick(nil)
+        }
+
+        try clickSite()
+        let bar = try XCTUnwrap(window.commandBar)
+        XCTAssertTrue(bar.isOpen, "the click opens the launcher")
+        XCTAssertTrue(window.selectedTab === right && window.pageArea.panes[1].isFocusedPane, "the clicked pane has the keyboard")
+        XCTAssertEqual(bar.targetMember, right.nodeID, "what opens goes in the clicked pane")
+        let address = server.url("/split-chat").absoluteString
+        XCTAssertEqual(bar.overlay.field.stringValue, address)
+        let editor = try XCTUnwrap(bar.overlay.field.currentEditor(), "the field has the keyboard")
+        XCTAssertEqual(editor.selectedRange, NSRange(location: 0, length: (address as NSString).length), "typing replaces the address")
+
+        let before = browser.state
+        bar.overlay.cancelOperation(nil)
+        XCTAssertFalse(bar.isOpen)
+        try clickSite()
+        bar.overlay.mouseDown(with: try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseDown, location: .zero, modifierFlags: [],
+            timestamp: 0, windowNumber: nsWindow.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
+        XCTAssertFalse(bar.isOpen)
+        XCTAssertEqual(browser.state, before, "Escape and a click away change nothing")
+        XCTAssertEqual(right.committedNavigationCount, 1)
+
+        try clickSite()
+        bar.setQuery(server.url("/page/robin").absoluteString)
+        bar.activateSelection()
+        let opened = try XCTUnwrap(window.selectedTab)
+        try await waitForLoad(opened, title: "Page robin")
+        XCTAssertEqual(window.shownSplit?.members, [left.nodeID, opened.nodeID], "the new page took the clicked pane's place")
+        XCTAssertTrue(window.pageArea.panes[0].shownTab === left)
+        XCTAssertTrue(window.pageArea.panes[1].shownTab === opened)
+        XCTAssertEqual(left.committedNavigationCount, 1, "the other pane did not reload")
+        let leftAfter = try await js("return window.__token", in: left) as? String
+        XCTAssertEqual(leftAfter, leftToken)
+    }
+
     /// Asked for: when splitting, suggest the previously opened tab so Return alone adds it to the split.
     func testAddPaneSuggestsTheTabShownLastSoReturnJoinsIt() async throws {
         let older = try await openTab("/page/mike", title: "Page mike")

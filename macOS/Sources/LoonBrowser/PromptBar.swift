@@ -14,7 +14,8 @@ final class PromptBar: NSView {
     let iconView = NSImageView()
     /// The requesting site's display name: host and any non-default port, the scheme only when not HTTPS.
     let siteLabel = NSTextField(wrappingLabelWithString: "")
-    /// “embedded in …” when a frame of another site asks.
+    /// The header's second line: “embedded in …” when a frame of another site asks, or the site under Loon's own
+    /// password question.
     let embeddedLabel = NSTextField(wrappingLabelWithString: "")
     let requestGlyph = NSImageView()
     /// What the site asks or says: “wants to use your camera”, “says”, or the other-app notice.
@@ -26,10 +27,18 @@ final class PromptBar: NSView {
     let rememberCheckbox = NSButton(checkboxWithTitle: "Remember for This Site", target: nil, action: nil)
     /// One button for each account a passkey can sign in to.
     let accounts = NSStackView()
-    let primaryButton = NSButton(title: "", target: nil, action: nil)
-    let secondaryButton = NSButton(title: "", target: nil, action: nil)
+    /// The account and the password's dots, in a box under the header of the save question.
+    let accountBox = PromptAccountBox()
+    let primaryButton = PromptButton(title: "", target: nil, action: nil)
+    let secondaryButton = PromptButton(title: "", target: nil, action: nil)
+    /// Never for This Site, a plain word at the leading edge, apart from the answers that ask again.
+    let neverButton = PromptButton(title: "Never", target: nil, action: nil)
     var onAnswer: ((PagePrompt, PagePrompt.Response) -> Void)?
     private(set) var prompt: PagePrompt?
+    /// The request, the page's message and what answers it, under the header.
+    private let body = NSStackView()
+    /// The sheet's stack and its header, whose gap under it is wider above the save question's box.
+    private var headerSpacing: (stack: NSStackView, header: NSView)?
 
     static let width: CGFloat = 400
     static let iconSize: CGFloat = 20
@@ -41,7 +50,9 @@ final class PromptBar: NSView {
     /// title about 1.5 pt to line it up with a symbol image's baseline; drawn into a plain 10 pt template image,
     /// which has no such baseline, the symbol leaves Don’t Allow on Allow's baseline and height. The symbol is
     /// 12 pt tall with its ink in the middle 10, so the canvas cuts none of it.
-    private static let returnGlyph: NSImage? = {
+    private static let returnGlyph = makeReturnGlyph()
+
+    private nonisolated static func makeReturnGlyph() -> NSImage? {
         guard let symbol = NSImage(systemSymbolName: "return", accessibilityDescription: nil)?
             .withSymbolConfiguration(.init(pointSize: 10, weight: .semibold)) else { return nil }
         let size = NSSize(width: symbol.size.width, height: 10)
@@ -52,7 +63,7 @@ final class PromptBar: NSView {
         }
         glyph.isTemplate = true
         return glyph
-    }()
+    }
 
     init() {
         super.init(frame: .zero)
@@ -108,6 +119,14 @@ final class PromptBar: NSView {
         secondaryButton.identifier = NSUserInterfaceItemIdentifier("prompt.secondary")
         secondaryButton.target = self
         secondaryButton.action = #selector(secondary)
+        neverButton.bezelStyle = .push
+        neverButton.look = .plain
+        neverButton.setAccessibilityLabel("Never for This Site")
+        neverButton.toolTip = "Never for This Site"
+        neverButton.identifier = NSUserInterfaceItemIdentifier("prompt.never")
+        neverButton.target = self
+        neverButton.action = #selector(never)
+        neverButton.isHidden = true
 
         let names = NSStackView(views: [siteLabel, embeddedLabel])
         names.orientation = .vertical
@@ -125,20 +144,23 @@ final class PromptBar: NSView {
         accounts.alignment = .leading
         accounts.spacing = 6
         accounts.identifier = NSUserInterfaceItemIdentifier("prompt.accounts")
-        let body = NSStackView(views: [request, bodyLabel, inputField, rememberCheckbox, accounts])
+        for view in [request, bodyLabel, inputField, rememberCheckbox, accounts] { body.addArrangedSubview(view) }
         body.orientation = .vertical
         body.alignment = .leading
         body.spacing = 8
         body.edgeInsets = NSEdgeInsets(top: 0, left: Self.bodyIndent, bottom: 0, right: 0)
         // The answers sit at the trailing edge, as in macOS alerts.
         let buttons = NSStackView()
+        buttons.setViews([neverButton], in: .leading)
         buttons.setViews([secondaryButton, primaryButton], in: .trailing)
         buttons.spacing = 8
-        let stack = NSStackView(views: [header, body, buttons])
+        accountBox.isHidden = true
+        let stack = NSStackView(views: [header, accountBox, body, buttons])
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 12
         stack.setCustomSpacing(6, after: header)
+        headerSpacing = (stack, header)
         stack.translatesAutoresizingMaskIntoConstraints = false
         addSubview(stack)
         NSLayoutConstraint.activate([
@@ -149,6 +171,9 @@ final class PromptBar: NSView {
             stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Self.inset.right),
             stack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -Self.inset.bottom),
             body.trailingAnchor.constraint(equalTo: stack.trailingAnchor),
+            accountBox.leadingAnchor.constraint(equalTo: stack.leadingAnchor),
+            accountBox.trailingAnchor.constraint(equalTo: stack.trailingAnchor),
+            buttons.leadingAnchor.constraint(equalTo: stack.leadingAnchor),
             buttons.trailingAnchor.constraint(equalTo: stack.trailingAnchor),
             inputField.trailingAnchor.constraint(equalTo: body.trailingAnchor),
             accounts.trailingAnchor.constraint(equalTo: body.trailingAnchor),
@@ -205,9 +230,14 @@ final class PromptBar: NSView {
         guard self.prompt !== prompt else { return }
         self.prompt = prompt
         siteLabel.stringValue = prompt.siteName
+        siteLabel.font = .systemFont(ofSize: 13, weight: .semibold)
         embeddedLabel.stringValue = prompt.embeddingNote ?? ""
         embeddedLabel.isHidden = prompt.embeddingNote == nil
         messageLabel.stringValue = prompt.request
+        body.isHidden = false
+        accountBox.isHidden = true
+        headerSpacing.map { $0.stack.setCustomSpacing(6, after: $0.header) }
+        for button in [primaryButton, secondaryButton] { button.look = .system }
         bodyLabel.stringValue = prompt.message
         inputField.isHidden = true
         rememberCheckbox.isHidden = !prompt.offersRemember
@@ -217,6 +247,7 @@ final class PromptBar: NSView {
         primaryButton.isHidden = false
         secondaryButton.isHidden = false
         secondaryButton.image = nil
+        neverButton.isHidden = true
         requestGlyph.isHidden = true
         switch prompt.kind {
         case .permission(let permission):
@@ -230,7 +261,7 @@ final class PromptBar: NSView {
             primaryButton.keyEquivalent = ""
             secondaryButton.keyEquivalent = "\r"
         case .alert, .externalApp, .passkeyNotice:
-            primaryButton.title = "OK"
+            primaryButton.title = if case .passkeyNotice(.none) = prompt.kind { "Sign In Another Way" } else { "OK" }
             primaryButton.keyEquivalent = "\r"
             secondaryButton.title = "Use USB Key"
             secondaryButton.keyEquivalent = ""
@@ -243,6 +274,31 @@ final class PromptBar: NSView {
             primaryButton.isHidden = true
             primaryButton.keyEquivalent = ""
             secondaryButton.title = "Cancel"
+            secondaryButton.keyEquivalent = "\u{1b}"
+        case .passkeyOffer:
+            primaryButton.title = "Set Up"
+            secondaryButton.title = "Not Now"
+            // Return presses neither: it may be meant for the page that just appeared.
+            primaryButton.keyEquivalent = ""
+            secondaryButton.keyEquivalent = "\u{1b}"
+        case .passwordSave(let account, let update):
+            // Loon's own question leads, with the site it is about under it.
+            siteLabel.stringValue = update ? "Update password?" : "Save password?"
+            siteLabel.font = .systemFont(ofSize: 14, weight: .semibold)
+            embeddedLabel.stringValue = prompt.siteName
+            embeddedLabel.isHidden = false
+            body.isHidden = true
+            accountBox.show(account: account)
+            accountBox.isHidden = false
+            headerSpacing.map { $0.stack.setCustomSpacing(12, after: $0.header) }
+            primaryButton.title = update ? "Update" : "Save"
+            secondaryButton.title = "Not Now"
+            neverButton.isHidden = false
+            // The answer Loon suggests is solid blue whether or not the window is active, yet Return presses none: it
+            // may be meant for the page that just appeared.
+            primaryButton.look = .solid
+            secondaryButton.look = .quiet
+            primaryButton.keyEquivalent = ""
             secondaryButton.keyEquivalent = "\u{1b}"
         case .confirm:
             primaryButton.title = "OK"
@@ -350,7 +406,7 @@ final class PromptBar: NSView {
     @objc func primary() {
         guard let prompt else { return }
         let response: PagePrompt.Response = switch prompt.kind {
-        case .permission: .allow
+        case .permission, .passkeyOffer, .passwordSave: .allow
         case .alert, .confirm, .externalApp, .passkeyNotice: .ok
         case .textInput: .text(inputField.stringValue)
         case .passkeyAccount: .cancel
@@ -361,6 +417,11 @@ final class PromptBar: NSView {
     @objc func secondary() {
         guard let prompt, prompt.kind == .passkeyNotice(.none(takesKeys: true)) else { return escape() }
         onAnswer?(prompt, .allow)
+    }
+
+    @objc func never() {
+        guard let prompt else { return }
+        onAnswer?(prompt, .never)
     }
 
     private func escape() {
@@ -392,5 +453,120 @@ extension PromptBar: NSTextFieldDelegate {
     /// Typing keeps the text with the prompt, so it outlives this bar showing it.
     func controlTextDidChange(_ notification: Notification) {
         prompt?.draftText = inputField.stringValue
+    }
+}
+
+/// A button of the prompt sheet: the system's push button, or for Loon's own save question a pill drawn by Loon, so
+/// Save keeps its solid blue in a window that is not active, where the system's button turns gray.
+@MainActor
+final class PromptButton: NSButton {
+    enum Look {
+        case system
+        /// The suggested answer: white words on the accent.
+        case solid
+        /// Another answer: plain words on a soft fill.
+        case quiet
+        /// A word with no fill, in the secondary color.
+        case plain
+    }
+
+    var look: Look = .system {
+        didSet {
+            guard look != oldValue else { return }
+            isBordered = look == .system
+            invalidateIntrinsicContentSize()
+            needsDisplay = true
+        }
+    }
+
+    static let pillHeight: CGFloat = 28
+    private static let font = NSFont.systemFont(ofSize: 13, weight: .medium)
+
+    override var intrinsicContentSize: NSSize {
+        guard look != .system else { return super.intrinsicContentSize }
+        let words = (title as NSString).size(withAttributes: [.font: Self.font]).width
+        return NSSize(width: ceil(words) + (look == .plain ? 12 : 30), height: Self.pillHeight)
+    }
+
+    override var alignmentRectInsets: NSEdgeInsets { look == .system ? super.alignmentRectInsets : NSEdgeInsetsZero }
+
+    private var shape: NSBezierPath {
+        NSBezierPath(roundedRect: bounds, xRadius: bounds.height / 2, yRadius: bounds.height / 2)
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard look != .system else { return super.draw(dirtyRect) }
+        switch look {
+        case .solid: NSColor.controlAccentColor.setFill(); shape.fill()
+        case .quiet: BoostTile.fill.setFill(); shape.fill()
+        case .plain, .system: break
+        }
+        if isHighlighted {
+            Theme.pressFill.setFill()
+            shape.fill()
+        }
+        let ink: NSColor = switch look {
+        case .solid: .white
+        case .quiet, .system: .labelColor
+        case .plain: isHighlighted ? .labelColor : .secondaryLabelColor
+        }
+        let words = NSAttributedString(string: title, attributes: [.font: Self.font, .foregroundColor: ink])
+        let size = words.size()
+        words.draw(at: NSPoint(x: (bounds.width - size.width) / 2, y: (bounds.height - size.height) / 2))
+    }
+
+    override func drawFocusRingMask() {
+        guard look != .system else { return super.drawFocusRingMask() }
+        shape.fill()
+    }
+
+    override var focusRingMaskBounds: NSRect { look == .system ? super.focusRingMaskBounds : bounds }
+}
+
+/// The account the save question is about, and dots for its password, in a soft box. The dots are always twelve, so
+/// the box tells nothing of the password's length.
+@MainActor
+final class PromptAccountBox: NSView {
+    let userLabel = NSTextField(labelWithString: "")
+    let dotsLabel = NSTextField(labelWithString: "")
+
+    init() {
+        super.init(frame: .zero)
+        wantsLayer = true
+        layer?.cornerRadius = 10
+        translatesAutoresizingMaskIntoConstraints = false
+        identifier = NSUserInterfaceItemIdentifier("prompt.account")
+        userLabel.font = .systemFont(ofSize: 13)
+        userLabel.lineBreakMode = .byTruncatingMiddle
+        userLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        dotsLabel.attributedStringValue = NSAttributedString(string: String(repeating: "•", count: 12), attributes: [
+            .font: NSFont.systemFont(ofSize: 13, weight: .bold), .kern: 2, .foregroundColor: NSColor.secondaryLabelColor])
+        dotsLabel.setAccessibilityLabel("Password")
+        let lines = NSStackView(views: [userLabel, dotsLabel])
+        lines.orientation = .vertical
+        lines.alignment = .leading
+        lines.spacing = 2
+        lines.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(lines)
+        NSLayoutConstraint.activate([
+            lines.topAnchor.constraint(equalTo: topAnchor, constant: 9),
+            lines.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -9),
+            lines.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
+            lines.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -10),
+        ])
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    /// Shows `account`; a password sent with no name shows only its dots.
+    func show(account: String) {
+        userLabel.stringValue = account.isEmpty ? "" : PasskeyStore.shownName(account)
+        userLabel.isHidden = account.isEmpty
+        userLabel.toolTip = account.isEmpty ? nil : account
+    }
+
+    override var wantsUpdateLayer: Bool { true }
+    override func updateLayer() {
+        effectiveAppearance.performAsCurrentDrawingAppearance { layer?.backgroundColor = BoostTile.fill.cgColor }
     }
 }

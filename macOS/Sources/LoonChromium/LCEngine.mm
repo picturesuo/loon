@@ -17,6 +17,7 @@
 #include "include/cef_application_mac.h"
 #include "include/cef_request_context.h"
 #include "include/cef_request_context_handler.h"
+#include "include/cef_version.h"
 #include "include/wrapper/cef_library_loader.h"
 
 // MARK: - The application object
@@ -294,6 +295,10 @@ NSError *EngineError(NSString *description) {
 
 + (void)pumpOnce {
     if (gRunning && !gActive) DoWork();
+}
+
++ (NSInteger)chromiumMajorVersion {
+    return CHROME_VERSION_MAJOR;
 }
 
 + (void)shutdown {

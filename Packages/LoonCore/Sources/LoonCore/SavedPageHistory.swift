@@ -14,9 +14,23 @@ import Foundation
 /// written and read by `LegacySessionStateCoding.cpp`: a big-endian version number, then a property list whose entries
 /// each hold a binary record of the page and its frames.
 public enum SavedPageHistory {
+    /// How a page was shrunk to stay whole in its room (`PageFit`): its zoom and the width it needed at actual size.
+    /// WebKit records each entry's scroll position in the zoom its page showed and scrolls a page from its history in
+    /// whatever zoom it shows then, during or after its load, so a shrunk page comes back at the zoom it left at.
+    public struct Fit: Equatable, Sendable {
+        public var zoom: Double
+        public var needed: Double
+
+        public init(zoom: Double, needed: Double) {
+            self.zoom = zoom
+            self.needed = needed
+        }
+    }
+
     /// `data` with every address, title, frame, scroll position and zoom kept and no form values, sent bodies or
-    /// script state. Nil when any of it is not in the form this reads, so what cannot be checked is never saved.
-    public static func withoutFormText(_ data: Data) -> Data? {
+    /// script state, and with `fits`, by entry index, beside them. Nil when any of it is not in the form this reads,
+    /// so what cannot be checked is never saved.
+    public static func withoutFormText(_ data: Data, fits: [Int: Fit] = [:]) -> Data? {
         let data = Data(data)
         // Edited in place: a Swift dictionary written out again changes order, and equal histories must give equal bytes.
         guard data.prefix(4) == version,
@@ -24,7 +38,12 @@ public enum SavedPageHistory {
                                                                       format: nil) as? NSMutableDictionary,
               let history = state["SessionHistory"] as? NSMutableDictionary,
               history["SessionHistoryVersion"] as? Int == 1 else { return nil }
-        keep(["SessionHistory", "RenderTreeSize", "IsAppInitiated"], in: state)
+        keep(["SessionHistory", "RenderTreeSize", "IsAppInitiated", fitsKey, fitZoomKey, fitNeededKey], in: state)
+        if !fits.isEmpty, let count = (history["SessionHistoryEntries"] as? NSArray)?.count {
+            state[fitsKey] = (0..<count).map { fits[$0].map { [$0.zoom, $0.needed] } ?? [] }
+            state.removeObject(forKey: fitZoomKey)
+            state.removeObject(forKey: fitNeededKey)
+        }
         keep(["SessionHistoryVersion", "SessionHistoryCurrentIndex", "SessionHistoryEntries"], in: history)
         if let entries = history["SessionHistoryEntries"] {
             guard let entries = entries as? [NSMutableDictionary] else { return nil }
@@ -38,6 +57,42 @@ public enum SavedPageHistory {
         guard let list = try? PropertyListSerialization.data(fromPropertyList: state, format: .binary, options: 0) else { return nil }
         return version + list
     }
+
+    /// The fits `withoutFormText` kept with `data`, by entry index, for the pages that were shrunk.
+    public static func fits(of data: Data) -> [Int: Fit] {
+        guard data.prefix(4) == version,
+              let state = try? PropertyListSerialization.propertyList(from: data.dropFirst(4), format: nil) as? [String: Any]
+        else { return [:] }
+        if let saved = state[fitsKey] as? [[Double]] {
+            var fits: [Int: Fit] = [:]
+            for (index, pair) in saved.enumerated() where pair.count == 2 {
+                if let fit = valid(zoom: pair[0], needed: pair[1]) { fits[index] = fit }
+            }
+            return fits
+        }
+        // Saved before every entry kept its fit: one fit, the current page's.
+        guard let zoom = state[fitZoomKey] as? Double, let needed = state[fitNeededKey] as? Double,
+              let index = (state["SessionHistory"] as? [String: Any])?["SessionHistoryCurrentIndex"] as? Int,
+              let fit = valid(zoom: zoom, needed: needed) else { return [:] }
+        return [index: fit]
+    }
+
+    /// The fit of the page `data` opens at, if it was shrunk.
+    public static func fit(of data: Data) -> Fit? {
+        guard data.prefix(4) == version,
+              let state = try? PropertyListSerialization.propertyList(from: data.dropFirst(4), format: nil) as? [String: Any],
+              let index = (state["SessionHistory"] as? [String: Any])?["SessionHistoryCurrentIndex"] as? Int
+        else { return nil }
+        return fits(of: data)[index]
+    }
+
+    private static func valid(zoom: Double, needed: Double) -> Fit? {
+        zoom > 0 && zoom < 1 && needed.isFinite && needed > 0 ? Fit(zoom: zoom, needed: needed) : nil
+    }
+
+    /// Loon's own entries, which WebKit does not read: a fit for each history entry, or, in histories saved before
+    /// those, the current page's alone.
+    private static let fitsKey = "LoonFits", fitZoomKey = "LoonFitZoom", fitNeededKey = "LoonFitNeeded"
 
     /// Only fields known to hold no text of the person's are carried over, so one a later WebKit adds is left out.
     private static func keep(_ fields: Set<String>, in dictionary: NSMutableDictionary) {

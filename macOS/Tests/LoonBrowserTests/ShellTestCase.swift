@@ -59,6 +59,12 @@ class ShellTestCase: XCTestCase {
         let app = NSApplication.shared
         app.setActivationPolicy(.prohibited)
         try answerTabAndSpaceAsTheActiveApp()
+        // Every test sees motion as it plays with Reduce Motion off unless it turns it on itself: GitHub's hosted Macs
+        // have Reduce Motion on, so a test that read the Mac's own setting passed on one Mac and failed on another.
+        Motion.reducedOverride = false
+        SidebarPeek.reduceMotionOverride = false
+        // A playing video a test leaves would open the small window on the person's screen.
+        SmallWindowStandIn.install()
         // No test runs the app's event loop, so events one test leaves unread stay queued for the next. Past 1,000,
         // macOS can drop a queued event when a new one arrives. Losing the release a test posted leaves the mouse
         // loop that reads it waiting forever.
@@ -98,6 +104,15 @@ class ShellTestCase: XCTestCase {
                 fileExisted: FileManager.default.fileExists(atPath: file.path(percentEncoded: false))))
         }
         profileIDs.formUnion(browser.state.profiles.keys.map(\.rawValue))
+    }
+
+    /// Closes an Extensions settings window and lets its last refresh finish. The refresh task holds the
+    /// controller, whose `application` is unowned: a refresh still queued when the browser is released at
+    /// teardown would read a destroyed object.
+    func settleExtensionsSettings(_ settings: ExtensionsSettingsController) async throws {
+        SettingsWindowController.forget(browser)
+        try await Task.sleep(for: .milliseconds(300))
+        await settings.refreshTask?.value
     }
 
     /// Fails for a finished download that did not go through the recorder: the real quarantine
@@ -146,6 +161,8 @@ class ShellTestCase: XCTestCase {
         XCTAssertFalse(visible, "a test window became visible")
         XCTAssertFalse(NSApp.isActive, "the test process became the active app")
         XCTAssertEqual(brokenConstraints, [], "AppKit broke a constraint")
+        Motion.reducedOverride = nil
+        SidebarPeek.reduceMotionOverride = nil
         try await super.tearDown()
     }
 
@@ -392,10 +409,10 @@ class ShellTestCase: XCTestCase {
         button.mouseDown(with: try event(.leftMouseDown))
     }
 
-    /// A press and release on the sidebar's list at `place`, in the list's coordinates, given to the view the window's
-    /// hit test finds there, with the release queued first because the list follows the press until it comes. A plain
-    /// click gives the list the keyboard and changes its selection only in the key window, which a hidden test window
-    /// never is, so the window says it is during the click.
+    /// A press and release on the sidebar's list at `place`, in the list's coordinates, past the window's mouse-down
+    /// monitor and to the view its hit test finds there, with the release queued first because the list follows the
+    /// press until it comes. A plain click gives the list the keyboard and changes its selection only in the key
+    /// window, which a hidden test window never is, so the window says it is during the click.
     func clickList(at place: NSPoint, modifiers: NSEvent.ModifierFlags = [], file: StaticString = #filePath, line: UInt = #line) throws {
         let list = window.sidebar.outlineView
         let nsWindow = try XCTUnwrap(window.window, file: file, line: line)
@@ -413,7 +430,7 @@ class ShellTestCase: XCTestCase {
         let isKey = try XCTUnwrap(class_getInstanceMethod(NSWindow.self, #selector(getter: NSWindow.isKeyWindow)), file: file, line: line)
         let real = method_setImplementation(isKey, imp_implementationWithBlock({ _ in true } as @convention(block) (NSWindow) -> Bool))
         defer { method_setImplementation(isKey, real) }
-        hit.mouseDown(with: try event(.leftMouseDown))
+        hit.mouseDown(with: try XCTUnwrap(window.passMouseDown(try event(.leftMouseDown)), file: file, line: line))
         while NSApp.nextEvent(matching: .leftMouseUp, until: nil, inMode: .default, dequeue: true) != nil {}
     }
 
@@ -446,10 +463,11 @@ class ShellTestCase: XCTestCase {
     }
 
     /// Renders any window's content offscreen (settings, sheets, panels).
-    func saveViewScreenshot(_ name: String, view content: NSView) throws {
+    /// `withFrame` false leaves the window's frame view out: an alert's frame view draws its Light backdrop in Dark too.
+    func saveViewScreenshot(_ name: String, view content: NSView, withFrame: Bool = true) throws {
         guard let directory = artifactsDirectory() else { return }
         // Draw the whole window (its frame view paints the background) when the view fills it.
-        let view = content.window?.contentView === content ? (content.superview ?? content) : content
+        let view = withFrame && content.window?.contentView === content ? (content.superview ?? content) : content
         view.layoutSubtreeIfNeeded()
         let rep = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
         rep.size = view.bounds.size
@@ -465,7 +483,9 @@ class ShellTestCase: XCTestCase {
             NSColor.windowBackgroundColor.setFill()
             NSRect(origin: .zero, size: view.bounds.size).fill()
         }
-        rep.draw(in: NSRect(origin: .zero, size: view.bounds.size))
+        // Over the background, not in place of it: a plain draw copies the view's transparent pixels too.
+        rep.draw(in: NSRect(origin: .zero, size: view.bounds.size), from: .zero, operation: .sourceOver, fraction: 1,
+                 respectFlipped: true, hints: nil)
         NSGraphicsContext.restoreGraphicsState()
         try XCTUnwrap(output.representation(using: .png, properties: [:])).write(to: directory.appending(path: "\(name).png"))
     }

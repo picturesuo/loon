@@ -213,26 +213,21 @@ final class SidebarKeyboardTests: ShortcutTestCase {
         XCTAssertEqual(browser.state.nodes[page.nodeID]?.container, .kept(window.profileID))
     }
 
-    // Focus Sidebar: Command-Delete must use the row's confirmation, never the page or a text editor's selection.
-    func testDeleteAsksAboutOnlyTheRingedKeptItem() async throws {
+    // Focus Sidebar: Command-Delete deletes the ringed kept item as its menu does, never the page or a text editor's
+    // selection.
+    func testDeleteTakesOnlyTheRingedKeptItem() async throws {
         let page = try await prepare()
         let host = try XCTUnwrap(window.window)
         let delete = try hardwareKey(51, .maskCommand)
         try key(1, focus)
         XCTAssertFalse(host.performKeyEquivalent(with: delete), "temporary tabs have Close, not Delete")
-        try key(0)
-        XCTAssertTrue(host.performKeyEquivalent(with: delete))
-        XCTAssertEqual(browser.confirmationsAsked.map(\.title), ["Delete “Archive”?"])
-        XCTAssertNotNil(browser.state.nodes[saved], "cancelling keeps the row")
         try key(115)
-        browser.confirmationHandler = { _ in true }
         XCTAssertTrue(host.performKeyEquivalent(with: delete))
         XCTAssertNil(browser.state.nodes[favorite])
         XCTAssertTrue(window.selectedTab === page)
         window.focusAddressField(revealingSidebar: false)
         XCTAssertNil(sidebar.ring)
         _ = host.performKeyEquivalent(with: delete)
-        XCTAssertEqual(browser.confirmationsAsked.count, 2)
         XCTAssertNotNil(browser.state.nodes[saved])
     }
 
@@ -390,7 +385,6 @@ final class SidebarKeyboardTests: ShortcutTestCase {
         XCTAssertNil(browser.state.nodes[third])
         XCTAssertEqual(sidebar.ringTarget, blank, "the last rows gone, the ring steps back")
 
-        browser.confirmationHandler = { _ in true }
         try key(15)
         XCTAssertEqual(sidebar.ringTarget, folder)
         XCTAssertTrue(window.window!.performKeyEquivalent(with: try hardwareKey(51, .maskCommand)))

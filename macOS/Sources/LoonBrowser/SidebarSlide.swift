@@ -15,7 +15,7 @@ import AppKit
 final class SidebarSlide {
     private static let animationKey = "sidebar.slide"
 
-    private unowned let browser: BrowserWindowController
+    private unowned let browser: BrowserWindowController // lint-allow: no-unowned owner reference, to become weak
     /// Whether the sidebar is docked once the slide under way ends; nil at rest.
     private var target: Bool?
     private var timer: Timer?

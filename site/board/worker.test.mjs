@@ -19,12 +19,12 @@ const schema = readFileSync(new URL('schema.sql', import.meta.url), 'utf8');
 // More generated emails for a wide run: CASES=50000 node --test ...
 const CASES = Number(process.env.CASES ?? 3000);
 
-let sql, env, log, sent, asked, ai;
+let sql, env, log, sent, asked, ai, mailed, resendUp;
 let delay = async () => {}; // Before the database answers.
 const realFetch = globalThis.fetch;
 
 // D1 is SQLite behind a small API. This gives the Worker the parts of that API it calls, over a real SQLite with the
-// real schema. The rest of env stands in for Cloudflare's AI and mail.
+// real schema. The rest of env stands in for Cloudflare's AI and mail, and Resend's API is stood in below.
 function start() {
   sql = new DatabaseSync(':memory:');
   sql.exec(schema);
@@ -33,10 +33,11 @@ function start() {
     const all = async () => { await delay(); return { results: rows() }; };
     return { bind: (...next) => statement(text, next), all, run: all, first: async () => (await all()).results[0] ?? null, rows };
   };
-  [log, sent, asked, ai] = [[], [], [], () => good()];
+  [log, sent, asked, ai, mailed, resendUp] = [[], [], [], () => good(), [], true];
   env = {
     OWNER: 'owner@example.com',
     TURNSTILE_SECRET: 'test-secret',
+    RESEND_KEY: 'test-resend',
     DB: { prepare: (text) => statement(text), batch: async (list) => { await delay(); return list.map((one) => ({ results: one.rows() })); } },
     AI: {
       run: async (model, input) => {
@@ -51,9 +52,15 @@ function start() {
 }
 beforeEach(() => {
   start();
-  // The site's own list and Cloudflare's robot check, which passes the token "human".
+  // The site's own list, Resend, and Cloudflare's robot check, which passes the token "human".
   globalThis.fetch = async (url, options) => {
     if (url === 'https://loonbrowser.com/board.json') return Response.json(OURS);
+    if (url === 'https://api.resend.com/emails') {
+      assert.equal(options.headers.Authorization, 'Bearer test-resend');
+      if (!resendUp) return Response.json({ message: 'down' }, { status: 500 });
+      mailed.push(JSON.parse(options.body));
+      return Response.json({ id: 'sent' });
+    }
     assert.equal(url, 'https://challenges.cloudflare.com/turnstile/v0/siteverify');
     assert.equal(options.body.get('secret'), 'test-secret');
     return Response.json({ success: options.body.get('response') === 'human' });
@@ -98,6 +105,7 @@ const picture = (size) => `Content-Type: image/png;\r\n\tname=Screenshot.png\r\n
   + Buffer.alloc(size, 'a screenshot').toString('base64').replace(/.{76}/g, '$&\r\n');
 
 const daily = () => worker.scheduled({ cron: '0 15 * * *' }, env);
+const everyMinute = () => worker.scheduled({ cron: '* * * * *' }, env);
 const get = async (path, options) => worker.fetch(new Request('https://board.loonbrowser.com' + path, options), env);
 const board = async () => (await get('/board.json')).json();
 const titles = async () => (await board()).items.map((item) => item.title);
@@ -530,7 +538,7 @@ test('a network has 40 votes a day, an IPv6 home is one network, and a new day s
 
   const net = rows('limits').find((row) => row.item === 'own-0').net;
   sql.exec("UPDATE today SET day = date('now', '-1 day')");
-  await worker.scheduled({ cron: '0 0 * * *' }, env);
+  await everyMinute();
   assert.deepEqual(rows('limits'), []);
   assert.equal((await vote('own-14', 98, 1, home(3))).status, 200);
   assert.notEqual(rows('limits')[0].net, net);
@@ -552,4 +560,257 @@ test('a vote needs the site’s own page, the robot check and an item on the boa
   const taken = await vote('video-window', 1, 1);
   assert.equal(taken.headers.get('Access-Control-Allow-Origin'), 'https://loonbrowser.com');
   assert.ok(!stored().includes(browser(1)));
+});
+
+// Feedback accounts. The intent is LOON-1070's approved plan: an address is proven with a 6-digit code emailed through
+// Resend, which lasts 15 minutes and 5 tries; then Loon sends reports with the key it was given, and each one is emailed
+// to the owner with Reply-To the person and kept nowhere. Delete My Account leaves no row. Addresses are example.com ones.
+
+const SAM = 'sam@example.com';
+const LEE = 'lee@example.com';
+const realNow = Date.now;
+let minutes = 0; // How far the Worker's clock is moved on.
+afterEach(() => { Date.now = realNow; minutes = 0; });
+const tick = () => { Date.now = () => realNow() + minutes * 60 * 1000; };
+
+const call = async (path, body, { ip = '192.0.2.1', type = 'application/json' } = {}) => {
+  const response = await get(path, { method: 'POST', headers: { 'Content-Type': type, 'CF-Connecting-IP': ip }, body: JSON.stringify(body) });
+  return [response.status, await response.json()];
+};
+const lastCode = (email) => mailed.findLast((one) => one.to[0] === email)?.subject.slice(0, 6);
+// The five lines as Loon's feedback window shows and sends them (Feedback.Facts in the app); its picture goes on its own.
+const WINDOW_LINES = ['Loon version: 0.1.2', 'macOS version: 26.2', 'Mac: MacBook Air (M1, 2020)', 'This window’s engine: WebKit',
+  'This page’s address: https://shop.example.com/checkout?step=2&item=4417'];
+
+async function proven(email, ip) {
+  assert.equal((await call('/account/code', { email }, { ip }))[0], 200);
+  const [status, { key }] = await call('/account/confirm', { email, code: lastCode(email) });
+  assert.equal(status, 200);
+  return key;
+}
+
+const owned = (email) => ['accounts', 'codes'].flatMap((table) => rows(table).filter((row) => row.email === email).map(() => table));
+
+// Rule: a report reaches the owner's mail only for an address proven by a code, and Delete leaves no row for that
+// address. Every order of four of these steps runs on the real code, for two addresses: ask a code, type the emailed
+// code, type a wrong one, report or delete as one address with either address's key or a guessed one, and wait 16
+// minutes. What should
+// happen is worked out from the emails Resend was given, never from the Worker's tables.
+test('a report reaches the owner only for an address proven by a code, and Delete leaves no row, in every order of four steps', async () => {
+  const who = [SAM, LEE];
+  const steps = [
+    ...who.flatMap((x) => [['code', x], ['right', x], ['wrong', x]]),
+    ...who.flatMap((x) => [...who, 'guess'].flatMap((y) => [['report', x, y], ['delete', x, y]])),
+    ['late']
+  ];
+  const none = { minutes: 0, code: {}, asks: {}, keys: { guess: 'a'.repeat(64) }, account: {} };
+  const orders = await everyOrder(4, none, () => steps, async ([act, x, y], order, model) => {
+    const next = structuredClone(model);
+    minutes = model.minutes;
+    tick();
+    const [mails, reports] = [mailed.length, sent.length];
+    const live = next.code[x] && next.minutes - next.code[x].at < 15 && next.code[x].tries < 5;
+    const at = JSON.stringify(order);
+    if (act === 'late') {
+      next.minutes += 16;
+    } else if (act === 'code') {
+      const allowed = (next.asks[x] ?? 0) < 3;
+      assert.equal((await call('/account/code', { email: x }))[0], allowed ? 200 : 429, at);
+      assert.equal(mailed.length, mails + (allowed ? 1 : 0), at);
+      if (allowed) {
+        next.asks[x] = (next.asks[x] ?? 0) + 1;
+        next.code[x] = { digits: lastCode(x), at: next.minutes, tries: 0 };
+      }
+    } else if (act === 'right' || act === 'wrong') {
+      const digits = next.code[x]?.digits ?? '123456';
+      const typed = act === 'right' ? digits : String((Number(digits) + 1) % 1e6).padStart(6, '0');
+      const [status, body] = await call('/account/confirm', { email: x, code: typed });
+      if (!live) {
+        assert.equal(status, 410, at);
+        delete next.code[x];
+      } else if (act === 'wrong') {
+        assert.deepEqual([status, body], [400, { error: 'code', left: 4 - next.code[x].tries }], at);
+        next.code[x].tries += 1;
+      } else {
+        assert.equal(status, 200, at);
+        assert.match(body.key, /^[0-9a-f]{64}$/);
+        next.keys[x] = next.account[x] = body.key;
+        delete next.code[x];
+      }
+    } else {
+      const key = next.keys[y];
+      const owns = key !== undefined && next.account[x] === key;
+      const body = act === 'report' ? { kind: 'bug', text: 'Tabs jump.', lines: [] } : {};
+      assert.equal((await call(act === 'report' ? '/report' : '/account/delete', { email: x, key, ...body }))[0], owns ? 200 : 401, at);
+      if (act === 'report') {
+        assert.equal(sent.length, reports + (owns ? 1 : 0), at);
+        if (owns) assert.equal(sent.at(-1).replyTo, x, at);
+      } else if (owns) {
+        delete next.account[x];
+        delete next.code[x];
+        assert.deepEqual(owned(x), [], at);
+      }
+    }
+    if (act !== 'report') assert.equal(sent.length, reports, at);
+    assert.deepEqual(rows('accounts').map((row) => row.email).sort(), Object.keys(next.account).sort(), at);
+    return next;
+  });
+  assert.equal(orders, 19 ** 4);
+});
+
+// Rule: a report carries only the lines Loon sends, which are the ones left ticked. Every set of the window's five lines.
+test('a report’s email holds its words and exactly the lines sent, for every set of the five lines', async () => {
+  const key = await proven(SAM);
+  for (let set = 0; set < 32; set++) {
+    sql.exec('DELETE FROM asks');
+    const lines = WINDOW_LINES.filter((_, at) => set & (1 << at));
+    assert.equal((await call('/report', { email: SAM, key, kind: 'idea', text: 'Show a clock in the sidebar.', lines }))[0], 200);
+    const { text, subject, replyTo, from, to, attachments } = sent.at(-1);
+    assert.equal(text, lines.length ? `Show a clock in the sidebar.\n\n${lines.join('\n')}\n` : 'Show a clock in the sidebar.\n');
+    assert.deepEqual([subject, replyTo, from, to, attachments],
+      ['Idea: Show a clock in the sidebar.', SAM, { email: 'feedback@loonbrowser.com', name: 'Loon feedback' }, 'owner@example.com', undefined]);
+  }
+  assert.equal(rows('asks').length, 1);
+  assert.ok(!JSON.stringify(['accounts', 'codes', 'asks', 'items'].map(rows)).includes('clock'));
+});
+
+test('the code email comes from support@ through Resend, and its code is kept only as a one-way code', async () => {
+  assert.deepEqual(await call('/account/code', { email: ' Sam@Example.com ' }), [200, {}]);
+  const [{ from, to, subject, text }] = mailed;
+  const digits = subject.slice(0, 6);
+  assert.deepEqual([from, to, subject], ['Loon <support@loonbrowser.com>', [SAM], `${digits} is your Loon code`]);
+  assert.match(digits, /^\d{6}$/);
+  assert.match(text, new RegExp(`^Your Loon code is ${digits}\\. Type it in Loon’s feedback window within 15 minutes\\.`));
+  const [row] = rows('codes');
+  assert.equal(row.email, SAM);
+  assert.ok(!JSON.stringify(rows('codes')).includes(digits));
+  const minutesLeft = (row.expires - realNow()) / 60000;
+  assert.ok(minutesLeft > 14.9 && minutesLeft <= 15, String(minutesLeft));
+});
+
+test('a code lasts 15 minutes and 5 tries, a new code replaces the old one, and a used code is gone', async () => {
+  await call('/account/code', { email: SAM });
+  const first = lastCode(SAM);
+  minutes = 14; tick();
+  for (let left = 4; left > 0; left--) assert.deepEqual(await call('/account/confirm', { email: SAM, code: first === '000000' ? '000001' : '000000' }), [400, { error: 'code', left }]);
+  assert.equal((await call('/account/confirm', { email: SAM, code: first }))[0], 200);
+  assert.deepEqual(rows('codes'), []);
+  assert.equal((await call('/account/confirm', { email: SAM, code: first }))[0], 410);
+
+  await call('/account/code', { email: LEE });
+  for (let n = 0; n < 5; n++) await call('/account/confirm', { email: LEE, code: lastCode(LEE) === '999999' ? '999998' : '999999' });
+  assert.equal((await call('/account/confirm', { email: LEE, code: lastCode(LEE) }))[0], 410);
+  assert.deepEqual(rows('codes'), []);
+
+  await call('/account/code', { email: LEE });
+  const old = lastCode(LEE);
+  await call('/account/code', { email: LEE });
+  if (old !== lastCode(LEE)) assert.equal((await call('/account/confirm', { email: LEE, code: old }))[0], 400);
+  minutes = 30; tick();
+  assert.equal((await call('/account/confirm', { email: LEE, code: lastCode(LEE) }))[0], 410);
+  assert.deepEqual(rows('codes'), []);
+});
+
+// LOON-1070's approved words: "A code is deleted once used or after 15 minutes." Nothing else need be called.
+test('a code nobody types is deleted by the step that runs every minute, once its 15 minutes are over', async () => {
+  await call('/account/code', { email: SAM });
+  minutes = 14.9; tick();
+  await everyMinute();
+  assert.deepEqual(rows('codes').map((row) => row.email), [SAM]);
+  minutes = 15; tick();
+  await everyMinute();
+  assert.deepEqual(rows('codes'), []);
+});
+
+test('codes are 3 an address, 10 a network and 50 in all a day, and a new day starts over', async () => {
+  const ask = (email, n) => call('/account/code', { email }, { ip: `192.0.2.${n}` });
+  for (let n = 0; n < 3; n++) assert.equal((await ask(SAM, n))[0], 200);
+  const [status, { until }] = await ask(SAM, 9);
+  assert.equal(status, 429);
+  assert.equal(until, new Date(new Date().setUTCHours(24, 0, 0, 0)).toISOString());
+  for (let n = 0; n < 10; n++) assert.equal((await call('/account/code', { email: `p${n}@example.com` }, { ip: '198.51.100.7' }))[0], 200);
+  assert.equal((await call('/account/code', { email: 'p10@example.com' }, { ip: '198.51.100.7' }))[0], 429);
+  for (let n = 13; n < 50; n++) assert.equal((await ask(`q${n}@example.com`, n))[0], 200);
+  assert.equal((await ask('q50@example.com', 50))[0], 429);
+  assert.equal((await ask('q51@example.com', 51))[0], 429);
+  assert.equal(mailed.length, 50);
+  assert.ok(!JSON.stringify(rows('asks')).includes('example.com'));
+
+  sql.exec("UPDATE today SET day = date('now', '-1 day')");
+  await everyMinute();
+  assert.deepEqual(rows('asks'), []);
+  assert.equal((await ask(SAM, 1))[0], 200);
+});
+
+// One network must not send a stranger more codes by spelling the address differently.
+test('the 3 codes a day are counted for the mailbox, so a +tag gets no more', async () => {
+  const spellings = ['sam+1@example.com', 'sam+2@example.com', 'SAM@example.com', 'sam+3@example.com'];
+  const answers = [];
+  for (const [n, email] of spellings.entries()) answers.push((await call('/account/code', { email }, { ip: `192.0.2.${n}` }))[0]);
+  assert.deepEqual(answers, [200, 200, 200, 429]);
+  assert.deepEqual(mailed.map((one) => one.to[0]), ['sam+1@example.com', 'sam+2@example.com', 'sam@example.com']);
+  assert.equal((await call('/account/code', { email: 'lee+1@example.com' }))[0], 200, 'another mailbox has its own 3');
+});
+
+test('reports are 10 an account a day, up to 5,000 characters, with a JPEG of up to 1 MB', async () => {
+  const key = await proven(SAM);
+  const send = (more) => call('/report', { email: SAM, key, kind: 'bug', text: 'The checkout page stays blank after I press Pay.', ...more });
+  const jpeg = (size) => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(size - 4, 7)]).toString('base64');
+  assert.equal((await send({ text: 'x'.repeat(5001) }))[0], 400);
+  assert.equal((await send({ text: '   ' }))[0], 400);
+  assert.equal((await send({ kind: 'praise' }))[0], 400);
+  assert.equal((await send({ lines: ['two\nlines'] }))[0], 400);
+  assert.equal((await send({ lines: [...WINDOW_LINES, 'A sixth line'] }))[0], 400);
+  assert.equal((await send({ picture: jpeg(1024 * 1024 + 1) }))[0], 400);
+  assert.equal((await send({ picture: Buffer.from('a PNG, not a JPEG').toString('base64') }))[0], 400);
+  assert.equal((await send({ picture: '' }))[0], 400);
+  assert.equal((await send({ picture: jpeg(1000).slice(1) }))[0], 400, 'not whole base64');
+  assert.equal((await send({ picture: 42 }))[0], 400);
+  // A picture is base64 only, so nothing typed into it can reach the email as text, such as a header line.
+  const sneaked = jpeg(3000).slice(0, 40) + '\r\nBcc: lee@example.com\r\n';
+  assert.equal((await send({ picture: sneaked + 'A'.repeat((4 - sneaked.length % 4) % 4) }))[0], 400);
+  assert.deepEqual(sent, []);
+
+  assert.equal((await send({ text: 'x'.repeat(5000), picture: jpeg(1024 * 1024) }))[0], 200);
+  // The picture goes as its bytes: send_email attaches a string as text, so Gmail got base64 named window.jpg.
+  assert.deepStrictEqual(sent[0].attachments, [{ content: new Uint8Array(Buffer.from(jpeg(1024 * 1024), 'base64')), filename: 'window.jpg', type: 'image/jpeg', disposition: 'attachment' }]);
+  assert.equal(sent[0].subject, `Bug: ${'x'.repeat(59)}…`);
+  for (let n = 1; n < 10; n++) assert.equal((await send({ kind: 'other' }))[0], 200);
+  assert.equal(sent.at(-1).subject, 'Note: The checkout page stays blank after I press Pay.');
+  assert.equal((await send())[0], 429);
+  assert.equal(sent.length, 10);
+});
+
+// The brief's rule: nothing a person types can add a line to the head of an email. The subject and the addresses are
+// the parts that become headers; the words, lines and picture are checked in the tests above.
+test('a report cannot add an email header through its subject or its address', async () => {
+  const key = await proven(SAM);
+  assert.equal((await call('/report', { email: SAM, key, kind: 'bug', text: 'Tabs jump\rBcc: lee@example.com\nmore' }))[0], 200);
+  assert.equal(sent.at(-1).subject, 'Bug: Tabs jump Bcc: lee@example.com');
+  const before = [mailed.length, sent.length];
+  for (const email of ['sam@example.com\r\nBcc: lee@example.com', 'sam@example.com,lee@example.com']) {
+    assert.equal((await call('/account/code', { email }))[0], 400, JSON.stringify(email));
+    assert.equal((await call('/report', { email, key, kind: 'bug', text: 'Tabs jump' }))[0], 401, JSON.stringify(email));
+  }
+  assert.deepEqual([mailed.length, sent.length], before);
+  assert.deepEqual(rows('codes'), []);
+});
+
+test('the account calls take only JSON, and a failed code email keeps no code', async () => {
+  assert.equal((await call('/account/code', { email: SAM }, { type: 'application/x-www-form-urlencoded' }))[0], 400);
+  assert.equal((await get('/account/code')).status, 400);
+  assert.equal((await call('/account/code', { email: 'not an address' }))[0], 400);
+  resendUp = false;
+  assert.deepEqual(await call('/account/code', { email: SAM }), [503, { error: 'unavailable' }]);
+  assert.deepEqual(rows('codes'), []);
+  const response = await get('/account/code', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+  assert.equal(response.headers.get('Access-Control-Allow-Origin'), null);
+});
+
+test('a second Mac’s proof replaces the first one’s key', async () => {
+  const first = await proven(SAM);
+  const second = await proven(SAM, '192.0.2.9');
+  assert.equal((await call('/report', { email: SAM, key: first, kind: 'idea', text: 'Hi' }))[0], 401);
+  assert.equal((await call('/report', { email: SAM, key: second, kind: 'idea', text: 'Hi' }))[0], 200);
+  assert.equal(rows('accounts').length, 1);
 });

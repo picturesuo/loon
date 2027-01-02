@@ -123,7 +123,7 @@ final class EverydayAffordanceTests: ShellTestCase {
         let downloads = window.context.downloads
         try await wait("download finished") { downloads.items.first?.state == .finished }
         let tray = window.sidebar.spaceBar.trayButton
-        XCTAssertTrue(tray.hasUnseen, "the tray says a file arrived")
+        try await wait("the tray to say a file arrived, once the download's picture has gone in") { tray.hasUnseen }
         XCTAssertEqual(tray.accessibilityLabel(), "File Library")
         XCTAssertEqual(tray.accessibilityValue() as? String, "new")
         // Resting the pointer on the button shows the file in the recent list.
@@ -139,7 +139,7 @@ final class EverydayAffordanceTests: ShellTestCase {
         XCTAssertTrue(row.bounds.contains(reveal.alignmentRect(forFrame: reveal.frame)), "inside its row")
         XCTAssertFalse(reveal.frame.intersects(row.nameLabel.convert(row.nameLabel.bounds, to: reveal.superview)),
                        "clear of the file name")
-        XCTAssertTrue(row.accessibilityLabel()?.hasPrefix("\(row.nameLabel.stringValue), download, 127.0.0.1, Just now, ") == true,
+        XCTAssertTrue(row.accessibilityLabel()?.hasPrefix("\(row.nameLabel.stringValue), download, 127.0.0.1, ") == true,
                       row.accessibilityLabel() ?? "no label")
 
         // Its status and size read at 4.5:1 on the sidebar, in Light and Dark.

@@ -18,7 +18,7 @@ final class PageAreaController: NSViewController {
     static let islandInset: CGFloat = 10
     /// The page card's distance from the sidebar while the sidebar shows.
     static let sidebarGap: CGFloat = 8
-    static let islandRadius: CGFloat = 13
+    nonisolated static let islandRadius: CGFloat = 13
     /// The narrowest a pane may get with two to a row (two side by side, or each column of four).
     static let minimumPaneWidth: CGFloat = 320
     /// The narrowest a pane may get with three side by side.
@@ -544,6 +544,8 @@ final class PaneGridView: NSView {
         guard layout.sharesAreValid else { return }
         layoutShape = layout
         layoutPanes()
+        // Moving the panes lays out nothing above them, so the grid's own layout would not say they moved.
+        onLayout?()
         onUserResize?(layout.widths, layout.topShare)
     }
 
@@ -683,29 +685,31 @@ final class FocusRingView: NSView {
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
-    override func draw(_ dirtyRect: NSRect) {
+    override var wantsUpdateLayer: Bool { true }
+
+    override func updateLayer() {
         let chrome = SidebarChrome.make(appearance: effectiveAppearance)
-        let path = NSBezierPath(roundedRect: bounds.insetBy(dx: Self.width / 2, dy: Self.width / 2),
-                                xRadius: cornerRadius, yRadius: cornerRadius)
-        SelectionStyle.focusEdge(accent: color, background: chrome.background,
-                                 ink: chrome.secondary.withAlphaComponent(1)).setStroke()
-        path.lineWidth = Self.width
-        path.stroke()
+        layer?.cornerRadius = cornerRadius
+        layer?.borderWidth = Self.width
+        layer?.borderColor = SelectionStyle.focusEdge(accent: color, background: chrome.background,
+                                                      ink: chrome.secondary.withAlphaComponent(1)).cgColor
     }
 }
 
-/// Arc's soft accent glow around the pane with the keyboard. It is drawn rather than a layer shadow so offscreen
-/// pictures of the window (`WindowSnapshot`) show it too.
+/// Arc's soft accent glow around the pane with the keyboard: a small picture of its corners whose middle the layer
+/// stretches to the pane. Drawn at the pane's own size, its blur took most of a frame at every step of a resize. It is
+/// a picture rather than a layer shadow so offscreen pictures of the window (`WindowSnapshot`) show it too.
 @MainActor
 final class FocusGlowView: NSView {
     /// How far past the pane the glow is laid out: room for its 6 pt blur to fade out.
-    static let reach: CGFloat = 12
-    static let blur: CGFloat = 6
+    nonisolated static let reach: CGFloat = 12
+    nonisolated static let blur: CGFloat = 6
     var color: NSColor = .controlAccentColor { didSet { needsDisplay = true } }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
         isHidden = true
+        layerContentsRedrawPolicy = .onSetNeedsDisplay
         setAccessibilityElement(false)
     }
 
@@ -713,24 +717,43 @@ final class FocusGlowView: NSView {
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
-    override func draw(_ dirtyRect: NSRect) {
-        let card = bounds.insetBy(dx: Self.reach, dy: Self.reach)
-        let radius = PageAreaController.islandRadius
-        let shadow = NSShadow()
-        shadow.shadowBlurRadius = Self.blur
-        shadow.shadowOffset = .zero
-        shadow.shadowColor = color.withAlphaComponent(0.7)
-        let outline = NSBezierPath(roundedRect: card, xRadius: radius, yRadius: radius)
-        // Only the glow past the card is drawn: a pane that is not opaque (one waiting for its page) shows no fill.
-        let outside = NSBezierPath(rect: bounds)
-        outside.append(outline)
-        outside.windingRule = .evenOdd
-        NSGraphicsContext.saveGraphicsState()
-        outside.addClip()
-        shadow.set()
-        color.setFill()
-        outline.fill()
-        NSGraphicsContext.restoreGraphicsState()
+    override var wantsUpdateLayer: Bool { true }
+
+    override func updateLayer() {
+        guard let layer else { return }
+        // This far in from each corner of the glow its edges are straight and even, so the one point left between two
+        // corners stands for the rest of an edge of any length.
+        let corner = Self.reach + PageAreaController.islandRadius + Self.blur, side = corner * 2 + 1
+        layer.contents = Self.picture(color, side: side).layerContents(forContentsScale: layer.contentsScale)
+        layer.contentsCenter = CGRect(x: corner / side, y: corner / side, width: 1 / side, height: 1 / side)
+    }
+
+    /// The picture is drawn for one display's scale, and AppKit does not ask for it again on another display.
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        needsDisplay = true
+    }
+
+    /// The glow of a square pane, `side` points across with the glow. Nonisolated because AppKit may draw an image on
+    /// any thread.
+    private nonisolated static func picture(_ color: NSColor, side: CGFloat) -> NSImage {
+        NSImage(size: NSSize(width: side, height: side), flipped: false) { bounds in
+            let shadow = NSShadow()
+            shadow.shadowBlurRadius = blur
+            shadow.shadowOffset = .zero
+            shadow.shadowColor = color.withAlphaComponent(0.7)
+            let radius = PageAreaController.islandRadius
+            let outline = NSBezierPath(roundedRect: bounds.insetBy(dx: reach, dy: reach), xRadius: radius, yRadius: radius)
+            // Only the glow past the card is drawn: a pane that is not opaque (one waiting for its page) shows no fill.
+            let outside = NSBezierPath(rect: bounds)
+            outside.append(outline)
+            outside.windingRule = .evenOdd
+            outside.addClip()
+            shadow.set()
+            color.setFill()
+            outline.fill()
+            return true
+        }
     }
 }
 

@@ -44,9 +44,9 @@ struct ArcSafeStorage: Sendable {
     }
 }
 
-/// The sign-in half of File > Import from Arc: once Arc's sidebar is read, one Keychain request for Arc's cookie
-/// password, then each Arc profile's unexpired cookies set into the Loon profile its sidebar went to. See
-/// docs/import.md.
+/// The sign-in half of File > Import from Arc: once Arc's sidebar is read, one Keychain request for Arc's key
+/// (`readArc`, which reads the passwords with it too), then each Arc profile's unexpired cookies set into the Loon
+/// profile its sidebar went to. See docs/import.md.
 @MainActor
 extension ArcImportController {
     /// What the import did with Arc's sign-ins.
@@ -64,51 +64,17 @@ extension ArcImportController {
         case imported(added: [String: Int], alreadyInLoon: Int, leftOut: Int, leftInArc: Int)
     }
 
-    /// The cookies one import set, by Loon profile, so Undo removes exactly those.
+    /// The cookies and passwords one import added, by Loon profile, so Undo removes exactly those.
     struct SignInUndo {
         var cookies: [ProfileID: [HTTPCookie]] = [:]
-        var isEmpty: Bool { cookies.values.allSatisfy(\.isEmpty) }
+        var passwords: [ProfileID: [PasswordStore.Contents.Brought]] = [:]
+        var isEmpty: Bool { cookies.values.allSatisfy(\.isEmpty) && passwords.isEmpty }
     }
 
-    /// Cookies read from Arc, before they are set: what `readSignIns` hands to `addSignIns`.
+    /// Cookies read from Arc, before they are set: what `readArc` hands to `addSignIns`.
     enum SignInRead: Sendable {
         case skipped(SignInOutcome)
         case read(ArcSignIns.Read)
-    }
-
-    /// Asks macOS once for Arc's cookie password and reads each of `profiles`' cookie files with it, off the main
-    /// thread, for an import into `profile`. An Arc profile whose Loon profile browses with Chromium is not read:
-    /// `inChromium` counts those with a cookie file. Asks nothing when no other profile has one. The password is
-    /// dropped once the key is made, and the key is wiped when reading ends; nothing of either is logged or kept.
-    static func readSignIns(_ profiles: Set<ArcSidebarImport.ArcProfile>, into profile: ProfileID, folder: URL,
-                            application: BrowserApplication) async -> (cookies: SignInRead, inChromium: Int) {
-        let withCookies = profiles.filter { arc in
-            FileManager.default.fileExists(atPath: folder.appending(path: ArcSignIns.cookiesFile(arc)).path(percentEncoded: false))
-        }
-        // The import sets sign-ins into WebKit's store only, so a Chromium profile could not receive them.
-        let inChromium = withCookies.filter { arc in
-            application.state.profiles[ArcSidebarImport.loonProfileID(for: arc, into: profile)]?.engine == .chromium
-        }
-        let wanted = Array(withCookies.subtracting(inChromium))
-        guard !wanted.isEmpty else { return (.skipped(.noCookies), inChromium.count) }
-        guard let source = application.arcSafeStorage else {
-            application.refusedKeychainReads += 1
-            return (.skipped(.noKey), inChromium.count)
-        }
-        let scratch = FileManager.default.temporaryDirectory
-        let read = await Task.detached(priority: .userInitiated) { () -> SignInRead in
-            switch source.read() {
-            case .password(let password):
-                guard let key = ArcSignIns.Key(password: password) else { return .skipped(.unreadable) }
-                let read = ArcSignIns.read(folder: folder, profiles: wanted, key: key, scratch: scratch)
-                if read.profiles.isEmpty { return .skipped(.unreadable) }
-                return .read(read)
-            case .denied: return .skipped(.denied)
-            case .notFound: return .skipped(.noKey)
-            case .failed: return .skipped(.unreadable)
-            }
-        }.value
-        return (read, inChromium.count)
     }
 
     /// Sets the cookies read into the Loon profile each Arc profile went to on an import into `profile`. A profile
@@ -175,12 +141,16 @@ extension ArcImportController {
         return " \(profiles) in Arc: Loon can’t bring sign-ins into Chromium profiles yet."
     }
 
-    /// Removes the cookies one import set, wherever their profiles still are.
-    static func removeSignIns(_ undo: SignInUndo, application: BrowserApplication) async {
+    /// Removes the cookies and passwords one import added, wherever their profiles still are. False when some of the
+    /// passwords could not be removed (`removePasswords`).
+    @discardableResult
+    static func removeSignIns(_ undo: SignInUndo, application: BrowserApplication) async -> Bool {
+        let passwordsRemoved = removePasswords(undo, application: application)
         for (profile, cookies) in undo.cookies where !cookies.isEmpty {
             guard application.state.profiles[profile] != nil, let context = application.context(for: profile) else { continue }
             await context.profile.removeCookies(cookies)
         }
+        return passwordsRemoved
     }
 
     /// The summary's sentence on sign-ins, or nil when Arc had none.

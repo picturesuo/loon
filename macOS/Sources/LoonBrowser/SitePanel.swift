@@ -15,7 +15,7 @@ import WebKit
 /// agree.
 @MainActor
 final class SitePanelController: NSViewController, NSWindowDelegate {
-    unowned let application: BrowserApplication
+    unowned let application: BrowserApplication // lint-allow: no-unowned owner reference, to become weak
     weak var browserWindow: BrowserWindowController?
     let tab: BrowserTab
     /// The site the settings are for (see `PageZoom.site(of:)`).
@@ -109,13 +109,13 @@ final class SitePanelController: NSViewController, NSWindowDelegate {
         extensionsHost.identifier = NSUserInterfaceItemIdentifier("sitePanel.extensions")
         extensionsHost.translatesAutoresizingMaskIntoConstraints = false
 
-        zoomRow.choices = { [unowned self] in zoomChoices() }
-        boostRow.choices = { [unowned self] in boostChoices() }
+        zoomRow.choices = { [weak self] in self?.zoomChoices() ?? [] }
+        boostRow.choices = { [weak self] in self?.boostChoices() ?? [] }
         boostRow.setAccessibilityLabel("Boosts for \(siteName)")
-        adsRow.choices = { [unowned self] in adsChoices() }
-        cameraRow.choices = { [unowned self] in permissionChoices(.camera) }
-        microphoneRow.choices = { [unowned self] in permissionChoices(.microphone) }
-        dataRow.choices = { [unowned self] in dataChoices() }
+        adsRow.choices = { [weak self] in self?.adsChoices() ?? [] }
+        cameraRow.choices = { [weak self] in self?.permissionChoices(.camera) ?? [] }
+        microphoneRow.choices = { [weak self] in self?.permissionChoices(.microphone) ?? [] }
+        dataRow.choices = { [weak self] in self?.dataChoices() ?? [] }
         zoomRow.setAccessibilityLabel("Zoom for \(siteName)")
         adsRow.setAccessibilityLabel("Allow ads on \(siteName)")
         cameraRow.setAccessibilityLabel("Camera for \(siteName)")

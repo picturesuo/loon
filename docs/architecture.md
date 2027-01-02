@@ -24,8 +24,10 @@ defects are in [state-machines.md](state-machines.md).
 | The app icon: the app-wide choice and the icon shown | `AppIconController` (the choice is in the app's defaults; the rule is the pure `AppIcon` in LoonRuntime) | the application menu's App Icon submenu, `StartView`, the About panel |
 | A page's lifecycle | `PageLifecycle` core, hosted by `BrowserTab` | panes, sidebar, address field, through `addressURL` and `surface` |
 | Page requests | `BrowserTab` (`prompts`, a queue of `PagePrompt`s; denial memory: `BrowserContext`). The planned `PromptQueue` core does not exist yet | the pane's `PromptBar` |
+| Whether Touch ID may be offered after a sign-in: the sign-in under way in a tab, and the sites already offered | `PasskeyOffer`, one for each `BrowserTab`; the sites are in the profile's `PasskeyStore` | only `PasskeyOffer`; the offer itself is one of the tab's `prompts` |
 | Which window shows which live tab, and archiving | `BrowserApplication` (`liveTabs`, `nodesOnScreen`, which `Command.archiveIdleTabs(keeping:)` spares) and each `BrowserWindowController` (`lastShown`). The planned `TabPresentation` core does not exist yet | `BrowserWindowController`, `WebAppWindowController`, `ContentViewController` |
 | When a background page sleeps: when each live page was last on screen, and whether memory pressure lasts | `PageSleep`, hosted by `BrowserApplication` | only `PageSleep`, which calls `BrowserApplication.sleep(_:)` |
+| Which page's video is in the small video window, and when one goes there or comes back | `SmallVideo` core in LoonRuntime, hosted by `SmallVideoController` with its `SmallVideoPanel`, which `BrowserApplication` owns and its private windows share | `PageSleep` and `BrowserApplication.nodesInUse`, through `holds(_:)` |
 | Whether ad and tracker blocking is on, and the sites allowed per profile | `LoonStore` (`blocksAdsAndTrackers`, `adsAllowedSites`) | `ContentBlocking`, hosted by `BrowserApplication`, which adds or leaves out the compiled list on each page's own user content controller as the page's site changes |
 | Profile runtimes | `ProfileRuntime` core, hosted by `BrowserApplication` | windows and `ExtensionsSettingsController`, through `context(for:)` |
 | Sidebar editing | `SidebarEditing` core, hosted by `SidebarViewController` | the outline and its `NoticeView` |
@@ -117,7 +119,7 @@ events, never effects.
 ## Rule for each step
 
 - Characterization tests come first.
-- The step's defect tests move out of `KnownDefectTests` and pass.
+- The step's defect tests stop being expected failures and pass.
 - A seeded property test drives random event sequences through the core and checks its invariants.
 - Thread Sanitizer and Swift 6 strict concurrency stay clean.
 - The flow benchmark shows no regression.

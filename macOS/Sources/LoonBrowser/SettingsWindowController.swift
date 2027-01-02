@@ -8,13 +8,14 @@ import LoonCore
 
 /// The pages of Loon > Settings… (⌘,), in the order its sidebar lists them.
 enum SettingsPane: String, CaseIterable {
-    case general, appearance, privacy, boosts, extensions
+    case general, appearance, privacy, passwords, boosts, extensions
 
     var title: String {
         switch self {
         case .general: "General"
         case .appearance: "Appearance"
         case .privacy: "Privacy"
+        case .passwords: "Passwords"
         case .boosts: "Boosts"
         case .extensions: "Extensions"
         }
@@ -25,6 +26,7 @@ enum SettingsPane: String, CaseIterable {
         case .general: "gearshape"
         case .appearance: "paintbrush"
         case .privacy: "hand.raised"
+        case .passwords: "key"
         case .boosts: "wand.and.stars"
         case .extensions: "puzzlepiece.extension"
         }
@@ -37,7 +39,7 @@ enum SettingsPane: String, CaseIterable {
 /// (`BrowserApplication.settingsDidChange`).
 /// A library has one Settings window; a private window's is the one of the library that opened it.
 @MainActor
-final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSMenuItemValidation {
+final class SettingsWindowController: NSWindowController, NSWindowDelegate, MenuDeciding {
     private static var controllers: [ObjectIdentifier: SettingsWindowController] = [:]
 
     static func shared(for application: BrowserApplication) -> SettingsWindowController? {
@@ -71,7 +73,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSMe
         return controller
     }
 
-    unowned let application: BrowserApplication
+    unowned let application: BrowserApplication // lint-allow: no-unowned owner reference, to become weak
     /// The pane shown, and the one Settings opens on next.
     private(set) var pane = SettingsPane.general
     /// The profile the Privacy and Extensions pages open on.
@@ -80,6 +82,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSMe
     private(set) var generalIfShown: GeneralSettingsPane?
     private(set) var appearanceIfShown: AppearanceSettingsPane?
     private(set) var privacyIfShown: PrivacySettingsPane?
+    private(set) var passwordsIfShown: PasswordSettingsPane?
     private(set) var boostsIfShown: BoostSettings?
     private(set) var extensionsIfShown: ExtensionsSettingsController?
     /// The window's size when it is made. A person can change it, and it stays the same from page to page.
@@ -100,7 +103,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSMe
     private(set) var rows: [SettingsSidebarRow] = []
     private let card = SettingsCardView()
     private let titleLabel = NSTextField(labelWithString: "")
-    /// Holds what the Extensions page shows on the title's line in place of the title.
+    /// Holds what the Extensions and Passwords pages show on the title's line in place of the title.
     private let headerHost = NSView()
     private let pageHost = NSView()
     private let buttonPlacement = WindowButtonPlacement()
@@ -216,6 +219,13 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSMe
         return pane
     }
 
+    var passwords: PasswordSettingsPane {
+        if let passwordsIfShown { return passwordsIfShown }
+        let pane = PasswordSettingsPane(application: application, profile: profileID)
+        passwordsIfShown = pane
+        return pane
+    }
+
     var extensions: ExtensionsSettingsController {
         if let extensionsIfShown { return extensionsIfShown }
         let pane = ExtensionsSettingsController(application: application)
@@ -230,6 +240,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSMe
         case .general: return general
         case .appearance: return appearance
         case .privacy: return privacy
+        case .passwords: return passwords
         case .boosts:
             if let boostsIfShown { return boostsIfShown }
             let pane = BoostSettings(library: application)
@@ -239,11 +250,12 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSMe
         }
     }
 
-    /// Points the Privacy and Extensions pages at `profile`, as each opening of Settings does from a window.
+    /// Points the Privacy, Passwords and Extensions pages at `profile`, as each opening of Settings does from a window.
     private func show(profile: ProfileID) {
         guard application.state.profiles[profile] != nil else { return }
         profileID = profile
         privacyIfShown?.select(profile: profile)
+        passwordsIfShown?.select(profile: profile)
         extensionsIfShown?.select(profile: profile)
     }
 
@@ -258,7 +270,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSMe
         reload(pane)
         guard view.superview !== pageHost else { return }
         let inSidebar = window.firstResponder is SettingsSidebarRow
-        let header = pane == .extensions ? extensions.header : nil
+        let header = pane == .extensions ? extensions.header : pane == .passwords ? passwords.header : nil
         titleLabel.isHidden = header != nil
         for (host, part) in [(headerHost, header), (pageHost, view)] as [(NSView, NSView?)] {
             for shown in host.subviews { shown.removeFromSuperview() }
@@ -292,6 +304,10 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSMe
             window.makeFirstResponder(held)
             return
         }
+        // A field being typed in holds the keyboard through its window's field editor. Making the field first
+        // responder again would select its text, so the next letter would replace it: leave the editor alone.
+        if !moved, let editor = held as? NSTextView, editor.isFieldEditor, window.firstResponder === editor,
+           let field = editor.delegate as? NSView, parts.contains(where: { field.isDescendant(of: $0) }) { return }
         if !moved, held === root, let waiting = root.nextKeyView, waiting.window === window, waiting.canBecomeKeyView { return }
         let taker = moved ? nil : parts.flatMap(SettingsForm.keyViews(in:)).first { control in
             guard control.canBecomeKeyView, let held = held as? NSView else { return false }
@@ -308,6 +324,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSMe
         generalIfShown?.reload()
         appearanceIfShown?.reload()
         privacyIfShown?.reload()
+        passwordsIfShown?.reload()
         applyChrome()
     }
 
@@ -316,6 +333,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSMe
         case .general: generalIfShown?.reload()
         case .appearance: appearanceIfShown?.reload()
         case .privacy: privacyIfShown?.reload()
+        case .passwords: passwordsIfShown?.reload()
         case .boosts: boostsIfShown?.reload()
         case .extensions: break
         }
@@ -326,6 +344,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSMe
         if profileID == id { profileID = application.state.selectedProfile.id }
         generalIfShown?.reload()
         privacyIfShown?.reload()
+        passwordsIfShown?.reload()
         extensionsIfShown?.profileWasDeleted(id)
     }
 
@@ -347,6 +366,9 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSMe
 
     // MARK: Window
 
+    /// Closing Settings closes the passwords too: they open again only after the person is checked again.
+    func windowWillClose(_ notification: Notification) { passwordsIfShown?.close() }
+
     /// macOS can change the default browser while Settings is in the background; coming forward shows the Mac's choice.
     func windowDidBecomeKey(_ notification: Notification) {
         reload()
@@ -367,8 +389,15 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSMe
         if pane == .extensions { extensionsIfShown?.showList() }
     }
 
-    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
-        menuItem.action != #selector(goBack(_:)) || (pane == .extensions && extensionsIfShown?.selectedID != nil)
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool { menuDecision(menuItem) ?? false }
+
+    func menuDecision(_ menuItem: NSMenuItem) -> Bool? {
+        switch menuItem.action {
+        case #selector(goBack(_:)): pane == .extensions && extensionsIfShown?.selectedID != nil
+        case #selector(closeTab(_:)), #selector(selectNextTab(_:)), #selector(selectPreviousTab(_:)),
+             #selector(showRecentTabForward(_:)), #selector(showRecentTabBackward(_:)): true
+        default: nil
+        }
     }
 }
 
@@ -536,16 +565,17 @@ final class SettingsSidebarRow: NSButton {
 
 // MARK: - Panes
 
-/// Settings > General: whether Loon is the default browser, whether it updates itself, where links open, and which
-/// engine each profile's typed searches go to.
+/// Settings > General: whether Loon is the default browser, whether it updates itself, whether playing videos stay in view, where links
+/// open, and which engine each profile's typed searches go to.
 @MainActor
 final class GeneralSettingsPane: NSViewController {
-    unowned let application: BrowserApplication
+    unowned let application: BrowserApplication // lint-allow: no-unowned owner reference, to become weak
 
     let automaticUpdates = SettingsSwitch(label: "Automatically update Loon")
     /// Beside the button, or in its place: what macOS says while there is nothing to ask it.
     let defaultBrowserStatus = SettingsForm.value("")
     let makeDefaultButton = BoostTile(label: "Make Default…", symbol: nil, form: .pill)
+    let smallVideoSwitch = SettingsSwitch(label: "Keep playing videos in view")
     let littleWindowSwitch = SettingsSwitch(label: "Open links from other apps in a little window")
     let peekOtherSitesSwitch = SettingsSwitch(label: "Peek other sites from favorites and kept tabs")
     let shiftClickPeekSwitch = SettingsSwitch(label: "Shift-click opens Peek")
@@ -571,6 +601,7 @@ final class GeneralSettingsPane: NSViewController {
         let controls: [(NSControl, Selector, String)] = [
             (automaticUpdates, #selector(updatesToggled), "settings.automaticUpdates"),
             (makeDefaultButton, #selector(makeDefault), "settings.defaultBrowser"),
+            (smallVideoSwitch, #selector(smallVideoToggled), "settings.playingVideos"),
             (littleWindowSwitch, #selector(littleWindowToggled), "settings.littleWindowLinks"),
             (peekOtherSitesSwitch, #selector(peekOtherSitesToggled), "settings.peekOtherSites"),
             (shiftClickPeekSwitch, #selector(shiftClickPeekToggled), "settings.shiftClickPeek"),
@@ -583,11 +614,13 @@ final class GeneralSettingsPane: NSViewController {
         makeDefaultButton.setAccessibilityLabel("Make Loon the Default Browser…")
         let updates = SettingTile("Update Loon automatically", controls: [automaticUpdates])
         updates.toolTip = "Check daily and apply updates the next time you open Loon."
+        let videos = SettingTile(smallVideoSwitch.label, controls: [smallVideoSwitch])
+        videos.toolTip = "A video playing with sound moves to a small window when you leave its tab or desktop."
         searchEngines.toolTip = "For searches typed in the address field or the launcher. A private window uses the engine of "
             + "the profile it was opened from."
         let page = SettingsPage("settings.general")
         page.show([
-            SettingsGroup(nil, [SettingTile("Default browser", controls: [defaultBrowserStatus, makeDefaultButton]), updates]),
+            SettingsGroup(nil, [SettingTile("Default browser", controls: [defaultBrowserStatus, makeDefaultButton]), updates, videos]),
             SettingsGroup("Links", [littleWindowSwitch, peekOtherSitesSwitch, shiftClickPeekSwitch].map {
                 SettingTile($0.label, controls: [$0])
             }),
@@ -614,6 +647,7 @@ final class GeneralSettingsPane: NSViewController {
         makeDefaultButton.isHidden = !shown.isEmpty
         automaticUpdates.isEnabled = application.updates.available
         automaticUpdates.state = application.updates.enabled ? .on : .off
+        smallVideoSwitch.state = application.keepsPlayingVideosInView ? .on : .off
         littleWindowSwitch.state = application.opensLinksInLittleWindow ? .on : .off
         peekOtherSitesSwitch.state = application.linkSettings.peeksOtherSites ? .on : .off
         shiftClickPeekSwitch.state = application.linkSettings.shiftClickPeeks ? .on : .off
@@ -666,6 +700,11 @@ final class GeneralSettingsPane: NSViewController {
         reload()
     }
 
+    @objc private func smallVideoToggled() {
+        application.setKeepsPlayingVideosInView(smallVideoSwitch.state == .on)
+        reload()
+    }
+
     @objc func littleWindowToggled() {
         application.setOpensLinksInLittleWindow(littleWindowSwitch.state == .on)
         reload()
@@ -696,11 +735,11 @@ final class GeneralSettingsPane: NSViewController {
     }
 }
 
-/// Settings > Appearance: the sidebar look editor a space button's Edit Sidebar Look… opens, drawn as tiles, and the
+/// Settings > Appearance: the sidebar look editor, with the settings Edit Space's sidebar part holds, drawn as tiles, and the
 /// color the launcher marks its chosen row with, over a row filled with it.
 @MainActor
 final class AppearanceSettingsPane: NSViewController {
-    unowned let application: BrowserApplication
+    unowned let application: BrowserApplication // lint-allow: no-unowned owner reference, to become weak
     let look: SidebarLookController
 
     /// The launcher highlights offered beside any other color, in the order shown. Each already keeps white words at
@@ -846,10 +885,10 @@ final class HighlightSampleView: NSView {
 }
 
 /// Settings > Privacy: ad and tracker blocking and the search engine's suggestions in the launcher, for every profile,
-/// and for one profile the Clear Browsing Data sheet and its passkeys.
+/// whether Loon offers Touch ID, and for one profile the Clear Browsing Data sheet and its passkeys.
 @MainActor
 final class PrivacySettingsPane: NSViewController {
-    unowned let application: BrowserApplication
+    unowned let application: BrowserApplication // lint-allow: no-unowned owner reference, to become weak
     /// The profile whose browsing data Clear… clears and whose passkeys are listed.
     private(set) var profileID: ProfileID
 
@@ -867,6 +906,8 @@ final class PrivacySettingsPane: NSViewController {
     /// Says whose data was cleared, once it was.
     let dataNote = SettingsForm.note("")
     let passkeysGroup = SettingsGroup("Passkeys")
+    let touchIDSwitch = SettingsSwitch(label: "Offer Touch ID after sign-in")
+    private lazy var touchIDTile = SettingTile(touchIDSwitch.label, controls: [touchIDSwitch])
     /// The passkeys listed, newest first; nil before the first look, or when the profile's file could not be read.
     private(set) var passkeys: [Passkey]?
     /// Waits for the list being prepared, to show when it is ready.
@@ -885,6 +926,7 @@ final class PrivacySettingsPane: NSViewController {
             (blockingSwitch, #selector(blockingToggled), "settings.blockAdsAndTrackers"),
             (suggestionsSwitch, #selector(suggestionsToggled), "settings.searchSuggestions"),
             (clearBrowsingDataButton, #selector(clearBrowsingData), "settings.clearBrowsingData"),
+            (touchIDSwitch, #selector(touchIDToggled), "settings.offerTouchID"),
         ]
         for (control, action, identifier) in controls {
             control.target = self
@@ -926,6 +968,7 @@ final class PrivacySettingsPane: NSViewController {
         guard isViewLoaded else { return }
         blockingSwitch.state = application.blocksAdsAndTrackers ? .on : .off
         suggestionsSwitch.state = application.showsSearchSuggestions ? .on : .off
+        touchIDSwitch.state = application.offersTouchID ? .on : .off
         let blocking = application.contentBlocking
         switch blocking.status {
         case .ready:
@@ -966,12 +1009,12 @@ final class PrivacySettingsPane: NSViewController {
             let newest = Array(stored.reversed())
             guard newest != passkeys else { return }
             passkeys = newest
-            passkeysGroup.show(newest.isEmpty
-                ? [SettingsForm.note("None yet. Choose “passkey” on a site that offers it, then use Touch ID.")]
-                : newest.map(tile) + [SettingsForm.note("Passkeys work only on this Mac. Clear Browsing Data keeps them.")])
+            passkeysGroup.show([touchIDTile] + (newest.isEmpty
+                ? [SettingsForm.note("No passkeys yet. Choose “passkey” on a site that offers it, then use Touch ID.")]
+                : newest.map(tile) + [SettingsForm.note("Passkeys work only on this Mac. Clear Browsing Data keeps them.")]))
         } else {
             passkeys = nil
-            passkeysGroup.show([SettingsForm.note("Loon can’t read this profile’s passkeys, so it makes no new ones here.")])
+            passkeysGroup.show([touchIDTile, SettingsForm.note("Loon can’t read this profile’s passkeys, so it makes no new ones here.")])
         }
         guard let settings = view.window?.windowController as? SettingsWindowController else { return }
         SettingsForm.linkKeyViews(in: settings.root)
@@ -999,7 +1042,7 @@ final class PrivacySettingsPane: NSViewController {
         do {
             try passkeyStore.remove(passkey.id)
         } catch {
-            passkeysGroup.show([SettingsForm.note("Loon couldn’t delete the passkey: \(error.localizedDescription)")])
+            passkeysGroup.show([touchIDTile, SettingsForm.note("Loon couldn’t delete the passkey: \(error.localizedDescription)")])
             passkeys = nil
         }
     }
@@ -1017,6 +1060,11 @@ final class PrivacySettingsPane: NSViewController {
 
     @objc func suggestionsToggled() {
         application.setShowsSearchSuggestions(suggestionsSwitch.state == .on)
+        reload()
+    }
+
+    @objc func touchIDToggled() {
+        application.setOffersTouchID(touchIDSwitch.state == .on)
         reload()
     }
 

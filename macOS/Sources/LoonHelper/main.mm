@@ -6,8 +6,8 @@
 // Loon Helper: the program every Chromium child process (renderer, GPU, network and the rest) runs. It sits
 // in `Loon Helper.app` and its variants beside `Chromium Embedded Framework.framework`, where CEF's loaders look.
 // In a renderer it also answers Loon's script calls, reports a document's first text input, hands Loon the links the
-// person clicks with ⌥ or ⌥⌘ held, reports and pauses each frame's audio and video for the sidebar, and brings a
-// page's passkey requests to Loon.
+// person clicks with ⌥ or ⌥⌘ held, reports and pauses each frame's audio and video for the sidebar, brings a page's
+// passkey requests to Loon, and finds and fills each document's sign-in fields for Loon's passwords.
 
 #include <map>
 #include <string>
@@ -20,6 +20,7 @@
 
 #include "LoonChromiumIPC.h"
 #include "LoonPasskeyScript.h"
+#include "LoonPasswordScript.h"
 
 namespace {
 
@@ -48,14 +49,16 @@ class ReplyHandler : public CefV8Handler {
     IMPLEMENT_REFCOUNTING(ReplyHandler);
 };
 
-/// Tells the browser process that a document received text input.
+/// Tells the browser process that a document received text input, and whether in a password field.
 class TextInputHandler : public CefV8Handler {
    public:
     explicit TextInputHandler(CefRefPtr<CefFrame> frame) : frame_(frame) {}
 
-    bool Execute(const CefString &, CefRefPtr<CefV8Value>, const CefV8ValueList &, CefRefPtr<CefV8Value> &,
+    bool Execute(const CefString &, CefRefPtr<CefV8Value>, const CefV8ValueList &arguments, CefRefPtr<CefV8Value> &,
                  CefString &) override {
-        frame_->SendProcessMessage(PID_BROWSER, CefProcessMessage::Create(LOON_IPC_TEXT_INPUT));
+        CefRefPtr<CefProcessMessage> message = CefProcessMessage::Create(LOON_IPC_TEXT_INPUT);
+        message->GetArgumentList()->SetBool(0, !arguments.empty() && arguments[0]->IsBool() && arguments[0]->GetBoolValue());
+        frame_->SendProcessMessage(PID_BROWSER, message);
         return true;
     }
 
@@ -107,10 +110,10 @@ class MediaReportHandler : public CefV8Handler {
 };
 
 /// The text input script, Chromium's counterpart of WebKit's `PageSleep.textInputScript`, which says why each of these
-/// events counts: `notify` hears the first text a document is given.
+/// events counts: `notify` hears the first text a document is given, and the first in a password field.
 const char *const kTextInputScript = R"JS(
 (function (notify) {
-  var entered = false;
+  var entered = false, password = false;
   function typesText(event) {
     var field = event.composedPath()[0];
     return (event.key || '').length === 1 && !event.metaKey && !event.ctrlKey &&
@@ -118,7 +121,9 @@ const char *const kTextInputScript = R"JS(
   }
   ['input', 'beforeinput', 'paste', 'drop', 'keydown'].forEach(function (type) {
     addEventListener(type, function (event) {
-      if (!entered && (type !== 'keydown' || typesText(event))) { entered = true; notify(); }
+      if (type === 'keydown' && !typesText(event)) return;
+      if (!entered) { entered = true; notify(false); }
+      if (!password && event.composedPath()[0].type === 'password') { password = true; notify(true); }
     }, true);
   });
 })
@@ -159,6 +164,29 @@ class PasskeyHandler : public CefV8Handler {
     CefRefPtr<CefV8Value> take_;
     CefString origin_;
     IMPLEMENT_REFCOUNTING(PasskeyHandler);
+};
+
+/// Hands what a document's password script reports to the browser process, with the document's origin.
+class PasswordHandler : public CefV8Handler {
+   public:
+    PasswordHandler(CefRefPtr<CefFrame> frame, const CefString &origin) : frame_(frame), origin_(origin) {}
+
+    bool Execute(const CefString &, CefRefPtr<CefV8Value>, const CefV8ValueList &arguments, CefRefPtr<CefV8Value> &,
+                 CefString &) override {
+        if (arguments.size() < 2 || !arguments[0]->IsString() || !arguments[1]->IsString()) return true;
+        CefRefPtr<CefProcessMessage> message = CefProcessMessage::Create(LOON_IPC_PASSWORD);
+        CefRefPtr<CefListValue> args = message->GetArgumentList();
+        args->SetString(0, arguments[0]->GetStringValue());
+        args->SetString(1, arguments[1]->GetStringValue());
+        args->SetString(2, origin_);
+        frame_->SendProcessMessage(PID_BROWSER, message);
+        return true;
+    }
+
+   private:
+    CefRefPtr<CefFrame> frame_;
+    CefString origin_;
+    IMPLEMENT_REFCOUNTING(PasswordHandler);
 };
 
 /// The link script: a click with ⌥ (and nothing else) or ⌥⌘ held on a link to a web page, whose default the page left
@@ -298,6 +326,7 @@ class LoonRendererApp : public CefApp, public CefRenderProcessHandler, public Ce
         CefRefPtr<CefV8Value> command =
             Install(context, kMediaScript, {CefV8Value::CreateFunction("report", new MediaReportHandler(frame))});
         if (command && command->IsFunction()) mediaCommands_[frame->GetIdentifier().ToString()] = command;
+        InstallPasswords(frame, context);
     }
 
     // Not in OnContextCreated: Chromium gives a document `PublicKeyCredential` only after that call. This one still
@@ -313,6 +342,7 @@ class LoonRendererApp : public CefApp, public CefRenderProcessHandler, public Ce
     void OnContextReleased(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, CefRefPtr<CefV8Context>) override {
         mediaCommands_.erase(frame->GetIdentifier().ToString());
         passkeyAnswers_.erase(frame->GetIdentifier().ToString());
+        passwordFills_.erase(frame->GetIdentifier().ToString());
     }
 
     bool OnProcessMessageReceived(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, CefProcessId,
@@ -333,6 +363,15 @@ class LoonRendererApp : public CefApp, public CefRenderProcessHandler, public Ce
                 CefRefPtr<CefListValue> args = message->GetArgumentList();
                 found->second->ExecuteFunctionWithContext(
                     context, nullptr, {CefV8Value::CreateInt(args->GetInt(0)), CefV8Value::CreateString(args->GetString(1))});
+            }
+            return true;
+        }
+        if (message->GetName() == LOON_IPC_PASSWORD_FILL) {
+            auto found = passwordFills_.find(frame->GetIdentifier().ToString());
+            CefRefPtr<CefV8Context> context = frame->GetV8Context();
+            if (found != passwordFills_.end() && context) {
+                found->second->ExecuteFunctionWithContext(
+                    context, nullptr, {CefV8Value::CreateString(message->GetArgumentList()->GetString(0))});
             }
             return true;
         }
@@ -376,6 +415,19 @@ class LoonRendererApp : public CefApp, public CefRenderProcessHandler, public Ce
     /// The function that takes each main frame's passkey answers, by Chromium's frame identifier, while its document
     /// lives.
     std::map<std::string, CefRefPtr<CefV8Value>> passkeyAnswers_;
+
+    /// The function that fills each frame's sign-in fields in this process, by Chromium's frame identifier, while its
+    /// document lives.
+    std::map<std::string, CefRefPtr<CefV8Value>> passwordFills_;
+
+    void InstallPasswords(CefRefPtr<CefFrame> frame, CefRefPtr<CefV8Context> context) {
+        // Read before the page's scripts, which could put another value in its place. "null" for a sandboxed page.
+        CefRefPtr<CefV8Value> origin = context->GetGlobal()->GetValue("origin");
+        if (!origin || !origin->IsString()) return;
+        CefRefPtr<CefV8Value> fill = Install(context, LOON_PASSWORD_PAGE_SCRIPT,
+                                             {CefV8Value::CreateFunction("send", new PasswordHandler(frame, origin->GetStringValue()))});
+        if (fill && fill->IsFunction()) passwordFills_[frame->GetIdentifier().ToString()] = fill;
+    }
 
     void InstallPasskeys(CefRefPtr<CefFrame> frame, CefRefPtr<CefV8Context> context) {
         CefRefPtr<CefV8Value> take = Install(context, LOON_PASSKEY_GESTURE_SCRIPT, {});

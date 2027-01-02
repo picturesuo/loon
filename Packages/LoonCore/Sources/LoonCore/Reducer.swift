@@ -30,6 +30,9 @@ extension BrowserState {
         for command in commands {
             var step = CommandEffects()
             try next.apply(command, now: now, effects: &step)
+            // At once, so the next command sees the folder where it now shows: one deleted, put in another folder or moved
+            // to another profile, or whose space is gone, shows wherever a folder without a choice does.
+            next.endBrokenFolderSpaces()
             // Closing a kept page keeps its node, so only the command that closed it can end its split.
             next.endSplitViews(holdingAny: step.closedTabs.union(step.unloadedTabs).union(step.profileChanged))
             effects.merge(step)
@@ -218,7 +221,7 @@ extension BrowserState {
             let tab = try node(id)
             guard tab.kind == .tab, tab.isKept else { throw .invalidOperation("only kept tabs can be unkept") }
             let profileID = profileID(of: tab.container)!
-            let target = spaceID ?? profiles[profileID]!.lastSelectedSpaceID
+            let target = spaceID ?? onlySpace(of: tab) ?? profiles[profileID]!.lastSelectedSpaceID
             try space(target)
             try move([id], to: Location(.temporary(target), index: 0), consent: .reject, effects: &effects)
 
@@ -259,7 +262,7 @@ extension BrowserState {
             let n = try node(id)
             guard n.kind != .folder else { throw .invalidOperation("folders cannot be activated") }
             let profileID = profileID(of: n.container)!
-            let spaceID = n.container.spaceID
+            let spaceID = onlySpace(of: n)
                 ?? (selectedSpace.profileID == profileID ? selectedSpaceID : profiles[profileID]!.lastSelectedSpaceID)
             updateNode(id) { $0.lastActiveAt = now }
             spaces[spaceID]!.selectedNodeID = id
@@ -343,6 +346,11 @@ extension BrowserState {
             try space(spaceID)
             if let split, let problem = splitViewProblem(split, in: spaceID) { throw problem }
             splitViews[spaceID] = split
+
+        case let .setFolderSpace(id, spaceID):
+            guard try node(id).kind == .folder else { throw .invalidOperation("not a folder") }
+            if let spaceID, let problem = folderSpaceProblem(id, in: spaceID) { throw problem }
+            folderSpaces[id] = spaceID
 
         case let .createEasel(id, title, location):
             try insertNew(Node(id: id, kind: .easel, container: location.container, position: 0,
@@ -573,6 +581,11 @@ extension BrowserState {
         }
     }
 
+    /// Shows in every space again each folder whose choice no longer fits it.
+    mutating func endBrokenFolderSpaces() {
+        for (folder, space) in folderSpaces where folderSpaceProblem(folder, in: space) != nil { folderSpaces[folder] = nil }
+    }
+
     /// Takes `ids` out of the split views holding them: pages a command just closed, archived, deleted or
     /// moved to another profile. A split left with one page ends.
     mutating func endSplitViews(holdingAny ids: Set<NodeID>) {
@@ -595,10 +608,6 @@ extension BrowserState {
             let rest = split.removing(misfits)
             splitViews[space] = rest.flatMap { splitViewProblem($0, in: space) == nil ? $0 : nil }
         }
-    }
-
-    func isVisible(_ node: Node, in space: Space) -> Bool {
-        node.container == .temporary(space.id) || node.container == .kept(space.profileID) || node.container == .favorites(space.profileID)
     }
 
     @discardableResult

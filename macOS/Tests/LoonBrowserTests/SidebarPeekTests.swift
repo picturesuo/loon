@@ -213,7 +213,6 @@ final class SidebarPeekTests: ShellTestCase {
         try exitPeek()
         try await wait("peek gone") { self.peek.phase == .hidden }
         XCTAssertGreaterThanOrEqual(left.duration(to: clock.now), .milliseconds(390), "not before 0.4 s off it")
-        XCTAssertTrue(window.sidebar.contentView.superview === window.sidebar.view, "the content is back in the sidebar")
         XCTAssertTrue(peek.hover.isHidden)
         XCTAssertFalse(peek.edge.isHidden, "the edge listens again")
         XCTAssertTrue(window.window?.standardWindowButton(.closeButton)?.isHidden == true, "the window buttons go with it")
@@ -352,19 +351,16 @@ final class SidebarPeekTests: ShellTestCase {
         try await wait("peek gone after the popover", timeout: 3) { self.peek.phase == .hidden }
     }
 
-    /// Customize Space… and the sidebar look editor open for a command with the pointer away from the window's
-    /// edge: the peek they bring out slides away once their popover is gone (it used to wait for the pointer to cross
-    /// it). A hidden run shows no popover, so nothing holds the peek here.
+    /// Edit Space… opens for a command with the pointer away from the window's edge: the peek it brings out slides away
+    /// once its popover is gone (it used to wait for the pointer to cross it). A hidden run shows no popover, so
+    /// nothing holds the peek here.
     func testAPeekBroughtOutFromTheMenuBarSlidesAwayWithoutThePointer() async throws {
         try await hideSidebar()
-        for (name, open) in [("the sidebar look editor", { self.window.showSidebarLook(nil) }),
-                             ("Customize Space", { self.window.presentCustomization(for: self.window.spaceID) })] {
-            open()
-            XCTAssertTrue(peek.isShown, "\(name) brings the peek out")
-            XCTAssertFalse(peek.pointerInside, "the pointer is not on the peek")
-            try await wait("peek gone after \(name)", timeout: 3) { self.peek.phase == .hidden }
-            XCTAssertTrue(window.sidebarItem.isCollapsed)
-        }
+        window.presentCustomization(for: window.spaceID)
+        XCTAssertTrue(peek.isShown, "Edit Space brings the peek out")
+        XCTAssertFalse(peek.pointerInside, "the pointer is not on the peek")
+        try await wait("peek gone after Edit Space", timeout: 3) { self.peek.phase == .hidden }
+        XCTAssertTrue(window.sidebarItem.isCollapsed)
     }
 
     // MARK: Using it
@@ -488,6 +484,29 @@ final class SidebarPeekTests: ShellTestCase {
                     XCTAssertTrue(root.hitTest(point)?.isDescendant(of: sidebar.outlineView) == true, "the tab's row takes a click, \(context)")
                 }
             }
+        }
+        window.windowDidExitFullScreen(Notification(name: NSWindow.didExitFullScreenNotification, object: nsWindow))
+    }
+
+    /// Full screen lagged two frames each time the hidden sidebar peeked out or went back, as its whole content moved
+    /// between the hidden column and the peek and AppKit rebuilt its layout each way. It moves into the peek once, and
+    /// back only when the sidebar docks, in a window and in full screen.
+    func testPeekingAgainLeavesTheContentInThePeek() async throws {
+        let nsWindow = try XCTUnwrap(window.window), content = try XCTUnwrap(window.sidebar.contentView)
+        for fullScreen in [false, true] {
+            if fullScreen { window.windowDidEnterFullScreen(Notification(name: NSWindow.didEnterFullScreenNotification, object: nsWindow)) }
+            try await hideSidebar()
+            for turn in 1...2 {
+                let context = "peek \(turn), full screen \(fullScreen)"
+                showPeek()
+                try await wait("peek out, \(context)") { self.peek.phase == .shown }
+                try exitPeek()
+                try await wait("peek gone, \(context)") { self.peek.phase == .hidden }
+                XCTAssertTrue(content.superview === peek.hover.panel.contentHost, "the content stays in the peek, \(context)")
+            }
+            window.splitController.toggleSidebar(nil)
+            try await wait("docked, full screen \(fullScreen)") { !self.window.sidebarItem.isCollapsed }
+            XCTAssertTrue(content.superview === window.sidebar.view, "docking takes the content back, full screen \(fullScreen)")
         }
         window.windowDidExitFullScreen(Notification(name: NSWindow.didExitFullScreenNotification, object: nsWindow))
     }

@@ -52,10 +52,7 @@ extension BrowserWindowController {
         let closing = pages(ids)
         guard !closing.isEmpty else { return 0 }
         let closingIDs = Set(closing.map(\.id))
-        let order = state.children(of: .temporary(space)).map(\.id)
-        let archived = closing.filter { $0.container == .temporary(space) && !BrowserTab.isBlankURL($0.url) }
-        let places = archived.compactMap { tab in order.firstIndex(of: tab.id).map { (id: tab.id, index: $0) } }
-        let split = state.splitViews[space].flatMap { split in closing.contains { split.contains($0.id) } ? split : nil }
+        let archived = closing.count { $0.container == .temporary(space) && !BrowserTab.isBlankURL($0.url) }
         let next = selectedNodeID.map(closingIDs.contains) == true ? pageAfterClosing(closingIDs) : nil
         var commands: [Command] = []
         for node in closing {
@@ -74,13 +71,8 @@ extension BrowserWindowController {
         guard application.perform(commands, in: self) != nil else { return 0 }
         sidebar.endChoosing()
         if let next, state.nodes[next] != nil { select(node: next, activate: false, staged: application.holdsRestore) }
-        guard !places.isEmpty else { return 0 }
-        let text = places.count == 1 ? "Archived 1 tab" : "Archived \(places.count) tabs"
-        sidebar.showNotice(text, style: .info, duration: Self.clearUndoDuration,
-                           action: NoticeView.Action(title: "Undo") { [weak self] in
-                               self?.undoClear(places, in: space, split: split)
-                           })
-        return places.count
+        if archived > 0 { offerUndoOfLastClose() }
+        return archived
     }
 
     /// The page to show once the shown one closes with others: the next one in sidebar order that stays, else the
@@ -218,7 +210,7 @@ extension BrowserWindowController {
         }
         items.append(.separator())
         // Sometimes there is nowhere to move them, and an empty submenu would slip past a private window's filter. An
-        // easel's pictures live in its profile's folder, and every space of that profile shows it already.
+        // easel's pictures live in its profile's folder, and in that profile it shows wherever its folder does.
         let toSpace = moveChosenToSpaceMenu(ids, title: "Move \(count) to Space")
         if !ids.contains(where: { state.nodes[$0]?.kind == .easel }),
            toSpace.submenu?.items.contains(where: { $0.action != nil }) == true { items.append(toSpace) }
@@ -231,9 +223,9 @@ extension BrowserWindowController {
 
     private func moveChosenToSpaceMenu(_ ids: [NodeID], title: String) -> NSMenuItem {
         let menu = NSMenu()
-        // Kept items and favorites are in every space of this profile already.
-        let hasKept = ids.contains { state.nodes[$0]?.isKept == true }
-        for profile in state.orderedProfiles where !(hasKept && profile.id == profileID) {
+        // Kept items and favorites are in every space of this profile already, unless a one-space folder holds them.
+        let hasShared = ids.contains { state.nodes[$0].map { $0.isKept && state.onlySpace(of: $0) == nil } ?? false }
+        for profile in state.orderedProfiles where !(hasShared && profile.id == profileID) {
             if state.profiles.count > 1 {
                 let header = NSMenuItem(title: profile.name, action: nil, keyEquivalent: "")
                 header.isEnabled = false
@@ -262,7 +254,7 @@ extension BrowserWindowController {
                 add(state.children(ofFolder: node.id), depth: depth + 1)
             }
         }
-        add(state.children(of: .kept(profileID)), depth: 0)
+        add(inRowOrder(state.children(of: .kept(profileID))), depth: 0)
         let parent = NSMenuItem(title: title, action: nil, keyEquivalent: "")
         parent.submenu = menu
         return parent

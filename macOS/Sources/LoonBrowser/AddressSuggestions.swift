@@ -14,15 +14,22 @@ extension CommandBarSearch {
     /// web apps whose title or address matches, the way the command bar matches them, and only those
     /// that hold a web address. Nothing but the store is read and nothing is fetched; a visited site the
     /// typed text starts is completed in the field itself (`InlineSiteCompletion`), not listed here.
+    /// When it completed to one of the site's often visited pages, the site's home page is listed first. Often
+    /// visited pages holding the typed words (`historyPageEntries`) follow the profile's pages, within the limit.
     static func addressSuggestions(in state: BrowserState, profile: ProfileID, currentSpace: SpaceID,
                                    query: String) -> [CommandBarEntry] {
         guard !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return [] }
         return addressSuggestions(list(in: state, profile: profile, currentSpace: currentSpace), query: query)
     }
 
-    /// `addressSuggestions(in:)` for a `query` that is not blank, over a library already read.
-    static func addressSuggestions(_ list: SearchList, query: String) -> [CommandBarEntry] {
-        matching(list.items.lazy.filter(\.isWebPage), words: searchWords(query), limit: addressSuggestionLimit)
+    /// `addressSuggestions(in:)` for a `query` that is not blank, over a library already read, with the field's
+    /// `completion` and the profile's often visited `pages`.
+    static func addressSuggestions(_ list: SearchList, query: String, completion: SiteCompletion? = nil,
+                                   pages: [SearchRow] = []) -> [CommandBarEntry] {
+        let home = completion.flatMap(homeEntry(for:)).map { [$0] } ?? []
+        let items = matching(list.items.lazy.filter(\.isWebPage), words: searchWords(query), limit: addressSuggestionLimit)
+        let visited = historyPageEntries(pages, query: query, completion: completion, listed: items)
+        return Array((home + items + visited).prefix(addressSuggestionLimit))
     }
 }
 
@@ -30,14 +37,15 @@ extension CommandBarSearch {
 /// that match what is typed. None is chosen until the person picks one with the arrow keys or a
 /// click, so Return still opens what the field reads, a completed visited site included (`InlineSiteCompletion`).
 /// A chosen page is shown the way a sidebar click shows
-/// it: the same live page when it is open, or the kept page reopened.
+/// it: the same live page when it is open, or the kept page reopened. A chosen page of History opens in the tab
+/// the field belongs to, as Return on its address would.
 @MainActor
 final class AddressSuggestionsController {
-    unowned let sidebar: SidebarViewController
+    unowned let sidebar: SidebarViewController // lint-allow: no-unowned owner reference, to become weak
     let view = AddressSuggestionsView()
     private(set) var entries: [CommandBarEntry] = []
     /// The suggestion the arrow keys or a click chose; nil while none is.
-    private(set) var highlighted: NodeID?
+    private(set) var highlighted: CommandBarEntry.Target?
     /// Whether the list follows the field: from an edit or Down until Escape, Tab or the end of editing.
     private(set) var isActive = false
 
@@ -58,13 +66,15 @@ final class AddressSuggestionsController {
         guard field.isEditing, let browser = sidebar.browser else { return dismiss() }
         isActive = true
         let typed = field.typedText
-        let fresh = CommandBarController.isBlank(typed) ? [] : CommandBarSearch.addressSuggestions(browser.searchList, query: typed)
+        let fresh = CommandBarController.isBlank(typed) ? [] : CommandBarSearch.addressSuggestions(
+            browser.searchList, query: typed, completion: field.siteCompletion.completion,
+            pages: browser.application.oftenPages.rows(in: browser.profileID))
         guard !fresh.isEmpty else { return hideList() }
         if iconsChanged || fresh != entries || !isShown {
             entries = fresh
             view.show(entries, accent: browser.highlightColor, state: browser.state, artwork: field.artwork)
         }
-        if let highlighted, !entries.contains(where: { $0.target == .node(highlighted) }) { self.highlighted = nil }
+        if let highlighted, !entries.contains(where: { $0.target == highlighted }) { self.highlighted = nil }
         view.highlight(highlighted)
     }
 
@@ -121,14 +131,12 @@ final class AddressSuggestionsController {
     /// Down from no choice picks the first suggestion and stops at the last; Up from the first goes
     /// back to no choice, where Return opens what is typed.
     private func moveHighlight(by offset: Int) {
-        let ids = entries.compactMap { entry -> NodeID? in
-            if case .node(let id) = entry.target { id } else { nil }
-        }
-        let current = highlighted.flatMap { ids.firstIndex(of: $0) }
+        let targets = entries.map(\.target)
+        let current = highlighted.flatMap { targets.firstIndex(of: $0) }
         let next = (current ?? -1) + offset
-        highlighted = next < 0 ? nil : ids[min(next, ids.count - 1)]
+        highlighted = next < 0 ? nil : targets[min(next, targets.count - 1)]
         view.highlight(highlighted)
-        if let entry = entries.first(where: { $0.target == highlighted.map(CommandBarEntry.Target.node) }) {
+        if let entry = entries.first(where: { $0.target == highlighted }) {
             NSAccessibility.post(element: field.textField, notification: .announcementRequested,
                                  userInfo: [.announcement: view.accessibilityText(for: entry), .priority: NSAccessibilityPriorityLevel.high.rawValue])
         }
@@ -137,9 +145,35 @@ final class AddressSuggestionsController {
     // MARK: Opening
 
     /// Shows the suggested page. It is looked up in the store again first: one that is gone, has moved
-    /// to another profile or no longer holds a web address is dropped with a notice, and editing goes on.
-    func activate(_ id: NodeID) {
+    /// to another profile or no longer holds a web address is dropped with a notice, and editing goes on;
+    /// so is a page of History the profile no longer suggests.
+    func activate(_ target: CommandBarEntry.Target) {
         guard let browser = sidebar.browser else { return }
+        switch target {
+        case .node(let id): activate(node: id, in: browser)
+        case .page(let url): open(url, in: browser)
+        default: return
+        }
+    }
+
+    func activate(_ id: NodeID) { activate(.node(id)) }
+
+    private func open(_ url: URL, in browser: BrowserWindowController) {
+        let completion = field.siteCompletion.site(for: field.stringValue)
+        guard browser.application.oftenPages.suggests(url, in: browser.profileID) || completion?.homeURL == url else {
+            highlighted = nil
+            update()
+            sidebar.showNotice("That page is no longer suggested.", style: .info)
+            return
+        }
+        dismiss()
+        field.abandonEditing()
+        browser.navigate(to: url, typed: true)
+        // abandonEditing leaves the keyboard with the window, so the page is given it, as after Return in the field.
+        browser.focusShownPage()
+    }
+
+    private func activate(node id: NodeID, in browser: BrowserWindowController) {
         let state = browser.state
         guard let node = state.nodes[id], node.kind != .folder, state.profileID(ofNode: id) == browser.profileID,
               node.url.map(AddressInput.isWebAddress) == true else {
@@ -162,7 +196,7 @@ final class AddressSuggestionsController {
 
     /// What the list shows, for tests.
     var titles: [String] { entries.map(\.title) }
-    var highlightedIndex: Int? { highlighted.flatMap { id in entries.firstIndex { $0.target == .node(id) } } }
+    var highlightedIndex: Int? { highlighted.flatMap { target in entries.firstIndex { $0.target == target } } }
 }
 
 /// The list under the address field: a rounded panel in the field's own fill with one row per
@@ -175,7 +209,7 @@ final class AddressSuggestionsView: NSView {
     private let stack = NSStackView()
     private var collapsed: NSLayoutConstraint!
     private var rows: [AddressSuggestionRow] = []
-    var onPress: ((NodeID) -> Void)?
+    var onPress: ((CommandBarEntry.Target) -> Void)?
     /// The details' color, readable on the card over the space's tint (the sidebar's `fieldHint`).
     var detailColor = NSColor.secondaryLabelColor {
         didSet { for row in rows { row.detailColor = detailColor } }
@@ -222,15 +256,19 @@ final class AddressSuggestionsView: NSView {
     func show(_ entries: [CommandBarEntry], accent: NSColor, state: BrowserState, artwork: ((URL) -> NSImage?)?) {
         for row in rows { row.removeFromSuperview() }
         rows = entries.compactMap { entry in
-            guard case .node(let id) = entry.target else { return nil }
-            let row = AddressSuggestionRow(id: id)
-            let node = state.nodes[id]
-            let url = node?.homeURL ?? node?.url
+            let url: URL?
+            switch entry.target {
+            case .node(let id): url = state.nodes[id].flatMap { $0.homeURL ?? $0.url }
+            case .page(let page): url = page
+            default: return nil
+            }
+            let row = AddressSuggestionRow(target: entry.target)
             let icon = url.flatMap { artwork?($0) } ?? Theme.monogram(for: url?.host(), size: Theme.siteIconSize, rounded: entry.kind == .webApp)
             row.configure(entry, icon: icon,
                           accessibilityText: accessibilityText(for: entry), accent: accent)
             row.detailColor = detailColor
-            row.onPress = { [weak self] in self?.onPress?(id) }
+            let target = entry.target
+            row.onPress = { [weak self] in self?.onPress?(target) }
             stack.addArrangedSubview(row)
             row.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -8).isActive = true
             return row
@@ -247,8 +285,8 @@ final class AddressSuggestionsView: NSView {
         collapsed.isActive = true
     }
 
-    func highlight(_ id: NodeID?) {
-        for row in rows { row.isHighlighted = row.nodeID == id }
+    func highlight(_ target: CommandBarEntry.Target?) {
+        for row in rows { row.isHighlighted = row.target == target }
     }
 
     func accessibilityText(for entry: CommandBarEntry) -> String {
@@ -260,7 +298,7 @@ final class AddressSuggestionsView: NSView {
 /// the keyboard, so a click acts while the address field keeps editing.
 @MainActor
 final class AddressSuggestionRow: NSView {
-    let nodeID: NodeID
+    let target: CommandBarEntry.Target
     private let icon = NSImageView()
     let titleLabel = NSTextField(labelWithString: "")
     let detailLabel = NSTextField(labelWithString: "")
@@ -276,8 +314,8 @@ final class AddressSuggestionRow: NSView {
         }
     }
 
-    init(id: NodeID) {
-        nodeID = id
+    init(target: CommandBarEntry.Target) {
+        self.target = target
         super.init(frame: .zero)
         identifier = NSUserInterfaceItemIdentifier("address.suggestion")
         wantsLayer = true

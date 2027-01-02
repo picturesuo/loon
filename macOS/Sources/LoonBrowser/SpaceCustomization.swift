@@ -7,41 +7,49 @@ import AppKit
 import LoonCore
 import LoonRuntime
 
-/// Customization for one space (and the name of its profile), with the sidebar's look, width and row height,
-/// which are one setting for every space. Every control writes through the store at once, so changes persist and every window
-/// showing what changed redraws.
+/// Edit Space: one space's name, icon, color and archive time, then the sidebar's look, width and row height, which are
+/// one setting for every space; or, for `editsProfile`, the name of its profile. Every control writes through the store
+/// at once, so changes persist and every window showing what changed redraws.
 @MainActor
 final class SpaceCustomizationController: NSViewController, NSTextFieldDelegate {
-    unowned let application: BrowserApplication
+    unowned let application: BrowserApplication // lint-allow: no-unowned owner reference, to become weak
     let spaceID: SpaceID
     let editsProfile: Bool
 
-    let nameField = NSTextField()
+    let nameField = PanelField()
     let profileNameField = NSTextField()
     /// Which engine draws the profile's pages and, for Chromium, what it cannot do yet.
     let engineLabel = NSTextField(wrappingLabelWithString: "")
-    let emojiField = NSTextField()
+    let emojiField = PanelField()
     private(set) var iconButtons: [NSButton] = []
+    /// One dot per color in `Theme.accentPresets`, in the same order.
     private(set) var accentButtons: [NSButton] = []
-    let accentWell: NSColorWell = {
-        let well = NSColorWell(style: .minimal)
-        well.setAccessibilityLabel("Custom accent color")
-        well.toolTip = "Custom accent color"
-        return well
-    }()
-    let sidebarLookButton = NSButton(title: "Sidebar Look…", target: nil, action: nil)
-    /// Closes the popover; nil where the panel is drawn without one.
-    var dismiss: (() -> Void)?
-    /// The window the panel was opened in, which Sidebar Look… opens the editor in.
-    weak var presenter: BrowserWindowController?
-    let widthSlider = NSSlider(value: 260, minValue: SidebarWidth.minimum, maxValue: SidebarWidth.maximum, target: nil, action: nil)
+    /// Any other color, from the system color panel.
+    let accentWell = CustomColorDot()
+    /// Neutral or Tinted Glass, for every space.
+    let glassControl = NSSegmentedControl(labels: ["Neutral Glass", "Tinted Glass"], trackingMode: .selectOne,
+                                          target: nil, action: nil)
+    /// The strength every space's color is drawn at; shown only under Tinted Glass.
+    let strengthRow = NSStackView()
+    let strengthSlider = SettingsSlider(value: SpaceSettings.defaultTintStrength * 100,
+                                        minValue: SpaceSettings.tintStrengthRange.lowerBound * 100,
+                                        maxValue: SpaceSettings.tintStrengthRange.upperBound * 100, target: nil, action: nil)
+    let strengthLabel = NSTextField(labelWithString: "")
+    let widthSlider = SettingsSlider(value: 260, minValue: SidebarWidth.minimum, maxValue: SidebarWidth.maximum,
+                                     target: nil, action: nil)
     let widthLabel = NSTextField(labelWithString: "")
     let compactCheckbox = NSButton(checkboxWithTitle: "Compact sidebar", target: nil, action: nil)
     let archivePopup = NSPopUpButton()
+    /// Closes the popover; nil where the panel is drawn without one.
+    var dismiss: (() -> Void)?
     static let archiveChoices: [(String, TimeInterval?)] = [
         ("After 6 hours", 6 * 3600), ("After 12 hours", 12 * 3600), ("After 1 day", 86_400),
         ("After 1 week", 7 * 86_400), ("Never", nil),
     ]
+    /// What VoiceOver calls each of `Theme.accentPresets`, in the same order.
+    static let accentNames = ["Blue", "Teal", "Orange", "Pink", "Purple", "Green", "Sky Blue", "Gold"]
+    static let width: CGFloat = 330
+    static let margin: CGFloat = 16
 
     init(application: BrowserApplication, spaceID: SpaceID, editsProfile: Bool = false) {
         self.application = application
@@ -64,53 +72,29 @@ final class SpaceCustomizationController: NSViewController, NSTextFieldDelegate 
 
     var space: Space? { application.state.spaces[spaceID] }
 
+    private func label(_ text: String) -> NSTextField {
+        let field = NSTextField(labelWithString: text)
+        field.font = .systemFont(ofSize: 11, weight: .medium)
+        field.textColor = .secondaryLabelColor
+        return field
+    }
+
+    private func heading(_ text: String) -> NSTextField {
+        let field = NSTextField(labelWithString: text)
+        field.font = .systemFont(ofSize: 13, weight: .semibold)
+        return field
+    }
+
     override func loadView() {
-        let root = NSView(frame: NSRect(x: 0, y: 0, width: 330, height: 560))
+        let root = NSView(frame: NSRect(x: 0, y: 0, width: Self.width, height: 560))
         root.identifier = NSUserInterfaceItemIdentifier("customize")
-
-        func label(_ text: String) -> NSTextField {
-            let field = NSTextField(labelWithString: text)
-            field.font = .systemFont(ofSize: 11, weight: .semibold)
-            field.textColor = .secondaryLabelColor
-            return field
-        }
-
         nameField.identifier = NSUserInterfaceItemIdentifier("customize.name")
         nameField.placeholderString = "Space name"
         nameField.delegate = self
         profileNameField.identifier = NSUserInterfaceItemIdentifier("customize.profileName")
         profileNameField.placeholderString = "Profile name"
         profileNameField.delegate = self
-
-        if editsProfile {
-            let title = label("PROFILE NAME")
-            engineLabel.identifier = NSUserInterfaceItemIdentifier("customize.engine")
-            engineLabel.font = .systemFont(ofSize: 11)
-            engineLabel.textColor = .secondaryLabelColor
-            engineLabel.preferredMaxLayoutWidth = 228
-            for view in [title, profileNameField, engineLabel] {
-                view.translatesAutoresizingMaskIntoConstraints = false
-                root.addSubview(view)
-            }
-            NSLayoutConstraint.activate([
-                root.widthAnchor.constraint(equalToConstant: 260),
-                title.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 16),
-                title.topAnchor.constraint(equalTo: root.topAnchor, constant: 14),
-                profileNameField.topAnchor.constraint(equalTo: title.bottomAnchor, constant: 6),
-                profileNameField.leadingAnchor.constraint(equalTo: title.leadingAnchor),
-                profileNameField.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -16),
-                engineLabel.topAnchor.constraint(equalTo: profileNameField.bottomAnchor, constant: 10),
-                engineLabel.leadingAnchor.constraint(equalTo: title.leadingAnchor),
-                engineLabel.trailingAnchor.constraint(equalTo: profileNameField.trailingAnchor),
-                engineLabel.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -14),
-            ])
-            view = root
-            reload()
-            root.layoutSubtreeIfNeeded()
-            preferredContentSize = root.fittingSize
-            reload()
-            return
-        }
+        if editsProfile { return loadProfileView(root) }
 
         // Rows of six equal buttons across the panel's width.
         let iconGrid = NSStackView()
@@ -144,79 +128,130 @@ final class SpaceCustomizationController: NSViewController, NSTextFieldDelegate 
         emojiField.identifier = NSUserInterfaceItemIdentifier("customize.emoji")
         emojiField.delegate = self
 
-        let swatches = NSStackView()
-        swatches.spacing = 6
+        let colors = NSStackView()
+        colors.spacing = 8
         for (index, color) in Theme.accentPresets.enumerated() {
-            let button = SwatchButton(color: NSColor(color))
+            let button = SwatchButton(color: NSColor(color), size: 22, label: "\(Self.accentNames[index]) accent color")
             button.tag = index
             button.target = self
             button.action = #selector(accentChosen(_:))
             button.identifier = NSUserInterfaceItemIdentifier("customize.accent.\(index)")
             accentButtons.append(button)
-            swatches.addArrangedSubview(button)
+            colors.addArrangedSubview(button)
         }
         accentWell.target = self
         accentWell.action = #selector(accentWellChanged)
         accentWell.identifier = NSUserInterfaceItemIdentifier("customize.accentWell")
-        swatches.addArrangedSubview(accentWell)
+        colors.addArrangedSubview(accentWell)
 
-        sidebarLookButton.target = self
-        sidebarLookButton.action = #selector(openSidebarLook)
-        sidebarLookButton.identifier = NSUserInterfaceItemIdentifier("customize.sidebarLook")
-        widthSlider.target = self
-        widthSlider.action = #selector(settingsChanged)
-        widthSlider.identifier = NSUserInterfaceItemIdentifier("customize.width")
-        widthLabel.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
-        widthLabel.textColor = .secondaryLabelColor
-        compactCheckbox.target = self
-        compactCheckbox.action = #selector(settingsChanged)
-        compactCheckbox.identifier = NSUserInterfaceItemIdentifier("customize.compact")
         archivePopup.addItems(withTitles: Self.archiveChoices.map(\.0))
         archivePopup.target = self
         archivePopup.action = #selector(settingsChanged)
         archivePopup.identifier = NSUserInterfaceItemIdentifier("customize.archive")
 
-        let widthRow = NSStackView(views: [widthSlider, widthLabel])
+        glassControl.target = self
+        glassControl.action = #selector(glassChosen)
+        glassControl.identifier = NSUserInterfaceItemIdentifier("customize.glass")
+        glassControl.segmentDistribution = .fillEqually
+        glassControl.setAccessibilityLabel("Sidebar look")
+        strengthSlider.isContinuous = true
+        strengthSlider.takesKeyboardFocus = false
+        strengthSlider.setAccessibilityLabel("Tint strength for every space")
+        strengthSlider.target = self
+        strengthSlider.action = #selector(strengthChanged)
+        strengthSlider.identifier = NSUserInterfaceItemIdentifier("customize.strength")
+        widthSlider.takesKeyboardFocus = false
+        widthSlider.setAccessibilityLabel("Sidebar width for every space")
+        widthSlider.target = self
+        widthSlider.action = #selector(settingsChanged)
+        widthSlider.identifier = NSUserInterfaceItemIdentifier("customize.width")
+        compactCheckbox.target = self
+        compactCheckbox.action = #selector(settingsChanged)
+        compactCheckbox.identifier = NSUserInterfaceItemIdentifier("customize.compact")
+        let widthRow = NSStackView()
+        for (stack, name, slider, value) in [(strengthRow, "Strength", strengthSlider, strengthLabel),
+                                             (widthRow, "Width", widthSlider, widthLabel)] {
+            let title = label(name)
+            title.widthAnchor.constraint(equalToConstant: 56).isActive = true
+            slider.controlSize = .small
+            value.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
+            value.textColor = .secondaryLabelColor
+            value.alignment = .right
+            value.widthAnchor.constraint(equalToConstant: 44).isActive = true
+            for view in [title, slider, value] { stack.addArrangedSubview(view) }
+            stack.spacing = 8
+        }
+
+        let spaceHeading = heading("This space"), sidebarHeading = heading("Sidebar for every space")
         let stack = NSStackView(views: [
-            label("SPACE"), nameField,
-            label("ICON"), iconGrid, custom,
-            label("ACCENT"), swatches,
-            label("SIDEBAR LOOK"), sidebarLookButton,
-            label("SIDEBAR WIDTH · ALL SPACES"), widthRow, compactCheckbox,
-            label("ARCHIVE OPEN TABS"), archivePopup,
+            spaceHeading,
+            label("Name"), nameField,
+            label("Icon"), iconGrid, custom,
+            label("Color"), colors,
+            label("Archive open tabs"), archivePopup,
+            sidebarHeading,
+            glassControl, strengthRow, widthRow, compactCheckbox,
         ])
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 6
-        stack.setCustomSpacing(14, after: nameField)
-        stack.setCustomSpacing(14, after: custom)
-        stack.setCustomSpacing(14, after: swatches)
-        stack.setCustomSpacing(14, after: sidebarLookButton)
-        stack.setCustomSpacing(14, after: compactCheckbox)
-        stack.setCustomSpacing(14, after: archivePopup)
+        for (view, space) in [(spaceHeading, 10), (nameField, 14), (custom, 14), (colors, 14), (archivePopup, 24),
+                              (sidebarHeading, 10), (glassControl, 12), (strengthRow, 10),
+                              (widthRow, 10)] as [(NSView, CGFloat)] {
+            stack.setCustomSpacing(space, after: view)
+        }
         stack.translatesAutoresizingMaskIntoConstraints = false
         root.addSubview(stack)
+        let full: [NSView] = [nameField, iconGrid, custom, glassControl, strengthRow, widthRow]
         NSLayoutConstraint.activate([
-            stack.topAnchor.constraint(equalTo: root.topAnchor, constant: 16),
-            stack.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 16),
-            stack.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -16),
-            stack.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -16),
-            root.widthAnchor.constraint(equalToConstant: 330),
-            iconGrid.widthAnchor.constraint(equalTo: stack.widthAnchor),
-            nameField.widthAnchor.constraint(equalTo: stack.widthAnchor),
-            custom.widthAnchor.constraint(equalTo: stack.widthAnchor),
-            widthSlider.widthAnchor.constraint(equalToConstant: 220),
-        ])
+            stack.topAnchor.constraint(equalTo: root.topAnchor, constant: Self.margin),
+            stack.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: Self.margin),
+            stack.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -Self.margin),
+            stack.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -Self.margin),
+            root.widthAnchor.constraint(equalToConstant: Self.width),
+        ] + full.map { $0.widthAnchor.constraint(equalTo: stack.widthAnchor) })
         for button in row { button.widthAnchor.constraint(equalTo: iconButtons[0].widthAnchor).isActive = true }
         NSLayoutConstraint.activate(iconRows.map { $0.widthAnchor.constraint(equalTo: iconGrid.widthAnchor) })
+        content = stack
         view = root
         reload()
-        // As tall as its contents.
-        root.setFrameSize(root.fittingSize)
-        preferredContentSize = root.fittingSize
     }
 
-    /// Shows the stored values.
+    private func loadProfileView(_ root: NSView) {
+        let title = label("Profile name")
+        engineLabel.identifier = NSUserInterfaceItemIdentifier("customize.engine")
+        engineLabel.font = .systemFont(ofSize: 11)
+        engineLabel.textColor = .secondaryLabelColor
+        engineLabel.preferredMaxLayoutWidth = 228
+        for view in [title, profileNameField, engineLabel] {
+            view.translatesAutoresizingMaskIntoConstraints = false
+            root.addSubview(view)
+        }
+        NSLayoutConstraint.activate([
+            root.widthAnchor.constraint(equalToConstant: 260),
+            title.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 16),
+            title.topAnchor.constraint(equalTo: root.topAnchor, constant: 14),
+            profileNameField.topAnchor.constraint(equalTo: title.bottomAnchor, constant: 6),
+            profileNameField.leadingAnchor.constraint(equalTo: title.leadingAnchor),
+            profileNameField.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -16),
+            engineLabel.topAnchor.constraint(equalTo: profileNameField.bottomAnchor, constant: 10),
+            engineLabel.leadingAnchor.constraint(equalTo: title.leadingAnchor),
+            engineLabel.trailingAnchor.constraint(equalTo: profileNameField.trailingAnchor),
+            engineLabel.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -14),
+        ])
+        view = root
+        reload()
+        root.layoutSubtreeIfNeeded()
+        preferredContentSize = root.fittingSize
+        reload()
+    }
+
+    /// The space's part and the sidebar's, laid out in one column; nil for a profile's panel.
+    private var content: NSStackView?
+    /// Whether the strength was last shown, so state changes that leave the glass alone do not size the panel again.
+    private var shownTinted: Bool?
+
+    /// Shows the stored values, and sizes the panel to them when the glass changed since last shown.
     func reload() {
         guard isViewLoaded, let space, let profile = application.state.profiles[space.profileID] else { return }
         if nameField.currentEditor() == nil { nameField.stringValue = space.name }
@@ -237,6 +272,14 @@ final class SpaceCustomizationController: NSViewController, NSTextFieldDelegate 
         let marked = Theme.accentPreset(near: accent)
         for button in accentButtons { button.state = button.tag == marked ? .on : .off }
         accentWell.color = NSColor(accent)
+        accentWell.isChosen = marked == nil
+        let tinted = application.sidebarGlass == .tinted
+        glassControl.selectedSegment = tinted ? 1 : 0
+        // The strength drawn, which a library from before the slider can hold outside its range; the slider shows the
+        // nearest it offers until it is moved.
+        let percent = (min(application.tintedLook(of: spaceID).alpha, SpaceSettings.tintStrengthRange.upperBound) * 100).rounded()
+        strengthSlider.doubleValue = percent
+        strengthLabel.stringValue = "\(Int(percent))%"
         // The width the sidebar is shown at: a library from an older build may hold a narrower or a wider one,
         // and a narrow window shows less than the widest.
         let windowWidth = window?.contentWidth ?? .greatestFiniteMagnitude
@@ -247,6 +290,15 @@ final class SpaceCustomizationController: NSViewController, NSTextFieldDelegate 
         compactCheckbox.state = application.state.sidebar.isCompact ? .on : .off
         let archiveIndex = Self.archiveChoices.firstIndex { $0.1 == space.settings.archiveTemporaryTabsAfter }
         if let archiveIndex { archivePopup.selectItem(at: archiveIndex) }
+        guard shownTinted != tinted, let content else { return }
+        shownTinted = tinted
+        strengthRow.isHidden = !tinted
+        // A popover holds the view at the size it last asked for, so the view's own fitting size would never shrink;
+        // the content's height is measured instead. Only the popover sizes the view: one sized here first sees no
+        // change in the size asked for, stays as it was and clips the view's top.
+        content.layoutSubtreeIfNeeded()
+        preferredContentSize = NSSize(width: Self.width, height: content.fittingSize.height + 2 * Self.margin)
+        if dismiss == nil { view.setFrameSize(preferredContentSize) }
     }
 
     private var window: BrowserWindowController? {
@@ -275,17 +327,22 @@ final class SpaceCustomizationController: NSViewController, NSTextFieldDelegate 
         applyAccent(RGBAColor(accentWell.color))
     }
 
-    /// The space's one color, which the sidebar look editor's hues set too.
+    /// The space's one color, which Settings' and the welcome window's sidebar look editors set too.
     func applyAccent(_ accent: RGBAColor) {
         application.setAccent(accent, of: spaceID, in: window)
         reload()
     }
 
-    /// Hands over to the sidebar look editor, in the window this panel belongs to.
-    @objc func openSidebarLook() {
-        guard let window = presenter ?? window else { return }
-        dismiss?()
-        window.presentSidebarLook(for: spaceID)
+    @objc func glassChosen() {
+        application.setSidebarGlass(glassControl.selectedSegment == 1 ? .tinted : .neutral, showing: spaceID, in: window)
+        reload()
+    }
+
+    /// Whole percents only, so the stored strength is the one the label shows. A strength that could not be saved
+    /// puts the slider back to the saved one.
+    @objc func strengthChanged() {
+        application.setSidebarStrength(strengthSlider.doubleValue.rounded() / 100, in: window)
+        reload()
     }
 
     @objc func settingsChanged(_ sender: Any?) {
@@ -335,6 +392,127 @@ final class SpaceCustomizationController: NSViewController, NSTextFieldDelegate 
         guard icon != space.icon else { return }
         application.perform([.setSpaceIcon(spaceID, icon: icon)], in: window)
         reload()
+    }
+}
+
+/// A text field drawn as the sidebar draws its address field: a rounded fill with no border, the text inset from its
+/// edges and centered in its height.
+@MainActor
+final class PanelField: NSTextField {
+    static let height: CGFloat = 28
+
+    override class var cellClass: AnyClass? {
+        get { PanelFieldCell.self }
+        set {}
+    }
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        isBezeled = false
+        isBordered = false
+        drawsBackground = false
+        isEditable = true
+        isSelectable = true
+        usesSingleLineMode = true
+        lineBreakMode = .byTruncatingTail
+        cell?.isScrollable = true
+        font = .systemFont(ofSize: 13)
+        translatesAutoresizingMaskIntoConstraints = false
+        heightAnchor.constraint(equalToConstant: Self.height).isActive = true
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+}
+
+final class PanelFieldCell: NSTextFieldCell {
+    static let inset: CGFloat = 8
+    static let radius: CGFloat = 8
+
+    /// Where the text goes, which the field editor takes too: NSTextFieldCell would otherwise put it at the top
+    /// left of the whole frame.
+    override func titleRect(forBounds rect: NSRect) -> NSRect {
+        let lineHeight = NSLayoutManager().defaultLineHeight(for: font ?? .systemFont(ofSize: 13))
+        let inner = rect.insetBy(dx: Self.inset, dy: 0)
+        return NSRect(x: inner.minX, y: rect.minY + ((rect.height - lineHeight) / 2).rounded(), width: inner.width,
+                      height: lineHeight)
+    }
+
+    override func draw(withFrame cellFrame: NSRect, in controlView: NSView) {
+        Theme.sidebarFill.setFill()
+        NSBezierPath(roundedRect: cellFrame, xRadius: Self.radius, yRadius: Self.radius).fill()
+        drawInterior(withFrame: cellFrame, in: controlView)
+    }
+
+    override func drawInterior(withFrame cellFrame: NSRect, in controlView: NSView) {
+        super.drawInterior(withFrame: titleRect(forBounds: cellFrame), in: controlView)
+    }
+
+    override func edit(withFrame rect: NSRect, in controlView: NSView, editor textObj: NSText, delegate: Any?,
+                       event: NSEvent?) {
+        super.edit(withFrame: titleRect(forBounds: rect), in: controlView, editor: textObj, delegate: delegate, event: event)
+    }
+
+    override func select(withFrame rect: NSRect, in controlView: NSView, editor textObj: NSText, delegate: Any?,
+                         start selStart: Int, length selLength: Int) {
+        super.select(withFrame: titleRect(forBounds: rect), in: controlView, editor: textObj, delegate: delegate,
+                     start: selStart, length: selLength)
+    }
+
+    // The focus ring follows the rounded fill, not the field's square frame.
+    override func focusRingMaskBounds(forFrame cellFrame: NSRect, in controlView: NSView) -> NSRect { cellFrame }
+    override func drawFocusRingMask(withFrame cellFrame: NSRect, in controlView: NSView) {
+        NSBezierPath(roundedRect: cellFrame, xRadius: Self.radius, yRadius: Self.radius).fill()
+    }
+}
+
+/// Any color beside the eight: a dot the size of theirs that opens the system color panel. While the space's color is
+/// none of the eight it shows that color, ringed as chosen; otherwise an empty circle with a plus.
+@MainActor
+final class CustomColorDot: NSColorWell {
+    var isChosen = false { didSet { needsDisplay = true } }
+
+    init(size: CGFloat = 22) {
+        super.init(frame: NSRect(x: 0, y: 0, width: size, height: size))
+        isBordered = false
+        translatesAutoresizingMaskIntoConstraints = false
+        widthAnchor.constraint(equalToConstant: size).isActive = true
+        heightAnchor.constraint(equalToConstant: size).isActive = true
+        setAccessibilityLabel("Custom accent color")
+        toolTip = "Custom accent color"
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    // A color well's alignment rect is otherwise inset from its frame, which made the dot larger than the eight beside it.
+    override var alignmentRectInsets: NSEdgeInsets { NSEdgeInsets() }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let dot = NSBezierPath(ovalIn: bounds.insetBy(dx: 3, dy: 3))
+        guard isChosen else {
+            NSColor.secondaryLabelColor.setStroke()
+            let circle = NSBezierPath(ovalIn: bounds.insetBy(dx: 3.5, dy: 3.5))
+            circle.lineWidth = 1
+            circle.stroke()
+            let plus = NSBezierPath()
+            plus.move(to: NSPoint(x: bounds.midX - 3.5, y: bounds.midY))
+            plus.line(to: NSPoint(x: bounds.midX + 3.5, y: bounds.midY))
+            plus.move(to: NSPoint(x: bounds.midX, y: bounds.midY - 3.5))
+            plus.line(to: NSPoint(x: bounds.midX, y: bounds.midY + 3.5))
+            plus.lineWidth = 1.25
+            plus.stroke()
+            return
+        }
+        color.setFill()
+        dot.fill()
+        NSColor.labelColor.setStroke()
+        let ring = NSBezierPath(ovalIn: bounds.insetBy(dx: 1, dy: 1))
+        ring.lineWidth = 1.5
+        ring.stroke()
+    }
+
+    override var focusRingMaskBounds: NSRect { bounds }
+    override func drawFocusRingMask() {
+        NSBezierPath(ovalIn: bounds.insetBy(dx: 1, dy: 1)).fill()
     }
 }
 
@@ -425,35 +603,36 @@ final class SwatchButton: NSButton {
 
 extension BrowserWindowController {
     /// Opens the customization panel for a space: a popover in a visible window, or a
-    /// controller kept for drawing and driving in hidden runs.
-    func presentCustomization(for id: SpaceID, editsProfile: Bool = false) {
+    /// controller kept for drawing and driving in hidden runs. It opens above the space's button, or toward the page
+    /// from `anchorView`, the space heading's Edit Space button, and returns the popover it shows.
+    @discardableResult
+    func presentCustomization(for id: SpaceID, editsProfile: Bool = false, from anchorView: NSView? = nil) -> NSPopover? {
         let controller = SpaceCustomizationController(application: application, spaceID: id, editsProfile: editsProfile)
-        controller.presenter = self
         customization = controller
         let bar = sidebar.spaceBar
         // A hidden sidebar peeks out first, so the panel opens from the strip; the popover keeps the peek out.
         closeLibrary()
         peek.reveal()
-        let anchor: NSView =
+        let anchor: NSView = anchorView ??
             bar.chips.first(where: { $0.isSelectedSpace && !$0.isHiddenOrHasHiddenAncestor }) ?? bar
         guard !application.isHidden, anchor.window != nil else {
             _ = controller.view
-            return
+            return nil
         }
-        showCustomization(controller, from: anchor)
+        return showCustomization(controller, from: anchor, opening: anchorView == nil ? .above : .right)
     }
 
     /// Shows the panel in a popover from a space button or, while the space buttons are hidden, from the bottom
-    /// strip itself. A hidden run passes its own popover, since AppKit shows one only from a window on screen.
+    /// strip itself, opening above it, away from the window's nearer edge; or from the heading's Edit Space button,
+    /// opening toward the page so it covers no part of the sidebar. A hidden run passes its own popover, since AppKit
+    /// shows one only from a window on screen.
     @discardableResult
     func showCustomization(_ controller: SpaceCustomizationController, from anchor: NSView,
-                           in popover: NSPopover = NSPopover()) -> NSPopover {
+                           opening side: PopoverSide = .above, in popover: NSPopover = NSPopover()) -> NSPopover {
         popover.behavior = .transient
         popover.contentViewController = controller
         controller.dismiss = { [weak popover] in popover?.performClose(nil) }
-        // The panel opens above the bottom strip, away from the window's nearer edge; AppKit flips it only when the
-        // screen has no room there. Buttons are flipped, so their top edge is minY; the strip's is maxY.
-        popover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: anchor.isFlipped ? .minY : .maxY)
+        popover.show(from: anchor, opening: side)
         return popover
     }
 }

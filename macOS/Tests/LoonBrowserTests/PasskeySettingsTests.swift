@@ -21,7 +21,7 @@ final class PasskeySettingsTests: ShellTestCase {
     }
 
     private func tiles(_ privacy: PrivacySettingsPane) -> [SettingTile] {
-        privacy.passkeysGroup.arrangedSubviews.compactMap { $0 as? SettingTile }
+        privacy.passkeysGroup.arrangedSubviews.compactMap { $0 as? SettingTile }.filter { !privacy.touchIDSwitch.isDescendant(of: $0) }
     }
 
     private func savePictures(of settings: SettingsWindowController, _ name: String) throws {
@@ -72,6 +72,35 @@ final class PasskeySettingsTests: ShellTestCase {
         XCTAssertEqual(tiles(privacy).map(\.titleLabel.stringValue), ["login.a-site-with-a-very-long-name-indeed.example.org"])
         XCTAssertEqual(try store(personal).passkeys().map(\.site), ["login.a-site-with-a-very-long-name-indeed.example.org"])
         XCTAssertEqual(try store(work).passkeys().map(\.site), ["example.net"])
+    }
+
+    /// Intent, from the approved plan for offering Touch ID: "Settings > Privacy > Passkeys: a switch, Offer Touch ID
+    /// after sign-in, on by default."
+    func testTheTouchIDOfferIsOnUntilItsSwitchTurnsItOff() throws {
+        let privacy = SettingsWindowController.show(for: browser, pane: .privacy, profile: window.profileID).privacy
+        XCTAssertTrue(privacy.touchIDSwitch.isDescendant(of: privacy.passkeysGroup))
+        XCTAssertEqual(privacy.touchIDSwitch.accessibilityLabel(), "Offer Touch ID after sign-in")
+        XCTAssertEqual(privacy.touchIDSwitch.state, .on)
+        XCTAssertTrue(browser.offersTouchID)
+        privacy.touchIDSwitch.performClick(nil)
+        XCTAssertFalse(browser.offersTouchID)
+        try relaunch()
+        XCTAssertFalse(browser.offersTouchID, "kept")
+    }
+
+    /// A file from a build that made no offers still opens, with its passkeys, and an offer keeps them.
+    func testAnOfferIsKeptBesideThePasskeysOfAnEarlierBuild() throws {
+        let store = store(window.profileID)
+        try Data(#"""
+            {"passkeys" : [{"account" : "sam@example.com", "created" : "2026-12-25T18:00:00Z", "id" : "AQID", "key" : "AQ==",
+              "site" : "example.com", "userID" : "CQ=="}], "version" : 1}
+            """#.utf8).write(to: store.file)
+        XCTAssertEqual(try store.contents().offered, [])
+        try store.rememberOffer("example.org")
+        XCTAssertEqual(try store.contents().offered, ["example.org"])
+        XCTAssertEqual(try store.passkeys().map(\.site), ["example.com"])
+        try store.remove(Data([1, 2, 3]))
+        XCTAssertEqual(try store.contents().offered, ["example.org"])
     }
 
     func testClearingEverythingAndRelaunchingKeepPasskeysAndDeletingTheProfileRemovesThem() async throws {

@@ -7,6 +7,7 @@
 #import "LCPrivate.h"
 #import "LoonChromiumIPC.h"
 #import "LoonPasskeyScript.h"
+#import "LoonPasswordScript.h"
 
 #include <cmath>
 #include <map>
@@ -24,6 +25,7 @@
 
 NSString *const LCPasskeyPageScript = @LOON_PASSKEY_PAGE_SCRIPT;
 NSString *const LCPasskeyGestureScript = @LOON_PASSKEY_GESTURE_SCRIPT;
+NSString *const LCPasswordPageScript = @LOON_PASSWORD_PAGE_SCRIPT;
 
 @interface LCDownloadUpdate ()
 - (instancetype)initWithItem:(CefRefPtr<CefDownloadItem>)item;
@@ -36,6 +38,8 @@ NSString *const LCPasskeyGestureScript = @LOON_PASSKEY_GESTURE_SCRIPT;
 @interface LCBrowser ()
 - (void)clientDidCreate:(CefRefPtr<CefBrowser>)browser;
 - (BOOL)clientWillClose;
+- (void)clientDownloadRequested:(NSString *)url;
+- (void)clientDownloadRequestEnded:(NSArray<NSString *> *)urls;
 - (void)clientDidClose;
 - (void)clientDownload:(uint32_t)identifier inProgress:(BOOL)inProgress;
 - (void)closeNow;
@@ -145,7 +149,11 @@ class LoonClient : public CefClient,
             return true;
         }
         if (name == LOON_IPC_TEXT_INPUT) {
-            [owner.delegate browserDidReceiveTextInput:owner];
+            if (args->GetBool(0)) {
+                [owner.delegate browser:owner passwordInputInFrameAt:ToNS(frame->GetURL())];
+            } else {
+                [owner.delegate browserDidReceiveTextInput:owner];
+            }
             return true;
         }
         if (name == LOON_IPC_LINK_CLICK && args->GetSize() >= 2) {
@@ -156,6 +164,12 @@ class LoonClient : public CefClient,
             NSString *json = args->GetType(1) == VTYPE_STRING ? ToNS(args->GetString(1)) : nil;
             [owner.delegate browser:owner passkeyRequest:args->GetInt(0) json:json gesture:args->GetBool(2)
                              origin:ToNS(args->GetString(3))];
+            return true;
+        }
+        if (name == LOON_IPC_PASSWORD && args->GetSize() >= 3) {
+            [owner.delegate browser:owner passwordFields:ToNS(args->GetString(0)) json:ToNS(args->GetString(1))
+                            inFrame:ToNS(frame->GetIdentifier()) address:ToNS(frame->GetURL())
+                             origin:ToNS(args->GetString(2)) isMain:frame->IsMain()];
             return true;
         }
         if (name == LOON_IPC_MEDIA) {
@@ -298,7 +312,8 @@ class LoonClient : public CefClient,
         LCNavigationDecision decision = [owner.delegate browser:owner willNavigateMainFrameTo:ToNS(request->GetURL())
                                                     userGesture:userGesture
                                                      isRedirect:isRedirect
-                                                      linkClick:linkClick];
+                                                      linkClick:linkClick
+                                                      sendsForm:request->GetMethod().ToString() == "POST"];
         return decision == LCNavigationDecisionCancel;
     }
 
@@ -360,7 +375,10 @@ class LoonClient : public CefClient,
 
     // MARK: Downloads
 
-    bool CanDownload(CefRefPtr<CefBrowser>, const CefString &, const CefString &) override { return true; }
+    bool CanDownload(CefRefPtr<CefBrowser>, const CefString &url, const CefString &) override {
+        [owner_ clientDownloadRequested:ToNS(url)];
+        return true;
+    }
 
     bool OnBeforeDownload(CefRefPtr<CefBrowser>, CefRefPtr<CefDownloadItem> item, const CefString &suggestedName,
                           CefRefPtr<CefBeforeDownloadCallback> callback) override {
@@ -369,6 +387,8 @@ class LoonClient : public CefClient,
         [owner clientDownload:item->GetId() inProgress:YES];
         NSString *path = [owner.delegate browser:owner downloadWillBegin:item->GetId() url:ToNS(item->GetURL())
                                    suggestedName:ToNS(suggestedName)];
+        // After the delegate's answer: until then it keeps what it needs to take the download.
+        [owner clientDownloadRequestEnded:@[ ToNS(item->GetOriginalUrl()), ToNS(item->GetURL()) ]];
         // Returning false cancels the download.
         if (!path) {
             [owner clientDownload:item->GetId() inProgress:NO];
@@ -520,6 +540,9 @@ class HiddenPageOpener : public CefRequestContextHandler {
 @implementation LCHistoryEntry
 @end
 
+/// How long a closing page waits for a download Chromium allowed to start but has not reported.
+static const NSTimeInterval LCDownloadRequestWait = 60;
+
 @implementation LCBrowser {
     CefRefPtr<LoonClient> _client;
     CefRefPtr<CefBrowser> _browser;
@@ -532,6 +555,9 @@ class HiddenPageOpener : public CefRequestContextHandler {
     /// Downloads this page started that are still running. Chromium reports a download only to a page that is
     /// still open, so a page closed meanwhile stays open, out of sight, until they end.
     NSMutableSet<NSNumber *> *_downloads;
+    /// Downloads Chromium let this page start that it has not reported yet, by address. Chromium drops such a request
+    /// when its page closes, so a closing page waits for them too.
+    NSCountedSet<NSString *> *_requestedDownloads;
     BOOL _closesAfterDownloads;
     /// Chromium asked to close the page (DoClose): it finishes closing once the page's view leaves its parent.
     BOOL _closeStarted;
@@ -772,6 +798,15 @@ class HiddenPageOpener : public CefRequestContextHandler {
     message->GetArgumentList()->SetInt(0, identifier);
     message->GetArgumentList()->SetString(1, ToCef(json));
     _browser->GetMainFrame()->SendProcessMessage(PID_RENDERER, message);
+}
+
+- (void)fillPasswordInFrame:(NSString *)identifier json:(NSString *)json {
+    if (!self.isLive) return;
+    CefRefPtr<CefFrame> frame = _browser->GetFrameByIdentifier(ToCef(identifier));
+    if (!frame || !frame->IsValid()) return;
+    CefRefPtr<CefProcessMessage> message = CefProcessMessage::Create(LOON_IPC_PASSWORD_FILL);
+    message->GetArgumentList()->SetString(0, ToCef(json));
+    frame->SendProcessMessage(PID_RENDERER, message);
 }
 
 /// Follows DevTools' Web Audio events: a realtime context that runs makes the page's sound.
@@ -1019,15 +1054,37 @@ class HiddenPageOpener : public CefRequestContextHandler {
 /// Keeps a closing page open while its downloads run, out of sight and showing a blank page, so only the
 /// downloads go on; NO when it has none.
 - (BOOL)holdsForDownloads {
-    if (!_browser || !_downloads.count) return NO;
+    if (!_browser || (!_downloads.count && !_requestedDownloads.count)) return NO;
     _closesAfterDownloads = YES;
+    if (_requestedDownloads.count) {
+        // A request Chromium refuses after allowing it never becomes a download, so it is not waited for forever.
+        __weak LCBrowser *weakSelf = self;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(LCDownloadRequestWait * NSEC_PER_SEC)),
+                       dispatch_get_main_queue(), ^{ [weakSelf stopWaitingForDownloadRequests]; });
+    }
     // Hidden, not taken out of its parent: Chromium cancels a popup's download when its view leaves.
     self.pageView.hidden = YES;
     _browser->GetHost()->SetAudioMuted(true);
-    // Downloads outlive the navigation; the page's scripts, camera and microphone do not.
+    [self blankHeldPage];
+    return YES;
+}
+
+/// Downloads outlive the navigation; the page's scripts, camera and microphone do not. A download Chromium has not
+/// reported yet still belongs to the page's document, which the navigation would cancel, so it waits for them.
+- (void)blankHeldPage {
+    if (!_closesAfterDownloads || _requestedDownloads.count) return;
     _browser->GetMainFrame()->LoadURL(ToCef(@"about:blank"));
     [self failPendingCalls];
-    return YES;
+}
+
+- (void)stopWaitingForDownloadRequests {
+    [self forgetDownloadRequests];
+    [self finishClosingIfDownloadsEnded];
+    [self blankHeldPage];
+}
+
+- (void)finishClosingIfDownloadsEnded {
+    if (_closesAfterDownloads && !_downloads.count && !_requestedDownloads.count) [self finishClosing];
 }
 
 /// Finishes closing a page: through Chromium, or by letting its view go once Chromium already asked.
@@ -1044,6 +1101,7 @@ class HiddenPageOpener : public CefRequestContextHandler {
 - (void)closeNow {
     if (_closed) return;
     [_downloads removeAllObjects];
+    [self forgetDownloadRequests];
     if (_closing && _browser) {
         [self finishClosing];
         return;
@@ -1073,12 +1131,25 @@ class HiddenPageOpener : public CefRequestContextHandler {
         _browser->GetHost()->CloseBrowser(true);
         return;
     }
+    if (!view.window) [self startOutOfView:view];
     [_delegate browserDidCreate:self];
     if (_pendingLoad) {
         NSString *url = _pendingLoad;
         _pendingLoad = nil;
         _browser->GetMainFrame()->LoadURL(ToCef(url));
     }
+}
+
+/// Chromium counts a new page as visible, and ignores being told otherwise, until its view has been in a window once. So
+/// a page opened behind another would play its video, aloud on a site Chromium lets autoplay, before anyone picked it.
+/// A moment in a window that never opens settles that: Chromium then counts the page as hidden, and holds its media
+/// back, until a window shows it.
+- (void)startOutOfView:(NSView *)view {
+    NSWindow *window = [[NSWindow alloc] initWithContentRect:view.frame styleMask:NSWindowStyleMaskBorderless
+                                                     backing:NSBackingStoreBuffered defer:YES];
+    window.releasedWhenClosed = NO;
+    [window.contentView addSubview:view];
+    [_parentView addSubview:view];
 }
 
 - (BOOL)clientWillClose {
@@ -1096,6 +1167,7 @@ class HiddenPageOpener : public CefRequestContextHandler {
 
 - (void)clientDidClose {
     _closed = YES;
+    [self forgetDownloadRequests];
     [self failPendingCalls];
     _browser = nullptr;
     id<LCBrowserDelegate> delegate = _delegate;
@@ -1111,7 +1183,33 @@ class HiddenPageOpener : public CefRequestContextHandler {
     } else {
         [_downloads removeObject:@(identifier)];
     }
-    if (_closesAfterDownloads && _downloads.count == 0) [self finishClosing];
+    [self finishClosingIfDownloadsEnded];
+}
+
+- (void)clientDownloadRequested:(NSString *)url {
+    if (!_requestedDownloads) _requestedDownloads = [NSCountedSet set];
+    BOOL first = _requestedDownloads.count == 0;
+    [_requestedDownloads addObject:url];
+    if (first) [_delegate browser:self awaitsDownloads:YES];
+}
+
+- (void)forgetDownloadRequests {
+    if (!_requestedDownloads.count) return;
+    [_requestedDownloads removeAllObjects];
+    [_delegate browser:self awaitsDownloads:NO];
+}
+
+/// The request's address before and after redirects: Chromium asks with the first for a link's download, and with the
+/// last for a page that turned out to be one.
+- (void)clientDownloadRequestEnded:(NSArray<NSString *> *)urls {
+    for (NSString *url in urls) {
+        if (![_requestedDownloads containsObject:url]) continue;
+        [_requestedDownloads removeObject:url];
+        if (!_requestedDownloads.count) [_delegate browser:self awaitsDownloads:NO];
+        [self finishClosingIfDownloadsEnded];
+        [self blankHeldPage];
+        return;
+    }
 }
 
 - (void)clientLoadStarted {

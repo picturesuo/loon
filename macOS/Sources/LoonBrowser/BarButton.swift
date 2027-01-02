@@ -51,6 +51,9 @@ class BarButton: PressButton {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
+    // A borderless button keeps its bezel's alignment insets, which drew a 24 pt button 31 or 32 pt tall.
+    override var alignmentRectInsets: NSEdgeInsets { NSEdgeInsetsZero }
+
     private var plateFill: NSColor? {
         guard plateCorner != nil, isEnabled, isHighlighted || hovering else { return nil }
         return isHighlighted ? Theme.pressFill : Theme.hoverFill

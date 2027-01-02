@@ -23,11 +23,13 @@ final class WelcomeWindowController: NSWindowController, NSWindowDelegate {
     static let tourNote = "Loon’s code is open. Through December and January, the Harvard student who made Loon is "
         + "focused on making everything as good as Arc, if not better."
 
-    unowned let application: BrowserApplication
+    unowned let application: BrowserApplication // lint-allow: no-unowned owner reference, to become weak
     weak var browserWindow: BrowserWindowController?
     let appIcon: AppIconController
     private(set) var step: Step = .bringOver
     private var finished = false
+    /// Arc is coming over from the first step: Continue waits for it, and closing meanwhile adds no starter set.
+    private var bringingArcOver = false
 
     let backButton = CapsuleButton("Back", kind: .quiet, size: 13, height: 32)
     let continueButton = CapsuleButton("Continue", kind: .prominent, size: 13, height: 32, padding: 40)
@@ -39,6 +41,8 @@ final class WelcomeWindowController: NSWindowController, NSWindowDelegate {
     let arcTile = WelcomeTile(title: "Arc", detail: "Spaces, tabs, favorites and sign-ins in one click")
     let browserTile = WelcomeTile(title: "Another Browser", detail: "Bookmarks from Chrome, Safari, Firefox and more")
     let freshTile = WelcomeTile(title: "Start Fresh", detail: "Begin with an empty Loon")
+    /// What Start Fresh says in a library that will get the starter set (`StarterSet`).
+    static let starterDetail = "Six favorites and two spaces to start"
     private let tiles = NSStackView()
     private let bringOverTitle = NSTextField(labelWithString: "Bring your browser over")
     private let bringOverMessage = NSTextField(labelWithString: "Start with what you already have.")
@@ -161,6 +165,8 @@ final class WelcomeWindowController: NSWindowController, NSWindowDelegate {
     }
 
     @objc func goOn() {
+        guard !bringingArcOver else { return }
+        if step == .bringOver { application.endStarterSetOffer(in: browserWindow) }
         guard let next = Step(rawValue: step.rawValue + 1) else { return finish() }
         show(next)
     }
@@ -178,6 +184,9 @@ final class WelcomeWindowController: NSWindowController, NSWindowDelegate {
         guard !finished else { return }
         finished = true
         keepTypedName()
+        // Closed on the first step, which then ended with no import; on a later step the offer has already ended.
+        // Closed while Arc comes over, the person chose Arc, which adds no set (bringArcOver ends the offer).
+        if !bringingArcOver { application.endStarterSetOffer(in: browserWindow) }
         do { try application.store.finishWelcome() } catch { application.report(error, in: browserWindow) }
         application.welcomeDue = false
         if application.welcome === self { application.welcome = nil }
@@ -230,6 +239,7 @@ final class WelcomeWindowController: NSWindowController, NSWindowDelegate {
         freshTile.image = Theme.loonIcon(size: 38, color: .labelColor)
         freshTile.target = self
         freshTile.action = #selector(startFresh)
+        if application.store.starterSetDue { freshTile.detail = Self.starterDetail }
         if !ArcImportController.arcIsHere(for: application) {
             arcTile.isEnabled = false
             arcTile.detail = "Arc isn’t on this Mac"
@@ -320,7 +330,13 @@ final class WelcomeWindowController: NSWindowController, NSWindowDelegate {
         progressRow.isHidden = false
         progress.startAnimation(nil)
         tiles.isHidden = true
+        bringingArcOver = true
+        // Hidden, not disabled: a capsule button looks the same either way.
+        continueButton.isHidden = true
         let outcome = await ArcImportController.bringOver(in: browserWindow)
+        bringingArcOver = false
+        continueButton.isHidden = false
+        if finished { application.endStarterSetOffer(in: browserWindow, adding: false) }
         progress.stopAnimation(nil)
         progressRow.isHidden = true
         switch outcome {
@@ -384,11 +400,13 @@ final class WelcomeWindowController: NSWindowController, NSWindowDelegate {
         }
     }
 
-    /// Nothing to bring over: the sidebar's Arc offer is answered too, so it does not ask again.
+    /// Nothing to bring over: the sidebar's Arc offer is answered too, so it does not ask again, and a new library gets
+    /// the starter set.
     @objc func startFresh() {
         if !application.store.answeredArcOffer {
             do { try application.store.declineArcOffer() } catch { application.report(error, in: browserWindow) }
         }
+        application.endStarterSetOffer(in: browserWindow)
         show(.makeItYours)
     }
 
@@ -762,6 +780,21 @@ final class WelcomeWindowController: NSWindowController, NSWindowDelegate {
 }
 
 extension BrowserApplication {
+    /// The welcome's first step ended with no import: a library this build made, still empty, gets the starter set, its
+    /// Work space in the accent File > New Space would give it, and the launch icon pass fetches its six sites' icons
+    /// now. Any other library, or any when `adding` is false, gets nothing, and the offer ends either way.
+    func endStarterSetOffer(in window: BrowserWindowController?, adding: Bool = true) {
+        guard store.starterSetDue else { return }
+        do {
+            guard try store.endStarterSetOffer(workSettings: adding ? Theme.newSpaceSettings(at: 1) : nil) != nil else { return }
+        } catch {
+            report(error, in: window)
+            return
+        }
+        refreshWindows()
+        if let window { fetchIconsOfAddedRows(in: window.context) }
+    }
+
     /// Shows the welcome over `window`, or brings the one showing to the front.
     @discardableResult
     func showWelcome(in window: BrowserWindowController?, appIcon: AppIconController = .shared) -> WelcomeWindowController {

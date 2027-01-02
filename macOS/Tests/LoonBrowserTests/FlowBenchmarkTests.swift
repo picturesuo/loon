@@ -246,6 +246,57 @@ final class FlowBenchmarkTests: ShellTestCase {
         try write("split_open_4", ["open": samples])
     }
 
+    /// Each split action a person takes, timed alone: split_open_4 times three opens in one main-thread block, so
+    /// its watchdog stalls add several clicks together. `<action>_stall` is the longest stall the watchdog saw from
+    /// the action's start until the run loop turned after it, 0 when none passed FlowTrace's threshold.
+    func testSplitActions() async throws {
+        try startFlow()
+        let library = try makeLibrary(favorites: 12)
+        try await timeSplitActions("split_actions", Array(library.temporary.prefix(4)))
+    }
+
+    /// The same actions in a library of about 5,000 items: two spaces of 1,700 and 1,600 in another profile.
+    func testSplitActionsLargeLibrary() async throws {
+        try startFlow()
+        let library = try ResponsivenessTests.makeLibrary(
+            ResponsivenessTests.Shape(name: "large", folders: 50, tabsPerFolder: 10, temporaryTabs: 50, unrelated: 1600), in: self)
+        window.show(space: library.alpha)
+        layout()
+        try await timeSplitActions("split_actions_large", Array(try XCTUnwrap(library.openTabs[library.alpha]).prefix(4)))
+    }
+
+    private func timeSplitActions(_ flow: String, _ ids: [NodeID]) async throws {
+        _ = try await load(ids)
+        var samples: [String: [Double]] = [:]
+        func timeAction(_ name: String, _ action: () -> Void) async throws {
+            let begin = FlowTrace.uptimeNanos
+            samples[name, default: []].append(measure(action))
+            try await turn()
+            let stalls = recorded.filter { $0.name == "MainThreadStall" && $0.uptimeNanos >= begin }
+            samples[name + "_stall", default: []].append(stalls.compactMap(\.durationNanos).map { Double($0) / 1e6 }.max() ?? 0)
+        }
+        beginMeasuring()
+        for _ in 0..<iterations {
+            window.select(node: ids[0])
+            XCTAssertNil(browser.state.splitViews[window.spaceID], "each sample starts without a split")
+            layout()
+            try await turn()
+            // Split With Open Tab, then two more pages beside it, as an Option-click on each row does.
+            try await timeAction("open_two") { window.openSplitView(with: ids[1]) }
+            try await timeAction("add_third") { window.openSplitView(with: ids[2]) }
+            try await timeAction("add_fourth") { window.openSplitView(with: ids[3]) }
+            XCTAssertEqual(window.pageArea.panes.count, 4)
+            XCTAssertEqual(window.selectedNodeID, ids[3], "the added page has the keyboard")
+            try await timeAction("close_focused") { window.removeFromSplitView(ids[3]) }
+            let other = try XCTUnwrap(browser.state.splitViews[window.spaceID]?.members.first { $0 != window.selectedNodeID })
+            try await timeAction("close_other") { window.removeFromSplitView(other) }
+            XCTAssertEqual(window.pageArea.panes.count, 2)
+            try await timeAction("close_split") { window.closeSplitView() }
+            XCTAssertNil(browser.state.splitViews[window.spaceID])
+        }
+        try write(flow, samples, notes: ["nodes": browser.state.nodes.count])
+    }
+
     private func setSidebarWidth(_ width: Double) throws {
         try browser.tryPerform([.setSidebarWidth(width)])
     }

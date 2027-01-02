@@ -96,8 +96,11 @@ macOS saves that copy of the app as an exception, so later it opens with a doubl
 
 With **Update Loon automatically** on in **Settings > General** (the default for releases with Sparkle),
 Loon checks GitHub daily while running. It verifies the signed feed, downloads the full ZIP in the background
-and verifies its signature. Quit normally and reopen Loon to use the new version. To check immediately,
-choose **Loon > Check for Updates…**, even if automatic checks are off.
+and verifies its signature. Then **Update available** shows at the foot of the sidebar: click **Restart** to install
+the new version and reopen Loon with its windows and tabs. Or leave it, and the new version installs the next time
+you quit; Loon never restarts or asks by itself. To check immediately,
+choose **Loon > Check for Updates…**, even if automatic checks are off. While a downloaded version waits, that
+command is off and **Restart** under **Update available** installs it.
 
 If the command is missing, including in 0.1.0, update manually once to get the updater. With Homebrew,
 run `brew upgrade --cask --greedy loon`. From the
@@ -128,8 +131,8 @@ that copy; [macos.md](macos.md#using-loon) (Copies of the library) says how to g
 ## Remove Loon
 
 Deleting the app leaves your browsing data behind. If you installed with Homebrew,
-`brew uninstall --zap --cask loon` quits Loon and does steps 3 and 4 except the last line (`tccutil`), moving
-the folders to the Trash. To remove Loon completely by hand:
+`brew uninstall --zap --cask loon` quits Loon and does steps 3 and 4 except the last two lines (`tccutil` and
+`security`), moving the folders to the Trash. To remove Loon completely by hand:
 
 1. If Loon is your default browser, choose another one first: Apple menu > **System Settings** >
    **Desktop & Dock** > **Default web browser**.
@@ -137,8 +140,9 @@ the folders to the Trash. To remove Loon completely by hand:
 3. Delete `/Applications/Loon.app`, and the folder you built it in if you no longer need it. The build keeps
    the Chromium Embedded Framework it downloaded in `~/Library/Caches/loon-build`; delete that folder too
    unless you will build Loon again.
-4. This deletes the [passkeys](macos.md#passkeys) Loon made, for good, so first set up another way to sign in on
-   those sites. Then, in Terminal, delete what Loon and macOS keep for it:
+4. This deletes the [passkeys](macos.md#passkeys) Loon made and the [passwords](macos.md#passwords) it saved, for
+   good, so first set up another way to sign in on those sites and keep the passwords you need somewhere else. Then,
+   in Terminal, delete what Loon and macOS keep for it:
 
    ```sh
    rm -rf ~/Library/Application\ Support/Loon
@@ -148,16 +152,18 @@ the folders to the Trash. To remove Loon completely by hand:
    defaults delete io.github.picturesuo.loon
    rm -rf ~/Library/Saved\ Application\ State/io.github.picturesuo.loon.savedState
    tccutil reset All io.github.picturesuo.loon
+   while security delete-generic-password -s "Loon Passwords" >/dev/null 2>&1; do :; done
    ```
 
 | What | Holds |
 |---|---|
-| `~/Library/Application Support/Loon` | The library: profiles, spaces, folders, tabs and their saved history, archived tabs, History, visited sites for completion, settings, site zoom levels, site icons, passkeys, easels made in earlier builds, each profile's extension folder, the compiled ad and tracker list, Loon's copies of the library in `Backups`, and, in `Chromium`, each Chromium profile's cookies, sign-ins and site data and what Chromium keeps for all of them. |
+| `~/Library/Application Support/Loon` | The library: profiles, spaces, folders, tabs and their saved history, archived tabs, History, visited sites for completion, settings, site zoom levels, site icons, passkeys, each profile's sealed passwords (`Passwords.sealed`), easels made in earlier builds, each profile's extension folder, the compiled ad and tracker list, Loon's copies of the library in `Backups`, and, in `Chromium`, each Chromium profile's cookies, sign-ins and site data and what Chromium keeps for all of them. |
 | `~/Library/WebKit/io.github.picturesuo.loon` | Each WebKit profile's cookies, sign-ins and site storage, and extensions' saved data. |
 | `~/Library/Caches/io.github.picturesuo.loon`, `~/Library/HTTPStorages/io.github.picturesuo.loon` | Caches and HTTP storage that macOS and WebKit may keep for the app. Sparkle also stages downloaded updates in the cache. |
 | `defaults delete io.github.picturesuo.loon` | Loon's preferences file, `~/Library/Preferences/io.github.picturesuo.loon.plist`, which holds window positions, the **Loon > App Icon** choice, the automatic update setting and the last update check time. Deleting it through `defaults` also clears the copy macOS holds in memory. |
 | `~/Library/Saved Application State/io.github.picturesuo.loon.savedState` | macOS's record of Loon's open windows. |
 | `tccutil reset All io.github.picturesuo.loon` | Your answers to macOS's questions about the camera, the microphone and the Desktop, Documents or Downloads folder. |
+| `security delete-generic-password -s "Loon Passwords"` | The key to each profile's passwords, one item for each profile in your login Keychain; the loop deletes them one by one until none is left. |
 
 A copy of Loon built before it took these names kept the same things under `Loom` (or `Crest` or `CRS`) and
 `io.github.picturesuo.crs`. The first launch of a newer Loon moves them to the names above

@@ -16,7 +16,7 @@ import LoonRuntime
 /// field ready.
 @MainActor
 final class CommandBarController: NSObject {
-    unowned let browser: BrowserWindowController
+    unowned let browser: BrowserWindowController // lint-allow: no-unowned owner reference, to become weak
     let overlay = CommandBarView()
     private(set) var query = ""
     /// Every row that can be chosen, in the order listed.
@@ -59,13 +59,7 @@ final class CommandBarController: NSObject {
             self.render()
         }
         overlay.onLayout = { [weak self] in self?.updatePlacement() }
-        siteCompletion.profile = { [weak browser] in browser?.profileID }
-        siteCompletion.lookup = { [weak browser] typed, profile in
-            browser?.application.store.siteCompletion(for: typed, in: profile)
-        }
-        siteCompletion.remembers = { [weak browser] site, profile in
-            browser?.application.store.siteVisits[profile]?[site] != nil
-        }
+        siteCompletion.complete(from: { [weak browser] in browser?.application }, profile: { [weak browser] in browser?.profileID })
     }
 
     var isOpen: Bool { overlay.superview != nil }
@@ -88,10 +82,11 @@ final class CommandBarController: NSObject {
         if isOpen { close(restoringFocus: true) } else { show() }
     }
 
-    func show(adding placement: SplitPlacement? = nil) {
+    /// - Parameter text: what the field starts with, selected, so typing replaces it.
+    func show(adding placement: SplitPlacement? = nil, text: String = "") {
         guard !isOpen, let window = browser.window else { return }
         guard browser.fullScreenPage == nil else {
-            return browser.afterFullScreen { [weak self] _ in self?.show(adding: placement) }
+            return browser.afterFullScreen { [weak self] _ in self?.show(adding: placement, text: text) }
         }
         browser.closeOverlays(except: overlay)
         addingPane = placement
@@ -112,8 +107,9 @@ final class CommandBarController: NSObject {
         // The overlay takes the window's size before the card is placed in it.
         host.layoutSubtreeIfNeeded()
         updatePlacement()
-        setQuery("")
+        setQuery(text)
         window.makeFirstResponder(overlay.field)
+        overlay.field.currentEditor()?.selectAll(nil)
     }
 
     /// Places the card for the window as it is now: in the middle of the whole window, or inside the empty pane
@@ -155,6 +151,8 @@ final class CommandBarController: NSObject {
         if hasKeyboard { window.makeFirstResponder(nil) }
         overlay.removeFromSuperview()
         browser.dropSearchListIfUnused()
+        searched = nil
+        recent = nil
         overlay.field.stringValue = ""
         query = ""
         rows = []
@@ -280,25 +278,70 @@ final class CommandBarController: NSObject {
                 if case .node(let a) = lhs.target, case .node(let b) = rhs.target { return a.description < b.description }
                 return false
             }
-            // The completed site, every open tab that can join, then the typed text's row; past five rows the
-            // list scrolls, since a tab left out could not be chosen for the pane.
-            return ((site.map { [$0] } ?? []) + CommandBarSearch.filter(tabs, query: query) + (action.map { [$0] } ?? []), action)
+            // The completed site, its home page when it completed to one of its pages, every open tab that can join,
+            // then the typed text's row; past five rows the list scrolls, since a tab left out could not be chosen
+            // for the pane.
+            let home = siteCompletion.completion.flatMap(CommandBarSearch.homeEntry(for:))
+            return ((site.map { [$0] } ?? []) + (home.map { [$0] } ?? []) + CommandBarSearch.filter(tabs, query: query)
+                    + (action.map { [$0] } ?? []), action)
         }
         let state = browser.state
+        let revision = browser.application.store.stateRevision, shown = browser.selectedTab?.nodeID
         if Self.isBlank(query) {
-            return (CommandBarSearch.recentTabs(in: state, profile: browser.profileID, currentSpace: browser.spaceID,
-                                                shown: browser.selectedTab?.nodeID), action)
+            let key = RecentKey(revision: revision, space: browser.spaceID, shown: shown)
+            if let recent, recent.key == key { return (recent.rows, action) }
+            let rows = CommandBarSearch.recentTabs(in: state, profile: browser.profileID, currentSpace: browser.spaceID, shown: shown)
+            recent = (key, rows)
+            return (rows, action)
         }
-        let all = browser.searchList.rows(with: browser.launcherCommands)
-        let visited = siteCompletion.completion?.site.site
+        let key = SearchedKey(revision: revision, space: browser.spaceID, commands: browser.launcherCommands)
+        if searched?.key != key {
+            searched = Searched(key: key, rows: Array(browser.searchList.rows(with: key.commands)), words: [], matched: [])
+        }
+        let words = CommandBarSearch.searchWords(query)
+        // A letter typed on at the end can only drop rows, so only the rows the text before it matched are read again.
+        let candidates = searched.flatMap { CommandBarSearch.narrows($0.words, to: words) ? $0.matched : nil }
+        let completion = siteCompletion.completion
+        let visited = completion?.site.site
         let suggested = suggestsSearches(for: action) ? CommandBarSearch.suggestionEntries(suggestions, query: query) : []
-        let rows = CommandBarSearch.typedRows(all, query: query, site: site, action: action, suggestions: suggested,
-                                              shown: browser.selectedTab?.nodeID) { entry in
-            guard let visited, case .node(let id) = entry.target else { return false }
-            return SiteMemory.site(of: state.nodes[id]?.url) == visited
+        let pages = CommandBarSearch.historyPageEntries(browser.application.oftenPages.rows(in: browser.profileID), query: query,
+                                                         completion: completion, listed: [])
+        var matched: [Int] = []
+        let rows = CommandBarSearch.typedRows(searched?.rows ?? [], among: candidates, query: query, site: site,
+                                              home: completion.flatMap(CommandBarSearch.homeEntry(for:)), action: action,
+                                              suggestions: suggested, pages: pages, shown: shown, matched: &matched) { entry in
+            guard let visited, case .node(let id) = entry.target, let url = state.nodes[id]?.url else { return false }
+            // Completed to an often visited page, only a tab showing that page stands for it.
+            if let page = completion?.page { return url == page.url }
+            return SiteMemory.site(of: url) == visited
         }
+        searched?.words = words
+        searched?.matched = matched
         return (rows, action)
     }
+
+    /// The library as of a revision, as a window showing `space` searches it with `commands`.
+    private struct SearchedKey: Equatable {
+        var revision: Int
+        var space: SpaceID
+        var commands: [LauncherCommand]
+    }
+    /// The rows last searched, the words searched for and the indices of the rows that matched them.
+    private struct Searched {
+        var key: SearchedKey
+        var rows: [SearchRow]
+        var words: [String]
+        var matched: [Int]
+    }
+    private var searched: Searched?
+
+    private struct RecentKey: Equatable {
+        var revision: Int
+        var space: SpaceID
+        var shown: NodeID?
+    }
+    /// The recent tabs nothing typed lists: the same until the library changes, the window shows another space or page.
+    private var recent: (key: RecentKey, rows: [CommandBarEntry])?
 
     /// Whether the engine is asked for searches to suggest for the typed text, whose row is `action`: only for text
     /// that is searched rather than opened as an address, so no address typed here leaves the Mac before Return, and
@@ -399,10 +442,35 @@ final class CommandBarController: NSObject {
     private func render() {
         overlay.accent = browser.highlightColor
         overlay.setSiteIcon(fieldArtwork)
+        let table = overlay.table, shown = table.numberOfRows
+        if chosenFill != renderedFill || shown == 0 { return reloadAllRows() }
+        // The rows already made are configured again, and only the difference in count is put in or taken out:
+        // `reloadData` made every row's cell and row view again on each letter typed.
+        table.beginUpdates()
+        if rows.count > shown {
+            table.insertRows(at: IndexSet(integersIn: shown..<rows.count), withAnimation: [])
+        } else if rows.count < shown {
+            table.removeRows(at: IndexSet(integersIn: rows.count..<shown), withAnimation: [])
+        }
+        table.endUpdates()
+        let kept = min(shown, rows.count)
+        if kept > 0 { table.reloadData(forRowIndexes: IndexSet(integersIn: 0..<kept), columnIndexes: [0]) }
+        overlay.showResults(rows: rows.count, query: query)
+        syncSelection()
+    }
+
+    /// Makes every row's cell and row view again, as a new fill needs: a row view keeps the fill it was made with.
+    func reloadAllRows() {
+        renderedFill = chosenFill
         overlay.table.reloadData()
         overlay.showResults(rows: rows.count, query: query)
         syncSelection()
     }
+
+    /// The chosen row's fill the rows were last made with; a row view keeps the fill it was made with.
+    private var renderedFill: NSColor?
+    /// `chosenFill` for the highlight it was worked out for: every row asks for it.
+    fileprivate var fills: (highlight: NSColor, chosen: NSColor)?
 
     private func syncSelection() {
         let table = overlay.table
@@ -490,6 +558,12 @@ final class CommandBarController: NSObject {
     /// The visited site completed in the field, while the profile still names it for what was typed.
     private var completedSite: SiteCompletion? { siteCompletion.site(for: overlay.field.stringValue) }
 
+    /// Whether a page of History listed here may still open: an often page the profile suggests, or the home page of
+    /// the site completed in the field.
+    private func isStillSuggested(_ url: URL) -> Bool {
+        browser.application.oftenPages.suggests(url, in: browser.profileID) || completedSite?.homeURL == url
+    }
+
     /// Drops a completion whose site the window's profile no longer remembers (cleared, pushed out by newer
     /// sites, or another profile shown), putting back what was typed and listing what matches it. Another row
     /// the person chose stays chosen while it is listed, and nothing chosen stays so. When the chosen row is gone, the dropped site or a
@@ -521,9 +595,9 @@ final class CommandBarController: NSObject {
         open(destination.url, typed: { if case .url = destination { true } else { false } }())
     }
 
-    /// Opens the home page of the site completed in the field, the way typed text opens.
+    /// Opens what the field completed, the site's home page or its often visited page, the way typed text opens.
     private func openSite(_ completion: SiteCompletion) {
-        open(completion.homeURL, typed: true)
+        open(completion.url, typed: true)
     }
 
     /// Opens `url` from the launcher; `typed` when a person typed its address, so its site counts as typed.
@@ -592,6 +666,9 @@ final class CommandBarController: NSObject {
                 guard let completion = completedSite else { return nil }
                 return { [self] in openSite(completion) }
             case .action: return { [self] in openTypedText() }
+            case .page(let url):
+                guard isStillSuggested(url) else { return nil }
+                return { [self] in open(url, typed: true) }
             default: return nil
             }
         }
@@ -600,6 +677,9 @@ final class CommandBarController: NSObject {
         switch target {
         case .action(.searchSuggestion(let words)):
             return { [self] in open(browser.context.addressInput.search(words).url, typed: false) }
+        case .page(let url):
+            guard isStillSuggested(url) else { return nil }
+            return { [self] in open(url, typed: true) }
         case .action(.openSite):
             guard let completion = completedSite else { return nil }
             return { [self] in openSite(completion) }
@@ -648,11 +728,11 @@ final class CommandBarController: NSObject {
         }
     }
 
-    /// Opens the folder and the folders around it in the sidebar.
+    /// Opens the folder and the folders around it in the sidebar, in its space when only another one shows it.
     private func reveal(folder id: NodeID) {
         guard browser.state.nodes[id] != nil else { return }
         browser.showSidebar()
-        browser.reveal(id)
+        browser.showFound(node: id)
     }
 
     // MARK: Receipts
@@ -721,7 +801,13 @@ extension CommandBarController: NSTableViewDataSource, NSTableViewDelegate {
     }
 
     /// The chosen row's fill: the highlight color, deepened only as far as its white words need.
-    var chosenFill: NSColor { SidebarChrome.readableUnderWhite(browser.highlightColor) }
+    var chosenFill: NSColor {
+        let highlight = browser.highlightColor
+        if let fill = fills, fill.highlight == highlight { return fill.chosen }
+        let chosen = SidebarChrome.readableUnderWhite(highlight)
+        fills = (highlight, chosen)
+        return chosen
+    }
 
     /// Whether `entry` is a tab open in this window's profile, which Return switches to: a space's temporary tab,
     /// or a kept tab, favorite or web app that has a page.
@@ -738,8 +824,13 @@ extension CommandBarController: NSTableViewDataSource, NSTableViewDelegate {
     /// It is read from the page's URL, not the shown address text, so a page with no host (a file, a data
     /// page) shows none.
     private func domain(of entry: CommandBarEntry) -> String? {
-        guard case .node(let id) = entry.target, let node = browser.state.nodes[id],
-              let host = (node.homeURL ?? node.url)?.host(), !host.isEmpty else { return nil }
+        let url: URL?
+        switch entry.target {
+        case .node(let id): url = browser.state.nodes[id].flatMap { $0.homeURL ?? $0.url }
+        case .page(let page) where entry.kind == .historyPage: url = page
+        default: return nil
+        }
+        guard let host = url?.host(), !host.isEmpty else { return nil }
         return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
     }
 
@@ -749,7 +840,9 @@ extension CommandBarController: NSTableViewDataSource, NSTableViewDelegate {
         let state = browser.state
         switch entry.target {
         case .action(.openSite):
-            return siteIcon(for: completedSite?.homeURL)
+            return siteIcon(for: completedSite?.url)
+        case .page(let url):
+            return siteIcon(for: url)
         case .action(let action):
             let name = action == .openAddress ? "globe" : "magnifyingglass"
             return Theme.symbol(name, entry.title, pointSize: 13, weight: .medium) ?? NSImage()
@@ -776,6 +869,12 @@ extension BrowserWindowController {
     @objc func showCommandBar(_ sender: Any?) {
         if commandBar == nil { commandBar = CommandBarController(browser: self) }
         commandBar?.toggle()
+    }
+
+    /// Opens the launcher with `text` in its field, selected; in a split it is aimed at the focused pane.
+    func showLauncher(editing text: String) {
+        if commandBar == nil { commandBar = CommandBarController(browser: self) }
+        commandBar?.show(text: text)
     }
 
     /// Closes the window's other overlay (the launcher or the Library), so only one is open and

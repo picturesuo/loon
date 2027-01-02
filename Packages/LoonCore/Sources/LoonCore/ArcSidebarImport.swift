@@ -86,6 +86,10 @@ public enum ArcSidebarImport {
         public var items: [String: Item]
         public var favorites: [Favorites]
 
+        /// The Arc profiles it holds a space or favorites of.
+        public var profiles: [ArcProfile] {
+            Set(spaces.map(\.profile)).union(favorites.map(\.profile)).sorted { $0.directory < $1.directory }
+        }
     }
 
     /// A tab Arc archived.
@@ -104,9 +108,7 @@ public enum ArcSidebarImport {
     public struct Library: Hashable, Sendable {
         public var sidebar: Sidebar
         /// The Arc profiles the sidebar holds a space or favorites of, the ones `plan` brings over.
-        public var profiles: [ArcProfile] {
-            Set(sidebar.spaces.map(\.profile)).union(sidebar.favorites.map(\.profile)).sorted { $0.directory < $1.directory }
-        }
+        public var profiles: [ArcProfile] { sidebar.profiles }
         public var archive: [ArchivedTab] = []
         /// Arc's name for each profile, by its folder.
         public var profileNames: [String: String] = [:]
@@ -266,22 +268,12 @@ extension ArcSidebarImport {
     /// The history's sites, busiest first: its `urls` rows grouped by site, visit and typed counts summed and
     /// the latest visit kept. Nil when the profile has no history file.
     static func readHistory(_ url: URL, scratch: URL, access: FileAccess) throws -> [SiteVisit]? {
-        guard try access.size(url) != nil else { return nil }
-        let folder = scratch.appending(path: "arc-history-\(UUID().uuidString)", directoryHint: .isDirectory)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let copy = folder.appending(path: "History")
-        try access.copy(url, copy)
-        // Chromium writes through a rollback journal or a write-ahead log; either holds rows not yet in the file.
-        for suffix in ["-wal", "-journal"] {
-            let side = URL(filePath: url.path(percentEncoded: false) + suffix)
-            if try access.size(side) != nil { try access.copy(side, URL(filePath: copy.path(percentEncoded: false) + suffix)) }
+        let read = try ArcSignIns.readCopy(of: url, prefix: "arc-history-", scratch: scratch, access: access) { database in
+            try database.query("SELECT url, visit_count, typed_count, last_visit_time FROM urls") { s throws(CoreError) in
+                (s.text(0), s.int(1), s.int(2), s.int(3))
+            }
         }
-        let database = try Database(path: copy.path(percentEncoded: false), busyTimeoutMilliseconds: 0)
-        defer { database.close() }
-        let rows = try database.query("SELECT url, visit_count, typed_count, last_visit_time FROM urls") { s throws(CoreError) in
-            (s.text(0), s.int(1), s.int(2), s.int(3))
-        }
+        guard let rows = read else { return nil }
         var sites: [String: SiteVisit] = [:]
         for (address, visits, typed, lastVisit) in rows {
             guard let site = SiteMemory.site(of: URL(string: address)) else { continue }
@@ -540,12 +532,15 @@ extension ArcSidebarImport {
         public var archive: [NodeID] = []
         /// The space shown before the import.
         public var selectedSpaceID: SpaceID
+        /// The untouched starter items the import took away first, which Undo puts back.
+        public var starterSet: StarterSet.Removal?
 
         public init(selectedSpaceID: SpaceID) { self.selectedSpaceID = selectedSpaceID }
 
         /// The commands that remove what the import added from `state`, as one batch: its folders and tabs
         /// wherever they now are (or the archive, for a tab closed since), its archive entries, its spaces with
-        /// their open tabs and its profiles with everything in them, then the space shown before. Site visits stay.
+        /// their open tabs and its profiles with everything in them, then the starter items it took away, then the space
+        /// shown before. Site visits stay.
         public func commands(for state: BrowserState) -> [Command] {
             let addedNodes = Set(nodes)
             let removedProfiles = profiles.filter { state.profiles[$0] != nil }
@@ -567,6 +562,9 @@ extension ArcSidebarImport {
             if !archived.isEmpty { commands.append(.deleteArchived(archived)) }
             commands += removedSpaces.map { .deleteSpace($0) }
             commands += removedProfiles.map { .deleteProfile($0, discardKeptItems: true) }
+            if let starterSet {
+                commands += starterSet.restoreCommands(for: state, leaving: addedNodes, spaces: Set(removedSpaces))
+            }
             commands.append(.selectSpace(selectedSpaceID))
             return commands
         }
@@ -593,6 +591,17 @@ extension ArcSidebarImport {
     public static func loonProfileID(for arc: ArcProfile, into profile: ProfileID) -> ProfileID {
         guard case .custom(let directory) = arc else { return profile }
         return ProfileID(stableID(["profile", directory, profile.description]))
+    }
+
+    /// The Loon profile an earlier import of `sidebar` went into (the `into` of `loonProfileID`): the one, `preferred`
+    /// first, in which a space of the sidebar is found as that import made it. Nil when none of its spaces is in Loon.
+    public static func importedInto(_ sidebar: Sidebar, state: BrowserState, preferred: ProfileID? = nil) -> ProfileID? {
+        let candidates = (preferred.map { [$0] } ?? []) + state.orderedProfiles.map(\.id).filter { $0 != preferred }
+        return candidates.first { into in
+            state.profiles[into] != nil && sidebar.spaces.contains { space in
+                state.spaces[spaceID(for: space, in: loonProfileID(for: space.profile, into: into))] != nil
+            }
+        }
     }
 
     /// The Loon space `arcSpace` becomes in the Loon profile its Arc profile goes into.
@@ -774,7 +783,8 @@ extension ArcSidebarImport {
                 add(container.childIDs, at: root, top: root, in: loon, place: .pinned, space: spaceID)
                 if !kept.contains(where: { $0.profile == loon }) {
                     var join = KeptJoin()
-                    join.add(try BrowserState.parentsFirst(state.nodes.values.filter { $0.container == root.container }))
+                    join.add(try BrowserState.parentsFirst(state.nodes.values.filter { $0.container == root.container }),
+                             apart: Set(state.folderSpaces.keys))
                     kept.append((loon, join))
                 }
                 let index = kept.firstIndex { $0.profile == loon }!
@@ -872,6 +882,8 @@ extension ArcSidebarImport {
         where state.splitViews[space] == nil {
             let join = importedJoin(of: space)
             guard let split = join.map({ $0.repointed(candidate.split) }) ?? candidate.split else { continue }
+            // A page an earlier import's folder took in shows where that folder does, which may be one other space.
+            if let join, split.members.contains(where: { state.folderSpaces[join.top(of: $0)].map { $0 != space } ?? false }) { continue }
             plan.commands.append(.setSplitView(space, split))
         }
         if !entries.isEmpty { plan.commands.append(.addArchiveEntries(entries)) }

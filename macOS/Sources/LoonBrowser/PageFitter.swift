@@ -4,6 +4,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 import Foundation
+import LoonCore
 import LoonRuntime
 
 /// Keeps a tab's page whole where its room is narrower than the page can go, beside a wide sidebar, in a split view
@@ -21,10 +22,29 @@ final class PageFitter {
     private var isWatching = false
     private var retried = false
     private var settling: Task<Void, Never>?
+    /// A page coming back from its saved history keeps its zoom until its load has finished: WebKit scrolls it in
+    /// whatever zoom it shows then, during the load or as it ends, from a scroll recorded in the zoom it was saved at.
+    private var waitsForLoad = false
+    /// The fit a page coming back from its history was left at, for the first document at `url` (any, when nil).
+    private var restoredFit: (fit: SavedPageHistory.Fit, url: URL?)?
 
     init(_ tab: BrowserTab) { self.tab = tab }
 
     private var room: Double { tab?.pageView.map { Double($0.bounds.width) } ?? 0 }
+
+    /// The width the shrunk page needs at actual size, saved with its history.
+    var needed: Double? { shrunk?.needed }
+
+    /// A saved history was handed to the view, which has already been given `fit`.
+    func historyRestored(_ fit: SavedPageHistory.Fit?) {
+        waitsForLoad = true
+        restoredFit = fit.map { ($0, nil) }
+    }
+
+    /// Back or Forward goes to the entry at `url`, which was shown at `fit`.
+    func returning(to url: URL, at fit: SavedPageHistory.Fit) {
+        restoredFit = (fit, url)
+    }
 
     /// Follows the tab's page after each event: every document is measured anew, as is one whose zoom the person reset.
     func follow() {
@@ -39,7 +59,28 @@ final class PageFitter {
             retried = false
             isWatching = false
             watch += 1
-            if next != nil { startWatch() }
+            let restored = restoredFit
+            restoredFit = nil
+            guard next != nil else { return }
+            // A Back or Forward that ended at another address shows another page, which is measured anew.
+            if let (fit, url) = restored, url == nil || url == page.committed?.url {
+                waitsForLoad = true
+                shrunk = (fit.needed, fit.needed * fit.zoom)
+                if let shown = tab.pageZoom, shown != fit.zoom {
+                    tab.showRestoredPage(at: fit.zoom, from: shown) { tab.send(.fit(fit.zoom)) }
+                } else {
+                    tab.send(.fit(fit.zoom))
+                }
+            }
+            if !waitsForLoad || page.current == nil {
+                waitsForLoad = false
+                startWatch()
+            }
+        } else if next != nil, waitsForLoad, page.current == nil {
+            waitsForLoad = false
+            // The room may have changed since the page was saved.
+            if shrunk != nil { roomChanged() }
+            if !isWatching { startWatch() }
         } else if next != nil, !isWatching, !retried, page.current == nil {
             // Chromium may have no script context yet at the commit; the finished page has one.
             retried = true
@@ -50,7 +91,7 @@ final class PageFitter {
     /// The page's view got another width. A shrunk page follows at once from the width it is known to need; any other
     /// page's own watch sees the change.
     func roomChanged() {
-        guard let tab, let shrunk else { return }
+        guard let tab, let shrunk, !waitsForLoad else { return }
         let room = room
         let fit = PageFit.zoom(room: room, needed: shrunk.needed)
         tab.send(.fit(fit))

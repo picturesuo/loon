@@ -210,6 +210,8 @@ final class TabTests: ShellTestCase {
         XCTAssertTrue(window.selectedTab === opener)
     }
 
+    /// Bug fix: nothing of a tab opened behind loaded until it was picked. It loads at once, at the page area's size,
+    /// and picking it loads nothing again.
     func testCommandClickOpensBackgroundTab() async throws {
         let tab = try XCTUnwrap(window.selectedTab)
         try typeAddress(server.url("/download-link").absoluteString)
@@ -219,8 +221,12 @@ final class TabTests: ShellTestCase {
         try await wait("background tab") { self.temporaryNodes.count == 2 }
         XCTAssertTrue(window.selectedTab === tab, "command-click keeps the current tab selected")
         let background = try XCTUnwrap(browser.liveTabs[temporaryNodes[1].id])
-        window.select(background)
         try await waitForLoad(background, title: "Page background")
+        let width = try await js("return window.innerWidth", in: background) as? Double
+        XCTAssertEqual(width, Double(window.content.webContainer.bounds.width))
+        window.select(background)
+        XCTAssertFalse(background.isLoading)
+        XCTAssertEqual(server.count("/page/background"), 1)
     }
 
     func testMiddleClickOpensBackgroundTab() async throws {
@@ -233,8 +239,10 @@ final class TabTests: ShellTestCase {
         XCTAssertTrue(window.selectedTab === tab, "middle-click keeps the current tab selected")
         XCTAssertEqual(tab.url, server.url("/download-link"), "middle-click does not navigate the current tab")
         let background = try XCTUnwrap(browser.liveTabs[temporaryNodes[1].id])
-        window.select(background)
         try await waitForLoad(background, title: "Page middle")
+        window.select(background)
+        XCTAssertFalse(background.isLoading)
+        XCTAssertEqual(server.count("/page/middle"), 1)
     }
 
     func testOpenedURLsWithoutAHostAreIgnored() async throws {

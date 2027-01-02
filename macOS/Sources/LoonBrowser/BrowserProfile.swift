@@ -76,7 +76,8 @@ public final class BrowserProfile {
         do {
             extensions = try ExtensionHost(configuration: .init(
                 profileID: id.rawValue, storageDirectory: extensionsDirectory, websiteDataStore: dataStore,
-                persistsExtensionStorage: persistsExtensionStorage))
+                persistsExtensionStorage: persistsExtensionStorage,
+                applicationNameForUserAgent: Self.extensionPagesBrowserName))
             extensionError = nil
         } catch {
             extensions = nil
@@ -121,6 +122,8 @@ public final class BrowserProfile {
         controller.addUserScript(PageContextMenu.script)
         // A private window keeps nothing, so it neither makes nor uses passkeys.
         if !isPrivate { PagePasskeys.scripts.forEach(controller.addUserScript) }
+        // A private window fills saved passwords too, and never saves one (`PagePasswords`).
+        controller.addUserScript(PageWebKitPasswords.script)
     }
 
     /// A page's own user content controller, with the scripts every page of the profile runs. A popup's
@@ -133,6 +136,7 @@ public final class BrowserProfile {
         if !isPrivate {
             controller.addScriptMessageHandler(PagePasskeys.Messages(), contentWorld: PagePasskeys.world, name: PagePasskeys.message)
         }
+        controller.add(PageWebKitPasswords.Messages(), contentWorld: PageWebKitPasswords.world, name: PageWebKitPasswords.message)
         controller.add(PageContextMenu.Messages(), contentWorld: PageContextMenu.world, name: PageContextMenu.message)
         controller.add(PageWebView.WaitingScriptMessages(), contentWorld: .defaultClient, name: PageWebView.WaitingScriptMessages.name)
         return controller
@@ -210,6 +214,11 @@ public final class BrowserProfile {
             }
         }
     }
+
+    /// What a WebKit profile's extension pages call their browser: Chrome, in Chrome's own form, at the version of
+    /// the Chromium Loon ships. Extensions read it to tell which browser they run in: with no name Bitwarden's
+    /// background stopped at start, and with Chrome's it got further than with Safari's. Tabs are left as they were.
+    static let extensionPagesBrowserName = "Chrome/\(LCEngine.chromiumMajorVersion).0.0.0 Safari/537.36"
 
     /// `cookie` with the end date `end`, or nil when it already has one. Nil too for a cookie WebKit keeps apart for
     /// each site that embeds it: Foundation names that site only under a key it does not document, so nothing promises

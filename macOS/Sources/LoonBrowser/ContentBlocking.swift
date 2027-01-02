@@ -82,9 +82,15 @@ final class ContentBlocking {
                         return String(decoding: data, as: UTF8.self)
                     }.value
                     let started = ContinuousClock.now
-                    // WebKit compiles on its own queue and answers here.
-                    let compiled = try await store.compileContentRuleList(forIdentifier: identifier,
-                                                                          encodedContentRuleList: json)
+                    let compile = FlowTrace.begin("ContentRulesCompile")
+                    // WebKit parses the JSON here, on the main thread (about 175 ms for the shipped list), then
+                    // compiles on its own queue (several seconds) and answers here.
+                    let compiled: WKContentRuleList?
+                    do {
+                        defer { FlowTrace.end(compile) }
+                        compiled = try await store.compileContentRuleList(forIdentifier: identifier,
+                                                                              encodedContentRuleList: json)
+                    }
                     compileDuration = ContinuousClock.now - started
                     guard let compiled else { throw CocoaError(.fileReadCorruptFile) }
                     finish(compiled)
@@ -167,9 +173,6 @@ final class ContentBlocking {
             site = next
             owner?.apply(self)
         }
-
-        /// Whether the list is on this page now.
-        var isBlocking: Bool { added != nil }
 
         fileprivate func setList(_ list: WKContentRuleList?) {
             guard list !== added, let controller else { return }

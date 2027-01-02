@@ -208,6 +208,9 @@ final class LaunchRecoveryTests: ShellTestCase {
         await turnMainQueue()
         XCTAssertEqual(created, [library.recipes, library.notes])
         XCTAssertNil(browser.extensionRestores[window.profileID], "a page loaded by a click starts no extension")
+
+        let behind = try XCTUnwrap(window.newTab(url: server.url("/page/behind"), activate: false))
+        XCTAssertFalse(behind.hasPageView, "a link opened behind waits for its own click")
     }
 
     /// A Chromium profile's restored pages wait for their clicks the same way, so a Chromium page that crashes Loon

@@ -10,6 +10,12 @@ extension NSEvent {
     var isSidebarAlternate: Bool {
         type == .keyDown && keyCode == 49 && modifierFlags.intersection([.command, .control, .shift, .option]) == .control
     }
+
+    /// ⌘Z. With Command held, `characters` is the letter the menu bar matches on any keyboard layout.
+    var isUndo: Bool {
+        type == .keyDown && modifierFlags.intersection([.command, .control, .shift, .option]) == .command
+            && characters?.lowercased() == "z"
+    }
 }
 
 extension BrowserWindowController {
@@ -48,13 +54,38 @@ extension SidebarViewController {
     /// Edit › Undo (⌘Z) while the list has the keyboard brings back the closed tab, as Reopen Closed Tab does.
     @objc func undo(_ sender: Any?) { browser?.reopenClosedTab() }
 
-    /// Undo is the window's, which undoes typing. The sidebar answers it first only while its list has the keyboard
-    /// and a closed tab can come back: the address field and a rename send their actions up through the sidebar too.
+    /// Undo is the window's, which undoes typing. The sidebar answers it first only while its list has the keyboard,
+    /// with a closed tab to bring back or a change to say no for (`changedSinceClose`): the address field and a rename
+    /// send their actions up through the sidebar too.
     override func responds(to selector: Selector!) -> Bool {
         if selector == #selector(undo(_:)) {
-            return MainActor.assumeIsolated { hasListKeyboard && browser?.hasClosedTabs == true }
+            return MainActor.assumeIsolated {
+                guard hasListKeyboard, let browser else { return false }
+                return browser.changedSinceClose || browser.hasClosedTabs
+            }
         }
         return super.responds(to: selector)
+    }
+
+    /// ⌘Z before the views and the menu get it: `pressedLast` when it comes right after a press in the sidebar that
+    /// left the keyboard elsewhere. With the list's keyboard, the menu's Undo gets the key and brings the tab back;
+    /// only a dim Undo is answered here, as the list would sound an alert for the key. A launcher the person opened
+    /// keeps ⌘Z for its text; the one an empty window opens by itself goes when the tab is back. Returns whether it
+    /// took the key.
+    func takeUndo(pressedLast: Bool) -> Bool {
+        guard let browser, pressedLast || hasListKeyboard,
+              browser.commandBar?.isOpen != true || browser.offeredLauncherWhileEmpty else { return false }
+        if browser.changedSinceClose { return true }
+        guard !hasListKeyboard, browser.hasClosedTabs else { return false }
+        browser.reopenClosedTab()
+        return true
+    }
+
+    /// Whether a press landed in the sidebar, outside the address field and a rename, where it is for typing.
+    func isPressOutsideText(_ event: NSEvent) -> Bool {
+        guard let window = view.window, event.window === window,
+              let hit = window.contentView?.superview?.hitTest(event.locationInWindow) else { return false }
+        return hit.isDescendant(of: view) && !hit.isDescendant(of: addressField) && !(hit is NSText)
     }
 
     var ring: SidebarItem? {
@@ -300,7 +331,9 @@ extension SidebarViewController: NSMenuItemValidation {
     /// The window names Undo after the typing it would take back and leaves that name on the item, so the sidebar
     /// names its own.
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
-        if item.action == #selector(undo(_:)) { item.title = "Undo Close Tab" }
-        return true
+        guard item.action == #selector(undo(_:)) else { return true }
+        let canUndo = browser?.changedSinceClose != true
+        item.title = canUndo ? "Undo Close Tab" : "Undo"
+        return canUndo
     }
 }

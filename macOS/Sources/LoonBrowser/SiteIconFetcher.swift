@@ -10,7 +10,8 @@ import Synchronization
 
 /// Fetches an icon a page names on another HTTPS host. A page's own fetch cannot read it (the icon
 /// host rarely allows cross-origin reads), so the shell makes one request of its own. The launch pass
-/// uses it too, for an unopened row's home page and icons. It shares nothing with any profile: no cookies sent or kept, no stored credentials, no cache, no referrer, and no
+/// uses it too, for an unopened row's home page and icons, and `PasskeyOffer` for the one small file a site publishes
+/// about passkeys. It shares nothing with any profile: no cookies sent or kept, no stored credentials, no cache, no referrer, and no
 /// redirect away from HTTPS.
 final class SiteIconFetcher: Sendable {
     static let shared = SiteIconFetcher()

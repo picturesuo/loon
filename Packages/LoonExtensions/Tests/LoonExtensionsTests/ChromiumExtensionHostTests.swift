@@ -154,18 +154,121 @@ final class ChromiumExtensionHostTests: XCTestCase {
         }
     }
 
-    /// The review's chosen answer: Chromium grants an optional permission only through its own prompt, so Loon
-    /// shows it as not available rather than an Allow that does nothing.
-    func testOptionalPermissionsAreNotAvailableToAllow() async throws {
+    /// The capabilities fixture, turned on with every permission it requires.
+    private func turnedOnCapabilities() async throws -> ExtensionID {
         let id = try await host.install(from: EngineHarness.fixture("capabilities")).id
-        let optional = try await host.capabilityReport(for: id).permissions.filter { $0.requirement == .optional }
-        XCTAssertEqual(optional.map(\.name), ["downloads", "cookies"])
-        XCTAssertEqual(optional.map(\.support), Array(repeating: .unavailableInHost(reason: ChromiumExtensionHost.optionalPermissionReason), count: 2))
-        do {
-            try await host.setPermission("downloads", .grant(), for: id)
-            XCTFail("an optional permission was allowed")
-        } catch ExtensionHostError.unsupportedByBrowser {
+        for permission in try await host.capabilityReport(for: id).permissions
+        where permission.requirement == .required && permission.support == .recognized {
+            try await host.setPermission(permission.name, .grant(), for: id)
         }
+        try await host.enable(id)
+        return id
+    }
+
+    /// Bitwarden's "make default password manager" step asks for its optional `privacy` permission, which
+    /// Chromium grants only through a prompt Loon's pages never showed. Loon asks the person, and only their yes
+    /// grants it.
+    func testAnOptionalPermissionAnExtensionAsksForIsGrantedOnlyByThePersonsYes() async throws {
+        let id = try await turnedOnCapabilities()
+        let folder = try XCTUnwrap(host.loadedFolder(id)).lastPathComponent
+        XCTAssertEqual(engine.loads.last, "", "nothing optional before the person allows it")
+        var asked: [ExtensionPermissionRequest] = []
+        var answer = ExtensionPermissionResponse.denyAll
+        host.permissionPrompt = { request in
+            asked.append(request)
+            return answer
+        }
+        engine.calls = []
+
+        let refused = try await host.requestPermissions(["cookies"], origins: [], for: id)
+        XCTAssertFalse(refused)
+        XCTAssertEqual(asked.map(\.extensionName), ["Loon Fixture Capabilities"])
+        XCTAssertEqual(asked.map(\.permissions), [["cookies"]])
+        XCTAssertEqual(try host.capabilityReportNow(for: id).permissions.first { $0.name == "cookies" }?.status, .notDecided,
+                       "a no is not kept, as in Chrome")
+        XCTAssertEqual(engine.calls, [], "Chromium is not touched without a yes")
+
+        answer = ExtensionPermissionResponse(allowedPermissions: ["cookies"])
+        let granted = try await host.requestPermissions(["cookies"], origins: [], for: id)
+        XCTAssertTrue(granted)
+        XCTAssertEqual(try host.capabilityReportNow(for: id).permissions.first { $0.name == "cookies" }?.status, .granted)
+        XCTAssertEqual(engine.calls, ["load \(folder)", "sites [] chromium-1", "enabled true chromium-1"],
+                       "Chromium runs it again, now with the permission")
+        XCTAssertEqual(engine.loads.last, "cookies")
+
+        engine.calls = []
+        let again = try await host.requestPermissions(["cookies", "storage"], origins: [], for: id)
+        XCTAssertTrue(again)
+        XCTAssertEqual(asked.count, 2, "what is already allowed needs no asking")
+        XCTAssertEqual(engine.calls, [])
+
+        do {
+            _ = try await host.requestPermissions(["history"], origins: [], for: id)
+            XCTFail("a permission the manifest does not name was asked about")
+        } catch ChromiumExtensionError.callRefused {
+        }
+        do {
+            _ = try await host.requestPermissions(["nativeMessaging"], origins: [], for: id)
+            XCTFail("a withheld permission was asked about")
+        } catch ChromiumExtensionError.callRefused {
+        }
+        XCTAssertEqual(asked.count, 2)
+
+        host.permissionPrompt = nil
+        let unanswered = try await host.requestPermissions(["downloads"], origins: [], for: id)
+        XCTAssertFalse(unanswered, "with no one to ask, the answer is no")
+    }
+
+    /// Rule: an extension gets an optional permission only when the person allows everything it asked for that it
+    /// lacked; it never gets one the manifest does not name or Loon withholds. Bounded: every set of the capabilities
+    /// fixture's two optional permissions, a required one, one it does not name and one Loon withholds (32 sets), each
+    /// answered no, yes, or yes to all but one, on a fresh install.
+    func testEveryRequestAndAnswerGrantsOnlyWhatThePersonAllowedInFull() async throws {
+        let names = ["cookies", "downloads", "history", "nativeMessaging", "storage"]
+        let optional: Set<String> = ["cookies", "downloads"]
+        for mask in 0..<(1 << names.count) {
+            let requested = Set(names.indices.filter { mask & (1 << $0) != 0 }.map { names[$0] })
+            let missing = requested.intersection(optional)
+            for answerKind in ["no", "yes", "all but one"] {
+                let id = try await turnedOnCapabilities()
+                var asked: [Set<String>] = []
+                host.permissionPrompt = { request in
+                    asked.append(request.permissions)
+                    switch answerKind {
+                    case "yes": return ExtensionPermissionResponse(allowedPermissions: request.permissions)
+                    case "all but one": return ExtensionPermissionResponse(allowedPermissions: Set(request.permissions.sorted().dropFirst()))
+                    default: return .denyAll
+                    }
+                }
+                let label = "\(requested.sorted()) answered \(answerKind)"
+                let refusedUpFront = requested.contains("history") || requested.contains("nativeMessaging")
+                var result: Bool?
+                do { result = try await host.requestPermissions(Array(requested), origins: [], for: id) } catch {}
+                let granted = Set(try host.capabilityReportNow(for: id).permissions
+                    .filter { optional.contains($0.name) && $0.status == .granted }.map(\.name))
+                let allowedInFull = missing.isEmpty || answerKind == "yes"
+                if refusedUpFront {
+                    XCTAssertNil(result, "\(label): refused")
+                    XCTAssertEqual(asked, [], "\(label): nobody is asked")
+                    XCTAssertEqual(granted, [], label)
+                } else {
+                    XCTAssertEqual(result, allowedInFull, label)
+                    XCTAssertEqual(asked, missing.isEmpty ? [] : [missing], "\(label): asked only for what it lacked")
+                    XCTAssertEqual(granted, allowedInFull ? missing : [], label)
+                }
+                try await host.uninstall(id)
+            }
+        }
+    }
+
+    /// The same permission allowed or taken back in Settings changes what Chromium runs the extension with.
+    func testAllowingAnOptionalPermissionInSettingsLoadsTheExtensionWithIt() async throws {
+        let id = try await turnedOnCapabilities()
+        try await host.setPermission("downloads", .grant(), for: id)
+        XCTAssertEqual(engine.loads.last, "downloads")
+        try await host.setPermission("downloads", .deny(), for: id)
+        XCTAssertEqual(engine.loads.last, "")
+        XCTAssertEqual(host.installedExtension(id)?.isEnabled, true, "an optional permission never turns it off")
     }
 
     func testUninstallRemovesItFromChromiumAndDeletesItsFiles() async throws {
@@ -261,6 +364,22 @@ final class ChromiumBridgePackageTests: XCTestCase {
         XCTAssertEqual(worker, "import '/loon-bridge-shim/shim.js';\nimport '/js/background.js';\n")
     }
 
+    /// Chromium sees an optional API permission only once the person allowed it, and then as a required one, so its
+    /// own prompt, which Loon's pages never show, has nothing to ask about.
+    func testOptionalAPIPermissionsReachChromiumOnlyAsAllowed() throws {
+        let package = EngineHarness.fixture("capabilities")
+        for granted in [Set<String>(), ["cookies"]] {
+            let folder = FileManager.default.temporaryDirectory.appending(path: "loon-optional-\(UUID().uuidString)", directoryHint: .isDirectory)
+            defer { try? FileManager.default.removeItem(at: folder) }
+            try ChromiumBridgePackage.prepare(package: package, into: folder, grantedOptionalPermissions: granted.union(["nativeMessaging"]))
+            let manifest = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: folder.appending(path: "manifest.json"))) as? [String: Any])
+            XCTAssertEqual(manifest["permissions"] as? [String],
+                           ["storage", "tabs", "offscreen", "userScripts", "sidePanel", "loonMadeUpPermission"] + granted.sorted())
+            XCTAssertEqual(manifest["optional_permissions"] as? [String], [])
+            XCTAssertEqual(manifest["optional_host_permissions"] as? [String], ["<all_urls>"])
+        }
+    }
+
     func testTheShimGoesFirstInAPageWithoutAHeadTag() {
         let tag = #"<script src="/loon-bridge-shim/shim.js"></script>"#
         XCTAssertEqual(ChromiumBridgePackage.insertShim(into: "<!doctype html><title>x</title>"), "<!doctype html>\(tag)<title>x</title>")
@@ -277,8 +396,12 @@ private final class RecordingEngine: ChromiumExtensionEngine {
     var loaded: [ChromiumLoadedExtension] = []
     private var ids: [URL: String] = [:]
 
-    func load(package: URL, into folder: URL) async throws -> String {
+    /// The optional permissions each load ran with, sorted and joined.
+    var loads: [String] = []
+
+    func load(package: URL, into folder: URL, grantedOptionalPermissions: Set<String>) async throws -> String {
         calls.append("load \(folder.lastPathComponent)")
+        loads.append(grantedOptionalPermissions.sorted().joined(separator: ","))
         let id = ids[folder] ?? "chromium-\(ids.count + 1)"
         ids[folder] = id
         loaded.removeAll { $0.id == id }

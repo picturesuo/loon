@@ -28,6 +28,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var quit: () -> Void = { NSApp.terminate(nil) }
     /// Tells AppKit whether a quit it was asked to wait for goes on; tests record it instead.
     var replyToTerminate: (Bool) -> Void = { NSApp.reply(toApplicationShouldTerminate: $0) }
+    /// Where a launch deletes copies of Arc's files left behind: the temporary folder, or in a hidden run only a folder
+    /// its test names, since other test runs share the temporary folder and may be reading their own copies.
+    var arcCopiesFolder: URL?
     /// The date a file set aside is named after; tests fix it.
     var now: () -> Date = Date.init
 
@@ -48,6 +51,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// `startingNew` is the person's word that a new library may open although copies of an earlier one are there.
     func openLibrary(startingNew: Bool = false) {
+        // Copies of Arc's files that a quit or crash left mid-read hold its sites and user names. Deleted here, while no
+        // library is open, so no import of this run can be reading one.
+        if let folder = hidden ? arcCopiesFolder : FileManager.default.temporaryDirectory {
+            ArcSignIns.removeLeftoverCopies(in: folder)
+        }
         do {
             let browser = try openBrowserOverride?() ?? BrowserApplication(
                 dataDirectory: options.dataDirectory, earlierLibraries: options.earlierLibraries,
@@ -215,6 +223,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         browser.showWelcome(in: browser.frontWindow ?? browser.windows.first)
     }
 
+    /// Help > Send Feedback… and Report a Bug…: the feedback window, over the front browser window.
+    @objc func sendFeedback(_ sender: Any?) { showFeedback(.idea) }
+    @objc func reportBug(_ sender: Any?) { showFeedback(.bug) }
+
+    private func showFeedback(_ kind: Feedback.Kind) {
+        guard let browser else { return }
+        FeedbackWindowController.show(kind, application: browser, over: browser.frontWindow)
+    }
+
     /// Loon > Settings… (⌘,) with no browser window in front, on the profile of the browser window last in front.
     @objc func showSettings(_ sender: Any?) {
         guard let browser else { return }
@@ -227,8 +244,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func makeDefaultBrowser(_ sender: Any?) { browser?.makeDefaultBrowser(from: browser?.frontWindow) }
 }
 
-extension AppDelegate: NSMenuItemValidation {
-    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+extension AppDelegate: MenuDeciding {
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool { menuDecision(menuItem) ?? false }
+
+    func menuDecision(_ menuItem: NSMenuItem) -> Bool? {
         switch menuItem.action {
         case #selector(newLittleWindow(_:)): return browser != nil
         case #selector(checkForUpdates(_:)): return browser?.updates.canCheck == true
@@ -237,7 +256,11 @@ extension AppDelegate: NSMenuItemValidation {
             let isDefault = browser.defaultBrowser.isDefault
             menuItem.title = isDefault ? "Loon Is the Default Browser" : "Make Loon the Default Browser…"
             return !isDefault && browser.canAskForDefaultBrowser
-        default: return true
+        case #selector(newWindow(_:)), #selector(newPrivateWindow(_:)), #selector(showSettings(_:)), #selector(showWelcome(_:)),
+             #selector(showReleaseNotes(_:)):
+            return true
+        case #selector(sendFeedback(_:)), #selector(reportBug(_:)): return browser != nil
+        default: return nil
         }
     }
 }

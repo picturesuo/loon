@@ -12,8 +12,9 @@
   "preview_urls": false,
   // Cloudflare turns logs on for a new Worker unless this says no.
   "observability": { "enabled": false },
-  // UTC. The first is the board's daily step; the second deletes the day's network codes as the day ends.
-  "triggers": { "crons": ["0 15 * * *", "0 0 * * *"] },
+  // UTC. The first is the board's daily step. The second, every minute, deletes emailed feedback codes that have run out
+  // and, once the day ends, the day's network and address codes.
+  "triggers": { "crons": ["0 15 * * *", "* * * * *"] },
   "d1_databases": [{ "binding": "DB", "database_name": "loon-board" }],
   "ai": { "binding": "AI" },
   "send_email": [{ "name": "MAIL" }]

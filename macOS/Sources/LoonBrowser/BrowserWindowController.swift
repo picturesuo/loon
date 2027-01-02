@@ -14,7 +14,7 @@ import WebKit
 /// node it has selected are this window's own runtime state; everything durable goes through commands.
 @MainActor
 public final class BrowserWindowController: NSWindowController {
-    unowned let application: BrowserApplication
+    unowned let application: BrowserApplication // lint-allow: no-unowned owner reference, to become weak
     /// A private window's browser exists only for this window, and its parent lets go of it when the window closes,
     /// while AppKit can still call this controller; holding it keeps `application` valid as long as the controller.
     private let privateApplication: BrowserApplication?
@@ -84,8 +84,6 @@ public final class BrowserWindowController: NSWindowController {
     private(set) var extensionWindows: [ProfileID: ExtensionWindow] = [:]
     /// The open customization panel, if any.
     var customization: SpaceCustomizationController?
-    /// The open sidebar look editor, if any.
-    var sidebarLook: SidebarLookController?
     /// The Boost whose panel Settings > Boosts > Edit asked for, until the tab it opened has a page to show it over.
     var awaitedBoost: (tab: NodeID, boost: UUID)?
     /// The site panel the address field's site button opened, while it is open (or, in hidden runs, until another opens).
@@ -110,8 +108,8 @@ public final class BrowserWindowController: NSWindowController {
     var recentFiles: RecentFilesController?
     /// Downloads, captures and screenshots that arrived while the File Library was closed; its button shows a dot for them.
     var unseenDownloads: Set<UUID> = []
-    /// New screenshots whose pictures are over the File Library button or on their way into it, oldest first.
-    var hoveringScreenshots: [ScreenshotHover] = []
+    /// New screenshots and downloads whose pictures are over the File Library button or on their way into it, oldest first.
+    var hoveringFiles: [FileHover] = []
     /// How many times the window redrew from the store, for tests and benchmarks.
     private(set) var syncCount = 0
     /// The space the window last drew, at the store's revision of it then.
@@ -144,7 +142,9 @@ public final class BrowserWindowController: NSWindowController {
     private(set) var linkPeek: LinkPeek?
     /// Whether this window offered its launcher for the empty page it shows now. Cleared when it shows a tab,
     /// so the launcher is offered once each time the window becomes empty and not again after Escape.
-    private var offeredLauncherWhileEmpty = false
+    private(set) var offeredLauncherWhileEmpty = false
+    /// Whether this window dropped, renamed or kept something since it last closed a tab.
+    var changedSinceClose = false
     /// Whether a look at the window's emptiness is waiting for the next turn of the main queue.
     private var isEmptinessCheckScheduled = false
     /// Set once the window has closed. Work put off to a later turn checks it before anything else: the
@@ -166,7 +166,6 @@ public final class BrowserWindowController: NSWindowController {
         window.contentMinSize = Self.minimumWindowSize
         window.title = "Loon"
         super.init(window: window)
-        window.delegate = self
         window.recentTabs = recentTabs
 
         sidebar.browser = self
@@ -185,7 +184,11 @@ public final class BrowserWindowController: NSWindowController {
         }
         pageArea.onUserResize = { [weak self] widths, top in self?.splitWasResized(widths: widths, topShare: top) }
         pageArea.answerDrop = { [weak self] items, index in self?.splitDropAnswer(items, at: index) ?? .unchanged }
-        pageArea.makeDrop = { [weak self] items, index in self?.dropOnPage(items, at: index) ?? false }
+        pageArea.makeDrop = { [weak self] items, index in
+            guard let self, dropOnPage(items, at: index) else { return false }
+            noteChangeWithoutUndo()
+            return true
+        }
         sidebarItem = NSSplitViewItem(sidebarWithViewController: sidebar)
         sidebarItem.minimumThickness = SidebarViewController.minimumWidth
         sidebarItem.maximumThickness = CGFloat(SidebarWidth.maximum)
@@ -236,6 +239,9 @@ public final class BrowserWindowController: NSWindowController {
                 if self.state.splitViews[self.spaceID] != nil || self.pendingPane != nil { self.showPages() }
             }
         }
+        // Set after the content and its size: each of their resizes would lay out the divider of a sidebar with no rows
+        // yet, about a quarter of a new window's time. The first draw places the divider once.
+        window.delegate = self
         window.center()
         syncWithState()
         mouseDownMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
@@ -243,10 +249,20 @@ public final class BrowserWindowController: NSWindowController {
             let taken = MainActor.assumeIsolated { self.map { $0.passMouseDown(event) == nil } ?? false }
             return taken ? nil : event
         }
+        NotificationCenter.default.addObserver(self, selector: #selector(textDidChange(_:)), name: NSText.didChangeNotification, object: nil)
+    }
+
+    /// Text can change with no key to see, as by dictation or Edit › Paste, and ⌘Z then undoes that.
+    @objc private func textDidChange(_ notification: Notification) {
+        guard let window = window as? BrowserWindow, (notification.object as? NSText)?.window === window else { return }
+        window.sidebarPressedLast = false
     }
 
     /// What the window's mouse-down monitor hands on to AppKit: the event, or nil for a click it took.
-    func passMouseDown(_ event: NSEvent) -> NSEvent? { noteMouseDown(event) ? nil : event }
+    func passMouseDown(_ event: NSEvent) -> NSEvent? {
+        (window as? BrowserWindow)?.sidebarPressedLast = sidebar.isPressOutsideText(event)
+        return noteMouseDown(event) ? nil : event
+    }
 
     /// Wires one side of the page area to this window.
     private func configurePane(_ pane: ContentViewController) {
@@ -312,8 +328,7 @@ public final class BrowserWindowController: NSWindowController {
     }
 
     func isVisible(_ node: Node) -> Bool {
-        guard !hidesEasel(node) else { return false }
-        return node.container == .kept(profileID) || node.container == .temporary(spaceID) || node.container == .favorites(profileID)
+        !hidesEasel(node) && state.isVisible(node, in: space)
     }
 
     /// Tabs and apps in sidebar order: favorites, the kept tree (inside expanded folders), then
@@ -329,12 +344,16 @@ public final class BrowserWindowController: NSWindowController {
         let state = self.state
         guard case .kept = container else { return state.children(of: container).map(\.id) }
         var result: [NodeID] = []
-        var children: [NodeID?: [(position: Int, id: NodeID)]] = [:]
-        for node in state.nodes.values where node.container == container {
-            children[node.parentID, default: []].append((node.position, node.id))
+        // Only the open folders' children are read, from the library's index of them.
+        func children(_ parent: NodeID?) -> [(position: Int, id: NodeID)] {
+            state.childIDs(of: container, parent: parent).compactMap { id in
+                // What another space's folder holds goes with it: the walk never reaches it.
+                guard let node = state.nodes[id], state.folderSpaces[id].map({ $0 == spaceID }) ?? true else { return nil }
+                return (SidebarViewController.rowPosition(of: node, in: state), id)
+            }
         }
         func walk(_ parent: NodeID?) {
-            for node in SidebarViewController.inOrder(children[parent] ?? []).compactMap({ state.nodes[$0] }) {
+            for node in SidebarViewController.inOrder(children(parent)).compactMap({ state.nodes[$0] }) {
                 if node.kind == .folder {
                     if node.isExpanded { walk(node.id) }
                 } else if withHiddenEasels || !hidesEasel(node) {
@@ -377,7 +396,7 @@ public final class BrowserWindowController: NSWindowController {
                 var shown = true
                 while let id = parent, shown {
                     guard let folder = state.nodes[id] else { shown = false; break }
-                    shown = folder.isExpanded
+                    shown = folder.isExpanded && state.folderSpaces[id].map { $0 == spaceID } ?? true
                     parent = folder.parentID
                 }
                 guard shown else { continue }
@@ -426,7 +445,6 @@ public final class BrowserWindowController: NSWindowController {
         applyTheme()
         sidebar.updateFooter()
         customization?.reload()
-        sidebarLook?.reload()
         sidebar.reload()
         shelf?.reload()
         recentFiles?.reload()
@@ -532,6 +550,8 @@ public final class BrowserWindowController: NSWindowController {
     /// at most its widest for a window this wide), or where the Library ends. Setting the divider is not a resize by the
     /// person, so it never writes that width back.
     func applySidebarWidth() {
+        let placing = FlowTrace.begin("SidebarWidth")
+        defer { FlowTrace.end(placing) }
         updateSidebarLimits()
         let shown = shownColumnWidth
         if !sidebarItem.isCollapsed, abs(sidebarWidth - shown) > 0.5, !splitController.isUserResizing {
@@ -641,7 +661,9 @@ public final class BrowserWindowController: NSWindowController {
             // Safe mode (`LaunchRecovery`) restores the selection without its page.
             select(node: remembered, activate: false, staged: staged || application.holdsRestore)
         } else {
-            syncWithState()
+            // A window drawn at the library's revision of this space with nothing selected, as a new window is after
+            // its first draw and a space switch after its commit, would only draw the same again.
+            if isOutOfDate || selectedNodeID != nil { syncWithState() }
             if !hasLeaves(atLeast: 1) { focusAddressField(revealingSidebar: false) }
         }
     }
@@ -651,8 +673,7 @@ public final class BrowserWindowController: NSWindowController {
     func selectionToRestore(in space: Space, preferring preferred: NodeID? = nil) -> NodeID? {
         let candidates = [preferred, lastShown[space.id], space.selectedNodeID].compactMap { $0 }.compactMap(rowStandingIn)
         return candidates.first { id in
-            guard let node = state.nodes[id], !hidesEasel(node),
-                  [.kept(space.profileID), .temporary(space.id), .favorites(space.profileID)].contains(node.container) else { return false }
+            guard let node = state.nodes[id], !hidesEasel(node), state.isVisible(node, in: space) else { return false }
             return !(node.kind == .webApp && node.displayMode == .window)
                 && (application.liveTabs[id].map { $0.host === self || $0.host == nil } ?? true)
         }
@@ -684,10 +705,10 @@ public final class BrowserWindowController: NSWindowController {
         if id != selectedNodeID {
             sidebar.addressField.abandonEditing()
             // Moving the keyboard between the pages of the space's split view keeps them; leaving it removes
-            // a blank page left untouched, in any pane.
-            let split = state.splitViews[spaceID]
-            let staysInSplit = split.map { split in split.contains(id) && selectedNodeID.map(split.contains) == true } ?? false
-            if !staysInSplit { discardUntouchedBlankTabs() }
+            // a blank page left untouched, in any pane. The store's split, not the one on screen, says which pages
+            // stay: a page just taken out of the split is still on screen beside them.
+            let staying = state.splitViews[spaceID].flatMap { $0.contains(id) ? $0.members : nil } ?? [id]
+            discardUntouchedBlankTabs(keeping: Set(staying))
         }
         guard state.nodes[id] != nil else { return }
         let discarded = state.nodes.count != nodeCountBefore
@@ -851,16 +872,18 @@ public final class BrowserWindowController: NSWindowController {
 
     public func select(_ tab: BrowserTab) { select(node: tab.nodeID) }
 
-    /// Shows a tab or web app found by the command bar or the address field's suggestions, switching
-    /// to its space first when it is in another. The target is made its space's remembered page
+    /// Shows a tab, web app or folder found by the command bar or the address field's suggestions, switching
+    /// to its space first when it is in another. A page is made its space's remembered page
     /// before the switch so the switch loads it and not some other page.
     func showFound(node id: NodeID) {
         guard let node = state.nodes[id], !hidesEasel(node) else { return }
-        if !isVisible(node), let space = node.container.spaceID
+        if !isVisible(node), let space = state.onlySpace(of: node)
             ?? state.profileID(of: node.container).flatMap({ state.profiles[$0]?.lastSelectedSpaceID }) {
-            application.perform([.activate(id)], in: self)
-            // The space opens on the found item, not on the page this window last showed there.
-            lastShown[space] = id
+            if node.kind != .folder {
+                application.perform([.activate(id)], in: self)
+                // The space opens on the found item, not on the page this window last showed there.
+                lastShown[space] = id
+            }
             show(space: space)
         }
         reveal(id)
@@ -910,11 +933,11 @@ public final class BrowserWindowController: NSWindowController {
     }
 
     /// A blank tab the person opened and left without typing anything is removed, not archived: the
-    /// selected one, and the other pages of the split view on screen.
-    private func discardUntouchedBlankTabs() {
+    /// selected one, and the other pages of the split view on screen, except those `staying`.
+    private func discardUntouchedBlankTabs(keeping staying: Set<NodeID> = []) {
         let others = selectedNodeID.flatMap { selected in shownSplit.map { $0.members.filter { $0 != selected } } } ?? []
         let candidates = [selectedNodeID].compactMap { $0 } + others
-        let blank = candidates.filter(isUntouchedBlankTab)
+        let blank = candidates.filter { !staying.contains($0) && isUntouchedBlankTab($0) }
         guard !blank.isEmpty else { return }
         if let selected = selectedNodeID, blank.contains(selected) { selectedNodeID = nil }
         application.perform(blank.map { .deleteNode($0) }, in: self, refresh: false)
@@ -949,7 +972,9 @@ public final class BrowserWindowController: NSWindowController {
         if activate {
             select(node: id)
         } else {
-            _ = application.liveTab(for: id, host: self)
+            let tab = application.liveTab(for: id, host: self)
+            // Loads now, to be ready when it is picked. Sized in the same turn, or it would lay out at no width.
+            if let tab, !tab.isBlank, !application.holdsRestore { tab.ensurePage()?.frame = pageArea.grid.bounds }
             sidebar.reload()
         }
         if focusAddress { focusAddressField(revealingSidebar: true) }
@@ -1072,23 +1097,18 @@ public final class BrowserWindowController: NSWindowController {
         sidebar.refreshNavigation()
     }
 
+    /// The profile's often visited pages changed: what the address field and the launcher list follows them.
+    func oftenPagesChanged() {
+        sidebar.suggestions.reload()
+        commandBar?.reload()
+    }
+
     /// Drops a visited-site completion on screen whose site the window's profile no longer remembers (it
     /// was cleared, or the window now shows another profile), putting back what was typed.
     func revalidateSiteCompletions() {
         sidebar.addressField.revalidateSiteCompletion()
         commandBar?.revalidateSiteCompletion()
     }
-
-    /// Restores the newest archived tab of this profile, with its saved history.
-    public func reopenClosedTab() {
-        if linkPeek?.reopen() == true { return }
-        guard let entry = state.archiveEntries(in: profileID).first else { return }
-        let destination = entry.spaceID == spaceID ? nil : Location(.temporary(spaceID), index: 0)
-        guard application.perform([.restoreArchived(entry.id, at: destination)], in: self) != nil else { return }
-        select(node: entry.id)
-    }
-
-    var hasClosedTabs: Bool { linkPeek?.canReopen == true || !state.archiveEntries(in: profileID).isEmpty }
 
     /// Shows `url` in this window's Peek, over the page `source` shows.
     func openPeek(_ url: URL, from source: BrowserTab) {
@@ -1239,9 +1259,9 @@ extension BrowserWindowController: TabHost, TabPresenting {
     }
     func tab(_ tab: BrowserTab, openInSplit url: URL) { openLinkBeside(tab, url: url) }
 
-    /// A split and a Peek open beside or over the page on screen, so a page this window does not show offers tabs only.
+    /// A split and a Peek open beside or over the page on screen, so a page this window does not show offers a tab only.
     func linkMenuPlaces(for tab: BrowserTab) -> [PageContextMenu.Place] {
-        pane(showing: tab) != nil ? [.newTab, .backgroundTab, .splitView, .peek] : [.newTab, .backgroundTab]
+        pane(showing: tab) != nil ? [.newTab, .splitView, .peek] : [.newTab]
     }
 
     func tab(_ tab: BrowserTab, openInPeek url: URL) { openPeek(url, from: tab) }

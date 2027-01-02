@@ -24,6 +24,7 @@ final class EaselShellTests: ShellTestCase {
     }
 
     var canvas: EaselViewController { window.easel! }
+    func shown() throws -> EaselDestination { try XCTUnwrap(canvas.destination) }
 
     func easelFolder(_ easel: NodeID, profile: ProfileID? = nil) -> URL {
         browser.easelStorage.folder(profile: profile ?? window.profileID, easel: easel)
@@ -351,8 +352,8 @@ final class EaselShellTests: ShellTestCase {
         browser.confirmationHandler = { _ in true }
         let easel = try newEasel()
         let image = fixtureImage()
-        let first = try XCTUnwrap(canvas.add(image: image))
-        let second = try XCTUnwrap(canvas.add(image: image))
+        let first = try XCTUnwrap(canvas.add(image: image, to: shown()))
+        let second = try XCTUnwrap(canvas.add(image: image, to: shown()))
         let folder = easelFolder(easel)
         XCTAssertEqual(files(in: folder).count, 2)
 
@@ -365,9 +366,9 @@ final class EaselShellTests: ShellTestCase {
         // Another easel's files stay when this one goes; deleting it asks first, as for kept work.
         window.newEasel(nil)
         let other = try XCTUnwrap(window.selectedEaselID)
-        let kept = try XCTUnwrap(canvas.add(image: image))
+        let kept = try XCTUnwrap(canvas.add(image: image, to: shown()))
         window.deleteNode(easel)
-        XCTAssertEqual(browser.confirmationsAsked.last?.message.contains("1 easel"), true)
+        XCTAssertEqual(browser.confirmationsAsked.last?.message, "It can’t be restored.")
         XCTAssertNil(state.nodes[easel])
         XCTAssertFalse(FileManager.default.fileExists(atPath: folder.path(percentEncoded: false)))
         XCTAssertEqual(files(in: easelFolder(other)), ["\(kept.rawValue.uuidString).png"])
@@ -376,7 +377,7 @@ final class EaselShellTests: ShellTestCase {
         let second2 = try XCTUnwrap(window.createSpace(in: window.profileID, name: "Trips"))
         window.show(space: second2)
         let inSpace = try newEasel()
-        canvas.add(image: image)
+        try canvas.add(image: image, to: shown())
         let asked = browser.confirmationsAsked.count
         window.deleteSpace(second2)
         XCTAssertNil(state.spaces[second2])
@@ -422,7 +423,7 @@ final class EaselShellTests: ShellTestCase {
 
     func testAMissingPictureShowsAPlaceholder() throws {
         let easel = try newEasel()
-        let id = try XCTUnwrap(canvas.add(image: fixtureImage()))
+        let id = try XCTUnwrap(canvas.add(image: fixtureImage(), to: shown()))
         try FileManager.default.removeItem(at: easelFolder(easel).appending(path: "\(id.rawValue.uuidString).png"))
         try relaunch()
         let view = try XCTUnwrap(window.easel?.itemViews[id])
@@ -504,7 +505,7 @@ final class EaselShellTests: ShellTestCase {
 
         // An easel deleted before its picture arrives takes nothing, and no file is left for it.
         let destination = try XCTUnwrap(canvas.destination)
-        XCTAssertEqual(destination.easel, second)
+        XCTAssertEqual(destination.easelID, second)
         window.deleteNode(second)
         XCTAssertNil(state.nodes[second])
         let late = await canvas.snapshot(of: page.nodeID, to: destination)
@@ -525,7 +526,8 @@ final class EaselShellTests: ShellTestCase {
         }
         func snapshot(changingPage change: () async throws -> Void) async throws -> EaselItemID? {
             held.close()
-            let taking = Task { await self.canvas.snapshot(of: page.nodeID) }
+            let destination = try shown()
+            let taking = Task { await self.canvas.snapshot(of: page.nodeID, to: destination) }
             do {
                 try await wait("the picture taken and held") { held.isHolding }
                 try await change()
@@ -612,7 +614,8 @@ final class EaselShellTests: ShellTestCase {
         let noteID = try XCTUnwrap(canvas.canvas.selectedItem)
         let note = try XCTUnwrap(state.easelItems[noteID]?.frame)
         // A picture over the note's right half, added after it, so on top.
-        let picture = try XCTUnwrap(canvas.add(image: fixtureImage(), at: NSPoint(x: note.x + note.width, y: note.y + note.height / 2)))
+        let picture = try XCTUnwrap(canvas.add(image: fixtureImage(), at: NSPoint(x: note.x + note.width, y: note.y + note.height / 2),
+                                               to: shown()))
         XCTAssertEqual(state.items(onEasel: canvas.easelID).map(\.id), [noteID, picture])
         canvas.view.layoutSubtreeIfNeeded()
         let visible = canvas.scrollView.contentView.bounds
@@ -808,8 +811,8 @@ final class EaselShellTests: ShellTestCase {
         let note = try XCTUnwrap(canvas.canvas.selectedItem)
         canvas.itemViews[note]?.textView?.insertText("Trip ideas: compare the two hotels before Friday", replacementRange: NSRange(location: 0, length: 0))
         canvas.saveTextNow()
-        canvas.add(image: fixtureImage(), at: NSPoint(x: 520, y: 170))
-        _ = await canvas.snapshot(of: page.nodeID)
+        try canvas.add(image: fixtureImage(), at: NSPoint(x: 520, y: 170), to: shown())
+        _ = try await canvas.snapshot(of: page.nodeID, to: shown())
         try await snapshot("filled")
     }
 }

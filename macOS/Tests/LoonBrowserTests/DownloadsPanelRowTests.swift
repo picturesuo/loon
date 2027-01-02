@@ -525,6 +525,44 @@ final class DownloadsPanelRowTests: ShellTestCase {
         try assertSitesWhole("after the download finished")
     }
 
+    /// The sidebar looks review: in one list two rows shortened their site to "127.…" while the rows above showed
+    /// "127.0.0.1". At every width each row's site shows whole or not at all, and its age, dots and size stay whole.
+    func testEachRowShowsItsSiteWholeOrNotAtAllAtEveryWidth() async throws {
+        let host = try XCTUnwrap(window.newTab(url: server.url("/page/downloads-host")))
+        try await wait("the host page", timeout: 30) { !host.isLoading && host.committedNavigationCount > 0 }
+        let webView = try XCTUnwrap(host.webView)
+        let center = self.center, profile = window.profileID, page = server.url("/page/downloads-host")
+        for name in ["budget-2027.bin", "field-notes.bin"] {
+            webView.startDownload(using: URLRequest(url: server.url("/file?name=\(name)"))) { download in
+                MainActor.assumeIsolated { center.adopt(download, profileID: profile, pageURL: page) }
+            }
+        }
+        try await wait("the downloads to finish", timeout: 60) { center.items.count == 2 && center.items.allSatisfy { $0.state == .finished } }
+        recent.show()
+        var leftOut = 0
+        for width in [180.0, 220, 260, 320] {
+            browser.perform([.setSidebarWidth(width)], in: window)
+            layout()
+            for row in 0..<recent.items.count {
+                let cell = try cell(row), context = "row \(row) at \(Int(width)) pt"
+                func whole(_ label: NSTextField?) -> Bool {
+                    guard let label, !label.isHidden else { return true }
+                    return label.frame.width >= label.intrinsicContentSize.width - 0.5
+                }
+                XCTAssertTrue(whole(cell.siteLabel), "\(context): the site \(cell.siteLine ?? "") is whole or hidden")
+                XCTAssertTrue(whole(cell.statusLabel), "\(context): the age is whole")
+                XCTAssertTrue(whole(cell.detailsLabel), "\(context): the size is whole")
+                if cell.detailsLabel.isHidden, !cell.detailsLabel.stringValue.isEmpty { leftOut += 1 }
+                if cell.siteLine == nil {
+                    leftOut += 1
+                    XCTAssertTrue(cell.detailsLabel.isHidden, "\(context): the size gives way before the site")
+                } else { XCTAssertEqual(cell.siteLine, "127.0.0.1", context) }
+                if width >= 260 { XCTAssertNotNil(cell.siteLine, "\(context): the default sidebar says the site each file came from") }
+            }
+        }
+        XCTAssertGreaterThan(leftOut, 0, "a narrow sidebar leaves out a size or a site")
+    }
+
     func testTheListRisesIntoPlaceAndOnlyFadesWithReduceMotion() {
         Motion.reducedOverride = false
         recent.show()

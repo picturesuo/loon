@@ -11,14 +11,21 @@ public struct BrowserState: Hashable, Sendable {
     public internal(set) var boosts: [Boost] = []
     public internal(set) var profiles: [ProfileID: Profile]
     public internal(set) var spaces: [SpaceID: Space]
-    /// Changed only through `setNode` and `updateNode`, which record each id in `touched`.
+    /// Changed only through `setNode` and `updateNode`, which record each id in `touched` and keep `siblingGroups`.
     public private(set) var nodes: [NodeID: Node]
+    /// The ids of each sibling group of `nodes`, whatever their positions: one group's children are read without going
+    /// through every node of the library, which at thousands of items made each move and sidebar list cost as much as
+    /// reading all of them. Derived from `nodes`, so equality and hashing leave it out.
+    private var siblingGroups: [SiblingKey: Set<NodeID>] = [:]
     /// Changed only through `setArchiveEntry` and `updateArchiveEntry`, which record each id in `touched`.
     public private(set) var archive: [NodeID: ArchiveEntry]
     /// The space the browser shows. Always refers to an existing space.
     public internal(set) var selectedSpaceID: SpaceID
     /// The split view of each space that has one: at most one per space.
     public internal(set) var splitViews: [SpaceID: SplitView]
+    /// The space of each one-space folder: a top-level kept folder that shows, with everything in it, only there.
+    /// A folder without an entry shows in every space of its profile. Each entry passes `folderSpaceProblem`.
+    public internal(set) var folderSpaces: [NodeID: SpaceID] = [:]
     /// The sidebar's width, row height and hidden kept items, the same in every space.
     public internal(set) var sidebar: SidebarLayout
     /// The notes, pictures and snapshots on every easel. Changed only through `setEaselItem` and
@@ -40,8 +47,18 @@ public struct BrowserState: Hashable, Sendable {
     /// Compares every stored property but `touched`.
     public static func == (a: BrowserState, b: BrowserState) -> Bool {
         a.boosts == b.boosts && a.profiles == b.profiles && a.spaces == b.spaces && a.nodes == b.nodes && a.archive == b.archive
-            && a.selectedSpaceID == b.selectedSpaceID && a.splitViews == b.splitViews && a.sidebar == b.sidebar
+            && a.selectedSpaceID == b.selectedSpaceID && a.splitViews == b.splitViews && a.folderSpaces == b.folderSpaces
+            && a.sidebar == b.sidebar
             && a.easelItems == b.easelItems
+    }
+
+    /// Whether this state differs from `old` when one change made it from `old` with `touched` naming what it wrote:
+    /// `!=` without reading every node of the library.
+    func differs(fromBeforeChange old: BrowserState) -> Bool {
+        if boosts != old.boosts || profiles != old.profiles || spaces != old.spaces || selectedSpaceID != old.selectedSpaceID
+            || splitViews != old.splitViews || folderSpaces != old.folderSpaces || sidebar != old.sidebar { return true }
+        return touched.nodes.contains { nodes[$0] != old.nodes[$0] } || touched.archive.contains { archive[$0] != old.archive[$0] }
+            || touched.easelItems.contains { easelItems[$0] != old.easelItems[$0] }
     }
 
     public func hash(into hasher: inout Hasher) {
@@ -52,6 +69,7 @@ public struct BrowserState: Hashable, Sendable {
         hasher.combine(archive)
         hasher.combine(selectedSpaceID)
         hasher.combine(splitViews)
+        hasher.combine(folderSpaces)
         hasher.combine(sidebar)
         hasher.combine(easelItems)
     }
@@ -64,6 +82,7 @@ public struct BrowserState: Hashable, Sendable {
         self.profiles = profiles
         self.spaces = spaces
         self.nodes = nodes
+        self.siblingGroups = Self.index(nodes)
         self.archive = archive
         self.selectedSpaceID = selectedSpaceID
         self.splitViews = splitViews
@@ -101,7 +120,29 @@ public struct BrowserState: Hashable, Sendable {
 
     /// Children of a container root (`parent == nil`) or of a folder, in order.
     public func children(of container: Container, parent: NodeID? = nil) -> [Node] {
-        nodes.values.filter { $0.container == container && $0.parentID == parent }.sorted(by: Self.isOrderedBefore)
+        (siblingGroups[SiblingKey(container: container, parent: parent)] ?? []).compactMap { nodes[$0] }.sorted(by: Self.isOrderedBefore)
+    }
+
+    /// The ids of the children of a container root (`parent == nil`) or of a folder, in no order: for a reader that
+    /// orders them itself, or wants only some of them.
+    public func childIDs(of container: Container, parent: NodeID? = nil) -> Set<NodeID> {
+        siblingGroups[SiblingKey(container: container, parent: parent)] ?? []
+    }
+
+    private static func index(_ nodes: [NodeID: Node]) -> [SiblingKey: Set<NodeID>] {
+        var index: [SiblingKey: Set<NodeID>] = [:]
+        for node in nodes.values { index[node.siblingKey, default: []].insert(node.id) }
+        return index
+    }
+
+    /// Moves `id` in `siblingGroups` from the group of `before` to that of `after`, either nil when there is none.
+    private mutating func reindex(_ id: NodeID, from before: SiblingKey?, to after: SiblingKey?) {
+        guard before != after else { return }
+        if let before {
+            siblingGroups[before]?.remove(id)
+            if siblingGroups[before]?.isEmpty == true { siblingGroups[before] = nil }
+        }
+        if let after { siblingGroups[after, default: []].insert(id) }
     }
 
     /// The order of siblings: `children(of:parent:)` sorts by it, and so must anything that groups children itself.
@@ -146,6 +187,39 @@ public struct BrowserState: Hashable, Sendable {
             steps += 1
         }
         return false
+    }
+
+    /// The only space that shows a node: its own for a temporary tab, its top-level folder's for a node of a one-space
+    /// folder. Nil when every space of its profile shows it.
+    public func onlySpace(of node: Node) -> SpaceID? {
+        if let space = node.container.spaceID { return space }
+        guard !folderSpaces.isEmpty, case .kept = node.container else { return nil }
+        var top = node, steps = 0
+        // Bounded, since a library is asked before its folders are known to hold no cycle.
+        while let parent = top.parentID.flatMap({ nodes[$0] }), steps < nodes.count {
+            top = parent
+            steps += 1
+        }
+        return folderSpaces[top.id]
+    }
+
+    /// Whether `space` shows `node`: the one answer every list, window and check follows. A profile's kept items and
+    /// favorites show in each of its spaces, except what a one-space folder holds.
+    public func isVisible(_ node: Node, in space: Space) -> Bool {
+        guard profileID(of: node.container) == space.profileID else { return false }
+        return onlySpace(of: node).map { $0 == space.id } ?? true
+    }
+
+    /// Why the folder `id` cannot show only in the space `spaceID`, or nil when it can: only a top-level kept folder
+    /// has a choice of its own, among its profile's spaces.
+    public func folderSpaceProblem(_ id: NodeID, in spaceID: SpaceID) -> CoreError? {
+        guard let folder = nodes[id] else { return .notFound("node \(id)") }
+        guard let space = spaces[spaceID] else { return .notFound("space \(spaceID)") }
+        guard folder.kind == .folder, folder.parentID == nil, case .kept(let profile) = folder.container else {
+            return .invalidOperation("only a kept folder outside other folders can show in one space")
+        }
+        guard space.profileID == profile else { return .invalidLocation("a folder’s space must be in its profile") }
+        return nil
     }
 
     /// Why `split` cannot be the split view of the space `spaceID`, or nil when it can: two to four
@@ -198,13 +272,17 @@ public struct BrowserState: Hashable, Sendable {
     // MARK: Writing nodes and archive entries
 
     mutating func setNode(_ node: Node?, for id: NodeID) {
+        let before = nodes[id]?.siblingKey
         nodes[id] = node
+        reindex(id, from: before, to: node?.siblingKey)
         touched.nodes.insert(id)
     }
 
     /// Changes the node `id`, which must exist.
     mutating func updateNode(_ id: NodeID, _ change: (inout Node) -> Void) {
+        let before = nodes[id]!.siblingKey
         change(&nodes[id]!)
+        reindex(id, from: before, to: nodes[id]!.siblingKey)
         touched.nodes.insert(id)
     }
 
@@ -232,10 +310,17 @@ public struct BrowserState: Hashable, Sendable {
 
     /// Whether this state, which one commit made from `old` with `touched` naming what it wrote, has other rows
     /// than `old`: other nodes, a node in another place or of another kind, a folder opened or closed, the kept items
-    /// hidden or shown, or other split views. The cost follows the commit, not the library's size.
+    /// hidden or shown, a folder in other spaces, or other split views. The cost follows the commit, not the library's size.
     func hasOtherRows(than old: BrowserState) -> Bool {
-        if splitViews != old.splitViews || sidebar.hidesKeptItems != old.sidebar.hidesKeptItems { return true }
-        return touched.nodes.contains { id in
+        splitViews != old.splitViews || nodesPlacedOtherwise(than: old).map { !$0.isEmpty } ?? true
+    }
+
+    /// The nodes this state, made by one commit from `old` with `touched` naming what it wrote, places otherwise: added,
+    /// removed, or of another container, parent, position, kind or openness. Nil when it changed what places every
+    /// row: which folders show in one space only, or whether the kept items are hidden.
+    func nodesPlacedOtherwise(than old: BrowserState) -> Set<NodeID>? {
+        if folderSpaces != old.folderSpaces || sidebar.hidesKeptItems != old.sidebar.hidesKeptItems { return nil }
+        return touched.nodes.filter { id in
             let before = old.nodes[id], after = nodes[id]
             return before?.container != after?.container || before?.parentID != after?.parentID
                 || before?.position != after?.position || before?.kind != after?.kind
@@ -245,7 +330,8 @@ public struct BrowserState: Hashable, Sendable {
 
     /// The spaces that a window showing them draws otherwise than in `old`, when one commit made this state from `old`
     /// with `touched` naming what it wrote, and closed the pages of `unloaded`, whose nodes it left alone. A node
-    /// reaches the space listing it or, kept or a favorite, every space of its profile; a profile, a space, a Boost,
+    /// reaches the space listing it or, kept or a favorite, every space of its profile, as a folder shown in other
+    /// spaces does; a profile, a space, a Boost,
     /// an easel's item and the sidebar's layout reach every space. When a node was last shown and which page a space
     /// remembers are drawn by no window. The cost follows the commit, not the library's size.
     func spacesDrawnOtherwise(than old: BrowserState, unloaded: Set<NodeID>) -> Set<SpaceID> {
@@ -274,6 +360,11 @@ public struct BrowserState: Hashable, Sendable {
             }
             containers.formUnion([before, after].compactMap { $0?.container })
         }
+        if folderSpaces != old.folderSpaces {
+            for id in Set(folderSpaces.keys).union(old.folderSpaces.keys) where folderSpaces[id] != old.folderSpaces[id] {
+                containers.formUnion([old.nodes[id], nodes[id]].compactMap { $0?.container })
+            }
+        }
         for container in containers {
             if let space = container.spaceID {
                 changed.insert(space)
@@ -297,6 +388,7 @@ public struct BrowserState: Hashable, Sendable {
         }
         for (key, positions) in siblingPositions { try checkDense(positions, "children of \(key)") }
         for entry in archive.values { try validate(entry) }
+        try validateFolderSpaces()
         try validateSplitViews()
         var stacks: [NodeID: [Int]] = [:]
         for item in easelItems.values {
@@ -334,17 +426,16 @@ public struct BrowserState: Hashable, Sendable {
             }
         }
         if !changedGroups.isEmpty {
-            var siblingPositions: [SiblingKey: [Int]] = [:]
-            for node in nodes.values where changedGroups.contains(node.siblingKey) {
-                siblingPositions[node.siblingKey, default: []].append(node.position)
+            for key in changedGroups {
+                try checkDense((siblingGroups[key] ?? []).compactMap { nodes[$0]?.position }, "children of \(key)")
             }
-            for key in changedGroups { try checkDense(siblingPositions[key] ?? [], "children of \(key)") }
         }
         for id in touched.archive {
             guard let entry = archive[id] else { continue }
             guard nodes[id] == nil else { throw .invalidState("node \(id) is also archived") }
             try validate(entry)
         }
+        try validateFolderSpaces()
         try validateSplitViews()
         var changedStacks = Set<NodeID>()
         for id in touched.easelItems {
@@ -434,6 +525,14 @@ public struct BrowserState: Hashable, Sendable {
         guard profiles[entry.profileID] != nil else { throw .invalidState("archive entry \(entry.id) has no profile") }
         if let spaceID = entry.spaceID {
             guard spaces[spaceID]?.profileID == entry.profileID else { throw .invalidState("archive entry \(entry.id) space invalid") }
+        }
+    }
+
+    private func validateFolderSpaces() throws(CoreError) {
+        for (folder, space) in folderSpaces {
+            if let problem = folderSpaceProblem(folder, in: space) {
+                throw .invalidState("space of folder \(folder) invalid: \(problem)")
+            }
         }
     }
 

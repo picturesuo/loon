@@ -10,7 +10,7 @@
     {"id": "copy-https", "kind": "bug", "title": "Copying an address leaves out https://", "found": "2026-12-25T12:17:11Z"},
     {"id": "arc-history", "kind": "feature", "title": "Bring over Arc’s page history", "found": "2026-12-25T12:17:13Z"},
     {"id": "print-pdf-edges", "kind": "bug", "title": "Printing a PDF cuts off the edges", "found": "2026-12-25T12:32:00Z"},
-    {"id": "video-window", "kind": "feature", "title": "Keep a playing video in view in a small window", "found": "2026-12-19T12:02:30Z", "done": "2026-12-27T20:49:56Z"},
+    {"id": "video-window", "kind": "feature", "title": "Keep a playing video in view in a small window", "found": "2026-12-19T12:02:30Z", "done": "2026-12-27T20:49:56Z", "version": "0.1.3"},
     {"id": "full-screen-stuck", "kind": "bug", "title": "Loon could stay stuck in full screen", "found": "2026-12-26T19:30:17Z", "done": "2026-12-27T04:38:30Z", "version": "0.1.2"},
     {"id": "touch-id", "kind": "feature", "title": "Sign in to sites with Touch ID", "found": "2026-12-26T03:52:44Z", "done": "2026-12-26T23:30:50Z", "version": "0.1.2"},
     {"id": "resize-sidebar", "kind": "feature", "title": "Resize the slide-out sidebar", "found": "2026-12-24T15:39:54Z", "done": "2026-12-26T21:56:33Z", "version": "0.1.2"},

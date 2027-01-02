@@ -9,7 +9,7 @@ import XCTest
 @testable import LoonBrowser
 
 /// Loon > Settings… (⌘,): someone coming from Arc or Chrome presses ⌘, and finds Loon's choices together in one window
-/// with General, Appearance, Privacy, Boosts and Extensions pages, instead of spread across the Loon, View and History menus.
+/// with General, Appearance, Privacy, Passwords, Boosts and Extensions pages, instead of spread across the Loon, View and History menus.
 /// Each switch there changes the same stored preference as its menu item, both ways, and every control has a keyboard
 /// path and a name VoiceOver reads.
 @MainActor
@@ -86,7 +86,10 @@ final class SettingsWindowTests: ShellTestCase {
         var visited = [first]
         for _ in 0..<80 {
             try press("\t", keyCode: 48, in: window)
-            guard let view = window.firstResponder as? NSView, view !== first else { break }
+            guard var view = window.firstResponder as? NSView else { break }
+            // A text field takes the keyboard through the window's field editor, which works for it.
+            if let editor = view as? NSTextView, editor.isFieldEditor, let field = editor.delegate as? NSView { view = field }
+            guard view !== first else { break }
             visited.append(view)
         }
         return visited
@@ -154,7 +157,7 @@ final class SettingsWindowTests: ShellTestCase {
         XCTAssertTrue(settings.general.view.window === nsWindow)
         XCTAssertFalse(nsWindow.isVisible, "a hidden run never shows it")
         XCTAssertNil(nsWindow.toolbar, "the pages are listed in a sidebar, as the browser lists its tabs")
-        XCTAssertEqual(settings.rows.map { $0.accessibilityLabel() }, ["General", "Appearance", "Privacy", "Boosts", "Extensions"])
+        XCTAssertEqual(settings.rows.map { $0.accessibilityLabel() }, ["General", "Appearance", "Privacy", "Passwords", "Boosts", "Extensions"])
         for (row, pane) in zip(settings.rows, SettingsPane.allCases).reversed() {
             row.performClick(nil)
             XCTAssertEqual(settings.pane, pane, "the \(pane.title) row shows its page")
@@ -196,7 +199,7 @@ final class SettingsWindowTests: ShellTestCase {
         let content = try XCTUnwrap(settings.window?.contentView)
         settings.window?.appearance = NSAppearance(named: .darkAqua)
         content.layoutSubtreeIfNeeded()
-        XCTAssertEqual(settings.rows.count, 5)
+        XCTAssertEqual(settings.rows.count, 6)
         for row in settings.rows {
             // The icon's part of the row, before its words.
             XCTAssertGreaterThan(try brightest(in: row, width: 34), 0.6, row.pane.title)
@@ -273,9 +276,9 @@ final class SettingsWindowTests: ShellTestCase {
         XCTAssertEqual(settings.pane, .extensions, "nothing is below the last page")
         try arrow(.upArrow, keyCode: 126)
         XCTAssertEqual(settings.pane, .boosts)
-        XCTAssertTrue(nsWindow.firstResponder === settings.rows[3], "the keyboard goes with the mark")
+        XCTAssertTrue(nsWindow.firstResponder === settings.rows[4], "the keyboard goes with the mark")
         try arrow(.upArrow, keyCode: 126)
-        XCTAssertEqual(settings.pane, .privacy)
+        XCTAssertEqual(settings.pane, .passwords)
 
         let closed = expectation(forNotification: NSWindow.willCloseNotification, object: nsWindow)
         try pressKeyEquivalent("w", keyCode: 13, modifiers: .command, in: menu)
@@ -290,6 +293,8 @@ final class SettingsWindowTests: ShellTestCase {
         XCTAssertNil(try loonMenu().item(withTitle: "Links"))
         let general = SettingsWindowController.show(for: browser, pane: .general, profile: window.profileID).general
         let cases: [(SettingsSwitch, String, () -> Bool)] = [
+            (general.smallVideoSwitch, "Keep playing videos in view",
+             { self.browser.store.isOn(.playingVideosStayInView) }),
             (general.littleWindowSwitch, "Open links from other apps in a little window",
              { self.browser.store.isOn(.linksFromOtherAppsInLittleWindow) }),
             (general.peekOtherSitesSwitch, "Peek other sites from favorites and kept tabs",
@@ -352,7 +357,6 @@ final class SettingsWindowTests: ShellTestCase {
         // Under Reduce Transparency, as on GitHub's Macs, the sidebar is a solid blend whose hue is not the tint's.
         settings.root.accessibilityDisplayOptions = { (reduceTransparency: false, increaseContrast: false) }
         let look = settings.appearance.look
-        XCTAssertNil(look.doneButton.window, "Settings has no Done button to press")
         XCTAssertEqual(browser.sidebarGlass, .neutral)
         XCTAssertEqual(look.neutralButton.state, .on)
         XCTAssertTrue(look.hueButtons.allSatisfy(\.isHiddenOrHasHiddenAncestor), "Neutral glass has no color to choose")
@@ -378,12 +382,13 @@ final class SettingsWindowTests: ShellTestCase {
         XCTAssertEqual(look.hueLabel.stringValue, "This space’s color: Home")
         XCTAssertEqual(settings.root.tintFill.tint, orange)
 
-        window.presentSidebarLook()
-        let popover = try XCTUnwrap(window.sidebarLook)
-        XCTAssertEqual(popover.tintedButton.state, .on, "the sidebar's look editor shows the look chosen in Settings")
-        XCTAssertEqual(popover.hueButtons[2].state, .on)
+        window.customizeSpace(nil)
+        let panel = try XCTUnwrap(window.customization)
+        XCTAssertEqual(panel.glassControl.selectedSegment, 1, "Edit Space shows the look chosen in Settings")
+        XCTAssertEqual(panel.accentButtons[2].state, .on)
 
-        popover.neutralButton.performClick(nil)
+        panel.glassControl.selectedSegment = 0
+        XCTAssertTrue(NSApp.sendAction(try XCTUnwrap(panel.glassControl.action), to: panel.glassControl.target, from: panel.glassControl))
         XCTAssertEqual(look.neutralButton.state, .on, "and Settings shows a choice made there")
         XCTAssertTrue(look.hueButtons.allSatisfy(\.isHiddenOrHasHiddenAncestor))
     }

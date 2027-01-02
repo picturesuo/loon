@@ -5,6 +5,10 @@
 
 // Replies to content-script pings after a storage.local write/read round trip.
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message && message.type === "agent") {
+    sendResponse(navigator.userAgent);
+    return false;
+  }
   if (!message || message.type !== "ping") return false;
   (async () => {
     const stamp = `${message.nonce}`;

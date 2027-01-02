@@ -175,7 +175,7 @@ final class SidebarWidthCapTests: ShellTestCase {
 
     func testTheCustomizationSliderEndsAtTheCap() throws {
         try store(width: 480)
-        try performMenu("Spaces", "Customize Space…")
+        try performMenu("Spaces", "Edit Space…")
         let panel = try XCTUnwrap(window.customization)
         XCTAssertEqual(panel.widthSlider.maxValue, 320)
         XCTAssertEqual(panel.widthSlider.doubleValue, 320, "it shows the width the sidebar has")

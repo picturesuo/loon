@@ -35,7 +35,7 @@ final class CreationPanel: NSView {
 
     let groups: [[Entry]]
     var entries: [Entry] { groups.flatMap { $0 } }
-    private unowned let browser: BrowserWindowController
+    private unowned let browser: BrowserWindowController // lint-allow: no-unowned owner reference, to become weak
     let colors: Theme.AccentMenu
     private(set) var rows: [CreationRowView] = []
     /// Whether each entry can run now, as the menu bar's item for it would say.
@@ -292,7 +292,7 @@ final class CreationPanel: NSView {
 @MainActor
 final class CreationRowView: NSView {
     let entry: CreationPanel.Entry
-    private unowned let panel: CreationPanel
+    private unowned let panel: CreationPanel // lint-allow: no-unowned owner reference, to become weak
     let symbol = NSImageView()
     let titleLabel: NSTextField
     let shortcutLabel: NSTextField

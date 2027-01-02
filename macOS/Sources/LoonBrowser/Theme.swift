@@ -159,58 +159,69 @@ enum Theme {
         return icon == Space.homeIcon || NSImage(systemSymbolName: icon, accessibilityDescription: nil) != nil
     }
 
-    /// The small loon a Home space starts with (`Space.homeIcon`), drawn here because no system symbol shows one: a
-    /// loon on the water, seen from its side, with the pale collar across its neck. It fills a square of `size`,
-    /// as wide as a system symbol of the same row.
+    /// The small loon a Home space starts with (`Space.homeIcon`), drawn here because no system symbol shows one: the
+    /// app icon's flying loon in one color, its wing a fainter cutout. The collar and eye are left out, since under a
+    /// point wide at 16 pt they read as noise. It fills a square of `size`, as wide as a system symbol of the same row.
     nonisolated static func loonIcon(size: CGFloat, color: NSColor) -> NSImage {
-        let image = NSImage(size: NSSize(width: size, height: size), flipped: false) { rect in
-            guard let context = NSGraphicsContext.current else { return false }
-            context.saveGraphicsState()
-            defer { context.restoreGraphicsState() }
-            // The outline is laid out on a 16 unit square.
-            let fit = NSAffineTransform()
-            fit.translateX(by: rect.minX, yBy: rect.minY)
-            fit.scale(by: rect.width / 16)
-            fit.concat()
-            // The eye and the collar are left clear, not painted over: the icon is drawn on any background.
-            let clear = NSBezierPath(rect: NSRect(x: 0, y: 0, width: 16, height: 16))
-            clear.appendOval(in: NSRect(x: 11.55, y: 11.95, width: 0.9, height: 0.9))
-            clear.move(to: NSPoint(x: 9.2, y: 10.55))
-            clear.line(to: NSPoint(x: 12.4, y: 10.15))
-            clear.line(to: NSPoint(x: 12.4, y: 9.4))
-            clear.line(to: NSPoint(x: 9.2, y: 9.8))
-            clear.close()
-            clear.windingRule = .evenOdd
-            clear.addClip()
-            let bird = NSBezierPath()
-            bird.move(to: NSPoint(x: 0.9, y: 6.9))
-            bird.curve(to: NSPoint(x: 6.2, y: 8.7), controlPoint1: NSPoint(x: 2.6, y: 7.7), controlPoint2: NSPoint(x: 4.3, y: 8.7))
-            bird.curve(to: NSPoint(x: 9.0, y: 8.5), controlPoint1: NSPoint(x: 7.3, y: 8.7), controlPoint2: NSPoint(x: 8.3, y: 8.3))
-            bird.curve(to: NSPoint(x: 9.6, y: 11.4), controlPoint1: NSPoint(x: 9.5, y: 9.2), controlPoint2: NSPoint(x: 9.3, y: 10.4))
-            bird.curve(to: NSPoint(x: 11.9, y: 13.3), controlPoint1: NSPoint(x: 9.9, y: 12.5), controlPoint2: NSPoint(x: 10.8, y: 13.3))
-            bird.curve(to: NSPoint(x: 13.2, y: 12.75), controlPoint1: NSPoint(x: 12.5, y: 13.3), controlPoint2: NSPoint(x: 12.9, y: 13.05))
-            bird.line(to: NSPoint(x: 15.5, y: 11.95))
-            bird.line(to: NSPoint(x: 13.1, y: 11.55))
-            bird.curve(to: NSPoint(x: 12.0, y: 9.6), controlPoint1: NSPoint(x: 12.6, y: 11.2), controlPoint2: NSPoint(x: 12.1, y: 10.5))
-            bird.curve(to: NSPoint(x: 12.3, y: 6.6), controlPoint1: NSPoint(x: 11.9, y: 8.5), controlPoint2: NSPoint(x: 12.7, y: 7.7))
-            bird.curve(to: NSPoint(x: 8.2, y: 4.7), controlPoint1: NSPoint(x: 11.9, y: 5.4), controlPoint2: NSPoint(x: 10.2, y: 4.7))
-            bird.curve(to: NSPoint(x: 0.9, y: 6.9), controlPoint1: NSPoint(x: 5.2, y: 4.7), controlPoint2: NSPoint(x: 2.6, y: 5.4))
-            bird.close()
+        let image = NSImage(size: NSSize(width: size, height: size), flipped: true) { rect in
+            guard let context = NSGraphicsContext.current?.cgContext else { return false }
+            context.saveGState()
+            defer { context.restoreGState() }
+            context.translateBy(x: rect.minX, y: rect.minY)
+            context.scaleBy(x: rect.width / 16, y: rect.height / 16)
+            let body = curves(loonBody), wing = curves(loonWing)
+            // `setFill` resolves a dynamic color such as the sidebar's ink in the appearance being drawn.
             color.setFill()
-            bird.fill()
-            let water = NSBezierPath()
-            water.move(to: NSPoint(x: 2.6, y: 2.7))
-            water.line(to: NSPoint(x: 9.4, y: 2.7))
-            water.move(to: NSPoint(x: 11.4, y: 2.7))
-            water.line(to: NSPoint(x: 13.6, y: 2.7))
-            water.lineWidth = 1.1
-            water.lineCapStyle = .round
-            color.setStroke()
-            water.stroke()
+            // The wing is cut out of the body and filled again fainter, so the sidebar shows through it whatever its color.
+            context.saveGState()
+            context.addRect(CGRect(x: 0, y: 0, width: 16, height: 16))
+            context.addPath(wing)
+            context.clip(using: .evenOdd)
+            context.addPath(body)
+            context.fillPath()
+            context.restoreGState()
+            context.addPath(body)
+            context.clip()
+            context.setAlpha(loonWingOpacity)
+            context.addPath(wing)
+            context.fillPath()
             return true
         }
         image.accessibilityDescription = "Loon"
         return image
+    }
+
+    /// The share of the ink the loon's wing is painted with.
+    nonisolated static let loonWingOpacity: CGFloat = 0.7
+
+    // The loon's body and wing, printed by scripts/icons/trace-home-loon.py from the app icon's outlines: SVG path data
+    // of absolute moves and cubic curves on a 16-unit square, y downward.
+    private nonisolated static let loonBody = "M3.17 7.9C3.62 8.52 3.96 9.21 4.47 9.77C5.94 11.4 8.18 11.89 10.09 10.72C11.21 10.04 11.61 9.46 13.04 9.35C13.22 9.33 13.4 9.33 13.58 9.34C13.84 9.36 15.9 9.64 15.46 8.9C15.24 8.52 14.48 8.47 14.18 8.24C13.78 7.95 13.83 7.43 13.31 7.09C12.58 6.61 11.05 7.18 10.22 7.31C10.05 7.33 9.82 7.39 9.65 7.35C9.6 7.33 9.55 7.31 9.5 7.27C9.35 7.16 9.19 6.92 9.06 6.77C8.61 6.29 8.13 5.91 7.51 5.67C5.81 5.01 4.3 5.43 2.6 5.2C2.18 5.14 1.78 5.04 1.39 4.88C1.21 4.81 0.95 4.65 0.78 4.62C0.74 4.61 0.7 4.61 0.67 4.62C0.46 4.68 0.49 5.06 0.52 5.21C0.57 5.46 0.73 5.67 0.87 5.88C1.55 6.84 2.22 7.26 3.17 7.9Z"
+    private nonisolated static let loonWing = "M1.61 5.75C3.5 8.05 6.55 9.26 9.49 8.57C9.17 7.78 8.88 7.41 8.21 6.88C6.56 5.58 4.99 5.97 3.08 5.93C2.58 5.92 2.1 5.84 1.61 5.75Z"
+
+    /// A path from SVG path data holding only absolute `M`, `C` and `Z` commands with unsigned numbers, as the loon's do.
+    private nonisolated static func curves(_ data: String) -> CGPath {
+        let path = CGMutablePath()
+        var command: Character = "Z", numbers: [CGFloat] = [], number = ""
+        func point(_ at: Int) -> CGPoint { CGPoint(x: numbers[at], y: numbers[at + 1]) }
+        for character in data + " " {
+            if character.isNumber || character == "." {
+                number.append(character)
+                continue
+            }
+            if let value = Double(number) { numbers.append(CGFloat(value)) }
+            number = ""
+            guard character.isLetter else { continue }
+            switch command {
+            case "M": path.move(to: point(0))
+            case "C": path.addCurve(to: point(4), control1: point(0), control2: point(2))
+            default: break
+            }
+            if character == "Z" { path.closeSubpath() }
+            command = character
+            numbers = []
+        }
+        return path
     }
 
     /// A space's icon: the loon, a symbol name, an emoji, or its initial when it has none.
@@ -255,6 +266,15 @@ enum Theme {
     /// spaces: the editor's hues, in its order.
     static let accentPresets = SidebarLookController.hues.map { RGBAColor(accentHue: $0) }
 
+    /// The look a new space takes at `position` in its profile: the next accent in turn, with no tint of its own.
+    static func newSpaceSettings(at position: Int) -> SpaceSettings {
+        var settings = SpaceSettings()
+        let accent = accentPresets[position % accentPresets.count]
+        settings.accent = accent
+        settings.tint = RGBAColor(red: accent.red, green: accent.green, blue: accent.blue, alpha: 0)
+        return settings
+    }
+
     /// The preset to mark for a space's `accent`: the one nearest its hue, within 10°, which takes in the pink and purple
     /// earlier builds gave new spaces, 7° and 9° off. An accent from Arc or the color panel may be near none, and a gray
     /// has no hue; then none is marked until one is chosen.
@@ -292,9 +312,10 @@ struct SidebarChrome: Equatable {
     /// The address field's placeholder and search glyph, readable over the field's fill. Used
     /// instead of the vibrant system colors, which tints and offscreen renders can make unreadable.
     var fieldHint: NSColor
-    /// The address field's link, site controls and Boosts glyphs at rest: half ink, about the system's secondary label,
-    /// stronger only where it needs to be to reach `SelectionStyle.focusedEdgeContrast`, the least an icon reads at,
-    /// over the field's fill one `SelectionStyle.backgroundTolerance` closer to the ink, where the glass can draw it.
+    /// The address field's link, site controls and Boosts glyphs, a Boost on or not: half ink, about the system's
+    /// secondary label, stronger only where it needs to be to reach `SelectionStyle.focusedEdgeContrast`, the least an
+    /// icon reads at, over the field's fill one `SelectionStyle.backgroundTolerance` closer to the ink, where the glass
+    /// can draw it.
     /// The system's own strength cannot be asked for here: in the glass's vibrant appearance that label is an opaque grey.
     var fieldGlyph = NSColor.secondaryLabelColor
     /// Whether the window asks for more contrast (Increase Contrast or a high-contrast appearance), as the sidebar
@@ -333,13 +354,6 @@ struct SidebarChrome: Equatable {
                              fieldFill: ink.withAlphaComponent(fillAlpha), fieldHint: readable(from: 0.4, over: field),
                              fieldGlyph: readable(from: 0.5, over: mix(field, ink, SelectionStyle.backgroundTolerance),
                                                   at: SelectionStyle.focusedEdgeContrast))
-    }
-
-    /// `accent` for the Boosts glyph while a Boost changes the page: itself, or moved toward the ink only as far as it
-    /// needs to read over the field's fill. Room for the glass, as `fieldGlyph` has, would leave the blue almost white
-    /// over Dark's strongest tints, where it could no longer be told from the glyph at rest.
-    func fieldGlyph(lit accent: NSColor) -> NSColor {
-        SelectionStyle.focusEdge(accent: accent, background: field, ink: fieldGlyph.withAlphaComponent(1))
     }
 
     /// What is painted over a sidebar's glass: `tint` as it is, nothing for Neutral Glass, or, where the glass must not
@@ -676,8 +690,7 @@ struct SelectionStyle: Equatable {
     }
 
     /// The accent, moved toward the ink until it reads at 3:1 against `background`: the edge of a focused
-    /// selection, the ring of a field being edited, the icon of the selected space's chip and the address field's
-    /// Boosts glyph while a Boost is on.
+    /// selection, the ring of a field being edited and the icon of the selected space's chip.
     static func focusEdge(accent: NSColor, background: NSColor, ink: NSColor) -> NSColor {
         focusEdge(accent: accent, backgrounds: [background], ink: ink)
     }
@@ -698,8 +711,7 @@ struct SelectionStyle: Equatable {
 extension NSImage {
     /// This glyph in `color`, for a view that draws it itself. A symbol configuration's palette colors only the
     /// system's symbols: Loon's own glyphs (`ChromeGlyph`) ignore it and would draw black.
-    @MainActor
-    func inked(_ color: NSColor) -> NSImage {
+    nonisolated func inked(_ color: NSColor) -> NSImage {
         NSImage(size: size, flipped: false) { rect in
             self.draw(in: rect)
             color.set()

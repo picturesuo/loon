@@ -51,8 +51,9 @@ final class SplitRowTests: ShellTestCase {
         return sidebar.outlineView.convert(NSPoint(x: half.bounds.midX, y: half.bounds.midY), from: half)
     }
 
-    /// The row as it reads: one row per split, the halves in reading order, equal and side by side inside it, each
-    /// a 16 pt icon, with only `focused`'s half outlined.
+    /// The row as it reads: one row per split, the halves in reading order, side by side inside it, each a 16 pt
+    /// icon, with only `focused`'s half outlined. The halves are equal, except where equal halves would each be too
+    /// narrow to read: there `focused`'s half takes the room and the others show their icons alone.
     private func assertSplitRow(_ tabs: [BrowserTab], focused: BrowserTab?, file: StaticString = #filePath, line: UInt = #line) throws {
         layout()
         let ids = tabs.map(\.nodeID)
@@ -63,7 +64,15 @@ final class SplitRowTests: ShellTestCase {
         XCTAssertEqual(tabRows().count, temporaryNodes.count - ids.count + 1, file: file, line: line)
         let cell = try splitCell()
         let widths = cell.halves.map(\.frame.width)
-        XCTAssertLessThanOrEqual((widths.max() ?? 0) - (widths.min() ?? 0), 1, "equal halves: \(widths)", file: file, line: line)
+        let equal = widths.reduce(0, +) / CGFloat(widths.count)
+        if let focused, tabs.count > 2, equal < SplitRowCellView.readableWidth {
+            for (half, tab) in zip(cell.halves, tabs) where tab !== focused {
+                XCTAssertEqual(half.frame.width, SplitRowCellView.iconWidth, accuracy: 1, "the others show their icons", file: file, line: line)
+                XCTAssertTrue(half.titleLabel.isHidden, file: file, line: line)
+            }
+        } else {
+            XCTAssertLessThanOrEqual((widths.max() ?? 0) - (widths.min() ?? 0), 1, "equal halves: \(widths)", file: file, line: line)
+        }
         for (left, right) in zip(cell.halves, cell.halves.dropFirst()) {
             XCTAssertEqual(right.frame.minX - left.frame.maxX, SplitRowCellView.gap, accuracy: 1, "side by side", file: file, line: line)
         }
@@ -273,8 +282,8 @@ final class SplitRowTests: ShellTestCase {
         XCTAssertEqual(cell.halves.filter(\.isFocusedHalf).compactMap(\.nodeID), [members[2]], "the page that had the keyboard")
     }
 
-    /// The row at the sidebar's narrowest, default and widest widths: halves stay equal and inside the row, and a
-    /// half too narrow for words shows its icon alone in its middle. Pictures go to LOON_TEST_ARTIFACTS.
+    /// The row at the sidebar's narrowest, default and widest widths: halves stay inside the row, the focused page's
+    /// title reads, and a half too narrow for words shows its icon alone in its middle. Pictures go to LOON_TEST_ARTIFACTS.
     func testTheSplitRowAtNarrowDefaultAndWideSidebars() async throws {
         window.window?.setContentSize(NSSize(width: 1280, height: 820))
         let tabs = try await pages(["Calendar", "Mentors", "Notes", "Inbox", "Other"])
@@ -298,9 +307,21 @@ final class SplitRowTests: ShellTestCase {
                                                     "\(count) pages at \(Int(width)) pt show some of each title")
                     }
                 }
-                if width == 320 || count == 2 {
+                // The review found three and four pages at 260 pt cut to "Sear…", "Rele…": the page with the
+                // keyboard now shows at least ten characters of its title.
+                if width == 260, count > 2 {
+                    let focusedHalf = try XCTUnwrap(cell.halves.last)
+                    let font = try XCTUnwrap(focusedHalf.titleLabel.font)
+                    let ten = (String(focusedHalf.titleLabel.stringValue.prefix(10)) + "…") as NSString
+                    XCTAssertFalse(focusedHalf.titleLabel.isHidden, "\(count) pages at \(Int(width)) pt")
+                    XCTAssertGreaterThanOrEqual(focusedHalf.titleLabel.frame.width, ten.size(withAttributes: [.font: font]).width + 4,
+                                                "the focused page's title reads: \(count) pages at \(Int(width)) pt")
+                }
+                let widths = cell.halves.map(\.frame.width)
+                if count == 2 || (width == 320 && count == 3) {
+                    XCTAssertLessThanOrEqual((widths.max() ?? 0) - (widths.min() ?? 0), 1, "equal halves: \(widths)")
                     XCTAssertTrue(cell.halves.allSatisfy { !$0.titleLabel.isHidden },
-                                  "two pages, and any split at the widest sidebar, show words: \(count) pages at \(Int(width)) pt")
+                                  "two pages, and three at the widest sidebar, show words in every half: \(count) pages at \(Int(width)) pt")
                 }
                 if artifactsDirectory() != nil {
                     try await Task.sleep(for: .milliseconds(150))
