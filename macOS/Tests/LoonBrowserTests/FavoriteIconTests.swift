@@ -852,8 +852,10 @@ final class FavoriteIconTests: ShellTestCase {
     func testLookCutShortByThePageReplacingItselfIsTriedAgain() async throws {
         let tab = try await openTab("/page/seed", title: "Page seed"), view = try XCTUnwrap(tab.webView)
         stubPageFetch(view, answer: """
-            if (location.pathname === '/search') return new Promise(() => {});
-            return new Response(Uint8Array.from(atob('\(try favoriteIconArtwork().base64EncodedString())'), c => c.charCodeAt(0)));
+            const icon = () => new Response(Uint8Array.from(atob('\(try favoriteIconArtwork().base64EncodedString())'), c => c.charCodeAt(0)));
+            // Held by the page, which WebKit keeps for Back: this read answers only once the test lets it.
+            if (location.pathname === '/search') return new Promise(done => { globalThis.answer = () => done(icon()); });
+            return icon();
             """)
         let cache = window.context.favoriteIcons
         let first = try XCTUnwrap(URL(string: "https://query.invalid/search")), final = try XCTUnwrap(URL(string: "https://query.invalid/results"))
@@ -862,6 +864,11 @@ final class FavoriteIconTests: ShellTestCase {
         try await visit(final, in: tab, title: "Results")
         try await wait("the final document supplies the icon") { cache.image(for: final) != nil }
         XCTAssertTrue(try rowIcon(tab.nodeID) === cache.image(for: final))
+        XCTAssertEqual(browser.iconLooksUnderWay, 0, "no look waits for the document that went away")
+        // WebKit keeps the web view for as long as the first page owes an answer.
+        tab.goBack()
+        try await waitForLoad(tab, title: "Searching")
+        _ = try await XCTUnwrap(tab.pageView).runScript("answer()", arguments: [:])
     }
 
     // Review of this change: a shell read belongs to the document that declared its icon. Replacing the page

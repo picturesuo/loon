@@ -321,6 +321,10 @@ final class FavoriteIcons {
     /// Shell reads under way, so a profile that starts blocking requests, or a page that goes away, can stop them.
     private var shellReads: [Int: ShellRead] = [:]
     private var nextShellRead = 0
+    /// Scripts a look waits for in its page, each with the question of whether its document is current and a way to stop
+    /// waiting. WebKit answers for a document that went away only once it clears that document's memory, or not at all.
+    private var pageReads: [Int: (stillCurrent: @MainActor () -> Bool, stop: @MainActor () -> Void)] = [:]
+    private var nextPageRead = 0
     /// How many times this profile has started blocking requests; a read that spans one was cut by it.
     private(set) var blockingStarts = 0
 
@@ -329,12 +333,29 @@ final class FavoriteIcons {
         for read in shellReads.values { read.task.cancel() }
     }
 
-    /// Stops each shell read whose document is no longer current. Its page calls this on every change, so a
-    /// read the fetcher already handed to URLSession is cancelled rather than relying on the next ask alone.
-    func stopStaleShellReads() {
+    /// Stops each read whose document is no longer current. Its page calls this on every change, so a shell
+    /// read the fetcher already handed to URLSession is cancelled rather than relying on the next ask alone, and
+    /// the document that took the place of another does not wait for that one's answer.
+    func stopStaleReads() {
         for read in shellReads.values where !read.stale && !read.stillCurrent() {
             read.stale = true
             read.task.cancel()
+        }
+        for read in pageReads.values where !read.stillCurrent() { read.stop() }
+    }
+
+    /// What `script` returns in the page, nil when it fails; `stale` when its document went away first.
+    private func pageRead<Value: Sendable>(_ script: String, arguments: [String: Any], in view: any PageView,
+                                           stillCurrent: @escaping @MainActor () -> Bool) async -> (value: Value?, stale: Bool) {
+        let id = nextPageRead
+        nextPageRead += 1
+        return await withCheckedContinuation { continuation in
+            @MainActor func end(_ value: Value?, stale: Bool) {
+                guard pageReads.removeValue(forKey: id) != nil else { return }
+                continuation.resume(returning: (value, stale))
+            }
+            pageReads[id] = (stillCurrent, { end(nil, stale: true) })
+            Task { end(try? await view.runScript(script, arguments: arguments) as? Value, stale: false) }
         }
     }
 
@@ -403,10 +424,9 @@ final class FavoriteIcons {
             return false
         }
         guard stillCurrent() else { return .superseded }
-        guard let urls = try? await view.runScript(declaration, arguments: ["origin": origin, "limit": Self.iconLinkLimit])
-                as? [String] else {
-            return stillCurrent() ? .missing(limited: false) : .superseded
-        }
+        let (urls, left): ([String]?, Bool) = await pageRead(declaration, arguments: ["origin": origin, "limit": Self.iconLinkLimit],
+                                                             in: view, stillCurrent: stillCurrent)
+        guard let urls else { return stillCurrent() && !left ? .missing(limited: false) : .superseded }
         let fallback = origin + "/favicon.ico"
         var tried: [String] = []
         for (href, declared) in urls.map({ ($0, true) }) + [(fallback, false)] {
@@ -445,8 +465,9 @@ final class FavoriteIcons {
               return btoa(bytes);
             } catch { return ''; } finally { clearTimeout(timer); abort.abort(); }
             """
-            let encoded = try? await view.runScript(get, arguments: ["href": href, "origin": origin, "limit": Self.byteLimit])
-                as? String
+            let (encoded, left): (String?, Bool) = await pageRead(get, arguments: ["href": href, "origin": origin, "limit": Self.byteLimit],
+                                                                  in: view, stillCurrent: stillCurrent)
+            guard !left else { return .superseded }
             if encoded == "redirect", let url = URL(string: href) {
                 let starts = blockingStarts, allowed = cut.allowed
                 let (data, stale) = await shellRead(url, stillCurrent: stillCurrent, mayRequest: ask)

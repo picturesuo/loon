@@ -592,7 +592,7 @@ public final class BrowserTab: NSObject {
         passwords.pageChanged()
         passkeyOffer.pageChanged()
         // An icon read belongs to the document that named it; a page change can end that document.
-        context.favoriteIcons.stopStaleShellReads()
+        context.favoriteIcons.stopStaleReads()
         // A commit starts the document's icon look, which reads once the head is parsed rather than waiting
         // for slow images to finish the page. A navigation stopped before it committed, or Back past one
         // that failed, shows the earlier document again and starts a look for it the same way.

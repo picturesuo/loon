@@ -113,6 +113,7 @@ class PageFitTests: ShellTestCase {
         let tab = try await open("sheet")
         try await waitForZoom(0.9276, of: tab, "the page with a wide sheet")
         try await assertWhole(tab, "with its sheet")
+        try await waitUntilFitterLooked(at: tab)
         try await run("document.querySelector('.sheet').remove()", in: tab)
         try await waitForZoom(1, of: tab, "the page without it")
         try await assertStaysAtActualSize(tab, "without its sheet")
@@ -390,12 +391,17 @@ class PageFitTests: ShellTestCase {
             guard let width = (try? await self.run("return innerWidth", in: tab)) as? Double else { return false }
             return abs(width - room) < 2
         }
+        try await waitUntilFitterLooked(at: tab)
+        XCTAssertEqual(tab.pageZoom, 1, what, file: file, line: line)
+    }
+
+    /// Waits until Loon has looked at the page as it is laid out now.
+    func waitUntilFitterLooked(at tab: BrowserTab) async throws {
         // A page tells its size observers of one layout together, oldest first, so Loon's has been told before this one.
         try await run("""
             await new Promise(told => new ResizeObserver(told).observe(document.documentElement));
             await new Promise(done => setTimeout(done, 0));
             """, in: tab)
-        XCTAssertEqual(tab.pageZoom, 1, what, file: file, line: line)
     }
 }
 
