@@ -131,6 +131,19 @@ final class FullScreenVideoTests: WebKitVideoTestCase {
         }
     }
 
+    /// A remote view anywhere in the test process watches for this once, and throws when it is told again.
+    func testAVideosWindowTakesTheKeyboardWithoutTheAppBeingCalledActive() async throws {
+        let tab = try await openVideo(), page = try XCTUnwrap(tab.webView)
+        nonisolated(unsafe) var told = 0
+        let watch = NSApplication.shared.observe(\.isActive) { _, _ in told += 1 }
+        defer { watch.invalidate() }
+        let video = try await goFullScreen(page)
+        try await wait("the video's window to have the keyboard") { self.keyWindow === video }
+        _ = try await js("await document.exitFullscreen()", in: tab)
+        try await waitForTheEnd(of: page, in: video)
+        XCTAssertEqual(told, 0, "the app is never called active")
+    }
+
     /// Loon's ten-minute look for idle tabs redraws every window, with nobody touching anything.
     func testARedrawLeavesTheVideoInFullScreen() async throws {
         let tab = try await openVideo(), page = try XCTUnwrap(tab.webView)

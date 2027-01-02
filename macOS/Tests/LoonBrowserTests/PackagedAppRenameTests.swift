@@ -121,13 +121,12 @@ extension PackagedAppTests {
             .appending(path: "../../../Packages/LoonExtensions/Tests/LoonExtensionsTests/Fixtures/messenger").standardizedFileURL
         let oldApp = build.oldApp.path(percentEncoded: false)
         let first = try await runPackaged(oldApp, data: build.loom, receipt: work.appending(path: "old-webkit.json"),
-                                          extra: ["--check-extension", messenger.path(percentEncoded: false)],
+                                          extra: ["--check-extension", messenger.path(percentEncoded: false)] + Self.awaitsMessenger,
                                           urls: [server.url("/site-data?v=kept"), server.url("/page/one"), server.url("/page/two")])
         XCTAssertEqual(first.status, 0, "\(first.receipt)")
         build.webKitProfile = try XCTUnwrap(first.receipt["profileIdentifier"] as? String)
         let shown = first.receipt["tabs"] as? [[String: Any]] ?? []
         XCTAssertEqual(shown.first?["title"] as? String, "Stored kept", "the page stored its cookie and site storage")
-        // A reply can still be on its way when the receipt is written, so the count is the most any page showed.
         build.earlierVisits = try XCTUnwrap(shown.compactMap { visits(in: $0) }.max(), "the extension counted a visit: \(shown)")
 
         let database = build.loom.appending(path: StorageNames.database)
@@ -226,6 +225,7 @@ extension PackagedAppTests {
         try store.perform(.selectProfile(ProfileID(try XCTUnwrap(UUID(uuidString: build.webKitProfile)))))
         store.close()
         let webKit = try await runPackaged(newApp, data: build.loon, receipt: work.appending(path: "\(round)-webkit.json"),
+                                           extra: Self.awaitsMessenger,
                                            urls: [server.url("/cookie"), server.url("/site-data-read"), server.url("/page/ext")])
         XCTAssertEqual(webKit.status, 0, "\(round): \(webKit.receipt)", file: file, line: line)
         XCTAssertEqual(webKit.receipt["profileIdentifier"] as? String, build.webKitProfile, round, file: file, line: line)
